@@ -148,6 +148,8 @@ function asPlayer(r) {
     bowlStyle: r.bowling_style,
     fitness: r.fitness,
     born: r.born,
+    // His age group this year, 15 for U15 and 20 for over U19: all that is sent of his age outside his own side (db/260).
+    ageGroup: r.age_group ?? null,
     hometown: r.hometown,
     // The two the family's own record screen draws (step 4 P7b, S4): masked
     // per row like every column here — null means "not yours to read".

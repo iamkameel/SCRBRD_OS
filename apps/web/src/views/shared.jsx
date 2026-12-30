@@ -8,7 +8,7 @@ import { Modal, Pill } from "../ui/primitives.jsx";
 import { teamCodeIn } from "@scrbrd/policy/teams";
 import { Icon, isIcon } from "../ui/icons.jsx";
 import { observedStamp } from "../lib/weatherStamp.js";
-import { humanDob } from "../lib/format.js";
+import { ageGroupWords, humanDob } from "../lib/format.js";
 import { rowRate } from "../lib/compare.js";
 
 // ══════════════════════════════════════════════════════
@@ -165,7 +165,7 @@ function PlayerProfileModal({ player, role, skills = {}, onClose, onFullProfile 
     </div>
   );
   const vitals = [
-    player.born&&["Born",humanDob(player.born)], player.hometown&&["Hometown",player.hometown],
+    player.born?["Born",humanDob(player.born)]:ageGroupWords(player.ageGroup)&&["Age group",ageGroupWords(player.ageGroup)], player.hometown&&["Hometown",player.hometown],
     player.houseAtSchool&&["House",player.houseAtSchool], player.height&&["Height",player.height],
     player.weight&&["Weight",player.weight],
     ["Bats",batWords(player.batHand)],

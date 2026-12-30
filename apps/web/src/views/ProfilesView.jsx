@@ -3,7 +3,7 @@ import { roleColor } from "../lib/playingRole.js";
 import { batWords, bowlWords } from "../lib/squadAnswers.js";
 import { ROLES } from "../design/roles.js";
 import { D, T, inkOn, px, textOn, themed } from "../design/tokens.js";
-import { atLeast, bookNote, fitnessColor, humanDate, humanDob, stat, humanDay } from "../lib/format.js";
+import { ageGroupWords, atLeast, bookNote, fitnessColor, humanDate, humanDob, stat, humanDay } from "../lib/format.js";
 import { signedIn } from "../lib/api.js";
 import { holdsCapability } from "../rbac/index.js";
 import { filterRecord } from "../rbac/records.js";
@@ -239,7 +239,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                       the same fields, each only where his read carries it. */}
                   {p.bio&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,lineHeight:1.5,marginBottom:"6px"}}>{p.bio}</div>}
                   {[
-                    ...(p.born?[["Born", humanDob(p.born)]]:[]),
+                    ...(p.born?[["Born", humanDob(p.born)]]:ageGroupWords(p.ageGroup)?[["Age group", ageGroupWords(p.ageGroup)]]:[]),
                     ...(p.height?[["Height", p.height]]:[]),
                     ...(p.weight?[["Weight", p.weight]]:[]),
                     // Kept shut by the second sign-in step: said once, for the two together.

@@ -106,6 +106,16 @@ const ageOn = (v, now = Date.now()) => {
 };
 
 /**
+ * A boy's age group this year as his roster row carries it (db/260): "Under 15"; 20 is "Over 19". It is what
+ * another side's coach reads where his date of birth is not sent. Null without one, and nothing is drawn.
+ * @param {number | string | null | undefined} n
+ */
+const ageGroupWords = (n) => {
+  const g = n == null || n === "" ? NaN : Number(n);
+  return !Number.isInteger(g) || g < 1 ? null : g > 19 ? "Over 19" : `Under ${g}`;
+};
+
+/**
  * A derived figure, or an em dash when there isn't one.
  *
  * Career statistics are computed from the ball log, and several of them are
@@ -155,4 +165,4 @@ const bookNote = (p) => {
 const withheld = (v, label = "Not shown at your access level") =>
   (v === null || v === undefined ? label : v);
 
-export { addDays, ageOn, atLeast, bookNote, dateStr, fitnessColor, humanDate, humanDateTime, humanDay, humanDob, humanWhen, initials, pctDays, severityColor, stat, today, withheld };
+export { addDays, ageGroupWords, ageOn, atLeast, bookNote, dateStr, fitnessColor, humanDate, humanDateTime, humanDay, humanDob, humanWhen, initials, pctDays, severityColor, stat, today, withheld };

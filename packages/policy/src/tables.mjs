@@ -176,23 +176,24 @@ export const TABLES = {
     // useful to a fraudster for the rest of their life — and it is needed for
     // registration and a union's paperwork by nobody but the school office. A
     // coach does not see it.
-    // A ROSTER, and the reason the two mask groups exist.
+    // A ROSTER.
     //
     // Every coach at the school can see that a child exists, which team they
-    // are in, what they play and how old they are. That is what a coach needs
-    // to find a player to ask about, to consider one for a trial, and to avoid
-    // putting a fifteen-year-old in a U13 side.
+    // are in, what they play and which AGE GROUP he is in. That is what a coach
+    // needs to find a player to ask about, to consider one for a trial, and to
+    // avoid putting a fifteen-year-old in a U13 side.
     //
-    // Everything else stays with the side that boy actually plays for. The
-    // difference is not a second table or a second query — it is the TEAM
-    // anchor on the mask: `masked` compares the row's team to the reader's
-    // assignment, `maskedAnyTeam` does not.
-    maskedAnyTeam: {
-      // Age is the roster tier: needed school-wide by anyone who selects or
-      // trials, which under the eligibility rules is every coach.
-      "player.age.read": ["born"],
-    },
+    // Everything else stays with the side that boy actually plays for, his date
+    // of birth with it (Kameel, 30 Dec 2026: "Yes, own side only"; db/260). His
+    // group for the season is player_masked.age_group, worked out from the date
+    // for whoever holds player.age.read anywhere at his school: no column of
+    // `player`, so it is not in these lists. It is never the date, the year or
+    // an age in years.
     masked: {
+      // His date of birth: whoever coaches or manages his side, and whoever
+      // holds the capability for the whole school. db/09 shipped it for any
+      // side (bornAnySide() in generate-rls.mjs); db/260 anchors it.
+      "player.age.read": ["born"],
       // The ID number never widens, not even for the school office's own
       // coaches. It is anchored like everything else and held by almost
       // nobody.

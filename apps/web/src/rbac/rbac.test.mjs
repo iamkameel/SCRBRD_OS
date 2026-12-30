@@ -7,7 +7,7 @@
  * these two ever disagree, the policy has been forked somewhere.
  */
 import { canScore, demoReady, loadDemo, principalForRole, assignmentsForRole, scoped, scopedSkills, demoSummary } from "./index.js";
-import { can, filterRecord, grantedBy } from "./records.js";
+import { assignmentsOf, can, filterRecord, grantedBy, maskRow } from "./records.js";
 // This suite is the one place outside rbac/ that may read the raw constants:
 // it needs the unscoped totals to prove that scoped reads are smaller.
 import { PLAYERS, INJURIES } from "../data/mock.js";
@@ -121,6 +121,9 @@ group("C. Column masking");
   // shut.
   ok("coach CAN read a date of birth, to check eligibility",
      asCoach.some((p) => p.born != null));
+  // ...of his own side, and no other (Kameel, 30 Dec 2026; db/260). The mock rows' own age goes with it.
+  const other = maskRow("players", { id: "x", school: "HIL", team: "U14A", born: "2012-03-04", age: 14, name: "V Other" }, assignmentsOf(P("coach")));
+  ok("...and not of a boy of another side, nor his age", asCoach.every((p) => p.team === "1XI") && other.born === null && other.age === null && other.name === "V Other", JSON.stringify(other));
   ok("coach cannot read guardian details",      asCoach.every((p) => p.height === null && p.weight === null));
   ok("coach cannot read a home address",        asCoach.every((p) => p.address == null));
   ok("coach CAN read the sporting profile",     asCoach.every((p) => p.name && p.team));

@@ -137,9 +137,11 @@ ok("with no readiness read there are no words, and still the boys", candidates(p
 
 console.log("\nG. A refusal in the route's own words");
 const boys = [{ id: "p1", name: "T Bekker" }, { id: "p2", name: "T Bekkers" }, { id: "p3", name: "B Khumalo" }];
+ok("db/260's words: his group and no age, beside him, with the way to the office", (() => { const r = refusalWords({ status: 400, code: "not_eligible", detail: "B Khumalo is U15 for 2027 and cannot play U14A" }, [{ id: "p9", name: "B Khumalo" }]);
+  return r.boyId === "p9" && r.words === "B Khumalo is U15 for 2027 and cannot play U14A. Nothing was saved. The school office can move him, or correct his date of birth."; })());
 ok("db/240's words: beside him, with the way to the office", (() => { const r = refusalWords({ status: 400, code: "not_eligible", detail: "B Khumalo was 14 on 31 December 2026, so he is U15 and cannot play U14A" }, [{ id: "p9", name: "B Khumalo" }]);
   return r.boyId === "p9" && r.words === "B Khumalo was 14 on 31 December 2026, so he is U15 and cannot play U14A. Nothing was saved. The school office can move him, or correct his date of birth."; })());
-const age = "B Khumalo is 14 on 1 January and cannot play U13A: the limit is 13";
+const age = "B Khumalo is U14 for 2027 and cannot play U13A";
 ok("the age trigger names him", boyNamed(age, boys) === "p3");
 {
   const said = refusalWords({ status: 400, code: "not_eligible", detail: "cannot select B Khumalo: not registered to play (pending_consent). A minor needs a verified guardian link and consent before he is selected" }, boys);
@@ -147,10 +149,10 @@ ok("the age trigger names him", boyNamed(age, boys) === "p3");
 }
 ok("the registration trigger names him", boyNamed("cannot select B Khumalo: not registered to play (unlinked). A minor needs a verified guardian link and consent before he is selected", boys) === "p3");
 ok("the dob trigger names him", boyNamed("cannot select B Khumalo for a U13A match: no date of birth on record, so eligibility cannot be checked", boys) === "p3");
-ok("the longest name wins", boyNamed("T Bekkers is 15 on 1 January", boys) === "p2");
+ok("the longest name wins", boyNamed("T Bekkers is U15 for 2027", boys) === "p2");
 ok("a message that names nobody names nobody", boyNamed("cannot check eligibility for a U17 fixture: bands above U16 are representative cricket", boys) === null);
 const rw = refusalWords({ status: 400, code: "not_eligible", detail: age }, boys);
-ok("the trigger's words are kept whole, beside the boy, and say nothing was saved", rw.boyId === "p3" && rw.words === `${age}. Nothing was saved.`, rw);
+ok("the trigger's words are kept whole, beside the boy, and say nothing was saved", rw.boyId === "p3" && rw.words === `${age}. Nothing was saved. The school office can move him, or correct his date of birth.`, rw);
 ok("a sentence that starts lower case is capitalised", refusalWords({ status: 400, code: "not_eligible", detail: "cannot select B Khumalo: not registered" }, boys).words.startsWith("Cannot select B Khumalo"));
 for (const code of ["side_must_be_home_or_away", "players_required", "duplicate_player", "batting_no_must_be_1_to_11", "duplicate_batting_no", "twelfth_man_has_no_batting_no", "not_permitted",
   "one_captain", "one_keeper", "twelfth_man_cannot_captain_or_keep", "captain_must_be_true_or_false", "keeper_must_be_true_or_false"]) {
@@ -191,7 +193,7 @@ ok("an added boy joins the list marked with his own team; the team's own boys ca
 ok("an added boy from another school, or unknown, is dropped", !up.some((u) => u.id === "x1" || u.id === "ghost"));
 ok("a boy on the sheet from another team is marked too, and his name stays", is(candidates(school, null, [{ playerId: "e1", side: "home", name: "Elder Dummy" }], { school: "S", teamCode: "U14A", end: "home", may: { status: true } }).find((u) => u.id === "e1")?.from, "1XI"));
 ok("a sheet boy the roster read does not know is kept, with no team", is(candidates(school, null, [{ playerId: "zz", side: "home", name: "Z Unknown" }], { school: "S", teamCode: "U14A", end: "home", may: { status: true } }).find((u) => u.id === "zz")?.from, null));
-ok("the refusal for an added boy is found by his name, in the list the screen uses", boyNamed("Young Dummy One is 14 on 1 January and cannot play U13A: the limit is 13", up) === "y1");
+ok("the refusal for an added boy is found by his name, in the list the screen uses", boyNamed("Young Dummy One is U14 for 2027 and cannot play U13A", up) === "y1");
 // The match-day walk, 16 Dec 2026: the readiness read answers for each side's own boys, so the picker reads it at
 // either end and no longer says "Availability shows for the home side only for now".
 {
