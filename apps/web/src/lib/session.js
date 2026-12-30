@@ -148,6 +148,24 @@ export async function refreshProfile() {
   return _profile;
 }
 
+/** The stops a session names (db/251), as one word: another school, or another day, is another word. @param {any} p */
+export const stopKeys = (p) => (p?.workStops ?? []).map((/** @type {any} */ w) => `${w.school} ${w.since}`).sort().join("|");
+
+/**
+ * Has his work been stopped at a school since he signed in, or (`lifts`) a stop lifted? Then who he is now; null when
+ * nothing changed. Nothing pushes it to an open page, so App asks as he acts.
+ * @param {boolean} lifts  @returns {Promise<any | null>}
+ */
+export async function stopsChanged(lifts) {
+  const line = signInLine(), had = stopKeys(_profile).split("|");
+  const p = await api("/api/session");
+  if (line !== signInLine() || stopKeys(p) === had.join("|")) return null;
+  if (!lifts && stopKeys(p).split("|").every((k) => !k || had.includes(k))) return null;
+  // The names a first-aider's screen keeps on the phone were that school's.
+  forgetNames();
+  return (_profile = p);
+}
+
 /**
  * Whether this server will accept the development sign-in.
  *
@@ -187,10 +205,7 @@ export function forgetPerson() {
   // own end whether or not that arrives (lib/pushLeave.js).
   leavePush();
   _profile = null;
-  // The names a first-aider's screen keeps for a ground with no signal (lib/firstAid.js).
-  try { for (const k of Object.keys(localStorage)) if (k.startsWith("scrbrd:first-aid:")) localStorage.removeItem(k); } catch { /* no store */ }
-  // And the sides kept for a match this phone was to score (scorer/keptSides.js).
-  void forgetKeptSides();
+  forgetNames();
   resetApi();
   // The module switches too. They are one school's settings, and a shared
   // device that kept them would draw the previous person's menu.
@@ -199,6 +214,12 @@ export function forgetPerson() {
   // And the notices: one person's list and count are nobody else's
   // (lib/notifications.js keys them to the session as well).
   resetNotifications();
+}
+
+/** The names kept for a ground with no signal: a first-aider's screen (lib/firstAid.js), and the sides of a match this phone was to score (scorer/keptSides.js). */
+function forgetNames() {
+  void forgetKeptSides();
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith("scrbrd:first-aid:")) localStorage.removeItem(k); } catch { /* no store */ }
 }
 
 /** The signed-in person, or null. Never an authorization answer. */

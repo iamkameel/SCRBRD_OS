@@ -17,7 +17,7 @@ import { ShotWheel } from "../../scorer/charts.jsx";
 import { useIsMobile } from "../../shell/MobileNav.jsx";
 import { Icon } from "../../ui/icons.jsx";
 import { ErrorBoundary } from "../../ui/ErrorBoundary.jsx";
-import { AnalyticsTab, CommentaryTab, DetailsTab, PartnershipsTab, SummaryTab, summaryIsResult } from "./tabs.jsx";
+import { AnalyticsTab, CommentaryTab, DetailsTab, FallStrip, StandsTab, SummaryTab, summaryIsResult } from "./tabs.jsx";
 import { ScorecardTab } from "./scorecard.jsx";
 import { HeaderScores, StatusLine } from "./scores.jsx";
 import { liveSuperOverLine, matchInningsOf, superOverCommentary } from "../../lib/superOver.js";
@@ -905,9 +905,9 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
             {tab === "summary" ? <SummaryTab {...ctx}/>
               : tab === "captain" && captain ? <CaptainTab {...ctx}/>
               : tab === "coach" && staff ? <CoachTab {...ctx}/>
-              : tab === "scorecard" ? <ScorecardTab {...ctx}/>
+              : tab === "scorecard" ? <ScorecardTab {...ctx} Fall={FallStrip}/>
               : tab === "commentary" ? <CommentaryTab {...ctx}/>
-              : tab === "partnerships" ? <PartnershipsTab {...ctx}/>
+              : tab === "partnerships" ? <StandsTab {...ctx}/>
               : tab === "analytics" ? <AnalyticsTab {...ctx}/>
               : <DetailsTab {...ctx}/>}
           </ErrorBoundary>}

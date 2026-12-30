@@ -17,7 +17,7 @@
  *
  * Pure: the day is an argument.
  */
-import { liveRoles, peopleWithRoles } from "./people.js";
+import { liveRoles, peopleWithRoles, stopLines } from "./people.js";
 
 /**
  * Roles that are not a post at the school: the family's, the pupil's, the
@@ -40,7 +40,7 @@ export function staffFrom(users, assignments, today) {
   return peopleWithRoles(users, assignments, today)
     .map((p) => ({ id: p.id, name: p.name, email: p.email ?? null, school: p.school ?? null, teams: p.teams ?? [],
                    lastSeen: p.lastLogin ?? null, status: p.status,
-                   roles: liveRoles(p).filter((r) => !NOT_STAFF.has(r.role)) }))
+                   stops: stopLines(p), roles: liveRoles(p).filter((r) => !NOT_STAFF.has(r.role)) }))
     .filter((p) => p.roles.length > 0)
     .sort((a, b) => String(a.name).localeCompare(String(b.name)));
 }

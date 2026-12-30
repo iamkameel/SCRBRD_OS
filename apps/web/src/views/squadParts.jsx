@@ -20,6 +20,7 @@ import { D, T } from "../design/tokens.js";
 import { Icon } from "../ui/iconCore.jsx";
 import { ReadState, Skeleton } from "../ui/primitives.jsx";
 import { LoadChip } from "../ui/loadChip.jsx";
+import { Said } from "../ui/said.jsx";
 import { readState } from "../lib/readState.js";
 import { clockWords } from "../lib/corrections.js";
 import { humanDateTime } from "../lib/format.js";
@@ -149,7 +150,7 @@ function BoyRow({ player, answer, group, fixture, mark, injured, figure, keys, s
         <span style={{ flex: 1, minWidth: 0, display: "grid", gap: "2px", overflowWrap: "anywhere" }}>
           <span style={{ ...T.role.body, fontSize: "16px", fontWeight: 600, color: T.content.primary }}>{player.name}{cap}</span>
           {role && <span data-testid={`squad-role-${id}`} style={quiet()}>{role}</span>}
-          <span data-testid={`squad-figure-${id}`} style={quiet()}>{figure}</span>
+          {figure && <span data-testid={`squad-figure-${id}`} style={quiet()}>{figure}</span>}
         </span>
         {st && <span data-testid={`availability-state-${id}`} style={{ ...T.role.body, fontSize: "14px", fontWeight: 600, color: T.content.primary, flex: "0 1 auto", textAlign: "right" }}>{st.label}</span>}
         <Icon name="chevron-down" style={{ transform: open && !asideId ? "none" : "rotate(-90deg)", color: T.content.tertiary, flexShrink: 0, marginTop: "4px" }}/>
@@ -166,10 +167,10 @@ function BoyRow({ player, answer, group, fixture, mark, injured, figure, keys, s
       {injured
         ? <p data-testid={`squad-injured-${id}`} style={{ ...T.role.body, fontSize: "14px", fontWeight: 600, color: T.content.primary, margin: 0 }}>{injured}</p>
         : fixture && keys && <AnswerKeys id={id} name={player.name} answer={answer} onAnswer={onAnswer} disabled={keys === "off"}/>}
-      {said && (
-        <p role={said.ok ? "status" : "alert"} data-testid={`availability-saved-${id}`}
-          style={{ ...quiet(), color: said.ok ? T.content.secondary : T.semantic.criticalText }}>{said.text}</p>
+      {said && !said.ok && (
+        <p role="alert" data-testid={`availability-saved-${id}`} style={{ ...quiet(), color: T.semantic.criticalText }}>{said.text}</p>
       )}
+      <Said text={said?.ok ? said.text : ""} testid={`availability-saved-${id}`} style={{ ...quiet(), color: T.content.secondary }}/>
       {open && panel && <div id={`squad-panel-${id}`}>{panel}</div>}
     </li>
   );

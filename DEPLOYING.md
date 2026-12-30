@@ -6301,7 +6301,7 @@ In this order:
 <!-- ── db/248: people hear back, and an umpire can sign up ── -->
 #### People hear back, and an umpire can sign up (db/248)
 
-`db/248_people_hear_back.sql`. Somebody who asked is told when he is answered: a role he asked for, a pupil's claim, a
+`db/248_people_hear_back.sql` (#611). Pasted on the demo, then production, 30 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. Somebody who asked is told when he is answered: a role he asked for, a pupil's claim, a
 school he asked SCRBRD to add. One notice to him alone, that never says who decided. A yes to somebody who asked to
 umpire puts him on the school's register of officials, with no role: he sees the matches he is put on. Waiting requests
 are asked about daily of somebody who may grant them.
@@ -6318,7 +6318,7 @@ In this order:
 <!-- ── db/249: the switch for a pupil's own request ── -->
 #### The switch for a pupil's own request (db/249)
 
-`db/249_pupil_files_himself.sql`. One row in `feature_flag`: "Pupils ask for their own sign-in", on by default, so nothing
+`db/249_pupil_files_himself.sql` (#611). Pasted on the demo, then production, 30 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row. One row in `feature_flag`: "Pupils ask for their own sign-in", on by default, so nothing
 changes when it is pasted.
 
 - **On,** a pupil under 18 may tell his school who he is, as now. **Off,** a parent starts it: the server refuses his request
@@ -6337,10 +6337,30 @@ In this order:
    reads as off.
 <!-- ── end db/249 ── -->
 
+<!-- ── db/250: a coach looks up a boy at his school ── -->
+#### A coach looks up a boy at his school (db/250)
+
+`db/250_coach_looks_up_a_boy.sql` (#612). Pasted on the demo, then production, 30 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **Any coach at a boy's school can look him up:** his match figures as his own side's coach reads them, and where each skill
+  stands with its day, on one page (Kameel, 29 Dec 2026). No note, target, injury, load, conduct or contact.
+- One capability more, `player.lookup.read`, held by the coach alone, and one function that asks it, `coach_lookup()`. No
+  table, column or policy changes, and nobody else reads more or less than before.
+- Every look is logged against the boy at his school. The app that is live goes on working.
+- It needs nothing of db/248 or db/249.
+- Its proof is db/99 §229, and the walk `browser-coach-lookup`.
+
+In this order:
+
+1. **Paste it after db/249, as the schema owner, as one transaction.** It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists it.
+3. **The web app.** Before the API it would say his figures could not be read; nothing else changes.
+<!-- ── end db/250 ── -->
+
 <!-- ── db/251: the safeguarding officer can stop an adult's work ── -->
 #### The safeguarding officer can stop an adult's work (db/251)
 
-`db/251_officer_stops_an_adult.sql`. The school's safeguarding officer, or the province's where the matter is held there,
+`db/251_officer_stops_an_adult.sql`. Not pasted yet. The school's safeguarding officer, or the province's where the matter is held there,
 can stop an adult working at that school, and lift it with a note (`docs/design/SAFEGUARDING_DSO.md` §5).
 
 - **From the next request on** nothing he holds at that school counts, and nothing new can be given him there. His own

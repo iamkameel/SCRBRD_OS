@@ -2,7 +2,7 @@
 
 Design by Fable, 28 Dec 2026. Kameel, the same day: "Yes" to building it, the invite page first; "Scrbrd little details look great." Paths are under `apps/web/src`.
 
-Built: set 2's invite page and empty pages (with this document). Set 1 is being built. Sets 3 to 5 are not started. Section 7: question 1 follows the recommendation, question 3 likewise, question 2 is open.
+Built: set 2's invite page and empty pages (#606, commit 8b525f57), set 1 (#607, commit 99606e54), and of set 5 the picture bands (#602, #608, #610) and the empty pages (#606). Sets 3 and 4 are not built yet. Section 7: question 1 follows the recommendation, question 3 likewise, question 2 is open.
 
 ## 1. The idea
 

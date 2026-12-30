@@ -35,7 +35,7 @@ import { holdsAsHeld } from "./lib/held.js";
 import { scorerLanding } from "./lib/scorerLanding.js";
 import { padOpenOf } from "./lib/padOpen.js";
 import { clearSession, holdsAnyMatch, loadSession, saveSession } from "./lib/persist.js";
-import { forgetPerson, profile, signOut, refreshProfile, resumeHere } from "./lib/session.js";
+import { forgetPerson, profile, signOut, refreshProfile, resumeHere, stopKeys, stopsChanged } from "./lib/session.js";
 import { openPhoneNext, stepSignedOut, whoIsAsked } from "./lib/secondStep.js";
 import { primaryRole } from "./lib/primaryRole.js";
 import { ErrorBoundary } from "./ui/ErrorBoundary.jsx";
@@ -132,6 +132,7 @@ const PupilMe           = view(() => import("./views/family/pupil.jsx"),      "P
 // person could notice. The sign-in page stays static: it is the first paint.
 // The older role-tile sign-up (OnboardingFlow) is retired (EXPERIENCE_PASS
 // Q13, 13 Nov 2026): one door, Google or a code, then the no-school home.
+const StoppedWork      = view(() => import("./auth/StoppedWork.jsx"),        "StoppedWork");
 const NoSchool         = view(() => import("./auth/NoSchool.jsx"),           "NoSchool");
 // A team's invite link (/j/<token>, INVITE_LINKS.md): the signed-out page that names the school and the side.
 const JoinLink         = view(() => import("./auth/JoinLink.jsx"),           "JoinLink");
@@ -210,6 +211,11 @@ function OffPageGuard({ page, home, onNav }) {
   useEffect(() => { if (off) onNav(home); }, [off, home, onNav]);
   return null;
 }
+
+/** He has read, on this phone, that his work at a school is stopped (db/251), and carried on to what he still has. */
+const stopMark = (/** @type {any} */ p) => `${p?.user?.id} ${stopKeys(p)}`;
+const stopRead = (/** @type {any} */ p) => { try { return localStorage.getItem("scrbrd:stop-read") === stopMark(p); } catch { return false; } };
+const readStop = (/** @type {any} */ p) => { try { localStorage.setItem("scrbrd:stop-read", stopMark(p)); } catch { /* said again next time */ } };
 
 /** The address's two events (lib/route.js), and whether it is a fixture's own page (/app/matches/:id…). */
 const onAddress = (/** @type {() => void} */ fn) => {
@@ -342,6 +348,10 @@ export default function SCRBRD_OS() {
   const [ended, setEnded] = useState(false);
   const [sitting, setSitting] = useState(0);
   const coverFor = useRef(/** @type {string | null} */ (null));
+  // His work at a school is stopped (db/251): the session that says so, over everything until he has read it, and for
+  // good where he holds nothing else. `pad`: it closed a match he was scoring.
+  const [stopped, setStopped] = useState(/** @type {{ p: any, pad: boolean } | null} */ (null));
+  const lookedAt = useRef(0);
   // A phone kept signed in, opened again (lib/deviceKey.js): its key is asking for the person's screens. "asking", or
   // why there is no answer yet. The pad is drawn over it and waits for none of it.
   const [opening, setOpening] = useState(/** @type {false | "asking" | "signal" | "server"} */ (() => (keyKept() && !inDemo() ? "asking" : false)));
@@ -393,16 +403,20 @@ export default function SCRBRD_OS() {
   const handleLogin = (r, n, p) => {
     // Signed in again over a page whose time ran out: the same person's is as he left it. Anybody else's never is.
     const kept = coverFor.current;
+    const stop = !!p?.workStops?.length && (!p.assignments.length || !stopRead(p));
     coverFor.current = null; setEnded(false);
     if (kept && p?.user?.id === kept) {
       setCovered(false); carryOn();
       const held = (p.assignments ?? []).map((/** @type {any} */ a) => a.role);
-      if (!loginForPad && (appState === "pending" ? !held.length : held.includes(role))) { setUserName(n || userName); return; }
+      if (!stop && !loginForPad && (appState === "pending" ? !held.length : held.includes(role))) { setUserName(n || userName); return; }
     } else if (kept) { setCovered(false); throwPageAway(); resetFeatures(); resetSports(); resetNotifications(); }
     if (!signedIn()) choseDemo();
     if (padLeft) { setPadLeft(false); setPadDirect(false); setScorerOpen(false); setScorerResume(null); setScorerMatchId(null); setScorerPractice(false); setScorerEntry(null); }
     if (followAsk && signedIn()) askFollow(followAsk);
     setFollowAsk(null); dropFollowAsk();
+    lookedAt.current = Date.now();
+    setStopped(stop ? { p, pad: scorerOpen } : null);
+    if (stop) { setScorerOpen(false); setScorerResume(null); setScorerMatchId(null); setScorerPractice(false); setScorerEntry(null); setLoginForPad(false); }
     // Signed in with nothing: an account whose requests are still with the
     // school. No role, no shell; the requests, and a way out.
     if (p && Array.isArray(p.assignments) && p.assignments.length === 0) {
@@ -461,6 +475,26 @@ export default function SCRBRD_OS() {
     window.addEventListener("online", again); document.addEventListener("visibilitychange", again);
     return () => { clearInterval(every); window.removeEventListener("online", again); document.removeEventListener("visibilitychange", again); };
   }, [opening]);
+
+  // His work stopped while his page was open, or a stop lifted while he waits on the page that says so. Nothing pushes
+  // it to a phone, so it is asked as he acts: a tap, the page back in front, and at once when the server refuses him.
+  const lookAgain = useRef(/** @type {(gap: number) => Promise<boolean>} */ (async () => false));
+  lookAgain.current = async (gap) => {
+    if (!signedIn() || covered || appState === "login" || Date.now() - lookedAt.current < gap) return false;
+    lookedAt.current = Date.now();
+    const p = await stopsChanged(!!stopped);
+    if (!p) return false;
+    // Nothing of that school's stays on the page, or behind it.
+    throwPageAway();
+    handleLogin(primaryRole(p), p.user?.name || userName, p);
+    return true;
+  };
+  useEffect(() => {
+    const look = (/** @type {number} */ gap) => { if (document.visibilityState !== "hidden") lookAgain.current(gap).catch(() => {}); };
+    const refused = () => look(8_000), act = () => look(20_000);
+    window.addEventListener("scrbrd:refused", refused); document.addEventListener("click", act); document.addEventListener("visibilitychange", act);
+    return () => { window.removeEventListener("scrbrd:refused", refused); document.removeEventListener("click", act); document.removeEventListener("visibilitychange", act); };
+  }, []);
 
   // The staff register granted a role while the person sat on the school-less
   // screen (POST /api/join/register-claim): ask who they are again and enter
@@ -935,8 +969,8 @@ export default function SCRBRD_OS() {
   // fact about data the reader may not have.
   // A "Needs you" row that names one thing on the screen it opens (lib/fixNote.js): brought into view once drawn.
   useFix(page);
-  const { unread: unreadCounted } = useNotifications(role);
-  const unreadCount = unreadCounted ?? 0;
+  // Null while uncounted, so a badge can tell a first count from a number that changed.
+  const { unread: unreadCount } = useNotifications(role);
   // Invitations to leagues waiting for this person's answer. The API writes no
   // notification for one yet, so the navigation says so (lib/invitations.js).
   const invitesWaiting = useWaitingInvitations(`${appState}:${role}:${page}`);
@@ -1018,6 +1052,17 @@ export default function SCRBRD_OS() {
             }}/>
         </Suspense>
       </div>
+    </>
+  );
+
+  // His work here is stopped: said before any of his screens, and before "you have no school yet".
+  if (stopped && signedIn() && appState !== "login") return (
+    <><style>{GLOBAL_CSS}</style>
+      <Suspense fallback={<Loading what="your account"/>}>
+        <StoppedWork key={sitting} session={stopped.p} pad={stopped.pad} onSignOut={() => handleSignOut()} onAgain={() => lookAgain.current(0)}
+          onCarryOn={() => { const p = stopped.p; readStop(p); handleLogin(primaryRole(p), p.user?.name || userName, p); }}/>
+      </Suspense>
+      {covered && <SignInCover onLogin={handleLogin}/>}
     </>
   );
 

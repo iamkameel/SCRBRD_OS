@@ -577,6 +577,16 @@ try {
     const tm = await devToken("mate@example.invalid");
     ok("B2: a team-mate pupil (mate@, `player` on the 1st XI) reads none of his innings", !!tm && (await readRows(tm, `innings_by_season?playerId=${PILLAY}`)).length === 0);
   }
+  {
+    // Kameel, 28 Dec 2026: his highest scores, on his own Career tab; what there is, no empty row, no word of a rank.
+    await tid(s.page, "passport-tab-career").click({ timeout: 4000 }).catch(() => {});
+    await tid(s.page, "passport-top-scores-row").first().waitFor({ timeout: 20000 }).catch(() => {});
+    const want = (await readRows(await devToken("pillay@example.invalid"), `innings_by_season?playerId=${PILLAY}`)).map((r) => Number(r.runs)).sort((a, b) => b - a).slice(0, 5);
+    const got = await tid(s.page, "passport-top-scores-row").evaluateAll((els) => els.map((e) => Number(e.getAttribute("data-runs"))));
+    const said = await inner(s.page, "passport-top-scores-card");
+    ok("his Career tab lists his highest scores, highest first, and only as many as he has", got.length > 0 && got.join() === want.join(), `${got.join()} want ${want.join()}`);
+    ok("...with no team-mate named and no rank", !/Whitfield|Bekker|Naidoo|Cele/.test(said) && !/\b(rank|best|worst|1st|2nd)\b/i.test(said.replace(/1st XI/gi, "")), said.slice(0, 300));
+  }
   await tid(s.page, "passport-tab-wheel").click({ timeout: 4000 }).catch(() => {});
   await afterReads(s.page, 1500);
   ok("the Wheel tab draws his own wheel (SCRBRD-102)", await tid(s.page, "career-wagon-wheel").count() === 1);

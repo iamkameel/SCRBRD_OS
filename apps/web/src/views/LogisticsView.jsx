@@ -169,7 +169,7 @@ function LogisticsView({ role, section = null, onNav }) {
                           <Avatar name={driver?.name??trip.driverName??"?"} size={32} color={D.lime}/>
                           <div>
                             <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:600,color:D.textPrimary}}>
-                              {driver?.name??trip.driverName??(trip.driverId?"A driver is named, and his name isn't shown to this account":"No driver named yet")}
+                              {driver?.name??trip.driverName??(trip.driverId?"A driver is named, and his name isn't shown to this account":["under_way","arrived"].includes(trip.state)?"Nobody is down as its driver":"No driver named yet")}
                             </div>
                             {/* On the road, his number is on the trip for whoever runs transport (db/251), to be rung. */}
                             {trip.driverPhone

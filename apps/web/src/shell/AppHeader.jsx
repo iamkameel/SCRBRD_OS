@@ -1,6 +1,7 @@
 import { isCovered } from "../lib/secondStep.js";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { NAV_META, ROLES } from "../design/roles.js";
+import { useTurn } from "../ui/said.jsx";
 import { D, T } from "../design/tokens.js";
 import { useNotifications } from "../lib/notifications.js";
 import { Icon } from "../ui/icons.jsx";
@@ -39,6 +40,7 @@ function AppHeader({ role, persona = null, wide = false, demo = false, home, onN
   // from the one store every badge reads. Null while uncounted: no badge rather than a number nobody counted.
   const { unread: counted, list: notices } = useNotifications(role);
   const unread = counted ?? 0;
+  const bell = useTurn(counted);   // turns when the number changes while you watch, never on first load
   // Notices the second sign-in step keeps back: said, never counted here.
   const kept = isCovered(notices) ? ". Some are locked" : "";
   const [searchOpen, setSearchOpen] = useState(false);
@@ -112,8 +114,9 @@ function AppHeader({ role, persona = null, wide = false, demo = false, home, onN
           style={{ ...quiet(active === bellTo), position: "relative", fontSize: "18px" }}>
           <Icon name="bell"/>
           {kept && <span data-testid="topbar-alerts-locked" aria-hidden="true" style={{ position: "absolute", bottom: "4px", right: "4px", display: "inline-flex", fontSize: "12px", color: T.content.primary }}><Icon name="lock" size="12px"/></span>}
-          {unread > 0 && <span data-testid="topbar-alerts-badge" aria-hidden="true" style={{ position: "absolute", top: "2px", right: 0, background: T.semantic.critical, color: T.surface.canvas, borderRadius: D.pill, padding: "0 4px", fontFamily: D.mono, fontSize: "12px", lineHeight: 1.25, fontWeight: 700, minWidth: "16px", textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{unread}</span>}
+          {unread > 0 && <span key={bell.n} className={bell.on ? "os-board-flip" : undefined} onAnimationEnd={bell.done} data-testid="topbar-alerts-badge" aria-hidden="true" style={{ position: "absolute", top: "2px", right: 0, background: T.semantic.critical, color: T.surface.canvas, borderRadius: D.pill, padding: "0 4px", fontFamily: D.mono, fontSize: "12px", lineHeight: 1.25, fontWeight: 700, minWidth: "16px", textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{unread}</span>}
         </button>
+        <span role="status" className="sr-only" data-testid="topbar-alerts-said">{bell.n > 0 && unread > 0 ? `${unread} unread` : ""}</span>
 
         {/* Raise a concern, on a laptop: everybody's, in words on one line beside its icon. On a phone it is the Menu's
             first line. It carries no mark: whether any concern exists is said by nothing here (Q7; SAFEGUARDING_DSO §1

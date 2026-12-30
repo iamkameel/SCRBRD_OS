@@ -41,6 +41,7 @@ import { honourWords, isSealed, isWithdrawn, provenanceOf, seasonOnce } from "..
 import { PersonalBests } from "./bests.jsx";
 import { BoardsAt } from "./boards.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
+import { TopScores } from "../topscores.jsx";
 import { RecordBoards } from "../records.jsx";
 import { basisWords, childRate } from "../../lib/compare.js";
 import { figureStates, rateWords, seasonLine } from "../../lib/figureWords.js";
@@ -393,6 +394,8 @@ function CareerTab({ me, role, career, careerRead, onRetry }) {
           </dl>
         ) : <NoneOr read={careerRead} what="your career" none="No innings yet. Your first one will show here." onRetry={onRetry} testid="passport-career-none"/>}
       </Card>
+      <TopScores role={role} playerId={me.id} testid="passport-top-scores"
+        frame={(title, body) => <Card label={title} testid="passport-top-scores-card">{body}</Card>}/>
       <DismissalMethodCard title="How you're out" testId="passport-how-out" color={T.sport.batting} live={breakdown}
         playerId={me.id} side="batting" emptyMessage="You have not been out yet."/>
       <DismissalMethodCard title="How you take wickets" testId="passport-how-wickets" color={T.sport.bowling} live={breakdown}

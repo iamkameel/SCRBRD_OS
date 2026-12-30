@@ -1,5 +1,10 @@
 # What television's cricket graphics teach SCRBRD
 
+**Status, 30 Dec 2026:** built in part. The pad asks the shot, the bat and the runs apart, and every scoreboard draws
+the over and the state of the match one way (#592, commit 870c6be6, db/246); the last ball is put right on the pad
+(#593, commit 432f2ea2); the cards, the innings break and the after-result screens are built (#594, commit f29502e0).
+What §7 names as not built stays not built.
+
 Kameel, 27 December 2026, with thirteen photographs of one Test on television: "I want you to understand some of the
 different tv graphics that appear in cricket. How the ui works. Smart dynamic areas that change info. This is meant for
 the betterment of scrbrd." Stills only: how a thing moves is guessed from two frames of it. No broadcaster's or

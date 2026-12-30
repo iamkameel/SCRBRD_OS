@@ -9,6 +9,7 @@ import { api } from "../lib/api.js";
 import { holdsCapability } from "../rbac/index.js";
 import { reachesEverySchool, schoolsWhere } from "../lib/session.js";
 import { FORM_ON_FILE, formReady } from "../lib/ownSignin.js";
+import { NOT_AT_PRESENT } from "../lib/workStop.js";
 
 // ══════════════════════════════════════════════════════
 //  ENROLMENT, SHARED
@@ -46,6 +47,7 @@ export const GUARDIAN_NO_CODE = "A parent or guardian signs in with their own Go
 export const ENROL_MESSAGE = {
   get second_step_needed() { return lockedAct(); },
   not_permitted: "You may not do that here. Either you cannot open accounts at this school, or that role is not one you may grant.",
+  not_at_present: NOT_AT_PRESENT,
   email_invalid: "That email address is not a valid one.",
   name_required: "A full name is needed.",
   school_required: "Choose the school this account is opened at.",

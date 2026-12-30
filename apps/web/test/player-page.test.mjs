@@ -111,5 +111,22 @@ group("Rendered: the page and the panel");
   ok("...which name nobody and say nothing of whether he exists", !/\b(player|boy|his|he)\b/i.test(cant.replace(/<[^>]+>/g, " ")), cant.replace(/<[^>]+>/g, " "));
 }
 
+group("Who opens the short page: a coach of another side at his school (db/250)");
+{
+  const { onlyLooksUp } = await import("../src/lib/held.js");
+  const boy = { id: "b1", school: "kloof", team: "U15A" };
+  const as = (...a) => onlyLooksUp(boy, a);
+  const coach = (o = {}) => ({ role: "coach", school: "kloof", team: "1XI", ...o });
+  ok("the 1XI's coach at his school", as(coach()) === true);
+  ok("...not his own side's coach, nor one who coaches both", !as(coach({ team: "U15A" })) && !as(coach(), coach({ team: "U15A" })));
+  ok("...not another school's, nor one there for a single match, nor one named to other boys",
+    !as(coach({ school: "far" })) && !as(coach({ fixture: "m1" })) && !as(coach({ subjects: ["b2"] })));
+  ok("...not a coach who is his parent, or who also directs sport: they open the full page",
+    !as(coach(), { role: "guardian", school: "kloof", subjects: ["b1"], liveSubjects: ["b1"] }) && !as(coach(), { role: "directorofsport", school: "kloof" }));
+  ok("...and a coach who is another boy's parent still only looks him up", as(coach(), { role: "guardian", school: "kloof", subjects: ["b2"], liveSubjects: ["b2"] }) === true);
+  ok("no other role has the door, and a boy on no side has none",
+    ["assistantcoach", "teammanager", "fitness", "scorer", "player"].every((role) => !as({ role, school: "kloof", team: "1XI" })) && !onlyLooksUp({ ...boy, team: null }, [coach()]) && !as());
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

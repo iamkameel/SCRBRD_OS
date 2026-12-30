@@ -263,8 +263,10 @@ try {
   const medic = await open(MEDIC, PHONE);
   await yourPhone(medic.page); await press(medic.page, "phone-set-up");
   const first = await digitsOn(medic.page);
-  await press(medic.page, "phone-new-digits"); await medic.page.waitForTimeout(800);
-  const second = await digitsOn(medic.page);
+  await press(medic.page, "phone-new-digits");
+  // The touch and two answers from the server: as long as they take, not a fixed wait.
+  let second = first;
+  for (let i = 0; i < 50 && (second === first || second.length !== 6); i++) { await medic.page.waitForTimeout(200); second = await digitsOn(medic.page); }
   ok("Show new digits: one press, one touch, a new number", second.length === 6 && second !== first, `${first} ${second} ${await words(medic.page, "phone-said")}`);
   ok("the medic confirms nobody", (await tid(medic.page, "phones-waiting").count()) === 0);
   await press(head.page, "phones-again");

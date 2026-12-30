@@ -8,7 +8,6 @@ import { rowRate } from "../lib/compare.js";
 import { Avatar, Badge, Btn, Card, Input, Modal, ReadState, Select } from "../ui/primitives.jsx";
 import { PageBand } from "../ui/pageBand.jsx";
 import { OverallRadar } from "../ui/overallRadar.jsx";
-import { SegmentedControl } from "../ui/data.jsx";
 import { readLive, useLive, usePlayersWithCareerState, useSkills } from "../lib/live.js";
 import { LOAD_NEEDS_STATUS, SQUAD_LOAD_ELSEWHERE, mayReadLoad, mayReadStatus, restrictedWords, sideLoadMarks, squadLoadView, statusKnown } from "../lib/loadChip.js";
 import { cockpitGate } from "../lib/cockpit.js";
@@ -26,11 +25,13 @@ import { injuredLine } from "../lib/injury.js";
 import { requestCoach } from "../lib/cockpitNav.js";
 import { requestFamilyRow } from "../lib/familyNav.js";
 import { roleWords, rowExtras, seesStatusTier, squadBoard } from "../lib/squadAnswers.js";
-import { heldTeams, holdsAsHeld, holdsForPlayer } from "../lib/held.js";
+import { heldTeams, holdsAsHeld, holdsForPlayer, onlyLooksUp } from "../lib/held.js";
+import { roleColor, roleWord } from "../lib/playingRole.js";
 import { pickTeam, teamsOf } from "../lib/teamContext.js";
 import { PlayerAvailability, useUpcoming } from "./availability.jsx";
 import { SidesList } from "./sidesList.jsx";
 import { SideSwitch, SideWithFixture, SideWithoutFixture } from "./squadParts.jsx";
+import { HandFields } from "./handFields.jsx";
 import { EditProfile, mayCorrectBirthday, mayEditProfile } from "./playeredit.jsx";
 import { LeftTheSchool } from "./playerleave.jsx";
 import { useMedia } from "../ui/useMedia.js";
@@ -41,6 +42,7 @@ import { ColoursPanel } from "./colours.jsx";
 const InvitePanel = lazy(() => import("./inviteLinks.jsx").then((m) => ({ default: m.InvitePanel })));
 // Squad at a desk (Stitch slice 28): his page's 320 panel (slice 24c), the same chunk Players draws.
 const PlayerPage = lazy(() => import("./profiles/player.jsx"));
+const LookupDoor = lazy(() => import("./profiles/lookup.jsx").then((m) => ({ default: m.LookupDoor })));
 import { clearAnswers, peekAnswers } from "../lib/cockpitNav.js";
 import { NO_NUMBER, numberBody, numberSaid, readTyped } from "../lib/identityNumber.js";
 import { NumberFields, NumberSaid, useNumbers } from "./identitynumber.jsx";
@@ -204,7 +206,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   const [act, setAct]             = useState(null);
   const [addModal, setAddModal]   = useState(false);
   const [np, setNp] = useState({ fullName:"", teamCode:"", playingRole:"batter",
-    battingStyle:"R", bowlingArm:"", bowlingStyle:"", squadNo:"", born:"", ...NO_NUMBER });
+    battingStyle:"", bowlingArm:"", bowlingStyle:"", squadNo:"", born:"", ...NO_NUMBER });
   const [npNumber, setNpNumber] = useState(/** @type {ReturnType<typeof numberSaid>} */ (null));
   const [npSaid, setNpSaid] = useState("");
   const [npSame, setNpSame] = useState(/** @type {ReturnType<typeof sameNameSaid>} */ (null));
@@ -251,12 +253,6 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   // not reach it.
   const canEdit = holdsCapability(role, "player.profile.manage");
 
-  // playing_role's real vocabulary — 'batter'/'bowler'/'allrounder'/'keeper',
-  // the same CHECK constraint enforces on the table. This compared against
-  // 'BAT'/'BOWL'/'ALL' instead, which no live row has ever held, so every
-  // badge and avatar on this screen has always rendered amber — the
-  // fall-through case — regardless of what a player actually plays as.
-  const roleColor = r => r==="batter"?D.sky:r==="bowler"?D.violet:r==="allrounder"?D.emerald:D.amber;
 
   // ── Add Player: age, once a date of birth is on the form ──────────
   // The rule the team sheet enforces (teams.mjs, db/240), for the season in
@@ -292,11 +288,16 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   const squadClash = np.squadNo !== "" && PLAYERS.find(
     (p) => p.team === npTeam && String(p.squadNo ?? "") === String(np.squadNo) && p.squadNo != null);
 
-  const showBowling = np.playingRole === "bowler" || np.playingRole === "allrounder";
   // The boy's panel, opened from his row and drawn under it (until slice 24 gives him a page).
   // The demo's boys carry an age; a boy on record carries his date of birth, where the reader may read it.
   const age = selected?.age ?? ageOn(selected?.born);
-  const panel = selected ? (
+  // A boy of another side of the coach's school (db/250): who he is, and the one door to his figures and ratings.
+  const lookup = selected && onlyLooksUp(selected) ? (
+    <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading…"}} compact/>}>
+      <LookupDoor player={selected} onOpen={onOpenPlayer ? ()=>onOpenPlayer(selected.id) : null} onClose={()=>setSelectedId(null)}/>
+    </Suspense>
+  ) : null;
+  const panel = lookup ?? (selected ? (
           <Card sx={{padding:"16px"}} data-testid="squad-panel">
             <div style={{display:"flex",justifyContent:"space-between",marginBottom:"14px"}}>
               <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
@@ -309,11 +310,11 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
               <button type="button" onClick={()=>setSelected(null)} aria-label={`Close ${selected.name}'s panel`} data-testid="squad-panel-close" className="pressBtn" style={{background:"none",border:"none",cursor:"pointer",color:D.textMuted,fontSize:"16px",minWidth:"44px",minHeight:"44px",margin:"-10px -10px 0 0"}}>✕</button>
             </div>
             <div style={{display:"flex",gap:"5px",flexWrap:"wrap",marginBottom:"14px"}}>
-              <Badge color={roleColor(selected.role)}>{selected.role}</Badge>
+              {roleWord(selected.role)&&<Badge color={roleColor(selected.role)}>{roleWord(selected.role)}</Badge>}
               {/* No fitness word: player.fitness moves only on an injury's review (db/111), not when one is recorded, so
                   beside the row's "Injured · back …" it could say "Fit". The row's status line is the one kept (slice 28). */}
-              <Badge color={selected.batHand==="L"?D.amber:D.sky}>{selected.batHand}HB</Badge>
-              <Badge color={selected.bowlArm==="L"?D.violet:D.emerald}>{selected.bowlArm==="L"?"LA":"RA"}{selected.bowlStyle}</Badge>
+              <Badge color={selected.batHand==="L"?D.amber:D.sky}>{selected.batHand?`${selected.batHand}HB`:"Hand not known yet"}</Badge>
+              {selected.bowlArm&&<Badge color={selected.bowlArm==="L"?D.violet:D.emerald}>{selected.bowlArm==="L"?"LA":"RA"}{selected.bowlStyle}</Badge>}
             </div>
             <div style={{marginBottom:"14px"}}>
               <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",marginBottom:"8px"}}>SEASON STATS</div>
@@ -385,7 +386,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
               );
             })()}
           </Card>
-  ) : null;
+  ) : null);
 
   // ── Slice 20: the side first, then its next fixture's answers, then the boys ──
   // The sides he holds lead the switch; the others are under "Other sides" (Q16).
@@ -411,6 +412,8 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   };
   const rowProps = (p, answer, group) => ({
     player: p, answer, group, ...rowExtras(p, { statusTier: seesFitness, loadOn, mark: rowMark(p), injured, careerFailed }),
+    // A boy he only looks up: this read holds none of his side's matches, so "No innings yet" would be untrue.
+    ...(onlyLooksUp(p) ? { figure: null } : {}),
     open: selected?.id === p.id,
     onOpen: () => { setSelected(selected?.id === p.id ? null : p); setAct(null); },
     panel: !desk && selected?.id === p.id ? panel : null, asideId: desk ? "squad-desk-panel" : null,
@@ -475,7 +478,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   const deskAside = (
     <div id="squad-desk-panel" data-testid="squad-desk-panel" style={{position:"sticky",top:T.space.lg,alignSelf:"start",minWidth:0,
       maxHeight:`calc(100vh - 2 * ${T.space.lg})`,overflowY:"auto",overscrollBehavior:"contain"}}>
-      {selected ? (
+      {lookup ?? (selected ? (
         <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading his page…"}} compact/>}>
           <PlayerPage key={selected.id} player={selected} role={role} form="panel"
             skills={SKILLS_MATRIX[selected.id] ?? null} skillsRead={skillsRead} mayReadSkills={holdsForPlayer(role,"player.development.read",selected.id)} onRetrySkills={retryRoster}
@@ -488,7 +491,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
       ) : team&&!sideEmpty&&(
         <p data-testid="squad-desk-none" style={{...T.role.body,fontSize:"14px",color:T.content.secondary,margin:0,padding:T.space.lg,
           border:`1px dashed ${T.line.normal}`,borderRadius:T.radius.lg}}>Choose a boy to see his page here.</p>
-      )}
+      ))}
     </div>
   );
 
@@ -498,16 +501,16 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
       const his = await api("/api/players", { method:"POST", body:{
         schoolId: np.schoolId || addSchools[0]?.id,
         fullName: np.fullName, teamCode: npTeam, squadNo: np.squadNo || null,
-        playingRole: np.playingRole, battingStyle: np.battingStyle,
-        bowlingArm: showBowling ? (np.bowlingArm || null) : null,
-        bowlingStyle: showBowling ? (np.bowlingStyle || null) : null,
+        playingRole: np.playingRole, battingStyle: np.battingStyle || null,
+        bowlingArm: np.bowlingArm || null,
+        bowlingStyle: np.bowlingStyle || null,
         born: np.born || null,
         ...numberBody(np),
         ...(differentBoy ? { differentBoy } : {}),
       }});
       setAddModal(false);
       if (his?.id && listsFamiliesAt(his.schoolId)) setAdded({ id: his.id, name: his.fullName, team: his.teamCode ?? null, school: his.schoolId });
-      setNp({ fullName:"", teamCode:"", playingRole:"batter", battingStyle:"R",
+      setNp({ fullName:"", teamCode:"", playingRole:"batter", battingStyle:"",
         bowlingArm:"", bowlingStyle:"", squadNo:"", born:"", ...NO_NUMBER });
       setRosterNonce(x=>x+1);
     } catch (e) {
@@ -595,7 +598,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
                 {npGroup!=null&&` · ${npGroup > 16 ? "open" : `U${Math.max(9, npGroup)}`}`}
                 {/* His role in words, as his row will say it (slice 20). */}
                 {` · ${roleWords({ role: np.playingRole, batHand: np.battingStyle,
-                  bowlArm: showBowling ? np.bowlingArm : null, bowlStyle: showBowling ? np.bowlingStyle : null }) ?? np.playingRole}`}
+                  bowlArm: np.bowlingArm, bowlStyle: np.bowlingStyle }) ?? np.playingRole}`}
               </div>
             </div>
           </div>
@@ -662,29 +665,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
           <Select label="Playing Role" value={np.playingRole} onChange={(v)=>setNp(n=>({...n,playingRole:v}))}
             options={[{value:"batter",label:"Batter"},{value:"bowler",label:"Bowler"},{value:"allrounder",label:"Allrounder"},{value:"keeper",label:"Keeper"}]}/>
 
-          <div style={{marginBottom:"14px"}}>
-            <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",textTransform:"uppercase",marginBottom:"6px"}}>Batting Hand</div>
-            <SegmentedControl label="Batting hand" value={np.battingStyle} onChange={(v)=>setNp(n=>({...n,battingStyle:v}))}
-              options={[{value:"R",label:"Right"},{value:"L",label:"Left"}]}/>
-          </div>
-
-          {/* Progressive disclosure: a batter or keeper has no bowling arm to
-              give, and asking for one is a field to skip past rather than a
-              fact captured. It reappears the moment the role says otherwise. */}
-          {showBowling&&(
-            <div style={{display:"grid",gridTemplateColumns:"var(--g-2,1fr 1fr)",gap:"12px",marginBottom:"14px"}}>
-              <div>
-                <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",textTransform:"uppercase",marginBottom:"6px"}}>Bowling Arm</div>
-                <SegmentedControl label="Bowling arm" value={np.bowlingArm} onChange={(v)=>setNp(n=>({...n,bowlingArm:v}))}
-                  options={[{value:"R",label:"Right"},{value:"L",label:"Left"}]}/>
-              </div>
-              <div>
-                <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",textTransform:"uppercase",marginBottom:"6px"}}>Pace / Spin</div>
-                <SegmentedControl label="Bowling pace or spin" value={np.bowlingStyle} onChange={(v)=>setNp(n=>({...n,bowlingStyle:v}))}
-                  options={[{value:"F",label:"Fast"},{value:"M",label:"Medium"},{value:"S",label:"Spin"}]}/>
-              </div>
-            </div>
-          )}
+          <HandFields value={np} onChange={setNp} testid="add-player-hand"/>
 
           <NumberSaid said={npNumber} school={np.schoolId || addSchools[0]?.id}/>
           {npSame&&<SameName said={npSame} onDifferent={()=>addPlayer(true)}/>}

@@ -1,6 +1,6 @@
 # Team invite links and QR codes
 
-**Status:** decided. Kameel accepted all four questions as recommended on 11 Dec 2026 at 14:09 SAST, on the board: "Accept all four as recommended". Written 11 Dec 2026 (Opus). The back end is built (db/196, `services/api/write/team-invite-api.mjs`); the share screen and QR are next (Sonnet, §10).
+**Status:** decided. Kameel accepted all four questions as recommended on 11 Dec 2026 at 14:09 SAST, on the board: "Accept all four as recommended". Written 11 Dec 2026 (Opus). The back end is built (db/196, `services/api/write/team-invite-api.mjs`), and so are the share screen, the QR code and the join page (commit 5fb7f9fc). The invite page has the front door's look (#606, commit 8b525f57). From 2 December a new link runs through the season to come (#590, commit c750753b, db/244).
 **Builds on:** `SCRBRD-140_signup_and_school_linking.md` §5–§6, db/81, db/92, db/168, db/169, db/174, `docs/policy/PUBLIC_DATA.md`.
 
 **Decided (Kameel, 11 Dec 2026):**

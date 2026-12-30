@@ -41,6 +41,15 @@ export async function pickFixtureSide(scope, which, { school, ageGroup, team }) 
   }
 }
 
+/**
+ * The ground is asked: nothing is chosen at first, and "Not known yet" is a choice of its own.
+ * @param {import("playwright-core").Page | import("playwright-core").Locator} scope
+ * @param {string} [label]
+ */
+export async function pickGround(scope, label = "Not known yet") {
+  try { await scope.locator('[data-testid="fixture-ground"]').selectOption({ label }, { timeout: 6000 }); return true; } catch { return false; }
+}
+
 /** Today, by South Africa's day, at this time there: an instant. A walk's match is played on the day it runs, or the app says its day has passed (lib/matchDay.js). */
 const saTodayAt = (/** @type {string} */ hhmm) => `${new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10)}T${hhmm}:00+02:00`;
 /** With no time asked for: ten o'clock, or in the small hours soon enough for its pad to be open (30 minutes before; db/253). @param {string} [hhmm] */

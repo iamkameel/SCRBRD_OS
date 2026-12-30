@@ -4,6 +4,7 @@ import { Btn, Card, Input } from "../../ui/primitives.jsx";
 import { api } from "../../lib/api.js";
 import { lockedAct } from "../../lib/secondStep.js";
 import { emailedWords, reminderWords } from "../../lib/firstAid.js";
+import { NOT_AT_PRESENT } from "../../lib/workStop.js";
 
 /**
  * "First-aider" on a fixture (db/239): an adult put on for this match, two at the most for each school, by the school's director of sport or sports
@@ -21,6 +22,7 @@ const refused = (/** @type {string | undefined} */ code, /** @type {string} */ n
   not_permitted: "Only the school's director of sport or sports administrator can do this.",
   injuries_off: "Injuries is switched off for the school. Turn it on in Settings, Modules.",
   page_not_agreed: "The school's safeguarding officer hasn't agreed to first-aiders on SCRBRD yet. The officer has been asked.",
+  not_at_present: NOT_AT_PRESENT,
   match_over: "The match is over or called off.",
   adult_only: "Tick that this is an adult.",
   name_required: "Give a first name and a surname.",

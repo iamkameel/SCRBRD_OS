@@ -290,6 +290,8 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
       // clock, which the pad signs by from then on (padKey.js).
       if (typeof data?.serverTime === "number") err.serverTime = data.serverTime;
       if (err.code === NEEDED && method !== "GET") stepRefusedAct(step);
+      // Refused, or not there: his work may have been stopped since he signed in (App asks the session, db/251).
+      if (sent && (res.status === 403 || res.status === 404) && path !== "/api/session" && typeof window !== "undefined") window.dispatchEvent?.(new Event("scrbrd:refused"));
       // The one place a sign-in is seen to end: the server named it, of the
       // token still held (a late answer to an older one ends nothing).
       const ending = sent && !(method !== "GET" && MAKES_A_SIGN_IN.test(path)) ? endingOf(err.status, err.code) : null;

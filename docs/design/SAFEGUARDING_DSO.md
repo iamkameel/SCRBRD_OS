@@ -603,6 +603,21 @@ UNIQUE INDEX one_open ON safeguarding_suspension (person_id, school_id) WHERE li
   lets it go back to true, 960–1000); lifting restores everything. If the outcome is
   dismissal, the office revokes as it would anyone.
 
+**As built** (db/251; `views/safeguardingStop.jsx`, `auth/StoppedWork.jsx`, `lib/workStop.js`):
+
+- **The officer's card** is on an open concern, with the adult it names chosen already. Before the press: his roles, what
+  stops, what is left needing somebody, what he keeps, and who is told what. A press with no answer asks the server
+  until it knows, then says "is stopped" or "is not stopped". Everybody stopped now is on her own page too, so a stop
+  outlives its concern and is still lifted there, with a note.
+- **His own app** closes to one plain page on his next tap, at once when the server refuses him, and again at a new
+  sign-in: whose decision, whom to speak to, that what he saved and scored is kept, and what he still has. The pad closes
+  to the same page. Nothing of the school's stays on the phone's screens. With a child or another school of his own he
+  carries on to those, and the page is not said again for the same stop on that phone.
+- **"Suspended by the DSO since …"** is a line on Staff and on Accounts, drawn from a time the server sends to the principal
+  and the office alone. It opens nothing.
+- **Whoever gives him work** reads "This person can't be given work at this school at present.", the same at every door.
+  The coach's day, the duty sheet and the bus show nobody, in the words an empty place always has.
+
 ---
 
 ## 6 · The six conflicts, fixed

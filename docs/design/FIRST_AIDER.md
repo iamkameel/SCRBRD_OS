@@ -1,6 +1,9 @@
 # The first-aider, for one match
 
-**Status:** decided, 26 Dec 2026 (§9). Nothing here is built. Corrected the same day after a fresh-eyes
+**Status:** decided, 26 Dec 2026 (§9). Slice 1 is built and live (#587, commit 7447829c, db/239), off at a school
+until its safeguarding officer agrees. A first-aider is reminded the day before and that morning (#588, commit
+91bafbe5, db/243), and the screen stays on past midnight with a limited-overs match (#590, commit c750753b,
+db/245). The rest of §8 is not built yet. Corrected on 26 Dec after a fresh-eyes
 review. Kameel answered question 3 with **"should be required"**: a first-aider holds a first-aid certificate
 that is valid on the day, and nobody goes on without one. He corrected no other answer. **Decided (Kameel, 24 Dec):** a first-aider, for one match, before match 2, and only
 after the school's safeguarding officer (DSO) agrees. **26 Dec:** "our own system should be prompting for

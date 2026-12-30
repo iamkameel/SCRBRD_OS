@@ -799,7 +799,7 @@ function LiftDeclarationForSchool({ school, onDeclared }) {
           <div style={{ ...body(), whiteSpace: "pre-wrap", padding: "8px 0" }} data-testid="lift-policy-text">{policy.body}</div>
         </details>
       )}
-      {!["pupil_excluded", "consent_not_granted", "module_off", "no_policy", "no_child_at_school"].includes(standing.reason) && (
+      {!["pupil_excluded", "consent_not_granted", "module_off", "no_policy", "no_child_at_school", "work_stopped"].includes(standing.reason) && (
         <details data-testid="lift-declare-form" open={!d}>
           <summary style={{ ...body(), cursor: "pointer", minHeight: "44px", display: "flex", alignItems: "center", fontWeight: 600 }}>
             {d ? "Declare again (a new car, or a new year)" : "Make your yearly driver's declaration"}

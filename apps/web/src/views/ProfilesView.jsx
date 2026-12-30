@@ -1,4 +1,6 @@
 import { Suspense, lazy, useState, useEffect } from "react";
+import { roleColor } from "../lib/playingRole.js";
+import { batWords, bowlWords } from "../lib/squadAnswers.js";
 import { ROLES } from "../design/roles.js";
 import { D, T, inkOn, px, textOn, themed } from "../design/tokens.js";
 import { atLeast, bookNote, fitnessColor, humanDate, humanDob, stat, humanDay } from "../lib/format.js";
@@ -13,7 +15,7 @@ import { isCovered } from "../lib/secondStep.js";
 import { CoveredField, CoveredWhere } from "../ui/covered.jsx";
 import { useLive, useNotes, usePlayersWithCareerState, useRows, useSkills } from "../lib/live.js";
 import { readStateFor } from "../lib/readState.js";
-import { holdsForPlayer, ownRecordsOf } from "../lib/held.js";
+import { holdsForPlayer, onlyLooksUp, ownRecordsOf } from "../lib/held.js";
 import { ConductTab } from "./discipline.jsx";
 import { readsConduct } from "../rbac/conduct.js";
 import { Icon } from "../ui/icons.jsx";
@@ -145,7 +147,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
     // radar of zeros.
     const skillsSaid = readStateFor(skillsRead, skills ? [skills] : [], { what: "skills assessments", mayRead: mayReadSkills });
     const inj = INJURIES.find(i=>i.player===p.id);
-    const rCol = p.role==="BAT"?D.sky:p.role==="BOWL"?D.violet:p.role==="ALL"?D.emerald:D.amber;
+    const rCol = roleColor(p.role);
     // The coaches' notes, for a reader of them who has no Skills screen to read them on: the principal
     // (Kameel, 24 Dec 2026). Everybody else who may read one reads it there.
     const readsNotes = !mayReadSkills && holdsForPlayer(role, "player.note.read", p.id);
@@ -245,7 +247,8 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                     ["Hometown",    p.hometown||"—"],
                     ["School House",p.houseAtSchool||"—"],
                     ["Batting Pos", p.battingPos?`No. ${p.battingPos}`:"—"],
-                    ["Bat / Bowl",  `${p.batHand}HB · ${p.bowlArm||"—"}A ${p.bowlStyle==="F"?"Fast":p.bowlStyle==="S"?"Spin":"Medium"}`],
+                    ["Bats",        batWords(p.batHand)],
+                    ["Bowls",       bowlWords(p.bowlArm,p.bowlStyle)],
                   ].map(([l,v])=>(
                     <div key={l} style={{display:"flex",justifyContent:"space-between",padding:"6px 0",borderBottom:`1px solid ${D.border}`}}>
                       <span style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{l}</span>
@@ -343,8 +346,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                         ["No-balls", atLeast(p.noBalls,p.bowlingWithoutExtras>0)],
                       ]:[]),
                       ["Maidens",        p.careerTotals?.maidens||0],
-                      ["Bowl Arm",       `${p.bowlArm||"—"}-arm`],
-                      ["Bowl Style",     p.bowlStyle==="F"?"Fast":p.bowlStyle==="S"?"Spin":"Medium"],
+                      ["Bowls",          bowlWords(p.bowlArm,p.bowlStyle)],
                     ].map(([l,v])=>(
                       <div key={l} style={{display:"flex",justifyContent:"space-between",padding:"6px 0",borderBottom:`1px solid ${D.border}`}}>
                         <span style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{l}</span>
@@ -659,7 +661,10 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
               "Recorded." note and anything typed into the account. It holds
               no hooks, so calling it keeps its children (ConductTab, the
               cards below it) mounted, with their state. */}
-          {selId&&selPlayer&&PlayerProfile({p:selPlayer})}
+          {selId&&selPlayer&&(onlyLooksUp(selPlayer)
+            // A coach of another side at his school: his figures and his ratings, and nothing else (db/250).
+            ? <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading his page…"}} compact/>}><LookupPage key={selPlayer.id} player={selPlayer} role={role}/></Suspense>
+            : PlayerProfile({p:selPlayer}))}
           {selId&&selCoach&&!selPlayer&&(
             <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading the coach's profile…"}} compact/>}>
               <CoachProfileView key={selCoach.id} c={selCoach} players={PLAYERS} training={TRAINING_SESSIONS} seesFitness={seesFitness}
@@ -871,6 +876,8 @@ const StaffProfileView = lazy(() => import("./profiles/staff.jsx"));
 const SchoolsArea = lazy(() => import("./profiles/school.jsx"));
 // A player's page (slice 24c): its own chunk, which Squad at a desk takes as its panel (Stitch slice 28).
 const PlayerPage = lazy(() => import("./profiles/player.jsx"));
+// A boy a coach of another side looked up (db/250).
+const LookupPage = lazy(() => import("./profiles/lookup.jsx"));
 function PassportConsentPart({ player, role }) {
   const [open, setOpen] = useState(false);
   return (

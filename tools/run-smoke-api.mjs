@@ -449,6 +449,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-new-school",
   // The owner's own phone, from the button that was refused to the thing done, in one sitting (views/phoneFirst.jsx).
   "browser-own-phone",
+  // The officer stops an adult (db/251), on the phones it happens on: hers, the scorer's mid-match, the coach's with names
+  // open, a mother's who works there, and the school's, which finds somebody else without being told why.
+  "browser-dso-stop",
   // The school's own sides (db/242): added several at once, a coach named, an empty side picked, one retired and brought back.
   "browser-sides",
   // The age rule (db/240): the office moves a boy over his side's group, the coach is refused one in words, the pad says nothing.
@@ -953,6 +956,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // read by the coach, the assistant and the director; never the team
   // manager, the boy himself or his parent, by screen or by the read.
   "browser-coaching-points",
+  // db/250: a coach looks up a boy of another side at his school, his figures and his ratings on one page, from the
+  // search and from Squad; and every other reader gets no row, over the API.
+  "browser-coach-lookup",
   // The pilot's whole journey, end to end, the walk a founder's demo is
   // recorded from (RECORD_VIDEO=<dir>): the office schedules a fixture and
   // moves it, a parent answers for his son, the scorer scores on a phone with
@@ -1032,7 +1038,7 @@ const WEIGHTS = {
   "browser-office": 330, "browser-check-book": 290, "browser-lifts": 260, "browser-padfeel": 250,
   "browser-scorer-missing": 250, "browser-stay": 240, "browser-push": 230, "browser-queue": 230,
   "browser-pad-steps": 220, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220, "browser-pad-opens": 260,
-  "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-own-phone": 40, "browser-scorebook": 200, "browser-team-page": 200,
+  "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-own-phone": 40, "browser-dso-stop": 200, "browser-scorebook": 200, "browser-team-page": 200,
   "browser-whole-match": 200, "browser-saturday-more": 190, "browser-first-run": 180, "browser-league": 180,
   "browser-menu": 180, "browser-saturday-signal": 180, "browser-deck": 170, "browser-scorer-home": 170,
   "browser-skills-history": 170, "browser-injuries": 160, "browser-management": 160, "browser-pick-side": 160,

@@ -1140,6 +1140,9 @@ function asAssignment(r) {
            // Paused by the office (db/34): not live, but not revoked either.
            // authorize.mjs isActive() reads this beside `active`.
            suspended: r.suspended === true,
+           // The safeguarding officer stopped his work at this school (db/251), and since when. Sent to the principal,
+           // the office and himself alone; null to every other reader.
+           stoppedSince: r.work_stopped_since ?? null,
            live: true };
 }
 
@@ -1399,6 +1402,17 @@ function asSkillPoint(r) {
            withdrawnBy: r.withdrawn_by_name || null, reason: r.withdrawn_reason || null, live: true };
 }
 
+/**
+ * One boy a coach looked up (db/250): his figures as `career` words them, his
+ * last innings and where each skill stands. `ratings` is null where the school
+ * has Skills switched off, and an empty list where nobody has rated him.
+ */
+export function asLookup(r) {
+  return { ...asCareer({ ...r, form: (r.last_innings ?? []).map((i) => i.runs) }), playerId: r.player_id,
+           last: (r.last_innings ?? []).map((i) => ({ on: i.on, runs: Number(i.runs), ballsFaced: i.balls == null ? null : Number(i.balls), out: i.out === true })),
+           ratings: r.ratings_on ? (r.ratings ?? []).map((s) => ({ category: s.category, metric: s.metric, score: Number(s.score), on: s.on })) : null };
+}
+
 /** A target (GA-I26a §1.2). Met-or-not is the server's: `reachedOn` is read, never worked out here. */
 function asTarget(r) {
   const day = (v) => (v ? String(v).slice(0, 10) : null);
@@ -1610,6 +1624,7 @@ const ADAPT = {
   match_squad: asSquadLine,
   skills: asSkill,
   skills_history: asSkillPoint,
+  coach_lookup: asLookup,
   shared_notes: asSharedNote,
   targets: asTarget,
   development_since: asSince,

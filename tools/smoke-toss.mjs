@@ -366,6 +366,8 @@ try {
                                           "boarding_house", "boarder",
                                           // db/238: what SCRBRD asked, of whom and when, and that a boy's contacts were looked at.
                                           "ask_notice", "ask_item", "ask_clock", "contact_check",
+                                          // db/251: an adult's work stopped by the safeguarding officer, and who was told of it: db/251's definers alone.
+                                          "safeguarding_suspension", "safeguarding_suspension_told",
                                           // db/241: who phoned a new school before it was added: db/241's definers alone.
                                           "school_start",
                                           // db/209: the second sign-in step's switch, keys and confirmations: RLS on,

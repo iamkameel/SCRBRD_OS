@@ -106,6 +106,8 @@ export const NAMED_NOT_EXPORTED = Object.freeze([
   // standing file the narrow door exists to prevent, and a coach's read of
   // his side's, read on a screen and not filed.
   "competition_discipline", "side_discipline",
+  // One boy a coach looked up (db/250): his figures and a coach's judgement of him.
+  "coach_lookup",
 ]);
 
 /**

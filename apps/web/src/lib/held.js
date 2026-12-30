@@ -104,6 +104,22 @@ function reaches(a, capability, player, wholeSchool) {
 }
 
 /**
+ * Does he only LOOK THIS BOY UP (Kameel, 29 Dec 2026; db/250): a coach at the
+ * boy's school, of another side? Then the boy's page is his figures and his
+ * ratings and nothing else (views/profiles/lookup.jsx). False for his own
+ * side's coach, his family, and anyone whose other duty (the director, the
+ * office) reads his record already: they open the full page, as before.
+ * Presentation only; coach_lookup() decides who is answered.
+ * @param {{ id: string, school?: string | null, team?: string | null } | null | undefined} player
+ * @param {any[]} [assignments]
+ */
+export function onlyLooksUp(player, assignments = profile()?.assignments ?? []) {
+  if (!player?.id || !player.school || !player.team || familyOf(assignments).has(player.id)) return false;
+  if (assignments.some((a) => reaches(a, "player.profile.read", player, false))) return false;
+  return assignments.some((a) => a.school === player.school && !a.fixture && reaches(a, "player.lookup.read", player, true));
+}
+
+/**
  * May this person read this boy's scouting decision? player_scouting_consent_read
  * (db/115): his family, the office at his school (guardian.link.manage), and
  * his own side's coach (player.development.read at his side). In the demo,
