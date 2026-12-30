@@ -32038,7 +32038,7 @@ CREATE OR REPLACE FUNCTION _v255_rules() RETURNS text AS $$
     SELECT p.proname::text AS name, p.prosrc AS body FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
        AND p.proname IN ('career_fold', 'ball_is_fair', 'ball_counts_in_over', 'ball_gives_free_hit', 'ball_is_wicket', 'ball_wicket_stands_after', 'dismissal_stands_on_free_hit', 'match_free_hits_apply', 'play_free_hit',
                          'free_hits_apply', 'ball_dismissed_batter', 'ball_retired_batter', 'ball_retirement_dismissal', 'retirement_resumed', 'ball_runs_off_bat', 'ball_runs_to_bowler', 'ball_boundary', 'ball_type_as_folded',
-                         'dismissal_is_bowlers', 'over_places', 'over_end_places', 'to_over_end', 'balls_since_the_umpires_word', 'ball_fielders_fit', 'keeper_at', 'keeper_spells', 'keepers_of', 'bowler_on', 'bowler_still_on', 'keeper_is_fielder', 'innings_super_over',
+                         'dismissal_is_bowlers', 'over_places', 'over_end_places', 'to_over_end', 'balls_since_the_umpires_word', 'ball_fielders_fit', 'keeper_at', 'keeping_walk', 'keeper_is_fielder', 'innings_super_over',
                          'scorebook_is_count', 'scorebook_balls', 'match_verified', 'match_result_compute', 'innings_result_state')
     UNION ALL SELECT v, pg_get_viewdef(v::regclass) FROM unnest(ARRAY['ball_event_live', 'summary_batting_line', 'summary_bowling_line']) v) x
 $$ LANGUAGE sql STABLE;
@@ -32296,7 +32296,7 @@ CREATE OR REPLACE FUNCTION _v259_short(p_ref text) RETURNS text AS $$
 $$ LANGUAGE sql STABLE;
 /** Who has the gloves at each ball of an innings, and who is on to bowl it, as whoever is signed in reads it. */
 CREATE OR REPLACE FUNCTION _v259_kept(p_match uuid, p_innings integer) RETURNS text AS $$
-  SELECT string_agg(_v259_short(k.keeper_ref) || '/' || _v259_short(bowler_on(b.match_id, b.innings, b.seq)), ' ' ORDER BY b.seq)
+  SELECT string_agg(_v259_short(k.keeper_ref) || '/' || _v259_short((SELECT w.ref FROM keeping_walk(b.match_id, b.innings, b.seq) w WHERE w.what = 'bowls')), ' ' ORDER BY b.seq)
     FROM ball_event_live b LEFT JOIN LATERAL keeper_at(b.match_id, b.innings, b.seq) k ON true
    WHERE b.match_id = p_match AND b.innings = p_innings AND b.kind = 'ball'
 $$ LANGUAGE sql STABLE;
@@ -79370,9 +79370,9 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   --   (innings)  an innings kept is one in which he had the gloves for a ball: not one he was named in and changed.
   --   (same)     what is kept (career_fold) says what the views over the balls say, stale and kept; to his coach and to
   --              the owner. A coach of another school reads none of it.
-  --   (rights)   the four functions run as their caller, and only the application may call them.
-  -- Falsified once in this copy, each alone: keeper_spells() ending a spell only at the next keeper → (bowls), at the first
-  -- innings' seventh ball; without its CASE → the same line, at the eleventh; career_fold()'s rows of who kept from every keeper row → (innings).
+  --   (rights)   keeping_walk() runs as its caller, and only the application may call it.
+  -- Falsified once in this copy, each alone: keeping_walk() without its last rule → (bowls), at the first innings' seventh
+  -- ball; taking any keeper row → the same line, at the eleventh; career_fold() without `balls > 0` → (innings).
   DECLARE
     sch uuid; far uuid; k1 uuid; k2 uuid; k3 uuid; w uuid; a uuid; b uuid; m uuid; n integer; t text;
   BEGIN
@@ -79444,15 +79444,15 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
       SELECT concat_ws('/', c.wickets, c.balls_bowled) INTO t FROM kept_career c WHERE c.player_id = k1;
       PERFORM _assert(t = '5/6', '§238 (bowls): his bowling is his: ' || coalesce(t, 'nothing'));
       PERFORM _as(_v212_id('cnaway'));
-      PERFORM _assert(_v259_kept(m, 0) IS NULL AND _v259_line(m) IS NULL AND NOT EXISTS (SELECT 1 FROM keeper_spells(m, 0::smallint)) AND bowler_on(m, 1::smallint, 100000) IS NULL,
+      PERFORM _assert(_v259_kept(m, 0) IS NULL AND _v259_line(m) IS NULL AND NOT EXISTS (SELECT 1 FROM keeping_walk(m, 0::smallint)),
         '§238 (same): a coach of another school reads who kept');
     END LOOP;
     PERFORM set_config('app.user_id', '', true);
     -- (rights)
     SELECT string_agg(p.oid::regprocedure::text, ' ' ORDER BY p.proname) INTO t FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
-       AND p.proname IN ('bowler_still_on', 'bowler_on', 'keeper_spells', 'keepers_of') AND NOT p.prosecdef AND has_function_privilege('scrbrd_app', p.oid, 'EXECUTE')
+       AND p.proname = 'keeping_walk' AND NOT p.prosecdef AND has_function_privilege('scrbrd_app', p.oid, 'EXECUTE')
        AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x WHERE x.grantee NOT IN (p.proowner, 'scrbrd_app'::regrole));
-    PERFORM _assert(t = 'bowler_on(uuid,smallint,integer) bowler_still_on(uuid,smallint,integer,integer) keeper_spells(uuid,smallint) keepers_of(uuid,smallint)', '§238 (rights): ' || coalesce(t, 'nothing'));
+    PERFORM _assert(t = 'keeping_walk(uuid,smallint,integer)', '§238 (rights): ' || coalesce(t, 'nothing'));
   END;
   PERFORM set_config('app.user_id', '', true);
   -- └── db/259 (section 238) ─────────────────────────────────────────

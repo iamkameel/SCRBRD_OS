@@ -6453,9 +6453,9 @@ In this order:
 his own bowling was his as keeper too. Now nobody keeps and bowls at once: from the change of bowler there is no keeper until somebody is
 named, and an innings kept is one in which he had the gloves for a ball.
 
-- **Stored balls are not touched.** They read by the rule, and every match is worked out again at the end of the paste (about a twentieth
+- **Stored balls are not touched.** They read by the rule, and every match is worked out again at the end of the paste (about a fortieth
   of a second each). Its last notice says how many matches read differently: none of the demonstration's 72.
-- No table, column, capability, policy or trigger is added. Four functions are, for the application, as its caller.
+- No table, column, capability, policy or trigger is added. One function is, for the application, as its caller.
 - An old phone's ball is never refused for this. A bowler named as the keeper in his own over is, in words.
 - Its proof is db/99 §238.
 

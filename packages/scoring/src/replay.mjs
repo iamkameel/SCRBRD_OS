@@ -572,7 +572,7 @@ function inningsFolder(ctx = {}, carried = 0) {
     keeperName = null;
   };
   // Nobody keeps and bowls at once: the keeper who is on to bowl has given up
-  // the gloves, whoever takes them (db/259's keeper_spells() is this in SQL).
+  // the gloves, whoever takes them (db/259's keeping_walk() is this in SQL).
   const keeperBowls = () => {
     if (inn.keeper == null || inn.keeper !== inn.bowler) return;
     inn.glovesGiven = [...inn.glovesGiven, { id: inn.keeper, name: keeperName ?? inn.keeper, over: overOf(inn) }];

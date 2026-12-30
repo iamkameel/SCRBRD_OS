@@ -782,10 +782,8 @@ function keeperBowls(/** @type {number} */ no) {
   ball(K2.id, { type: "W", value: 0, dismissal: "caught", fielder: K2.name });
   ball(K2.id);
   bowl(B); over(K2.id);
-  bowl(K1.id); over(K2.id, 4); put({ kind: "over_call", call: "over" });                  // four balls, and the umpire called over
-  keep(K1.id);                                                                            // between overs he is taken
-  put({ kind: "over_call", call: "one_more" });                                           // and has one more ball to bowl
-  ball("-", { type: "run", value: 0, notInOver: "umpires_count" });
+  bowl(K1.id); over(K2.id, 4); put({ kind: "over_call", call: "over", bowler: K1.id });                // four balls, and the umpire called over
+  // Between overs he is taken. (The umpire's one more ball is db/99 §238's: these figures count no such ball.)
   keep(K1.id); bowl(B); ball(K1.id, { type: "Wd", value: 0, dismissal: "stumped", fielder: K1.id }); over(K1.id);
   const slip = bowl(K1.id); put({ kind: "void", target: slip.id });                       // taken back: he has the gloves again
   bowl(K2.id); over(K1.id); keep(K2.id); bowl(B);
@@ -1291,7 +1289,7 @@ try {
   logs.push(keeperEdge(no));
   no++;
   const bowlsNo = no, bowls = keeperBowls(no);
-  edgeInnings.push({ no, what: "the keeper who bowls: nobody keeping, somebody named, his gloves back, one more ball, a change taken back" });
+  edgeInnings.push({ no, what: "the keeper who bowls: nobody keeping, somebody named, his gloves back, an over the umpire called, a change taken back" });
   logs.push(bowls.log);
   asBefore259.add(bowls.log);
   no++;
@@ -1678,7 +1676,7 @@ try {
          inn.keepers.map((/** @type {any} */ k) => `${k.name}:${k.catches}/${k.stumpings}`).join(" ") === `${KEEPER_SQUAD[1].name}:0/1 ${KEEPER_SQUAD[0].name}:1/1`, JSON.stringify(inn.keepers));
       const spells = [...byInnings].reduce((n, [, x]) => n + x.glovesGiven.length, 0);
       ok(`...not vacuous: a keeper gave up the gloves to bowl ${spells} times, and the bowler on was not taken ${gen.keeperNotTaken} times`, spells >= 8 && gen.keeperNotTaken >= 1);
-      const at = new Map((await q(`select b.seq, k.keeper_ref, bowler_on(b.match_id, b.innings, b.seq) as on_to_bowl
+      const at = new Map((await q(`select b.seq, k.keeper_ref, (select w.ref from keeping_walk(b.match_id, b.innings, b.seq) w where w.what = 'bowls') as on_to_bowl
                                      from ball_event_live b left join lateral keeper_at(b.match_id, b.innings, b.seq) k on true
                                     where b.match_id = $1 and b.kind = 'ball'`, [MATCH])).map((r) => [r.seq, r]));
       const bad = [...byInnings].flatMap(([n, x]) => x.ballLog.filter((/** @type {any} */ y) => (at.get(y.seq)?.keeper_ref ?? null) !== (y.keeperId ?? null))
@@ -1686,7 +1684,7 @@ try {
       ok(`keeper_at() is the fold's keeper at every ball of every innings (${at.size})`, bad.length === 0 && at.size > 500, show(bad));
       const on = [...byInnings].flatMap(([n, x]) => x.ballLog.filter((/** @type {any} */ y) => (at.get(y.seq)?.on_to_bowl ?? null) !== (y.bowlerId ?? null))
         .map((/** @type {any} */ y) => `${n}/${y.seq}: fold ${y.bowlerId ?? "-"}, SQL ${at.get(y.seq)?.on_to_bowl ?? "-"}`));
-      ok("bowler_on() is the fold's bowler at every ball", on.length === 0, show(on));
+      ok("keeping_walk()'s bowler is the fold's bowler at every ball", on.length === 0, show(on));
       ok("nobody keeps to his own bowling, in either", [...at.values()].every((r) => r.keeper_ref == null || r.keeper_ref !== r.on_to_bowl)
          && [...byInnings.values()].every((x) => x.ballLog.every((/** @type {any} */ y) => y.keeperId == null || y.keeperId !== y.bowlerId)));
     }

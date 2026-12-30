@@ -960,7 +960,7 @@ mode's one-tap WIDE takes no runs and no wicket, as before. `replay.test.mjs` gr
 over as a keeper."
 
 - **From a `bowler` event naming the present keeper there is no keeper** until a `keeper` event names another, and
-  nobody is credited as one: the fold (replay.mjs `keeperBowls()`), db/259's `keeper_spells()` and the door alike, for
+  nobody is credited as one: the fold (replay.mjs `keeperBowls()`), db/259's `keeping_walk()` and the door alike, for
   a log from an old phone and one stored long ago.
 - **A `keeper` event naming the bowler on is not taken** in his over (`keeper_is_bowling`); whoever has the gloves
   keeps them. Between overs nobody is on, so he may have them again.
