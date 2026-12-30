@@ -266,6 +266,29 @@ group("A. innings_by_season (GA-I23 slice 2, B1): career's scope, one boy, gated
   ok("...and is watched as career_by_season is", Array.isArray(RESTRICTED_FIELDS.innings_by_season));
 }
 
+group("A. fielding_by_match (db/255): one boy in the field, under innings_by_season's gate");
+{
+  const flatten = (/** @type {string} */ t) => t.replace(/--[^\n]*/g, "").replace(/\s+/g, " ");
+  const flat = flatten(READ_QUERIES.fielding_by_match.text), line = flatten(READ_QUERIES.innings_by_season.text);
+  const gate = (/** @type {string} */ f) => /and \(is_family_of\(p\.id\).* order by/.exec(f)?.[0] ?? "";
+  const side = (/** @type {string} */ f) => /cross join lateral \(.*?\) his /.exec(f)?.[0] ?? "";
+  ok("the gate is innings_by_season's, word for word", gate(flat).length > 200 && gate(flat) === gate(line));
+  ok("...and so is whose side he played for", side(flat).length > 80 && side(flat) === side(line));
+  ok("...asked of the one boy named, through the policed player and match tables",
+     /join player p on p\.id = i\.player_id join match m on m\.id = i\.match_id/.test(flat) && /where i\.player_id = \$1 and/.test(flat));
+  ok("never the ball log, nor the table it is kept in", !/ball_event|career_kept|career_line/.test(flat));
+  ok("what leaves is this and nothing else: no name, no other child",
+     [...flat.slice(0, flat.indexOf(" from kept_fielding")).matchAll(/(?:as |[im]\.)(\w+)(?=,|$)/g)].map((m) => m[1]).join() ===
+     "player_id,match_id,starts_at,season,current_season,catches,run_outs,keeping_catches,stumpings,kept_wicket", flat.slice(0, 400));
+  for (const [why, query] of /** @type {[string, Record<string, string>][]} */ ([["no boy", {}], ["not a uuid", { playerId: "x' or true --" }]])) {
+    const fp = fakePool({});
+    let status = 0;
+    try { await readResource(fp.pool, SECRET, bearer("uPupil"), "fielding_by_match", query); } catch (/** @type {any} */ e) { status = e.status; }
+    ok(`${why} is a 400, with nothing read`, status === 400 && fp.log.length === 0);
+  }
+  ok("it leaves as no file, and is watched as innings_by_season is", NOT_EXPORTED.has("fielding_by_match") && Array.isArray(RESTRICTED_FIELDS.fielding_by_match));
+}
+
 group("A. side_season (GA-I23 slice 2, B1): a side's completed matches, team-level, under the fixture's own scope");
 {
   const t = READ_QUERIES.side_season.text;

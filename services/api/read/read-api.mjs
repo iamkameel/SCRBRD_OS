@@ -3987,6 +3987,47 @@ export const READ_QUERIES = {
   },
 
   /**
+   * ONE BOY IN THE FIELD, MATCH BY MATCH (Kameel, 30 Dec 2026: "do we have
+   * options also for fielding and wicket keepers?").
+   *
+   * One row a match in which a wicket names him in the field, or in which he
+   * kept wicket: catches and run outs, catches and stumpings behind the
+   * stumps, and whether he kept. From kept_fielding (db/255), by the rules
+   * career_by_season's fielding columns already have (db/150, db/68), so these
+   * rows summed over a season are that season's. A match he fielded in and
+   * nobody credited him with anything has no row. A dropped catch and a bye
+   * are in no figure about a boy, so not here either.
+   *
+   * WHO reads it, and that it is one boy a read, is innings_by_season's gate,
+   * word for word (read.test.mjs holds the two alike). It names no other child.
+   */
+  fielding_by_match: {
+    text: `select i.player_id, i.match_id, m.starts_at,
+                  school_season_of(m.starts_at)                                    as season,
+                  school_season_of(m.starts_at) = (select school_season_of(now())) as current_season,
+                  i.catches, i.run_outs, i.keeping_catches, i.stumpings, i.kept_wicket
+             from kept_fielding i
+             join player p on p.id = i.player_id
+             join match m on m.id = i.match_id
+             -- The side he played for in this match: his school's end of it.
+             cross join lateral (
+               select case when m.school_id = p.school_id then m.team_code
+                           when m.away_school_id = p.school_id then m.away_team_code end as team) his
+            where i.player_id = $1
+              and ($2::text is null or school_season_of(m.starts_at) = $2)
+              -- The per-boy gate (B5, Q7), asked for each innings row: one
+              -- boy per read, a season's innings, so a few dozen asks.
+              and (is_family_of(p.id)
+                   or ((select not app_reader_is_pupil())
+                       and (app_can('player.roster.read', p.school_id, p.team_code, p.id, NULL::uuid)
+                            or app_can('player.roster.read', p.school_id, his.team, p.id, NULL::uuid)
+                            or app_can('analytics.read', p.school_id, p.team_code, p.id, NULL::uuid)
+                            or app_can('analytics.read', p.school_id, his.team, p.id, NULL::uuid))))
+            order by m.starts_at, i.match_id`,
+    params: q => [uuidParam(q, "playerId", true), seasonParam(q)],
+  },
+
+  /**
    * A SIDE'S SEASON, MATCH BY MATCH (GA-I23 slice 2, B1;
    * docs/design/SCENARIO_AND_TREND_design.md §B2.1, §B4, Q10).
    *
@@ -4806,6 +4847,8 @@ export const RESTRICTED_FIELDS = Object.freeze(/** @type {Record<string, string[
   career_by_season: [],
   // The same innings `career`'s form guide reads, one boy at a time.
   innings_by_season: [],
+  // His fielding and keeping, a match a row: career_by_season's figures one grain finer.
+  fielding_by_match: [],
   dismissal_breakdown: [],
   skills:   ["score"],
   users:    ["email"],

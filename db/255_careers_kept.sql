@@ -406,7 +406,7 @@ SELECT l.*, coalesce(l.last_at, l.starts_at) AS ended_at
 CREATE OR REPLACE VIEW kept_innings WITH (security_invoker = true) AS
 SELECT l.player_id, l.match_id, l.innings, l.ended_at, l.booked, l.bat,
        CASE WHEN l.bat THEN l.runs END::bigint AS runs, CASE WHEN l.bat THEN l.balls END::bigint AS balls_faced,
-       CASE WHEN l.bat THEN l.outs > 0 END AS out, CASE WHEN l.bat THEN l.how_out[1] END AS how_out,
+       CASE WHEN l.bat THEN l.outs > 0 END AS out, CASE WHEN l.bat THEN (SELECT max(h) FROM unnest(l.how_out) h) END AS how_out,
        l.bowled, CASE WHEN l.bowled THEN l.legal_balls END AS balls_bowled,
        CASE WHEN l.bowled THEN l.conceded END AS runs_conceded, CASE WHEN l.bowled THEN l.wickets END AS wickets,
        l.hat_trick_seq
@@ -460,6 +460,15 @@ SELECT l.player_id, ms.season,
   JOIN (SELECT m.id AS match_id, school_season_of(m.starts_at) AS season FROM match m) ms ON ms.match_id = l.match_id
  WHERE l.bat OR l.bowl OR l.fielded
  GROUP BY l.player_id, ms.season;
+
+-- A match a row, for whoever fielded a wicket or kept in it: player_fielding_act (db/150), by the rules of
+-- fielding_credit and keeper_dismissal. A catch dropped and a bye are in no figure about a boy, so not here.
+CREATE OR REPLACE VIEW kept_fielding WITH (security_invoker = true) AS
+SELECT l.player_id, l.match_id, sum(l.catches)::integer AS catches, sum(l.run_outs)::integer AS run_outs,
+       sum(l.keeping_catches)::integer AS keeping_catches, sum(l.stumpings)::integer AS stumpings, bool_or(l.kept) AS kept_wicket
+  FROM kept_line l
+ WHERE l.fielded
+ GROUP BY l.player_id, l.match_id;
 
 -- How he has been out, and how he has taken his wickets.
 CREATE OR REPLACE VIEW kept_dismissal WITH (security_invoker = true) AS
@@ -534,7 +543,7 @@ END $edits$;
 DO $grants$
 DECLARE
   f text; r text; p record;
-  app_views constant text[] := ARRAY['career_line', 'kept_line', 'kept_innings', 'kept_career', 'kept_career_season', 'kept_dismissal', 'kept_milestone'];
+  app_views constant text[] := ARRAY['career_line', 'kept_line', 'kept_innings', 'kept_career', 'kept_career_season', 'kept_fielding', 'kept_dismissal', 'kept_milestone'];
   own_rels  constant text[] := ARRAY['career_match', 'career_kept', 'match_log_open'];
   -- career_fold() reads as its caller; career_keep() and career_keep_missed() answer a count.
   app_fns constant text[] := ARRAY['career_fold(uuid)', 'career_kept_answers()', 'career_keep(integer)', 'career_keep_missed()'];
