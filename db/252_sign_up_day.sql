@@ -21,7 +21,10 @@
 --   the terms are asked whether it is him (pupil_signins_mine()), and SCRBRD asks
 --   them again each week. A parent's yes to the question and the school's yes open
 --   it, in either order; a yes given before he asked does not count as an answer
---   to it. "Not him" ends the request and tells the safeguarding officers, naming
+--   to it, save where the office recognises him by hand: then any yes in force opens
+--   him. Where both have said yes and he can still not be opened (his side is not on
+--   the list, whoever recognised him has gone), his screen says the school is next,
+--   and the office is asked daily. "Not him" ends the request and tells the safeguarding officers, naming
 --   nobody.
 --
 -- 3 · THE COACH'S YES. The coach of the side whose link or poster he came through
@@ -157,13 +160,27 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalo
                     AND pupil_signin_yes_stands(y.id))
 $$;
 
+CREATE OR REPLACE FUNCTION pupil_claim_yes_counts(p_claim uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM pupil_claim c WHERE c.id = p_claim AND c.state = 'recognised' AND c.player_id IS NOT NULL
+                    AND CASE WHEN c.known_how = 'office' THEN pupil_signin_in_force(c.player_id) ELSE pupil_claim_her_yes(c.id, NULL) END)
+$$;
+
+CREATE OR REPLACE FUNCTION pupil_claim_school_next(p_claim uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  -- Both have said yes and he is still not open: what is left is the office's. A claim held for a concern reads as before.
+  SELECT EXISTS (SELECT 1 FROM pupil_claim c JOIN app_user u ON u.id = c.user_id AND u.active
+                  WHERE c.id = p_claim AND pupil_claim_yes_counts(c.id) AND NOT pupil_claim_held(c.user_id) AND NOT pupil_account_opened(c.user_id))
+$$;
+
 CREATE OR REPLACE FUNCTION pupil_claim_open_if_both(p_claim uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE c pupil_claim%ROWTYPE;
 BEGIN
   SELECT * INTO c FROM pupil_claim x WHERE x.id = p_claim;
-  -- Another account waits saying it is the same boy: a person sorts them out.
-  IF c.state IS DISTINCT FROM 'recognised' OR NOT pupil_claim_her_yes(c.id, NULL)
+  -- The office answered by hand: a yes in force opens him, whenever it was given. Else it
+  -- is a yes to this request. Another account waiting as the same boy: a person sorts them out.
+  IF c.state IS DISTINCT FROM 'recognised' OR NOT pupil_claim_yes_counts(c.id)
      OR EXISTS (SELECT 1 FROM pupil_claim o WHERE o.match_id = c.player_id AND o.state = 'with_office' AND o.id <> c.id) THEN RETURN; END IF;
   PERFORM pupil_signin_after_yes(c.player_id, NULL);
 END $$;
@@ -363,6 +380,12 @@ $b$),
     v_decider := c.known_by;
   ELSIF pupil_claim_office(c.school_id) THEN
     RETURN 'own_child';$b$),
+    ('my_pupil_state()', '2d959dd176152fb275f61eede6ea95a6',
+     $a$  SELECT CASE WHEN pupil_account_opened(c.user_id) THEN 'open' $a$,
+     $b$  SELECT CASE WHEN pupil_account_opened(c.user_id) THEN 'open' WHEN pupil_claim_school_next(c.id) THEN 'school_next' $b$),
+    ('ask_waiting()', '8f494a5ef8234f6defa39daa1a2e30aa',
+     $a$c.state = 'with_office')$a$,
+     $b$c.state = 'with_office' OR pupil_claim_school_next(c.id))$b$),
     ('ask_open(timestamptz,uuid)', '04cf164e1b34ddf4dd7c58f38aad9216',
      $a$UNION ALL SELECT * FROM ask_side_coach() WHERE p_me IS NULL)$a$,
      $b$UNION ALL SELECT * FROM ask_side_coach() WHERE p_me IS NULL
@@ -407,7 +430,7 @@ DO $grants$
 DECLARE
   f text; r text; p record;
   app constant text[] := ARRAY['team_poster_make(uuid,text,date)', 'team_posters(uuid)', 'pupil_signins_mine()', 'pupil_claim_family_not_him(uuid)', 'pupil_claims_for_coach(uuid)', 'pupil_claim_coach_confirm(uuid,uuid)'];
-  own constant text[] := ARRAY['team_invite_answers(uuid)', 'name_as_typed(text)', 'pupil_claim_one_record(uuid,text,date)', 'pupil_claim_forgets_match()', 'pupil_claim_her_yes(uuid,uuid)', 'pupil_claim_open_if_both(uuid)', 'pupil_signins_asked(uuid)', 'ask_signin_him()', 'ask_add_school()'];
+  own constant text[] := ARRAY['team_invite_answers(uuid)', 'name_as_typed(text)', 'pupil_claim_one_record(uuid,text,date)', 'pupil_claim_forgets_match()', 'pupil_claim_her_yes(uuid,uuid)', 'pupil_claim_yes_counts(uuid)', 'pupil_claim_school_next(uuid)', 'pupil_claim_open_if_both(uuid)', 'pupil_signins_asked(uuid)', 'ask_signin_him()', 'ask_add_school()'];
 BEGIN
   FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
     CONTINUE WHEN r <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);

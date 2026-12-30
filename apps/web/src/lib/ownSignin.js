@@ -59,7 +59,8 @@ export function heldWords(held, name) {
   if (held === "recogniser_lapsed") return `Your answer is kept. The school office must finish this: it opens ${name}'s account from its list.`;
   // db/176 (Kameel, 26 Nov 2026, Q7): an office person who is his own guardian does not open his account.
   if (held === "own_child") return `He is your own child: another person at the school office opens ${name}'s account from its list. The yes is kept.`;
-  return `The yes is recorded, but ${name}'s account has not been opened yet. Try again, or ask the school office.`;
+  // db/252: hers is given; what is left is the school's, and SCRBRD asks its office daily.
+  return `Your yes is recorded. The school is next: its office has one thing left to do before ${name}'s own page opens. SCRBRD reminds it every day.`;
 }
 
 /**

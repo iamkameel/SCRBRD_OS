@@ -26,7 +26,7 @@ import { injuredLine } from "../lib/injury.js";
 import { requestCoach } from "../lib/cockpitNav.js";
 import { requestFamilyRow } from "../lib/familyNav.js";
 import { roleWords, rowExtras, seesStatusTier, squadBoard } from "../lib/squadAnswers.js";
-import { heldTeams, holdsAsHeld, holdsForPlayer, onlyLooksUp } from "../lib/held.js";
+import { heldTeams, holdsAsHeld, holdsAtSide, holdsForPlayer, onlyLooksUp } from "../lib/held.js";
 import { pickTeam, teamsOf } from "../lib/teamContext.js";
 import { PlayerAvailability, useUpcoming } from "./availability.jsx";
 import { SidesList } from "./sidesList.jsx";
@@ -458,7 +458,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
         </section>
       )}
       {/* INVITE_LINKS D4: the coach and team manager make their own side's link; the office does it in Management. */}
-      {team&&holdsAsHeld(role,"team.invite")&&signedIn()&&sideSchool(PLAYERS,team,profile()?.assignments??[])&&(
+      {team&&signedIn()&&holdsAtSide(role,"team.invite",sideSchool(PLAYERS,team,profile()?.assignments??[]),team)&&sideSchool(PLAYERS,team,profile()?.assignments??[])&&(
         <InviteSection key={`invite-${team}`} role={role} team={team} players={PLAYERS} schoolId={sideSchool(PLAYERS,team,profile()?.assignments??[])}/>
       )}
       {/* RECOGNITION R8 (db/146): the side's coach nominates for Colours here,

@@ -527,7 +527,7 @@ export function OwnSignIn({ child, name, w }) {
             <Line testid="own-signin-account">{accountWords(account, w.place)}</Line>
           )}
           <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
-            {state.canAllow && <Action primary disabled={busy} onClick={() => answer(true)} testid="own-signin-allow">{state.yours && state.held ? "Try opening his account again" : "Allow his own sign-in"}</Action>}
+            {state.canAllow && !(state.yours && state.held) && <Action primary disabled={busy} onClick={() => answer(true)} testid="own-signin-allow">Allow his own sign-in</Action>}
             {state.canStop && <Action disabled={busy} onClick={() => answer(false)} testid="own-signin-stop">Stop his own sign-in</Action>}
           </div>
         </>

@@ -78457,18 +78457,19 @@ $m130$;
   -- │  (coach)  the one record, once, and one answer for every other case
   -- │  (ask)    the parent and the platform's owner, asked by SCRBRD
   DECLARE
-    SCH uuid := gen_random_uuid(); z jsonb := '{}'; b jsonb := '{}'; k text; r record; got text; n int; TOK text; FAM text; PID uuid; FID uuid; YID uuid; q uuid; a uuid;
+    SCH uuid := gen_random_uuid(); z jsonb := '{}'; b jsonb := '{}'; k text; r record; got text; n int; TOK text; FAM text; PID uuid; FID uuid; YID uuid; q uuid; a uuid; a2 uuid;
     BORN date := (sa_today() - interval '13 years 100 days')::date;
   BEGIN
     RAISE NOTICE '%', pg_temp._v_section('§231 Sign-up day: the poster, one slot and the coach''s yes (db/252)');
-    PERFORM _v216_do(format('INSERT INTO school (id, name) VALUES (%L, ''Verify Poster High'')', SCH));
-    FOREACH k IN ARRAY ARRAY['office', 'coach', 'other', 'mum', 'stranger', 'asker', 'thabo', 'friend', 'nodate', 'wrong', 'late', 'own', 'twina', 'twinb'] LOOP
+    PERFORM _v216_do(format('INSERT INTO school (id, code, name) VALUES (%L, ''V252'', ''Verify Poster High'')', SCH));
+    FOREACH k IN ARRAY ARRAY['office', 'coach', 'other', 'mum', 'stranger', 'asker', 'thabo', 'friend', 'nodate', 'wrong', 'late', 'own', 'twina', 'twinb', 'nextboy', 'again'] LOOP
       z := z || jsonb_build_object(k, gen_random_uuid());
-      PERFORM _v216_do(format('INSERT INTO app_user (id, email, name) VALUES (%L, %L, %L)', z->>k, 'v252.' || k || '@example.invalid', 'V252 ' || k));
+      PERFORM _v216_do(format('INSERT INTO app_user (id, email, name, role) VALUES (%L, %L, %L, ''none'')', z->>k, 'v252.' || k || '@example.invalid', 'V252 ' || k));
     END LOOP;
     PERFORM _v216_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%L, ''schooladmin'', %L, NULL), (%L, ''coach'', %L, ''U14A''), (%L, ''coach'', %L, ''U14B'')',
       z->>'office', SCH, z->>'coach', SCH, z->>'other', SCH));
     FOREACH k IN ARRAY ARRAY['Thabo', 'Nodate', 'Wrong', 'Late', 'Own', 'Twin', 'Twin2', 'Office'] LOOP
+      -- Office: a boy whose mother said yes before he asked.
       b := b || jsonb_build_object(k, gen_random_uuid());
       PERFORM _v216_do(format('INSERT INTO player (id, school_id, full_name, team_code, born) VALUES (%L, %L, %L, ''U14A'', %L)', b->>k, SCH,
         'Verify ' || CASE WHEN k = 'Twin2' THEN 'Twin' ELSE k END || ' Poster', CASE WHEN k = 'Twin2' THEN BORN + 1 ELSE BORN END));
@@ -78480,6 +78481,11 @@ $m130$;
       PERFORM _v216_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at, created_at) VALUES (%L, %L, ''parent'', ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now(), now() - interval ''9 days'')',
         a, b->>split_part(k, ':', 2), z->>'office'));
     END LOOP;
+
+    PERFORM _v216_do(format('CREATE TEMP TABLE _v252_ma ON COMMIT DROP AS SELECT r.id FROM role_assignment r WHERE r.person_id = %L LIMIT 1', z->>'mum'));
+    PERFORM _v216_do('GRANT SELECT ON _v252_ma TO PUBLIC');
+    b := b || jsonb_build_object('Friend', gen_random_uuid());
+    SELECT x.id INTO a2 FROM _v252_ma x;
 
     -- (poster)
     FOREACH k IN ARRAY ARRAY['coach', 'other', 'mum', 'stranger', 'thabo'] LOOP
@@ -78512,7 +78518,8 @@ $m130$;
     PERFORM _as((z->>'office')::uuid);
     SELECT x.reason INTO got FROM team_invite_renew(PID) x;
     PERFORM _assert(got = 'not_permitted', '§231 (poster): a poster was renewed into a side''s link');
-    PERFORM _assert((SELECT w.ok FROM team_invite_withdraw(YID) w) AND (SELECT string_agg(l.state, ' ') FROM team_invite_list(SCH) l) = 'live' AND (SELECT count(*) FROM team_posters(SCH)) = 1, '§231 (poster): withdrawing one ended another');
+    SELECT w.ok::text INTO got FROM team_invite_withdraw(YID) w;
+    PERFORM _assert(got = 'true' AND (SELECT string_agg(l.state, ' ') FROM team_invite_list(SCH) l) = 'live' AND (SELECT count(*) FROM team_posters(SCH)) = 1, '§231 (poster): withdrawing one ended another');
     SELECT p.token INTO TOK FROM team_posters(SCH) p WHERE p.id = PID;
 
     -- (slot) (coach): what each of them sends, through the poster.
@@ -78583,28 +78590,57 @@ $m130$;
     SELECT x.ok::text INTO got FROM pupil_claim_coach_confirm((SELECT c.id FROM _v252_c c WHERE c.k = 'V252 thabo'), (b->>'Thabo')::uuid) x;
     PERFORM _assert(got = 'true', '§231 (coach): he could not confirm the boy both match');
     PERFORM _as((z->>'thabo')::uuid);
-    PERFORM _assert(NOT pupil_account_opened((z->>'thabo')::uuid), '§231 (slot): the school''s yes alone opened him');
+    PERFORM _assert(NOT _v169_open((z->>'thabo')::uuid), '§231 (slot): the school''s yes alone opened him');
     PERFORM _as((z->>'office')::uuid);
-    SELECT count(*) INTO n FROM notification t WHERE t.school_id = SCH AND t.title = 'Recognised by a coach' AND t.body LIKE 'V252 coach, the U14A coach%Verify Thabo Poster%';
+    SELECT count(*) INTO n FROM notification t WHERE t.school_id = SCH AND t.title = 'Recognised by a coach' AND t.body LIKE 'V252 coach, the U14A coach%Thabo Poster%';
     PERFORM _assert(n > 0, '§231 (coach): the office was not told');
     PERFORM _as((z->>'mum')::uuid);
     SELECT x.held INTO got FROM pupil_signin_consent_set((b->>'Thabo')::uuid, true) x;
-    PERFORM _assert(got IS NULL AND pupil_account_opened((z->>'thabo')::uuid), format('§231 (slot): two yeses did not open him: %s', got));
+    PERFORM _assert(got IS NULL AND _v169_open((z->>'thabo')::uuid), format('§231 (slot): two yeses did not open him: %s', got));
     -- Hers first, then the school's; and "Not him".
     PERFORM pupil_signin_consent_set((b->>'Late')::uuid, true);
-    PERFORM _assert((SELECT m.you_said AND NOT m.school_said FROM pupil_signins_mine() m) AND NOT pupil_account_opened((z->>'late')::uuid), '§231 (slot): her yes alone opened him, or was lost');
+    PERFORM _assert((SELECT m.you_said AND NOT m.school_said FROM pupil_signins_mine() m) AND NOT _v169_open((z->>'late')::uuid), '§231 (slot): her yes alone opened him, or was lost');
     PERFORM _as((z->>'office')::uuid);
-    PERFORM _assert((SELECT x.ok FROM pupil_claim_recognise((SELECT c.id FROM _v252_c c WHERE c.k = 'V252 late'), (b->>'Late')::uuid) x) AND pupil_account_opened((z->>'late')::uuid), '§231 (slot): her yes, then the school''s, did not open him');
+    SELECT x.ok::text INTO got FROM pupil_claim_recognise((SELECT c.id FROM _v252_c c WHERE c.k = 'V252 late'), (b->>'Late')::uuid) x;
+    PERFORM _assert(got = 'true' AND _v169_open((z->>'late')::uuid), '§231 (slot): her yes, then the school''s, did not open him');
+    -- A yes she gave before he asked: the office's hand opens him. With no side on the list, he is told the school is next.
+    PERFORM _as((z->>'mum')::uuid); PERFORM pupil_signin_consent_set((b->>'Office')::uuid, true);
+    PERFORM _as((z->>'nextboy')::uuid); PERFORM pupil_claim_send(SCH, 'Next Poster', NULL, NULL);
+    SELECT m.state INTO got FROM my_pupil_state() m;
+    PERFORM _assert(got = 'with_office', format('§231 (next): not yet recognised, he reads %s', got));
+    PERFORM _v216_do(format('UPDATE player SET team_code = NULL WHERE id = %L', b->>'Office'));
+    PERFORM _as((z->>'office')::uuid);
+    SELECT c.id INTO q FROM pupil_claims(SCH) c WHERE c.typed_name = 'Next Poster';
+    PERFORM pupil_claim_recognise(q, (b->>'Office')::uuid);
+    SELECT c.state INTO got FROM pupil_claims(SCH) c WHERE c.id = q;
+    PERFORM _assert(got = 'yes_waits', format('§231 (next): the office reads %s', got));
+    PERFORM _as((z->>'nextboy')::uuid);
+    SELECT m.state INTO got FROM my_pupil_state() m;
+    PERFORM _assert(got = 'school_next' AND NOT _v169_open((z->>'nextboy')::uuid), format('§231 (next): both said yes, his side is not on the list, and he reads %s', got));
+    PERFORM _v216_do('CREATE TEMP TABLE _v252_o ON COMMIT DROP AS SELECT o.item_id, o.person_id FROM ask_open(now(), NULL) o WHERE o.kind = ''waiting''');
+    PERFORM _v216_do('GRANT SELECT ON _v252_o TO PUBLIC');
+    PERFORM _assert(EXISTS (SELECT 1 FROM _v252_o o WHERE o.item_id = q AND o.person_id = (z->>'office')::uuid), '§231 (next): the office is not asked to finish it');
+    PERFORM _v216_do(format('UPDATE player SET team_code = ''U14A'' WHERE id = %L', b->>'Office'));
+    PERFORM _as((z->>'office')::uuid); PERFORM pupil_claim_not_him(q);
+    PERFORM _as((z->>'again')::uuid); PERFORM pupil_claim_send(SCH, 'Again Poster', NULL, NULL);
+    PERFORM _v216_do(format('UPDATE pupil_signin_consent SET since = now() + interval ''1 second'' WHERE player_id = %L AND how = ''not_him''', b->>'Office'));
+    PERFORM _as((z->>'office')::uuid);
+    SELECT c.id INTO q FROM pupil_claims(SCH) c WHERE c.typed_name = 'Again Poster';
+    PERFORM pupil_claim_recognise(q, (b->>'Office')::uuid);
+    PERFORM _assert(_v169_open((z->>'again')::uuid), '§231 (next): her yes stood, the office recognised him, and he is not open');
+    PERFORM _v216_do(format('INSERT INTO player (id, school_id, full_name, team_code, born) VALUES (%L, %L, ''Verify Friend Poster'', ''U14A'', %L)', (b->>'Friend')::uuid, SCH, BORN));
+    PERFORM _v216_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at) VALUES (%L, %L, ''parent'', ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now())', a2, b->>'Friend', z->>'office'));
     PERFORM _as((z->>'friend')::uuid);
-    PERFORM pupil_claim_send(SCH, 'Verify Office Poster', NULL, BORN);
+    PERFORM pupil_claim_send(SCH, 'Verify Friend Poster', NULL, BORN);
     PERFORM _as((z->>'mum')::uuid);
     SELECT m.claim_id INTO q FROM pupil_signins_mine() m;
-    PERFORM _assert((SELECT x.ok FROM pupil_claim_family_not_him(q) x) AND NOT EXISTS (SELECT 1 FROM pupil_signins_mine()), '§231 (slot): "Not him" did not end it');
+    SELECT x.ok::text INTO got FROM pupil_claim_family_not_him(q) x;
+    PERFORM _assert(got = 'true' AND NOT EXISTS (SELECT 1 FROM pupil_signins_mine()), '§231 (slot): "Not him" did not end it');
     PERFORM _as((z->>'friend')::uuid);
     PERFORM _assert((SELECT m.state FROM my_pupil_state() m) = 'declined', '§231 (slot): "Not him" left it open');
     PERFORM _v216_do(format('CREATE TEMP TABLE _v252_n ON COMMIT DROP AS SELECT t.* FROM notification t WHERE t.school_id = %L AND t.kind = ''safeguarding''', SCH));
     PERFORM _v216_do('GRANT SELECT ON _v252_n TO PUBLIC');
-    PERFORM _assert((SELECT count(*) = 1 AND bool_and(t.title = 'A pupil account was taken back' AND t.body !~ 'V252|Verify') FROM _v252_n t), '§231 (slot): the officers were not told once, or were told a name');
+    PERFORM _assert((SELECT count(*) = 2 AND bool_and(t.title = 'A pupil account was taken back' AND t.body !~ 'V252|Verify') FROM _v252_n t), '§231 (slot): the officers were not told once by the office and once by the family, or were told a name');
 
     -- (poster): the next morning. Its day is moved back, never the clock.
     PERFORM _v216_do(format('UPDATE team_invite SET works_on = sa_today() - 1, ends_on = sa_today() - 1 WHERE id = %L', PID));

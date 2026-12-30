@@ -115,6 +115,9 @@ export function stateWords(claim) {
     case "recognised":
       return { title: "Your school knows this is you.", line: "A parent or guardian needs to say yes before your own page opens.",
                how: `Ask a parent or guardian to say yes under Family in SCRBRD, or to give the office at ${at} the school's signed consent form.` };
+    // db/252: both have said yes, and what is left is the school's.
+    case "school_next":
+      return { title: "Your parent said yes. The school is next.", line: `The office at ${at} has one thing left to do before your own page opens. SCRBRD reminds it every day.`, how: null };
     case "declined":
       return { title: "The school has answered", line: "Your own page will not open from this claim. If you think that is wrong, ask the school office.", how: null };
     case "open":

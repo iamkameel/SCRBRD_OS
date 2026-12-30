@@ -91,5 +91,12 @@ const share = readFileSync(new URL("../src/views/inviteLinks.jsx", import.meta.u
 ok("the share screen draws the QR from lib/qr.js, with Copy and WhatsApp", /<QrCode url=\{url\}/.test(share) && /qrPath\(qrMatrix/.test(readFileSync(new URL("../src/ui/qrCode.jsx", import.meta.url), "utf8")) && /invite-copy/.test(share) && /invite-whatsapp/.test(share));
 ok("the coach is offered Confirm, never a decline (D5); the bulk decline is the office's", /invite-confirm-/.test(share) && !/invite-request-decline|request-decline/.test(share) && /isOffice && row\.requests/.test(share));
 
+const { holdsAtSide } = await import("../src/lib/held.js");
+const u14a = [{ role: "coach", school: "s1", team: "U14A" }], office = [{ role: "schooladmin", school: "s1", team: null }];
+ok("a coach is offered his own side's link, and no other side's or school's", holdsAtSide("coach", "team.invite", "s1", "U14A", u14a) && !holdsAtSide("coach", "team.invite", "s1", "U14B", u14a) && !holdsAtSide("coach", "team.invite", "s2", "U14A", u14a) && !holdsAtSide("coach", "team.invite", null, "U14A", u14a));
+ok("the office is offered every side's of its school, and none of another's", holdsAtSide("schooladmin", "team.invite", "s1", "U14B", office) && !holdsAtSide("schooladmin", "team.invite", "s2", "U14B", office));
+const { stateWords } = await import("../src/lib/pupilClaim.js");
+ok("both have said yes: he is told the school is next, and an unrecognised asker reads nothing of a parent", /The school is next/.test(stateWords({ state: "school_next", schoolName: "X" }).title) && !/parent/i.test(JSON.stringify(stateWords({ state: "with_office", schoolName: "X" }))));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
