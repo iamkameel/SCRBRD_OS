@@ -155,18 +155,21 @@ export function AdultProfile({ role, name, onNav, onOpen }) {
   const who = profile(), live = signedIn(), as = live ? who?.assignments ?? [] : [];
   const roles = [...new Set(as.map((a) => a.role))], sides = sidesLed(as), since = hereSince(as);
   const parent = roles.includes("guardian"), works = roles.some((r) => STANDS.includes(r)), keeps = roles.some((r) => KEEPS.includes(r));
-  const schools = [...new Map(as.filter((a) => a.school).map((a) => [a.school, a.schoolName])).entries()];
+  // The schools he works at; a parent alone is at her child's.
+  const at = as.filter((a) => a.school && !["guardian", "player", "selfaccess"].includes(a.role));
+  const schools = [...new Map((at.length ? at : as).filter((a) => a.school).map((a) => [a.school, a.schoolName])).entries()];
   const staff = roles.some((r) => !["guardian", "player", "selfaccess", "spectator", "enquiry"].includes(r));
-  const reach = useNav(role);
+  const reach = useNav(role), follows = roles.length > 0 && roles.every((r) => ["spectator", "enquiry"].includes(r));
   const parts = /** @type {[string, string, string, import("react").ReactNode][]} */ ([]);
   if (sides.length) parts.push(["sides", sides.length === 1 ? "My side" : "My sides", sides.length === 1 ? "My side" : "My sides", (
     <>{sides.map((s) => <SideBlock key={`${s.school}|${s.team}`} side={s} role={role} several={schools.length > 1}/>)}
       <Sessions role={role} name={name}/></>)]);
   if (works) parts.push(["matches", "My matches", "My matches", <Duties key="d" role={role} me={String(who?.user?.id ?? "")} onOpenMatch={(id) => onOpen("matches", id)}/>]);
-  if (live && hasWork(roles)) parts.push(["work", "My work", "My work", <Work key="w" role={role} roles={roles} name={name} assignments={as} schools={schools} reach={reach} onNav={onNav} onOpen={onOpen}/>]);
+  if (live && hasWork(roles)) parts.push(["work", follows ? "Following" : "My work", follows ? "Who you follow" : "My work", <Work key="w" role={role} roles={roles} name={name} assignments={as} schools={schools} reach={reach} onNav={onNav} onOpen={onOpen}/>]);
   if (keeps) parts.push(["grounds", "My grounds", "My grounds", <Grounds key="g" role={role} schools={schools.map(([id]) => id)}/>]);
   if (parent) parts.push(["children", "My children", "My children", <Children key="c" role={role} onNav={onNav}/>]);
-  if (staff) parts.push(["papers", "My papers", "My papers", <Papers key="p" role={role}/>]);
+  // A school's office keeps its adults' papers: nobody without a school is told he has none.
+  if (staff && at.length && !roles.some((r) => ["superadmin", "platformadmin"].includes(r))) parts.push(["papers", "My papers", "My papers", <Papers key="p" role={role}/>]);
   parts.push(["account", "My account", "My account", (
     <div key="a" style={{ display: "grid", gap: T.space.sm }}>
       <OpenRow testid="my-account-notices" onClick={() => onNav(parent && roles.length === 1 ? "notices" : "notifications")}><span style={{ fontWeight: 600 }}>Notices</span><span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>What SCRBRD has told you</span></OpenRow>

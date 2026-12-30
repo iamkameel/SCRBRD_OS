@@ -1,4 +1,5 @@
 import { Suspense, lazy, useState, useEffect } from "react";
+import { dayMonthYear } from "../lib/recognitionWords.js";
 import { roleColor } from "../lib/playingRole.js";
 import { batWords, bowlWords } from "../lib/squadAnswers.js";
 import { ROLES } from "../design/roles.js";
@@ -735,7 +736,7 @@ function CareerWagonWheel({ player, role }) {
   for (const b of rows) {
     if (b.matchId == null || seenMatch.has(b.matchId)) continue;
     seenMatch.add(b.matchId);
-    matchOptions.push({ id: b.matchId, label: b.startsAt ? humanDate(b.startsAt) : "Unknown date" });
+    matchOptions.push({ id: b.matchId, label: b.startsAt ? dayMonthYear(b.startsAt) : "Day not recorded" });
   }
 
   // CRI-2.2: one line over the four charts below, all drawn from the same shot rows. The read returns only

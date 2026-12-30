@@ -96,6 +96,7 @@ function Physio({ role, onNav, reaches }) {
 
 function Fitness({ role, name, onNav, reaches }) {
   const read = useLive("training", role), led = sessionsLedBy(read.rows, { id: "", name, live: true }), all = read.rows.filter((s) => !s.cancelled).length;
+  if (!led.length && !reaches("training")) return <Pages role={role} onNav={onNav}/>;
   return (
     <div data-testid="work-fitness" style={stack()}>
       {led.length > 0 && <Look testid="work-led" word="Sessions you have led" says={`Latest: ${humanDay(led[0].date)}`} n={led.length} onOpen={() => onNav("training")}/>}

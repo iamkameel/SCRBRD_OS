@@ -30,8 +30,6 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const HIL = "11111111-1111-1111-1111-111111111111";
 const PILLAY = "aaaaaaaa-0000-0000-0000-000000000005";      // R Pillay, Hilton 1st XI; D Pillay's son
 const WHITFIELD = "aaaaaaaa-0000-0000-0000-000000000001";   // a team-mate
-const WES_BOY = "bbbbbbbb-0000-0000-0000-000000000001";     // a Westville boy
-const NOBODY = "cccccccc-0000-4000-8000-0000000000ff";      // an id that names nobody
 const made = { matches: /** @type {string[]} */ ([]) };
 
 let pass = 0, fail = 0;
@@ -149,7 +147,7 @@ const SCORES = [23, 0, 51, 8, 34, 12, 67, 4, 41, 19, 28, 104, 15, 9];
 const WAYS = ["bowled", "caught", "lbw", "run_out", null, "stumped", "caught"];
 const OPP = ["Hill College", "Valley High", "St Oswin's", "Riverside", "Northfield College and Preparatory School"];
 const U = (await q("select id from app_user where email = 'coach@example.invalid'"))[0].id;
-let n = 0, totalRuns = 0, totalWickets = 0;
+let n = 0;
 for (const [s, year] of SEASONS.entries()) for (let i = 0; i < PER[s]; i++, n++) {
   const day = new Date(Date.UTC(year, 1, 3 + i * 7, 8));
   if (year === 2026 && day > new Date()) continue;
@@ -160,12 +158,12 @@ for (const [s, year] of SEASONS.entries()) for (let i = 0; i < PER[s]; i++, n++)
   const ev = (inns, kind, f = {}) => q(`insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, striker_id, bowler_id, dismissal, payload, theta, radius, placement_source, capture_profile)
     values ($1,$2,$3,1,$4,$5,'walk-pad',$6,$3,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`, [id, HIL, ++seq, inns, U, `walk-${n}-${seq}`, day, kind, f.type ?? null, f.value ?? null, f.striker ?? null, f.bowler ?? null, f.out ?? null, f.payload ?? {}, f.at ?? null, f.at == null ? null : 0.8, f.at == null ? null : "point", f.at == null ? null : "full"]);
   await ev(1, "innings_start", { payload: { battingTeam: "Hilton", teamKey: "home", overs: 20 } });
-  let left = SCORES[n % SCORES.length]; totalRuns += left;
+  let left = SCORES[n % SCORES.length];
   while (left > 0) { const v = left >= 6 ? [6, 1, 4, 2][seq % 4] : 1; await ev(1, "ball", { type: "run", value: v, striker: PILLAY, at: (n * 47 + seq * 71) % 360 }); left -= v; }
   const way = WAYS[n % WAYS.length];
   if (way) await ev(1, "ball", { type: "W", value: 0, striker: PILLAY, out: way }); else await ev(1, "ball", { type: "run", value: 0, striker: PILLAY });
   await ev(2, "innings_start", { payload: { battingTeam: "Opposition", teamKey: "away", overs: 20 } });
-  if (n % 3 === 0) for (let b = 0; b < 12; b++) { const w = b % 5 === 4 && b / 5 < (n % 4); if (w) totalWickets++; await ev(2, "ball", { type: w ? "W" : "run", value: w ? 0 : b % 3, bowler: PILLAY, out: w ? "bowled" : null }); }
+  if (n % 3 === 0) for (let b = 0; b < 12; b++) { const w = b % 5 === 4 && b / 5 < (n % 4); await ev(2, "ball", { type: w ? "W" : "run", value: w ? 0 : b % 3, bowler: PILLAY, out: w ? "bowled" : null }); }
 }
 
 try {
@@ -196,7 +194,7 @@ try {
     ok("his bowling, every time", (await tid(page, "profile-bowling-row").count()) === Math.min(10, figures.filter((f) => f.bowled).length) && await tid(page, "profile-best-row").count() === 5);
     ok("nothing reads NaN, undefined or null", !/NaN|undefined|null/.test(await inner(page, "pupil-me")));
     await floors(page, "pupil-me", "his page at 390, light");
-    await tid(page, "profile-jump-bowling").click(); await page.waitForTimeout(700);
+    await tid(page, "profile-jump-bowling").click(); await page.waitForFunction(() => { const y = document.getElementById("profile-bowling-h").getBoundingClientRect().top; return y > 40 && y < 260; }, null, { timeout: 6000 }).catch(() => {});
     ok("a jump link brings its part to the top", await page.evaluate(() => { const y = document.getElementById("profile-bowling-h").getBoundingClientRect().top; return y > 40 && y < 260; }));
     ok("About me is folded, and opens", await tid(page, "me-health").count() === 0 && await tid(page, "me-about-open").click().then(() => true) && await tid(page, "me-health").count() === 1);
     ok("...with Share my record in it", /Share my record/.test(await inner(page, "me-passport")));
@@ -271,7 +269,7 @@ try {
   const ROLES = ["directorofsport", "principal", "schooladmin", "sportsadmin", "assistantcoach", "teammanager", "dso", "medical", "fitness", "transportcoordinator", "driver", "facilities", "media", "analyst",
     "finance", "sponsorship", "competitionadmin", "scout", "unionselector", "platformadmin", "superadmin", "spectator"];
   const WANTS = { directorofsport: "work-sides", principal: "work-school", schooladmin: "work-school", sportsadmin: "work-school", assistantcoach: "my-side", teammanager: "my-side", dso: "work-dso", medical: "work-out",
-    fitness: "work-fitness", transportcoordinator: "work-trips", driver: "work-trips", facilities: "my-grounds", media: "work-posts", competitionadmin: "work-competitions", superadmin: "work-schools", platformadmin: "work-schools", spectator: "work-follower" };
+    transportcoordinator: "work-trips", driver: "work-trips", facilities: "my-grounds", media: "work-posts", competitionadmin: "work-competitions", superadmin: "work-schools", platformadmin: "work-schools", spectator: "work-follower" };
   const seen = [];
   for (const r of ROLES) {
     let email = (await q("select u.email from role_assignment a join app_user u on u.id = a.person_id where a.role = $1 and a.active order by (select count(*) from role_assignment b where b.person_id = u.id), u.email limit 1", [r]))[0]?.email;
@@ -288,6 +286,7 @@ try {
     await afterReads(page, 3000);
     const want = WANTS[r] ?? "work-pages", text = await inner(page, "my-profile");
     ok(`${r}: a part about their own work (${want})`, await tid(page, want).count() > 0, text.slice(0, 260));
+    ok(`${r}: ...with something in it`, !(await tid(page, "my-work").count()) || (await inner(page, "my-work")).trim().length > 12);
     ok(`${r}: nothing reads undefined, NaN or null, and nothing is a dash`, !/NaN|undefined|\bnull\b|\u2014/.test(text), (/.{0,40}(NaN|undefined|null|\u2014).{0,40}/.exec(text) ?? [""])[0]);
     if (r === "dso") ok("the officer's page counts no concern", !/\d+ (concern|open|raised|new)/i.test(text));
     if (r === "medical") ok("the physio's page names no boy", !/Pillay|Whitfield|Naidoo|Bekker|Cele/.test(text));
