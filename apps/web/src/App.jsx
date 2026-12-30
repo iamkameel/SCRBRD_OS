@@ -482,7 +482,8 @@ export default function SCRBRD_OS() {
   // it to a phone, so it is asked as he acts: a tap, the page back in front, and at once when the server refuses him.
   const lookAgain = useRef(/** @type {(gap: number) => Promise<boolean>} */ (async () => false));
   lookAgain.current = async (gap) => {
-    if (!signedIn() || covered || appState === "login" || Date.now() - lookedAt.current < gap) return false;
+    // The pitch deck asks the server nothing while it is shown (tools/smoke-browser-deck.mjs).
+    if (!signedIn() || covered || appState === "login" || page === "pitchdeck" || Date.now() - lookedAt.current < gap) return false;
     lookedAt.current = Date.now();
     const p = await stopsChanged(!!stopped);
     if (!p) return false;

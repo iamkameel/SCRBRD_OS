@@ -345,10 +345,12 @@ export function SubLine({ text, state = null, size = "16px", testid = "board-sta
  * The bat beside the batter on strike (Kameel, 28 Dec 2026: it was a dot). A
  * shape as well as a colour; the words "on strike" are the caller's, hidden
  * beside it, so a reader who hears the board is told too. The other batter
- * keeps the room for it, so a change of strike moves neither name.
+ * keeps the room for it, so a change of strike moves neither name. Taller than
+ * its line and wider than the dot, it gives the difference back: on a small
+ * phone a batter's figures stay on his line, and the board is no taller.
  */
 export const StrikeBat = ({ on, style = {}, ...rest }) => (
-  <Icon name="bat" size="1.15em" fill="currentColor" strokeWidth={2} data-testid={on ? "strike-bat" : undefined} {...rest} style={{ ...style, visibility: on ? "visible" : "hidden" }}/>
+  <Icon name="bat" size="1.15em" fill="currentColor" strokeWidth={2} data-testid={on ? "strike-bat" : undefined} {...rest} style={{ marginBlock: "-0.25em", marginLeft: "-0.25em", ...style, visibility: on ? "visible" : "hidden" }}/>
 );
 
 export function Board({ team, total, wickets, overs, sub, state = null, batters = [], partnership, bowler, thisOver = [], toCome = 0, lastOver = null, insight, compact = false,
