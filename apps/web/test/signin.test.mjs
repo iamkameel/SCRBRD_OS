@@ -32,7 +32,7 @@ import { GRANTABLE_ROLES, SUBJECT_SCOPED_ROLES, SELF_REGISTRABLE_ROLES, SELF_REG
 import { exchangeGoogle, exchangeState, EXCHANGE_WORDS, CLAIM_STEPS, CLAIM_MEANWHILE } from "../src/lib/signin.js";
 import { googleConfig, signInConfig, googleFailure, GOOGLE_FAILURE_WORDS, addSignIn, authReady } from "../src/lib/google.js";
 import { SIGNIN_NOTICE, SIGNIN_NOTICE_HOW, SIGNIN_NOTICE_SHORT, SIGNIN_NOTICE_TITLE } from "../src/lib/signinNotice.js";
-import { FORM_ON_FILE, OFFICE_WITHDRAW, OWN_SIGNIN_REFUSALS, accountWords, formReady, heldWords, officeSigninWords, ownSigninWords } from "../src/lib/ownSignin.js";
+import { FORM_ON_FILE, OFFICE_WITHDRAW, OWN_SIGNIN_REFUSALS, accountWords, formReady, heldWords, officeSigninWords, ownSigninWords, SIGNIN_ASK, signinAsked } from "../src/lib/ownSignin.js";
 import {
   KINDS, STAFF_ROLES, WORK_ROLES, RELATIONSHIPS, JOIN_WORDS, NOTE_MAX, BORN_FIELD, buildRequest, bornField, familyWords, joinWords, parentNote, sentWords, spectatorAsk,
 } from "../src/lib/joinSchool.js";
@@ -321,7 +321,11 @@ group("A pupil under 18 says who he is (db/168, Q3): it asks for nothing and ope
        carried === "The school office opened Sipho's own sign-in when it enrolled him on 3 March 2026. No signed consent form was recorded with it. You can stop it at any time."
          && !/has .*form on file/.test(carried), carried);
     ok("...not hers until she has agreed the terms (N11)", /Agree to the school's terms first/.test(ownSigninWords({ ...base, agreed: false }, "Sipho")));
-    ok("S5: a yes that could not open him says why", /no side for him/.test(heldWords("team_required", "Sipho")) && /not been opened yet/.test(heldWords("weird", "Sipho")) && heldWords(null, "Sipho") === null);
+    ok("S5: a yes that could not open him says why", /no side for him/.test(heldWords("team_required", "Sipho")) && /The school is next: its office has one thing left to do before Sipho.s own page opens/.test(heldWords("weird", "Sipho")) && heldWords(null, "Sipho") === null);
+    // db/252: "Is this him?": what he typed, the school and the day, and never how it was matched.
+    const q = signinAsked({ typedName: "Sipho Test", typedYear: null, sentOn: "2027-02-04" }, "Sipho", "Test School");
+    ok("she is asked whether it is him, in words that say nothing was matched", q.title === "Somebody signed in as Sipho Test at Test School on 4 February 2027. Is this him?" && !/match|list|birth/i.test(q.title + q.line), q.title);
+    ok("...her yes says whose turn it is: the school's, nobody's, or the office's last thing", /once the school has said yes too/.test(SIGNIN_ASK.yesSaid("Sipho", false, null)) && /is open on his phone/.test(SIGNIN_ASK.yesSaid("Sipho", true, null)) && /The school is next/.test(SIGNIN_ASK.yesSaid("Sipho", true, "waits")));
     // db/176: the recogniser no longer holds the right; the office finishes it.
     ok("db/176: a yes the office must finish says her answer is kept, naming nobody at the office",
        /Your answer is kept/.test(heldWords("recogniser_lapsed", "Sipho")) && /school office must finish/.test(heldWords("recogniser_lapsed", "Sipho"))

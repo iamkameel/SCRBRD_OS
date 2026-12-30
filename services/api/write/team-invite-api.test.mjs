@@ -92,9 +92,9 @@ group("E. The poster's day (db/252)");
   };
   const SCH = "11111111-1111-1111-1111-111111111111";
   const a = await make({ schoolId: SCH, teamCode: " u14a ", day: "2027-02-04" }), b = await make({ schoolId: SCH, teamCode: "U14A" });
-  ok("a day is sent as it is, and no day is the database's own today", a.body?.id === "p1" && sent[0].join() === `${SCH},U14A,2027-02-04` && b.status === 200 && sent[1][2] === null, JSON.stringify([a, sent]));
+  ok("a day is sent as it is, and no day is the database's own today", a.body?.id === "p1" && sent[0].join() === `${SCH},U14A,2027-02-04` && b.status === 200 && sent[1][2] === null);
   const n = sent.length, c = await make({ schoolId: SCH, teamCode: "U14A", day: "tomorrow" }), d = await make({ teamCode: "U14A" });
-  ok("a word for a day, or no school, never reaches the database", c.status === 422 && /next two weeks/.test(c.body?.detail) && d.status === 400 && sent.length === n, JSON.stringify([c, d]));
+  ok("a word for a day, or no school, never reaches the database", c.status === 422 && /next two weeks/.test(c.body?.detail) && d.status === 400 && sent.length === n);
 }
 
 group("D. The signed-out read's limit: one bucket an address, and none for an address that cannot be trusted");
