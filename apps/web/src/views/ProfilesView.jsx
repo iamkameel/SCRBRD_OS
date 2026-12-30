@@ -1,14 +1,14 @@
 import { Suspense, lazy, useState, useEffect } from "react";
 import { dayMonthYear } from "../lib/recognitionWords.js";
-import { roleColor } from "../lib/playingRole.js";
+import { roleColor, roleWord } from "../lib/playingRole.js";
 import { batWords, bowlWords } from "../lib/squadAnswers.js";
 import { ROLES } from "../design/roles.js";
-import { D, T, inkOn, px, textOn, themed } from "../design/tokens.js";
-import { atLeast, bookNote, fitnessColor, humanDate, humanDob, stat, humanDay } from "../lib/format.js";
+import { D, T, inkOn, px } from "../design/tokens.js";
+import { fitnessColor, humanDob, humanDay } from "../lib/format.js";
 import { signedIn } from "../lib/api.js";
 import { holdsCapability } from "../rbac/index.js";
 import { filterRecord } from "../rbac/records.js";
-import { Avatar, Badge, Card, EmptyState, ReadState, SectionHeader, Select } from "../ui/primitives.jsx";
+import { Avatar, Badge, Card, EmptyState, ReadState, SectionHeader } from "../ui/primitives.jsx";
 import { OverallRadar } from "../ui/overallRadar.jsx";
 import { ShotHeatMap, ShotSpider, ShotWheel } from "../scorer/charts.jsx";
 import { WagonAnalysisPanel } from "../scorer/wagonAnalysisPanel.jsx";
@@ -23,10 +23,7 @@ import { Icon } from "../ui/icons.jsx";
 import { SourceLine } from "../ui/sourceLine.jsx";
 import { Sourced } from "../ui/sourced.jsx";
 import { SRC_BALLS, SRC_RECORD, WINDOW_ALL, dateWindow } from "../lib/sourceWords.js";
-import { MIN_BALLS_BOWLED, MIN_BALLS_FACED } from "@scrbrd/scoring";
-import { SealMark } from "../ui/sealMark.jsx";
 import { rowRate } from "../lib/compare.js";
-import { honourWords, isSealed, isWithdrawn, provenanceOf } from "../lib/recognitionWords.js";
 import { staffDutyWord } from "../lib/personProfile.js";
 import { useMedia } from "../ui/useMedia.js";
 import { CantSeePage } from "../ui/cantSee.jsx";
@@ -152,36 +149,47 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
     // The coaches' notes, for a reader of them who has no Skills screen to read them on: the principal
     // (Kameel, 24 Dec 2026). Everybody else who may read one reads it there.
     const readsNotes = !mayReadSkills && holdsForPlayer(role, "player.note.read", p.id);
-    // "conduct" is staff-only by product decision; see rbac/conduct.js.
-    const tabs = ["journey","overview","career","form","vs opponents","development",...(readsNotes?["coaches' notes"]:[]),...(readsConduct(role)?["conduct"]:[])];
+    // Signed in, his page is the one he has himself, with what his staff need of him (views/profiles/boyPage.jsx): one
+    // scroll, nothing on it twice. What follows it is the demonstration's, whose sample figures no read answers.
+    if (signedIn()) {
+      const covered = isCovered(CAREER.players, "player.biometric.read") && !p.height && !p.weight;
+      const about = {
+        note: p.bio || null,
+        rows: /** @type {[string, any][]} */ ([
+          ["Plays as", roleWord(p.role)], ["Bats", p.battingPos ? `No. ${p.battingPos}` : null], ["Born", p.born ? humanDob(p.born) : null],
+          ["Height", p.height], ["Weight", p.weight], ["Height and weight", covered ? <CoveredField from={CAREER.players}/> : null],
+          ["Home town", p.hometown], ["School house", p.houseAtSchool],
+        ]).filter(([, v]) => v),
+        injury: inj ? (
+          <p data-testid="boy-injury" style={{...T.role.body,color:T.content.primary,margin:0,paddingLeft:"12px",borderLeft:`3px solid ${D.rose}`}}>
+            <strong style={{fontWeight:600}}>Injured now.</strong> {isCovered(injuriesRead, "medical.nature.read") ? <CoveredField from={injuriesRead}/> : [inj.type, inj.phase].filter(Boolean).join(", ")}{inj.rtw ? ` · back ${humanDay(inj.rtw)}` : ""}
+          </p>) : null,
+      };
+      const files = [
+        ...(readsNotes ? [{ id: "boy-notes", words: "What his coaches have written about him", body: <CoachNotesTab player={p} role={role}/> }] : []),
+        ...(readsConduct(role) ? [{ id: "boy-conduct", words: "His conduct record", body: <ConductTab player={p} role={role}/> }] : []),
+        // Where his record may travel, and whether scouts see him: Settings' Passport, on the boy it is about (EXPERIENCE_PASS §1.4, §1.6).
+        // His own page: under eighteen he reads it, and his parent decides.
+        { id: "player-passport-consent", words: "Where his record may travel", body: (
+          <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading…"}} compact/>}>
+            {ownRecordsOf().has(p.id) ? <OwnPassport role={role}/> : <PassportTab role={role} only={[{ id: p.id, name: p.name }]}/>}
+          </Suspense>) },
+      ];
+      return (
+        <Suspense fallback={<ReadState read={{state:"loading",sentence:"Opening his page…"}} compact/>}>
+          <BoyPage key={p.id} player={p} role={role} skills={skills} skillsRead={skillsRead} mayReadSkills={mayReadSkills} onRetrySkills={retry} seesFitness={seesFitness}
+            teams={teamsOf(PLAYERS.filter((x)=>x.school===p.school))} onChanged={retry} onLeft={()=>{ retry(); setSelId(null); onClearAddress?.(); }} onOpenMatch={onOpenMatch} about={about} files={files}/>
+        </Suspense>
+      );
+    }
+    const tabs = ["journey","overview","career","form","vs opponents","development"];
 
     return (
       <div style={{flex:1,minWidth:0,display:"grid",gridTemplateColumns:desk?"320px minmax(0,1fr)":"minmax(0,1fr)",gap:"16px",alignItems:"start"}}>
-        {/* His page (slice 24c): who he is, his next answer, his figures and form, his load and skills, and the
-            actions. A panel beside his record at a desk; the head of the page on a phone. */}
         <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading his page…"}} compact/>}>
-          <PlayerPage key={p.id} player={p} role={role} form={desk?"panel":"page"}
-            skills={skills} skillsRead={skillsRead} mayReadSkills={mayReadSkills} seesFitness={seesFitness}
-            figuresFailed={rosterRead.state==="partial"} teams={teamsOf(PLAYERS.filter((x)=>x.school===p.school))}
-            onChanged={retry} onLeft={()=>{ retry(); setSelId(null); onClearAddress?.(); }} onOpenMatch={onOpenMatch}/>
+          <PlayerPage key={p.id} player={p} role={role} form={desk?"panel":"page"} skills={skills} skillsRead={skillsRead} mayReadSkills={mayReadSkills} seesFitness={seesFitness} onOpenMatch={onOpenMatch}/>
         </Suspense>
       <div data-testid="player-record" style={{minWidth:0}}>
-        {/* His whole career on one page: the page he and his family have, by this reader's own reads (Kameel, 30 Dec 2026). */}
-        {signedIn()&&(
-          <Suspense fallback={<ReadState read={{state:"loading",sentence:"Opening his career…"}} compact/>}>
-            <div data-testid="profile-career" style={{display:"grid",gridTemplateColumns:"minmax(0,1fr)",gap:"12px",marginBottom:"20px"}}>
-              <CareerPage key={p.id} boy={p} role={role} head={false} onOpenMatch={onOpenMatch}/>
-            </div>
-          </Suspense>
-        )}
-        {/* What the school says about him, what he has earned, what happened.
-            Read per boy under player.profile.read; empty means nothing, or
-            nothing the reader may see, and either way no card. */}
-        <RecognitionCard playerId={p.id} role={role}/>
-        {/* Where his record may travel, and whether scouts see him: Settings' Passport, moved whole to the boy it
-            is about (EXPERIENCE_PASS §1.4, §1.6). Read only once asked for. */}
-        <PassportConsentPart key={p.id} player={p} role={role}/>
-
         {/* Tab nav */}
         <div style={{display:"flex",gap:"4px",padding:"10px 16px",borderBottom:`1px solid ${D.border}`,overflowX:"auto"}}>
           {tabs.map(t=>(
@@ -308,30 +316,12 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                     ["Hundreds",     p.careerTotals?.hundreds||0],
                     ["Batting Avg",  rowRate(p,"avg").text],
                     ["Strike Rate",  rowRate(p,"sr").text],
-                    // Live figures only (the demo rows carry none of these). A
-                    // count a scorebook did not record is a dash, never 0, and a
-                    // boundary count is "at least N" when an innings left it out.
-                    ...(p.live?[
-                      ["Balls Faced", stat(p.ballsFaced)],
-                      ["Fours",       atLeast(p.fours,p.inningsWithoutBoundaries>0)],
-                      ["Sixes",       atLeast(p.sixes,p.inningsWithoutBoundaries>0)],
-                    ]:[]),
                   ].map(([l,v])=>(
                     <div key={l} style={{display:"flex",justifyContent:"space-between",padding:"6px 0",borderBottom:`1px solid ${D.border}`}}>
                       <span style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{l}</span>
                       <span style={{fontFamily:D.mono,fontSize:"12px",fontWeight:600,color:D.textPrimary}} data-testid={`career-${l.toLowerCase().replace(/ /g,"-")}`}>{v}</span>
                     </div>
                   ))}
-                  {bookNote(p)&&<div data-testid="career-book-note" style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginTop:"8px"}}>{bookNote(p)}</div>}
-                  {p.live&&"ballsFaced" in p&&(
-                    <div style={{marginTop:"10px"}}>
-                      {/* Balls where the scorebooks gave them; the innings where they did not (an innings imported with no balls column). */}
-                      <SourceLine testid="source-line-batting"
-                        denominator={typeof p.ballsFaced==="number"
-                          ? { n: p.ballsFaced, unit: "ball faced", plural: "balls faced", floor: MIN_BALLS_FACED }
-                          : { n: p.innings, unit: "innings", plural: "innings", detail: "no balls recorded in them" }}/>
-                    </div>
-                  )}
                 </Card>
                 {/* How he's out, by method (up48). Long-form rows filtered to
                     this player, client-side — the read is the same one shot
@@ -349,10 +339,6 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                       ["Season Wickets", p.wkts],
                       ["Economy Rate",   rowRate(p,"econ").text],
                       ["Balls Bowled",   p.careerTotals?.balls||"—"],
-                      ...(p.live?[
-                        ["Wides",    atLeast(p.wides,p.bowlingWithoutExtras>0)],
-                        ["No-balls", atLeast(p.noBalls,p.bowlingWithoutExtras>0)],
-                      ]:[]),
                       ["Maidens",        p.careerTotals?.maidens||0],
                       ["Bowls",          bowlWords(p.bowlArm,p.bowlStyle)],
                     ].map(([l,v])=>(
@@ -361,12 +347,6 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                         <span style={{fontFamily:D.mono,fontSize:"12px",fontWeight:600,color:D.textPrimary}}>{v}</span>
                       </div>
                     ))}
-                    {p.live&&typeof p.ballsBowled==="number"&&(
-                      <div style={{marginTop:"10px"}}>
-                        <SourceLine testid="source-line-bowling"
-                          denominator={{ n: p.ballsBowled, unit: "ball bowled", plural: "balls bowled", floor: MIN_BALLS_BOWLED }}/>
-                      </div>
-                    )}
                   </Card>
                 )}
                 {/* How he takes wickets, by method (up48). Same guard as the
@@ -398,8 +378,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                   many; this says where, which is the question a coach asks
                   next and the one the stored placements have been able to
                   answer since the scorer started capturing them. */}
-              {/* Signed in, his wheel is on his career, above: once is enough. */}
-              {!signedIn()&&<CareerWagonWheel player={p} role={role}/>}
+              <CareerWagonWheel player={p} role={role}/>
             </div>
           )}
 
@@ -467,11 +446,6 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
               )}
             </div>
           )}
-
-          {/* CONDUCT TAB — staff only; RLS is the real guard */}
-          {tab==="conduct"&&readsConduct(role)&&<ConductTab player={p} role={role}/>}
-
-          {tab==="coaches' notes"&&readsNotes&&<CoachNotesTab key={p.id} player={p} role={role}/>}
 
           {/* DEVELOPMENT TAB */}
           {tab==="development"&&(
@@ -688,9 +662,6 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   );
 }
 
-// Honours, caps and milestones, in the server's order and the server's words.
-// Nothing here is a total: a cap number is a number, not a score.
-const FAMILY_TONE = themed(() => ({ honour:D.amber, cap:D.sky, milestone:D.emerald }));
 /**
  * Where this boy scores, across every innings rather than one.
  *
@@ -794,41 +765,6 @@ function CareerWagonWheel({ player, role, one = false, self = false }) {
   );
 }
 
-function RecognitionCard({ playerId, role }) {
-  const rows = useLive("recognition", role, 0, { playerId }).rows;
-  if (!rows.length) return null;
-  return (
-    <div style={{padding:"0 24px"}}>
-      <Card sx={{padding:"14px",marginTop:"16px"}} data-testid="recognition-card">
-        <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textPrimary,marginBottom:"8px"}}>Recognition</div>
-        <div style={{display:"flex",gap:"6px",flexWrap:"wrap"}}>
-          {rows.map((r,i)=>{
-            // R4 (db/140): a milestone says where it came from, in words
-            // beside its mark; a withdrawn honour reaches this card only for
-            // the school's deciders, with its date and never its reason (D3).
-            const withdrawn = isWithdrawn(r);
-            const said = provenanceOf(r);
-            return (
-            <span key={`${r.family}-${r.kind}-${r.id??i}`} data-testid={withdrawn ? "recognition-withdrawn" : `recognition-${r.family}`}
-              title={[r.season, r.on, r.opponent&&`v ${r.opponent}`, r.sideCode&&r.family==="milestone"?r.sideCode:null, r.citation, r.isPublic?"on the public board":null].filter(Boolean).join(" · ")}
-              style={{display:"inline-flex",alignItems:"center",gap:"6px",padding:"4px 10px",borderRadius:D.pill,fontFamily:D.body,fontSize:"12px",
-                background:withdrawn?"transparent":FAMILY_TONE[r.family]+"14",
-                border:`1px ${withdrawn||said.length?"dashed":"solid"} ${FAMILY_TONE[r.family]}${withdrawn?"66":"33"}`,
-                color:withdrawn?D.textMuted:textOn(FAMILY_TONE[r.family])}}>
-              {r.family==="milestone"&&<SealMark sealed={isSealed(r)}/>}
-              {withdrawn ? honourWords(r) : r.label}
-              {!withdrawn&&<span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{r.season??r.on}</span>}
-              {said.length>0&&<span data-testid="recognition-source" style={{fontSize:"12px",color:D.textMuted}}>{said.join(" · ")}</span>}
-              {r.isPublic&&!withdrawn&&<span style={{fontSize:"12px"}}><Icon name="landmark" label="on the public board"/></span>}
-            </span>
-            );
-          })}
-        </div>
-      </Card>
-    </div>
-  );
-}
-
 /**
  * Settings' Passport part on the player page (EXPERIENCE_PASS §1.6, Slice 6):
  * where his record may travel and whether scouts see him, the same part a
@@ -859,8 +795,8 @@ function CoachNotesTab({ player, role }) {
 }
 const CoachNotes = lazy(() => import("./skills/CoachNotes.jsx").then((m) => ({ default: m.CoachNotes })));
 
-// A boy's Journey tab (3 Dec 2026): its own chunk, read only when the tab is open.
-const CareerPage = lazy(() => import("./me/career.jsx").then((m) => ({ default: m.CareerPage })));
+// A boy's page for his staff, and the demonstration's Journey tab: each its own chunk.
+const BoyPage = lazy(() => import("./profiles/boyPage.jsx"));
 const PlayerJourney = lazy(() => import("./profiles/journey.jsx"));
 // A coach's profile (3 Dec 2026): his side's results, who came through it, the sessions he led.
 const CoachProfileView = lazy(() => import("./profiles/coach.jsx"));
@@ -872,27 +808,6 @@ const SchoolsArea = lazy(() => import("./profiles/school.jsx"));
 const PlayerPage = lazy(() => import("./profiles/player.jsx"));
 // A boy a coach of another side looked up (db/250).
 const LookupPage = lazy(() => import("./profiles/lookup.jsx"));
-function PassportConsentPart({ player, role }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div style={{padding:"0 24px"}}>
-      <button type="button" onClick={()=>setOpen((o)=>!o)} aria-expanded={open} data-testid="player-passport-consent-open" className="pressBtn"
-        style={{marginTop:"12px",minHeight:"44px",padding:"0 16px",borderRadius:D.pill,border:`1px solid ${D.border}`,background:"transparent",cursor:"pointer",
-          fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>
-        {open ? "Hide where his record may travel" : "Where his record may travel"}
-      </button>
-      {open&&(
-        <div style={{marginTop:"12px"}} data-testid="player-passport-consent">
-          <Suspense fallback={<div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>Reading…</div>}>
-            {/* His own page: under eighteen he reads it, and his parent decides. */}
-            {ownRecordsOf().has(player.id) ? <OwnPassport role={role}/> : <PassportTab role={role} only={[{ id: player.id, name: player.name }]}/>}
-          </Suspense>
-        </div>
-      )}
-    </div>
-  );
-}
-
 // The eleven methods the Laws recognise (db/13), in the words a coach reads
 // rather than the column's snake_case. "Caught and bowled" is deliberately
 // absent — see db/26's own comment: ball_event has no fielder/catcher

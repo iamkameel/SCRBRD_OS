@@ -325,7 +325,7 @@ group("A. kinds_of_bowling (db/258): one boy against pace, medium and spin, unde
   ok("what leaves names no bowler, no school and no match", flat.startsWith("select p.id as player_id, k.kind, k.balls, k.runs, k.times_out from "));
   const sql = readFileSync(new URL("../../../db/258_kinds_of_bowling.sql", import.meta.url), "utf8");
   const inside = flatten((sql.split("reach_family_or_staff_258:begin */")[1] ?? "").split("/* reach_family_or_staff_258:end")[0]);
-  ok("db/258 asks the same inside, word for word", inside === gate, inside);
+  ok("db/258 asks the same inside, word for word", inside === gate);
   const proof = readFileSync(new URL("../../../db/99_rls_verify.sql", import.meta.url), "utf8");
   ok("db/99 §237 proves this exact read, not a copy that has drifted", flatten((proof.split("/* kinds_of_bowling:begin */")[1] ?? "").split("/* kinds_of_bowling:end")[0]) === flat);
   for (const [why, query] of /** @type {[string, Record<string, string>][]} */ ([["no boy", {}], ["not a uuid", { playerId: "x' or true --" }]])) {

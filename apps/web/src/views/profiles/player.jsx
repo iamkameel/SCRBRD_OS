@@ -76,6 +76,106 @@ function useHisLoad(player, next, on) {
   return { view, mark: marks.get(player.id) ?? null };
 }
 
+/** A page's own button. */
+function Btn({ children, testid, onClick, pressed = undefined, filled = false }) {
+  return (
+    <button type="button" className="pressBtn" data-testid={testid} aria-pressed={pressed} onClick={onClick} style={{
+      minHeight: `${T.floor.target}px`, minWidth: `${T.floor.target}px`, padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, cursor: "pointer",
+      border: `1px solid ${pressed ? T.content.primary : T.line.strong}`, background: filled ? T.surface.interactive : "transparent",
+      color: T.content.primary, ...T.role.control, fontWeight: 600, boxSizing: "border-box",
+    }}>{children}</button>
+  );
+}
+
+/** His side's next fixture, from the reader's own fixtures; his answer for it only for a reader who reads answers. */
+export function useNextFixture(/** @type {any} */ p, /** @type {string} */ role, nonce = 0) {
+  const next = useUpcoming(role, p.team)[0] ?? null;
+  const mayAnswers = holdsCapability(role, "availability.read");
+  const answers = useReadIf("availability", mayAnswers && next ? { matchId: next.id } : null, nonce);
+  return { player: p, next, mayAnswers, answers, his: mayAnswers ? answers.rows.find((r) => r.playerId === p.id) ?? null : null };
+}
+
+/** His answer for the next fixture. */
+export function NextFixture({ on: { next, mayAnswers, answers, his } }) {
+  return (
+    <Part title="Next fixture" testid="player-page-next">
+      {!next ? <p style={quiet()}>{FIGURE_WORDS.noFixture}</p> : (
+        <>
+          <p style={body()}>{humanDay(next.date ?? next.startsAt)} v {vs(next)}</p>
+          {mayAnswers && (
+            answers.loading ? <p style={quiet()}>Reading his answer…</p>
+            : answers.error ? <p style={quiet()}>His answer did not load</p>
+            : <p data-testid="player-page-answer" data-status={his?.status ?? "none"} style={{ ...body(), fontWeight: 600 }}>
+                {his?.status ? stateOf(his.status).label : FIGURE_WORDS.noAnswer}
+              </p>
+          )}
+        </>
+      )}
+    </Part>
+  );
+}
+
+/** His load, for the coach of his side and staff who hold the load read; nobody else asks. `load`: the host's mark, where it has one (Squad). */
+export function WeekLoad({ on, load = undefined }) {
+  const own = useHisLoad(on.player, on.next, load === undefined);
+  const mark = load === undefined ? own.mark : load, loadView = load === undefined ? own.view : (load ? "chips" : "none");
+  if (loadView === "none") return null;
+  return (
+    <Part title="This week's load" testid="player-page-load">
+      {loadView === "wait" ? <p style={quiet()}>Reading the week&apos;s load…</p>
+       : loadView === "coach-tab" ? <p style={quiet()}>{SQUAD_LOAD_ELSEWHERE}</p>
+       : loadView === "needs-status" ? <p data-testid="player-page-needs-status" style={quiet()}>{LOAD_NEEDS_STATUS}</p>
+       : !mark ? <p style={quiet()}>No load to show for him this week</p>
+       : mark.restricted ? <p data-testid="player-page-restricted" style={{ ...body("14px"), fontWeight: 600 }}>{mark.text ?? restrictedWords(mark.back, (d) => humanDay(d), mark.said)}</p>
+       : <div><LoadChip chip={mark.chip} testid="player-page-load-chip"/></div>}
+      {loadView === "chips" && mark && !mark.restricted && <LoadSentence/>}
+    </Part>
+  );
+}
+
+/** One score per skill, as the coach gave it, no total; or what the skills read says where there is none. */
+export function SkillScores({ groups, said, onRetry, narrow = false }) {
+  if (!groups.length) return <ReadState testId="player-page-skills-read-state" compact icon="target" read={said} onRetry={onRetry}/>;
+  return (
+    <>
+      <p style={quiet()}>The coach&apos;s score for each skill, out of 20.</p>
+      {groups.map((g) => (
+        <div key={g.key} data-testid={`player-page-skills-${g.key}`} style={{ display: "grid", gap: T.space.xs }}>
+          <h4 style={{ ...body("14px"), fontWeight: 600 }}>{g.label}</h4>
+          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: narrow ? "minmax(0,1fr)" : "repeat(auto-fill,minmax(180px,1fr))", gap: `2px ${T.space.lg}` }}>
+            {g.items.map((s) => (
+              <li key={s.key} style={{ display: "flex", justifyContent: "space-between", gap: T.space.sm, ...body("14px") }}>
+                <span style={{ color: T.content.secondary }}>{s.label}</span>
+                <span style={{ ...T.role.figure.sm }}>{s.score}<span className="sr-only"> out of 20</span></span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** What the reader can do, each only for a person who can do it; never in a demonstration. */
+export function Actions({ player: p, role, teams = [], onChanged, onRenamed = onChanged, onLeft }) {
+  const [act, setAct] = useState(/** @type {"edit" | "availability" | null} */ (null));
+  const mayAvail = signedIn() && holdsCapability(role, "availability.declare"), mayEdit = mayEditProfile(role);
+  const toggle = (/** @type {"edit" | "availability"} */ k) => setAct((a) => (a === k ? null : k));
+  if (!mayAvail && !mayEdit) return null;
+  return (
+    <div data-testid="player-page-actions" style={{ display: "grid", gap: T.space.sm, paddingTop: T.space.md, borderTop: `1px solid ${T.line.subtle}` }}>
+      <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
+        {mayAvail && <Btn testid="player-page-set-availability" onClick={() => toggle("availability")} pressed={act === "availability"}>Set availability</Btn>}
+        {mayEdit && <Btn testid="player-page-edit-profile" onClick={() => toggle("edit")} pressed={act === "edit"}>Edit profile</Btn>}
+      </div>
+      {act === "availability" && mayAvail && <PlayerAvailability role={role} team={p.team} player={p}/>}
+      {act === "edit" && mayEdit && (
+        <EditProfile role={role} player={p} teams={teams} onMoved={() => onChanged?.()} onRenamed={() => onRenamed?.()} onLeft={() => { setAct(null); onLeft?.(); }}/>
+      )}
+    </div>
+  );
+}
+
 /**
  * @param {{
  *   player: any, role: string, form?: "page" | "panel",
@@ -89,42 +189,19 @@ function useHisLoad(player, next, on) {
 export default function PlayerPage({ player: p, role, form = "page", skills = null, skillsRead = null, mayReadSkills = false, onRetrySkills = undefined,
   seesFitness = false, figuresFailed = false, load, teams = [], onChanged, onLeft, onOpenPage = null, onClose = null, onOpenMatch = null }) {
   const panel = form === "panel";
-  const [act, setAct] = useState(/** @type {"edit" | "availability" | null} */ (null));
   const [nonce, setNonce] = useState(0);
 
-  // His side's next fixture, from the reader's own fixtures; his answer for it only for a reader who reads answers.
-  const upcoming = useUpcoming(role, p.team);
-  const next = upcoming[0] ?? null;
-  const mayAnswers = holdsCapability(role, "availability.read");
-  const answers = useReadIf("availability", mayAnswers && next ? { matchId: next.id } : null, nonce);
-  const his = mayAnswers ? answers.rows.find((r) => r.playerId === p.id) ?? null : null;
+  const on = useNextFixture(p, role, nonce);
 
   // His form: innings_by_season for him alone, gated per boy on the server.
   const innings = useBoyRead("innings_by_season", role, p.id, nonce, signedIn());
   const rows = formRows(innings.rows, panel ? 3 : 5);
-
-  // His load: the host's mark where it has one (Squad), else read under slice 19's own gate.
-  const own = useHisLoad(p, next, load === undefined);
-  const mark = load === undefined ? own.mark : load;
-  const loadView = load === undefined ? own.view : (load ? "chips" : "none");
 
   const figures = figureLines(p);
   const mono = monogramOf(p);
   const groups = mayReadSkills ? skillGroups(skills) : [];
   const skillsSaid = mayReadSkills && !groups.length && skillsRead
     ? readStateFor(skillsRead, [], { what: "skills assessments", mayRead: true }) : null;
-
-  const mayAvail = signedIn() && holdsCapability(role, "availability.declare");
-  const mayEdit = mayEditProfile(role);
-  const toggle = (/** @type {"edit" | "availability"} */ k) => setAct((a) => (a === k ? null : k));
-
-  const actionBtn = (/** @type {string} */ text, /** @type {string} */ testid, onClick, pressed = undefined, filled = false) => (
-    <button type="button" className="pressBtn" data-testid={testid} aria-pressed={pressed} onClick={onClick} style={{
-      minHeight: `${T.floor.target}px`, minWidth: `${T.floor.target}px`, padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, cursor: "pointer",
-      border: `1px solid ${pressed ? T.content.primary : T.line.strong}`, background: filled ? T.surface.interactive : "transparent",
-      color: T.content.primary, ...T.role.control, fontWeight: 600, boxSizing: "border-box",
-    }}>{text}</button>
-  );
 
   return (
     <article data-testid="player-page" data-form={form} aria-labelledby={`player-page-h-${p.id}`} style={{
@@ -157,23 +234,9 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
         )}
       </header>
       {/* First, not last: his whole career is one tap from the quick look (Kameel, 30 Dec 2026). */}
-      {onOpenPage && <div>{actionBtn("Open his profile", "player-page-open", onOpenPage, undefined, true)}</div>}
+      {onOpenPage && <div><Btn testid="player-page-open" onClick={onOpenPage} filled>Open his profile</Btn></div>}
 
-      {/* His answer for the next fixture. */}
-      <Part title="Next fixture" testid="player-page-next">
-        {!next ? <p style={quiet()}>{FIGURE_WORDS.noFixture}</p> : (
-          <>
-            <p style={body()}>{humanDay(next.date ?? next.startsAt)} v {vs(next)}</p>
-            {mayAnswers && (
-              answers.loading ? <p style={quiet()}>Reading his answer…</p>
-              : answers.error ? <p style={quiet()}>His answer did not load</p>
-              : <p data-testid="player-page-answer" data-status={his?.status ?? "none"} style={{ ...body(), fontWeight: 600 }}>
-                  {his?.status ? stateOf(his.status).label : FIGURE_WORDS.noAnswer}
-                </p>
-            )}
-          </>
-        )}
-      </Part>
+      <NextFixture on={on}/>
 
       {/* His figures, in the reader's voice, with their counts. */}
       {(figures || figuresFailed) && (
@@ -197,7 +260,7 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
            : innings.error ? (
             <div style={{ display: "flex", gap: T.space.sm, alignItems: "center", flexWrap: "wrap" }}>
               <p style={quiet()}>{FIGURE_WORDS.formFailed}</p>
-              {actionBtn("Try again", "player-page-form-retry", () => setNonce((n) => n + 1))}
+              <Btn testid="player-page-form-retry" onClick={() => setNonce((n) => n + 1)}>Try again</Btn>
             </div>
            ) : !rows.length ? <p style={quiet()}>{FIGURE_WORDS.form}</p> : (
             <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: T.space.xs }}>
@@ -223,61 +286,14 @@ export default function PlayerPage({ player: p, role, form = "page", skills = nu
       <TopScores role={role} playerId={p.id} onOpenMatch={onOpenMatch}
         frame={(title, body) => <Part title={title} testid="player-page-top-scores">{body}</Part>}/>
 
-      {/* His load, for the coach of his side and staff who hold the load read; nobody else asks. */}
-      {loadView !== "none" && (
-        <Part title="This week's load" testid="player-page-load">
-          {loadView === "wait" ? <p style={quiet()}>Reading the week&apos;s load…</p>
-           : loadView === "coach-tab" ? <p style={quiet()}>{SQUAD_LOAD_ELSEWHERE}</p>
-           : loadView === "needs-status" ? <p data-testid="player-page-needs-status" style={quiet()}>{LOAD_NEEDS_STATUS}</p>
-           : !mark ? <p style={quiet()}>No load to show for him this week</p>
-           : mark.restricted ? <p data-testid="player-page-restricted" style={{ ...body("14px"), fontWeight: 600 }}>{mark.text ?? restrictedWords(mark.back, (d) => humanDay(d), mark.said)}</p>
-           : <div><LoadChip chip={mark.chip} testid="player-page-load-chip"/></div>}
-          {loadView === "chips" && mark && !mark.restricted && <LoadSentence/>}
-        </Part>
-      )}
+      <WeekLoad on={on} load={load}/>
 
       {/* His skills, as the coach scored them: one score per skill, no total. */}
       {mayReadSkills && (groups.length > 0 || skillsSaid) && (
-        <Part title="Skills snapshot" testid="player-page-skills">
-          {!groups.length ? <ReadState testId="player-page-skills-read-state" compact icon="target" read={skillsSaid} onRetry={onRetrySkills}/> : (
-            <>
-              <p style={quiet()}>The coach&apos;s score for each skill, out of 20.</p>
-              {groups.map((g) => (
-                <div key={g.key} data-testid={`player-page-skills-${g.key}`} style={{ display: "grid", gap: T.space.xs }}>
-                  <h4 style={{ ...body("14px"), fontWeight: 600 }}>{g.label}</h4>
-                  <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: panel ? "minmax(0,1fr)" : "repeat(auto-fill,minmax(180px,1fr))", gap: `2px ${T.space.lg}` }}>
-                    {g.items.map((s) => (
-                      <li key={s.key} style={{ display: "flex", justifyContent: "space-between", gap: T.space.sm, ...body("14px") }}>
-                        <span style={{ color: T.content.secondary }}>{s.label}</span>
-                        <span style={{ ...T.role.figure.sm }}>{s.score}<span className="sr-only"> out of 20</span></span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </>
-          )}
-        </Part>
+        <Part title="Skills snapshot" testid="player-page-skills"><SkillScores groups={groups} said={skillsSaid} onRetry={onRetrySkills} narrow={panel}/></Part>
       )}
 
-      {/* What the reader can do, each only for a person who can do it; never in a demonstration. */}
-      {(mayAvail || mayEdit) && (
-        <div data-testid="player-page-actions" style={{ display: "grid", gap: T.space.sm, paddingTop: T.space.md, borderTop: `1px solid ${T.line.subtle}` }}>
-          <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
-            {mayAvail && actionBtn("Set availability", "player-page-set-availability", () => toggle("availability"), act === "availability")}
-            {mayEdit && actionBtn("Edit profile", "player-page-edit-profile", () => toggle("edit"), act === "edit")}
-          </div>
-          {act === "availability" && mayAvail && (
-            <PlayerAvailability role={role} team={p.team} player={p}/>
-          )}
-          {act === "edit" && mayEdit && (
-            <EditProfile role={role} player={p} teams={teams}
-              onMoved={() => { onChanged?.(); setNonce((n) => n + 1); }}
-              onRenamed={() => onChanged?.()}
-              onLeft={() => { setAct(null); onLeft?.(); }}/>
-          )}
-        </div>
-      )}
+      <Actions player={p} role={role} teams={teams} onChanged={() => { onChanged?.(); setNonce((n) => n + 1); }} onRenamed={onChanged} onLeft={onLeft}/>
     </article>
   );
 }

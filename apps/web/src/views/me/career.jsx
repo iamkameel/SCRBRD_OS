@@ -16,7 +16,6 @@ import { useBoyRead, useLive } from "../../lib/live.js";
 import { opponentOf } from "../../lib/family.js";
 import { withOpponents } from "../../lib/matchCentre.js";
 import { dayMonthYear, honourWords, isSealed, isWithdrawn, seasonOnce } from "../../lib/recognitionWords.js";
-import { humanDay } from "../../lib/format.js";
 import { readState } from "../../lib/readState.js";
 import { oversWords, rateWords, seasonLine } from "../../lib/figureWords.js";
 import { battingLines, bestWithBall, boardOf, bowlingLines, careerInFull, figureOf, firstDay, isNew, howOutWords, landmarks, recordWords, sinceWords } from "../../lib/careerPage.js";
@@ -136,7 +135,8 @@ function Honours({ boy, role, matches, self, first, bat, bowl, against }) {
       <Card label="Honours and caps" testid="passport-honours">
         {honours.length ? honours.map((h, i) => (isWithdrawn(h)
           ? <Line key={`${h.family}-${h.kind}-${i}`} quiet testid="passport-honour-withdrawn">{honourWords(h)}</Line>
-          : <Line key={`${h.family}-${h.kind}-${i}`}>{h.label}{seasonOnce(h) ? ` · ${seasonOnce(h)}` : h.season ? "" : h.on ? ` · ${humanDay(h.on)}` : ""}</Line>
+          : <div key={`${h.family}-${h.kind}-${i}`} data-testid="passport-honour"><Line>{h.label}{seasonOnce(h) ? ` · ${seasonOnce(h)}` : h.season ? "" : h.on ? ` · ${h.family === "cap" ? "first " : ""}${dayMonthYear(h.on)}` : ""}</Line>
+            {(h.citation || (h.isPublic && h.family === "honour")) && <Line quiet>{[h.citation, h.isPublic && h.family === "honour" ? "On the public board" : null].filter(Boolean).join(" · ")}</Line>}</div>
         )) : <NoneOr read={read} what={`${your} honours`} none={`No honours yet. They show here when ${you} ${self ? "earn" : "earns"} one.`} onRetry={again} testid="passport-honours-none"/>}
       </Card>
       <Card label="Firsts and milestones" testid="passport-milestones">
