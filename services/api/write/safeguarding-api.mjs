@@ -31,7 +31,7 @@ const err = (/** @type {string} */ code, status = 400) => Object.assign(new Erro
 /** @type {Record<string, number>} */
 const STATUS = {
   not_signed_in: 401, not_your_school: 403, not_permitted: 403,
-  no_such_concern: 404, no_such_share: 404, no_such_person: 404, child_not_visible: 404, subject_unknown: 404,
+  no_such_concern: 404, no_such_suspension: 404, no_such_share: 404, no_such_person: 404, child_not_visible: 404, subject_unknown: 404,
 };
 
 /** @param {ApiResponse} res @param {CaughtError} e */
@@ -198,6 +198,39 @@ export function safeguardingRoutes({ pool, secret }) {
       const { rows } = await client.query(`select * from safeguarding_close($1, $2, $3, $4)`,
         [req.params.id, text(b.outcome), b.positionOfTrust, text(b.note)]);
       return { retainUntil: verdict(rows[0]).retain_until };
+    }),
+
+    // GET /api/safeguarding/concerns/:id/stops — db/251. The adult the concern
+    // names, the other adults who work at the school, and who is or was
+    // stopped from it. Only to the DSO who may stop somebody from it; to
+    // anybody else there is no such concern.
+    stopCard: handle(async (client, req) => {
+      const { rows: [r] } = await client.query(`select safeguarding_stop_card($1) as c`, [req.params.id]);
+      if (!r?.c) throw err("no_such_concern", 404);
+      return r.c;
+    }),
+
+    // POST /api/safeguarding/concerns/:id/stops { personId, schoolId } — he
+    // stops working at that school at once.
+    stop: handle(async (client, req) => {
+      const { rows } = await client.query(`select * from safeguarding_suspend($1, $2, $3)`,
+        [text(req.body?.personId), text(req.body?.schoolId), req.params.id]);
+      return { id: verdict(rows[0]).suspension_id };
+    }),
+
+    // GET /api/safeguarding/stops — everybody stopped now whom the caller may
+    // lift, whether or not the concern is still open. Empty for anybody else.
+    stops: handle(async (client) => {
+      const { rows } = await client.query(`select * from safeguarding_stops_open()`);
+      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.id, personId: r.person_id, name: r.name, schoolId: r.school_id,
+                                 schoolName: r.school_name, since: r.since, by: r.set_by_name })) };
+    }),
+
+    // POST /api/safeguarding/stops/:id/lift { note } — everything he held counts again.
+    stopLift: handle(async (client, req) => {
+      const { rows } = await client.query(`select * from safeguarding_suspension_lift($1, $2)`, [req.params.id, text(req.body?.note)]);
+      verdict(rows[0]);
+      return { ok: true };
     }),
 
     // GET /api/safeguarding/shares — what a DSO has shared with me, live.

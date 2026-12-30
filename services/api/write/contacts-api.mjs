@@ -189,7 +189,7 @@ async function boyAndFixture(client, playerId, matchId) {
         and (a.valid_from  is null or a.valid_from  <= sa_today())
         and (a.valid_until is null or a.valid_until >  sa_today())
         and (a.expires_at  is null or a.expires_at  >  now())
-        and not assignment_suspended(a.id)`);
+        and not assignment_suspended(a.id) and not assignment_stopped(a.id)`);
   r.staff = r.cuts_ok === true && sideStaff(mine, { school: r.school_id, team: r.team_code });
   return r;
 }
