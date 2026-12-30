@@ -14,20 +14,21 @@
  * NOTHING HERE DECIDES ACCESS. Every read is the server's, under the
  * reader's own policy; the screens only choose what to draw.
  */
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { useLive } from "../../lib/live.js";
 import { useNotifications, report, reportable, answersAvailability, noticeInAddress, dropNoticeFromAddress, snapshot } from "../../lib/notifications.js";
 import { signedIn } from "../../lib/api.js";
 import { useNav } from "../../lib/features.js";
 import { tenantWords } from "../../lib/words.js";
-import { atSchool, chooseChild, doorTo, fixtureDoorTo, fixturesOf, forgetChild, hasLeft, homeDoorTo, jumpToSection, linkWords, noChildAtSchoolWords, peekFixtureDoor, pendingWords, recallChild, rememberChild, sectionId, stillMotion, takeHomeDoor, termsGated } from "../../lib/family.js";
+import { atSchool, careerDoor, chooseChild, doorTo, fixtureDoorTo, fixturesOf, forgetChild, hasLeft, homeDoorTo, jumpToSection, linkWords, noChildAtSchoolWords, peekFixtureDoor, pendingWords, recallChild, rememberChild, sectionId, stillMotion, takeHomeDoor, termsGated } from "../../lib/family.js";
 import { dropJump, holdJump } from "../../lib/fixNote.js";
 import { AGENDA_QUERY, byChild } from "../../lib/agenda.js";
 import { useMedia } from "../../ui/useMedia.js";
 import { WeekAgenda } from "../agenda/WeekAgenda.jsx";
 import { agreedWords } from "../../lib/guardianLink.js";
-import { Action, AvailabilityBlock, Card, ChildChips, ChildSwitcher, Line, NoneOr, Page, RetryBtn, Title } from "./parts.jsx";
+import { Action, AvailabilityBlock, Back, Card, ChildChips, ChildSwitcher, Line, NoneOr, OpenRow, Page, RetryBtn, Title } from "./parts.jsx";
+import { callName } from "../../lib/myWork.js";
 import { pageName } from "../../lib/backStack.js";
 import { readState } from "../../lib/readState.js";
 import { InjuryLine, LastMatchCard, LiveCard, NextFixtureCard, NoticesCard, SeasonCard } from "./cards.jsx";
@@ -47,6 +48,8 @@ import { DayHeading, ReportButton, SchoolLine, SubjectLink, UnreadDot, UnreadWor
 import { WaitingTerms } from "../terms.jsx";
 import { TermsGate } from "./terms.jsx";
 import { EmailAsk } from "../emailHere.jsx";
+
+const CareerPage = lazy(() => import("../me/career.jsx").then((m) => ({ default: m.CareerPage })));
 
 /**
  * A child whose terms are not agreed on her own link: what this device holds
@@ -311,6 +314,10 @@ function FamilyHomeBody({ onNav, role, child, matches, matchesRead, matchesSaid,
       {/* The quiet rest: what there is to read. */}
       {lead.kind !== "result" && lastCard("quiet")}
       <SeasonCard child={child} role={role}/>
+      {/* Everything he has done with a bat and a ball, on one page (Kameel, 30 Dec 2026). */}
+      {onNav && child.verification === "verified" && (
+        <OpenRow testid="family-home-career" onClick={() => toFamily("career")}><span style={{ fontWeight: 600 }}>{callName(child.name, child.knownAs)}&apos;s career</span>
+          <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>Every season, every innings, every wicket</span></OpenRow>)}
       {/* GA-I23 slice 2 (B2, Q8): her child's season, innings by innings,
           one child at a time, read for him alone (innings_by_season's
           family arm: a verified, live link). */}
@@ -553,6 +560,22 @@ export function FamilyFile({ role, onNav }) {
   const matchesRead = useLive("matches", role);
   const links = useLinkLines(kids.length > 0);
   useForgetGated(kids);
+  // One child's career, whole, in this page's place: the same page he has (views/me/career.jsx), by her own reads of him.
+  const [career, setCareer] = useState(() => careerDoor());
+  const { rows: players } = useLive("players", role);
+  const his = career ? kids.find((k) => k.id === career && !termsGated(k) && !hasLeft(k)) : null;
+  if (his) {
+    const row = players.find((p) => p.id === his.id), open = (/** @type {string} */ id) => { fixtureDoorTo(id, his.id); onNav?.("fixtures"); };
+    return (
+      <Page key={his.id} testid="family-career">
+        <Back testid="family-career-back" onClick={() => setCareer(null)}>{pageName("family")}</Back>
+        <Suspense fallback={<Line quiet>Opening his career…</Line>}>
+          <CareerPage role={role} boy={{ ...(row ?? {}), id: his.id, name: his.name, team: his.team, school: his.school, schoolName: his.schoolName }}
+            onOpenMatch={onNav ? open : null} now={<LiveCard child={his} matches={matchesRead.rows} now={Date.now()} onFollow={(m) => open(m.id)}/>}/>
+        </Suspense>
+      </Page>
+    );
+  }
   // With no child to draw, her lift club still is, as it was on Settings (a declaration withdrawn when her son left, db/187).
   if (!kids.length) return <NoChild loading={loading} error={error} onRetry={() => setNonce((n) => n + 1)} testid="family-file"
     after={signedIn() && !loading ? <LiftDeclarationPanel/> : null}/>;
@@ -571,7 +594,7 @@ export function FamilyFile({ role, onNav }) {
             onAgreed={() => setNonce((n) => n + 1)}/>
         : <ChildFileCard key={c.id} child={c} role={role} w={tenantWords({ kind: c.schoolKind, relationship: c.relationship })}
             todo={<TodoCount child={c} matches={matchesRead.rows} matchesRead={matchesRead} now={now} onOpen={() => openHome(c)}/>}
-            onAgreed={() => setNonce((n) => n + 1)}/>
+            onAgreed={() => setNonce((n) => n + 1)} onCareer={() => setCareer(c.id)}/>
       ))}
       {/* Her other links, not live (GA-I20 A2): an ended or unverified link beside a live one is still said. */}
       {(links.lines.length > 0 || links.failed) && (

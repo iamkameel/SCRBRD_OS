@@ -9,6 +9,8 @@ import { SportSwitcher } from "./MobileNav.jsx";
 import { LockNow } from "../ui/lockNow.jsx";
 import { useTurn } from "../ui/said.jsx";
 import { LookAndRole } from "./HeaderMenu.jsx";
+import { MyCard } from "./MyCard.jsx";
+import { whatHeIs } from "../lib/showAs.js";
 import { Icon } from "../ui/icons.jsx";
 
 // ══════════════════════════════════════════════════════
@@ -58,6 +60,9 @@ function Sidebar({ role, active, onNav, collapsed, onToggle, notifCount, invites
           stop being them — so it moved to the foot, next to Sign out, where
           every other application puts it and where it costs the navigation
           nothing. */}
+
+      {/* My profile, first in the menu for everybody (Kameel, 30 Dec 2026). */}
+      <MyCard testid="rail-me" narrow={collapsed} name={userName || rc.label} what={signedIn() ? whatHeIs(role) : rc.label} active={active==="me"} onOpen={()=>onNav("me")}/>
 
       {/* Sport switcher — ScrbrdOS multi-sport shell. Not on a family's or a
           pupil's rail (step 4 §2.0): their app is four destinations about
@@ -133,28 +138,14 @@ function Sidebar({ role, active, onNav, collapsed, onToggle, notifCount, invites
           tablet that is not a missing convenience, it is the previous person's
           session still standing. */}
       <div style={{borderTop:`1px solid ${D.border}`,padding:collapsed?"8px 0":"10px 10px"}}>
-        {/* The person's name opens their Settings (DESIGN_DIRECTION §2.1): at this width the rail holds the name and
-            the way out, and the header does not repeat them. On a phone the same two are in the Menu
-            (HeaderMenu.jsx). `nav-settings` is a destination, like the menu's entries above. */}
+        {/* His name and his page are the card at the top of the rail; here are his Settings and the way out. */}
         <button onClick={()=>onNav("settings")} className="pressBtn os-state" data-testid="nav-settings"
-          aria-label={`${userName || rc.label}: Settings`} aria-current={active==="settings"?"page":undefined} data-selected={active==="settings"}
+          aria-label={collapsed?"Settings":undefined} aria-current={active==="settings"?"page":undefined} data-selected={active==="settings"}
           style={{
-            width:collapsed?"100%":"calc(100% - 4px)", margin:collapsed?"0 0 6px":"0 2px 6px", minHeight:px(T.floor.target),
-            padding:collapsed?"12px 0":"6px 8px", display:"flex", alignItems:"center", justifyContent:collapsed?"center":"flex-start", gap:"8px",
-            background:active==="settings"?T.surface.interactive:"transparent", border:"1px solid transparent", borderRadius:T.radius.md,
-            cursor:"pointer", textAlign:"left",
-          }}>
-          <span aria-hidden="true" style={{fontSize:"14px",flexShrink:0,color:T.content.secondary}}><Icon name={collapsed?"user":rc.icon}/></span>
-          {!collapsed&&(
-            <span style={{minWidth:0,flex:1}}>
-              {/* The NAME first and the role under it: a statement of who is signed in. */}
-              <span style={{display:"block",fontFamily:T.type.body,fontSize:"12px",fontWeight:600,color:T.content.primary,
-                           overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{userName || rc.label}</span>
-              <span style={{display:"block",fontFamily:T.type.body,fontSize:"12px",color:rc.color,
-                           overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{rc.label}</span>
-            </span>
-          )}
-          {!collapsed&&<span aria-hidden="true" style={{display:"flex",fontSize:"14px",color:T.content.tertiary,flexShrink:0}}><Icon name="settings"/></span>}
+            width:collapsed?"100%":"calc(100% - 4px)", margin:collapsed?"0 0 6px":"0 2px 6px", minHeight:px(T.floor.target), padding:collapsed?"12px 0":"8px 10px",
+            display:"flex", alignItems:"center", justifyContent:collapsed?"center":"flex-start", gap:"10px", background:active==="settings"?T.surface.interactive:"transparent",
+            border:`1px solid ${D.border}`, borderRadius:T.radius.md, cursor:"pointer", textAlign:"left", fontFamily:T.type.body, fontSize:"12px", color:T.content.secondary }}>
+          <span aria-hidden="true" style={{display:"flex",fontSize:"14px",color:T.content.secondary}}><Icon name="settings"/></span>{!collapsed&&"Settings"}
         </button>
         {/* Light or dark, and which of his roles SCRBRD is shown as: what the Menu offers on a phone. */}
         <LookAndRole collapsed={collapsed} onWiden={onToggle} onShow={onShow} demo={!signedIn()} style={{

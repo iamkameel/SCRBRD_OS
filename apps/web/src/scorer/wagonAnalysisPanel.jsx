@@ -159,7 +159,16 @@ function WagonAnalysisPanel({ balls = [], handOf = () => "R", batters = null, fi
               ))}
             </div>
           )}
-          {matches && matches.length > 1 && (
+          {/* A career's worth of matches is a list to choose from, not a wall of buttons. */}
+          {matches && matches.length > 6 && (
+            <select aria-label="Filter by match" data-testid="wagon-match-select" value={selMatch ?? ""} onChange={(e) => setSelMatch(e.target.value || null)}
+              style={{ ...T.role.control, justifySelf: "start", minHeight: "44px", maxWidth: "100%", padding: `0 ${T.space.md}`, borderRadius: T.radius.md, border: `1px solid ${T.content.tertiary}`,
+                background: T.surface.interactive, color: T.content.primary, cursor: "pointer" }}>
+              <option value="">Every match</option>
+              {matches.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+            </select>
+          )}
+          {matches && matches.length > 1 && matches.length <= 6 && (
             <div role="group" aria-label="Filter by match" style={{ display: "flex", gap: T.space.xs, flexWrap: "wrap" }}>
               <Pill active={selMatch == null} onClick={() => setSelMatch(null)} testid="wagon-match-all">Every match</Pill>
               {matches.map((m) => (

@@ -199,8 +199,11 @@ try {
   await coach.page.locator('[data-testid="roster-player-aaaaaaaa-0000-0000-0000-000000000005"]').first().click({ timeout: 4000 }).catch(() => {});
   await coach.page.waitForTimeout(1500);
   const passportCard = coach.page.locator('[data-testid="passport-card"]');
-  ok("the boy's passport is on his profile", await passportCard.count() === 1);
-  ok("...every line derived, verified, asserted or seeded", await passportCard.count() === 1 && /derived|verified|asserted|seeded/i.test(await passportCard.innerText()));
+  await passportCard.waitFor({ timeout: 15000 }).catch(() => {});
+  ok("who confirmed the boy's record is on his profile", await passportCard.count() === 1);
+  await coach.page.locator('[data-testid="passport-card-open"]').click({ timeout: 4000 }).catch(() => {});
+  ok("...every line with how it is known, in words", await passportCard.count() === 1 && await passportCard.locator('[data-testid^="passport-"]:not([data-testid="passport-card-open"])').evaluateAll((els) =>
+    els.length > 0 && els.every((e) => /Worked out from|Confirmed by|not confirmed yet/.test(e.textContent ?? ""))));
 
   ok("no screen asked the browser to scope for it" +
      (coach.refusals.length ? ` — ${coach.refusals[0].slice(0, 120)}` : ""),
@@ -973,12 +976,10 @@ try {
     ok("the profiles screen opens", await nav(P, /Profiles/));
     await at(`roster-player-${WHITFIELD}`).first().click({ timeout: 4000 }).catch(() => {});
     await P.waitForTimeout(1200);
-    // A boy's page opens on his Journey (3 Dec 2026); the radar is on Overview.
-    await at("profile-tab-overview").first().click({ timeout: 4000 }).catch(() => {});
-    await P.waitForTimeout(600);
-    const prof = at("profile-skills-radar");
-    ok("his Profiles page draws the Overall radar", await prof.count() === 1 && await prof.locator('[data-testid="overall-radar-chart"]').count() === 1);
-    ok("...with the same overall again", await at("profile-overall-radar").getAttribute("data-overall").catch(() => null) === String(want?.overall));
+    const prof = at("profile-radar");
+    await prof.waitFor({ timeout: 15000 }).catch(() => {});
+    ok("his Profiles page draws his ratings as a shape", await prof.count() === 1 && await prof.locator('[data-testid="profile-skills-shape"]').count() === 1);
+    ok("...with the same overall again", (await said(prof)).includes(`${want?.overall} of 20`), await said(prof));
     await prof.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
     {
       const fl = await myFloors();
@@ -987,10 +988,9 @@ try {
     await shot(P, "profiles-overall");
     await at(`roster-player-${PILLAY_ID}`).first().click({ timeout: 4000 }).catch(() => {});
     await P.waitForTimeout(1000);
-    await at("profile-tab-overview").first().click({ timeout: 4000 }).catch(() => {});
-    await P.waitForTimeout(600);
+    await at("player-page-skills-read-state").waitFor({ timeout: 15000 }).catch(() => {});
     ok("...and a boy with no assessment is 'Not assessed yet' there too",
-       /Not assessed yet/.test(await said(at("profile-skills-read-state"))) && await P.locator('[data-testid="overall-radar-chart"]').count() === 0);
+       /Not assessed yet/.test(await said(at("player-page-skills-read-state"))) && await at("profile-radar").count() === 0);
     ok("no scoping refusals or page errors", C.refusals.length === 0 && C.errors.length === 0, C.errors.join(" | ").slice(0, 300));
     await C.ctx.close();
     await owner.query(`delete from player_skill where player_id = $1 and note = 'overall-radar walk'`, [CELE]).catch(() => {});
@@ -1065,9 +1065,10 @@ try {
     // offline demo list carries a "Player" too, and clicking that one would
     // sign in against mock data and prove nothing.
     if (await signIn(boy.page, /pillay@example\.invalid/)) {
-      // His ratings are on his Me screen now (step 4 S4), the pupil's own
-      // file; the coach's Skills screen is not his.
-      ok("his own file opens", await nav(boy.page, /^Me$/));
+      // His ratings are on My profile, the pupil's own file; the coach's
+      // Skills screen is not his.
+      ok("his own file opens", await nav(boy.page, /^My profile$/));
+      await boy.page.locator('[data-testid="me-ratings"]').waitFor({ timeout: 25000 }).catch(() => {});
       const t = await text(boy.page);
       ok("...with his ratings' place on it", /MY RATINGS/i.test(t));
       ok("no development notes reach the pupil's screen", !/DEVELOPMENT NOTES/i.test(t));
@@ -1620,8 +1621,9 @@ try {
     const row = c.page.locator('button:has-text("James Whitfield")').first();
     ok("the coach's roster lists the boy", await row.count() === 1);
     await row.click({ timeout: 8000 }); await c.page.waitForTimeout(2000);
-    const card = c.page.locator('[data-testid="recognition-card"]');
-    ok("the coach sees the recognition card", await card.count() === 1);
+    const card = c.page.locator('[data-testid="passport-honours"]');
+    await card.waitFor({ timeout: 15000 }).catch(() => {});
+    ok("the coach sees his honours and caps, once", await card.count() === 1 && await c.page.locator('[data-testid="recognition-card"]').count() === 0);
     if (await card.count() !== 1) console.log("    errors:", c.errors.join(" | ").slice(0, 300));
     const t = await card.innerText().catch(() => "");
     ok("...with his colours on it", /Full colours/.test(t));
@@ -1820,17 +1822,19 @@ try {
       if (!(await wheel.count())) return null;
       const xs = await wheel.locator("line").evaluateAll(
         (els) => els.map((e) => Number(e.getAttribute("x2"))).filter(Number.isFinite));
-      return { wheel, xs, text: await wheel.innerText().catch(() => ""),
+      // What the figures rest on is folded under one line; opened, it says the rest.
+      await c.page.locator('[data-testid="source-line-wagon"] summary').click({ timeout: 4000 }).catch(() => {});
+      return { wheel, xs, said: (await wheel.locator('[aria-label^="Wagon wheel:"]').first().getAttribute("aria-label", { timeout: 4000 }).catch(() => "")) ?? "",
                line: (await c.page.locator('[data-testid="source-line-wagon"]').innerText().catch(() => "")).replace(/\s+/g, " ") };
     };
 
     // T Bekker — right-handed, seeded through the covers (theta ~300-330).
     const bekker = await sidesFor("aaaaaaaa-0000-0000-0000-000000000002");
-    ok("the wheel is drawn on the career tab", bekker !== null);
+    ok("the wheel is drawn on his page", bekker !== null);
     ok("...and it actually drew his shots", bekker && bekker.xs.length > 10);
-    ok("...saying how many it drew", bekker && /\d+ shown/.test(bekker.text));
+    ok("...saying how many it drew", bekker && /^Wagon wheel: (\d+) shots shown of \1 placed\./.test(bekker.said), bekker && bekker.said);
     ok("...under the shared source line: scored balls, the dates, and how many shots (GA-I22)",
-       bekker && /Source Scored balls/.test(bekker.line) && /Window \d{1,2} [A-Z][a-z]{2}/.test(bekker.line) && /Basis From \d+ shots with a position\./.test(bekker.line), bekker && bekker.line);
+       bekker && /Source Scored balls/.test(bekker.line) && /Window \d{1,2} [A-Z][a-z]{2}/.test(bekker.line) && Number(bekker.line.match(/From (\d+) shots with a position\./)?.[1]) === Number(bekker.said.match(/of (\d+) placed/)?.[1] ?? NaN), bekker && bekker.line);
     // Off side for a right-hander is screen-left of the centre line.
     const bekkerLeft = bekker ? bekker.xs.filter((x) => x < 150).length / bekker.xs.length : 0;
     ok(`...predominantly to one side of the ground (${Math.round(bekkerLeft * 100)}% left)`,
@@ -3145,7 +3149,7 @@ try {
   // must say "—", never 0, and must not divide by them (no strike rate). It
   // says once, small, that the figures include a scorebook. Written last: it
   // adds a complete match to the school.
-  group("A boy whose only innings is a scorebook's, without balls, on his career tab");
+  group("A boy whose only innings is a scorebook's, without balls, on his page");
   {
     const owner = new pg.Pool({ connectionString: ownerUrl() });
     try {
@@ -3159,20 +3163,22 @@ try {
       ok("the profiles screen opens", await nav(c.page, /Profiles/));
       await c.page.locator(`[data-testid="roster-player-${PILLAY}"]`).first().click({ timeout: 4000 }).catch(() => {});
       await c.page.waitForTimeout(800);
-      await c.page.locator("button", { hasText: /^career$/i }).first().click({ timeout: 4000 }).catch(() => {});
+      await c.page.locator('[data-testid="profile-full"]').waitFor({ timeout: 15000 }).catch(() => {});
       await afterReads(c.page, 1400);
-      const fig = async (k) => (await c.page.locator(`[data-testid="career-${k}"]`).first().innerText({ timeout: 3000 }).catch(() => null))?.trim() ?? null;
+      const fig = async (k) => (await c.page.locator(`[data-testid="profile-full-batting"] [data-figure="${k}"]`).first().innerText({ timeout: 3000 }).catch(() => null))?.trim() ?? null;
       // Kameel, 16 Nov: "Show the average with its innings and dismissals, and 'balls not recorded'".
       ok("his 34 runs are counted: an average of 34 over his one dismissal, with its counts and the note",
-         await fig("batting-avg") === "34.00 · 1 inns, 1 out · balls not recorded", await fig("batting-avg"));
-      ok("balls faced is an em dash, not 0", await fig("balls-faced") === "—");
-      ok("fours and sixes are em dashes, not 0", await fig("fours") === "—" && await fig("sixes") === "—");
-      ok("the strike rate is not drawn either: no ball is recorded to divide by", await fig("strike-rate") === "balls not recorded");
-      const note = await c.page.locator('[data-testid="career-book-note"]').first().innerText({ timeout: 3000 }).catch(() => "");
-      ok("one short note says the figures include a scorebook, and balls are not recorded", /Includes 1 innings from a scorebook; balls not recorded in 1/.test(note));
+         await fig("Average") === "34.00 · 1 inns, 1 out · balls not recorded", await fig("Average"));
+      ok("balls faced says it is not recorded, not 0", await fig("Balls faced") === "not recorded");
+      ok("fours and sixes say so too, not 0", await fig("Fours") === "not recorded" && await fig("Sixes") === "not recorded");
+      ok("the strike rate is not drawn either: no ball is recorded to divide by", /not recorded/.test(await fig("Strike rate") ?? "") && !/\d/.test(await fig("Strike rate") ?? ""));
+      await c.page.locator('[data-testid="passport-board"] summary').first().click({ timeout: 4000 }).catch(() => {});
+      const note = await c.page.locator('[data-testid="passport-basis"]').first().innerText({ timeout: 3000 }).catch(() => "");
+      ok("one short note says the figures include a scorebook, and balls are not recorded", /1 of 1 innings came from a scorebook; for 1 of them the balls were not recorded/.test(note), note);
+      await c.page.locator('[data-testid="passport-card-open"]').first().click({ timeout: 15000 }).catch(() => {});
       const passport = await c.page.locator('[data-testid="passport-card"]').first().innerText({ timeout: 3000 }).catch(() => "");
       ok("the passport's career line is sourced to the match record", /the match record/.test(passport) && !/the ball log/.test(passport));
-      ok("no console errors on the career tab", c.errors.length === 0);
+      ok("no console errors on his page", c.errors.length === 0);
       await c.ctx.close();
     } finally { await owner.end().catch(() => {}); }
   }
@@ -4155,10 +4161,6 @@ try {
       const M = await writeBookInnings(owner, { school: "11111111-1111-1111-1111-111111111111", daysAgo: 0, scorerUserId: scorer,
                                                 card: bookCard(players), ours: "Hilton 1XI", opponent: "Reader Voice XI" });
       const said = async (page, id) => (await page.locator(`[data-testid="${id}"]`).first().innerText({ timeout: 6000 }).catch(() => "")).replace(/\s+/g, " ").trim();
-      // The floor, read off the screen's own count: under thirty balls the count and the words, from thirty a figure to two places.
-      const floorHeld = (label, text, balls) => (balls < 30
-        ? text === `${label} ${balls} ball${balls === 1 ? "" : "s"}: a guide, not a figure` || (balls === 0 && text === `${label} 0 balls`)
-        : new RegExp(`^${label} \\d+\\.\\d{2}( \\(|$)`).test(text));
       const SEASON = /^He has made \d+ runs? in \d+ innings · average (\(\d+ balls?(: a guide, not a figure)?\)|\d+\.\d\d · (from \d+ balls?|\d+ inns, \d+ out · balls not recorded)|— \(not out yet\))/;
 
       const G = await open();
@@ -4180,12 +4182,19 @@ try {
       ok("his Home: his last match in his own voice, 'You made 12 off 15, bowled'", mine === "You made 12 off 15, bowled", mine);
       ok("his Matches open", await nav(P.page, /^Matches$/));
       ok("...the played row in his voice", (await said(P.page, `played-line-${M}`)) === "You made 12 off 15, bowled", await said(P.page, `played-line-${M}`));
-      ok("his Passport opens", await nav(P.page, /^Passport$/));
+      ok("My profile opens", await nav(P.page, /^My profile$/));
+      // The board gives a rate from thirty balls; under them the count stands in its place, named, and "How this is worked out" says so.
+      await P.page.locator('[data-testid="passport-board"] summary').first().click({ timeout: 15000 }).catch(() => {});
       const basis = await said(P.page, "passport-basis");
       const faced = Number(basis.match(/(\d+) balls? faced/)?.[1] ?? NaN), bowled = Number(basis.match(/(\d+) balls? bowled/)?.[1] ?? NaN);
-      const sr = await said(P.page, "passport-sr"), econ = await said(P.page, "passport-econ");
-      ok(`the passport's strike rate holds the floor on his ${faced} balls faced`, Number.isFinite(faced) && floorHeld("Strike rate", sr, faced), `${sr} | ${basis}`);
-      ok(`...and the economy on his ${bowled} bowled`, Number.isFinite(bowled) && floorHeld("Economy", econ, bowled), `${econ} | ${basis}`);
+      const named = async (id) => (await P.page.locator(`[data-testid="${id}"]`).first().locator("xpath=..").innerText({ timeout: 6000 }).catch(() => "")).replace(/\s+/g, " ").trim();
+      const overs = `${Math.floor(bowled / 6)}${bowled % 6 ? `.${bowled % 6}` : ""}`;
+      const sr = await named("passport-sr"), econ = await named("passport-econ");
+      ok(`the board's strike rate holds the floor on his ${faced} balls faced`, Number.isFinite(faced)
+         && (faced < 30 ? sr === `${faced} Ball${faced === 1 ? "" : "s"} faced` : /^\d+\.\d{2} Strike rate$/.test(sr)), `${sr} | ${basis}`);
+      ok(`...and the economy on his ${bowled} bowled`, Number.isFinite(bowled)
+         && (bowled === 0 ? econ === "" : bowled < 30 ? econ === `${overs} Over${bowled === 6 ? "" : "s"}` : /^\d+\.\d{2} Economy$/.test(econ)), `${econ} | ${basis}`);
+      ok("...and the reason is said once, under the board", /30 balls/.test(await said(P.page, "passport-floor")), await said(P.page, "passport-floor"));
       ok("no scoping refusals or console errors for the pupil", P.refusals.length === 0 && P.errors.length === 0, [...P.refusals, ...P.errors].join(" | "));
       await P.ctx.close();
     } finally { await owner.end().catch(() => {}); }

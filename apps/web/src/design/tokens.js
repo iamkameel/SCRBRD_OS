@@ -114,9 +114,11 @@ const FLOODLIT = {
     lime:       "#b9f227",    // 10.82:1 — signature, intelligence, emphasis
     accentText: "#b9f227",    // under lights, lime reads as itself
     green:      "#34e58a",    //  8.72:1 — live, healthy, complete
-    cyan:       "#2ee6d6",    //  9.19:1 — analysis, motion, data
+    cyan:       "#7db2fe",    //  6.63:1 — analysis, motion, data
     blue:       "#3b6ef5",    //  3.24:1 — FILL ONLY. Selective cobalt.
     blueText:   "#93b4fd",    //  6.98:1 — the readable half of blue
+    violet:     "#b48cf5",    //  5.49:1 — an accent of the app's own, of no part of the game
+    violetText: "#cdb4fb",    //  7.89:1
   },
 
   /**
@@ -147,9 +149,10 @@ const FLOODLIT = {
    */
   sport: {
     batting:      "#f7b733",  // 8.07:1
-    bowling:      "#4fd1e8",  // 7.96:1
-    fielding:     "#b48cf5",  // 5.49:1
-    fieldingText: "#cdb4fb",  // 7.89:1 — lighter than fielding, for small type
+    bowling:      "#7db2ff",  // 6.64:1
+    // Pink, not the violet it was: beside a blue for bowling, violet was one colour to a red-green eye (30 Dec 2026).
+    fielding:     "#ff6db6",  // 5.56:1
+    fieldingText: "#ffa9d3",  // 8.13:1 — lighter than fielding, for small type
     intelligence: "#b9f227",  // 10.82:1 — the same lime, deliberately
   },
 
@@ -207,9 +210,9 @@ const FLOODLIT = {
    * replace.
    */
   light: {
-    // The ambient page wash — cyan high, lime low, over near-black.
-    ambient: "radial-gradient(1200px 600px at 78% -8%, rgba(46,230,214,0.10), transparent 60%), radial-gradient(900px 500px at 8% 8%, rgba(185,242,39,0.06), transparent 55%)",
-    live:    "linear-gradient(135deg,#34e58a,#2ee6d6)",
+    // The ambient page wash — cobalt high, lime low, over near-black.
+    ambient: "radial-gradient(1200px 600px at 78% -8%, rgba(59,110,245,0.14), transparent 60%), radial-gradient(900px 500px at 8% 8%, rgba(185,242,39,0.06), transparent 55%)",
+    live:    "linear-gradient(135deg,#34e58a,#b9f227)",
     intel:   "linear-gradient(135deg,#b9f227,#34e58a)",
     gold:    "linear-gradient(135deg,#f7b733,#f9b233)",
     // THE button (Kameel, 28 Dec 2026: "all the blue/purple buttons in the app
@@ -308,9 +311,11 @@ const DAYLIGHT = {
     lime:       "#b9f227",    // FILL ONLY in daylight (1.3:1 on white); ink on it is content.primary
     accentText: "#1e6b3a",    //  5.20:1 — pitch green, lime's readable half
     green:      "#0b733c",    //  4.74:1 — live, healthy, complete
-    cyan:       "#0b6f69",    //  4.79:1 — analysis, motion, data
+    cyan:       "#1f4fc3",    //  5.65:1 — analysis, motion, data
     blue:       "#2e5bd6",    //  4.67:1 — cobalt, deepened so white reads on it (5.86:1) as a fill
     blueText:   "#2455b0",    //  5.58:1
+    violet:     "#7248b8",    //  5.02:1
+    violetText: "#6a3fb0",    //  5.67:1
   },
   semantic: {
     positive:     "#1e6b3a",  //  5.20:1
@@ -329,9 +334,9 @@ const DAYLIGHT = {
   },
   sport: {
     batting:      "#9a4f00",  //  4.79:1 — burnt orange, a step off warning's brown
-    bowling:      "#0a6b80",  //  4.88:1
-    fielding:     "#7248b8",  //  5.02:1
-    fieldingText: "#6a3fb0",  //  5.67:1
+    bowling:      "#1f4fc4",  //  5.63:1
+    fielding:     "#ad1a72",  //  5.28:1
+    fieldingText: "#a01477",  //  5.85:1
     intelligence: "#1e6b3a",  //  5.20:1 — lime's readable half — the same idea as under lights
   },
   line: {
@@ -359,9 +364,9 @@ const DAYLIGHT = {
     scrim:  "rgba(16,20,15,0.32)",
   },
   light: {
-    // Lime low, teal high — the same two lights, faint on white.
-    ambient: "radial-gradient(1200px 600px at 78% -8%, rgba(11,111,105,0.06), transparent 60%), radial-gradient(900px 500px at 8% 8%, rgba(185,242,39,0.16), transparent 55%)",
-    live:    "linear-gradient(135deg,#0b733c,#0b6f69)",
+    // Lime low, cobalt high — the same two lights, faint on white.
+    ambient: "radial-gradient(1200px 600px at 78% -8%, rgba(46,91,214,0.07), transparent 60%), radial-gradient(900px 500px at 8% 8%, rgba(185,242,39,0.16), transparent 55%)",
+    live:    "linear-gradient(135deg,#0b733c,#3f7420)",
     intel:   "linear-gradient(135deg,#1e6b3a,#0b733c)",
     gold:    "linear-gradient(135deg,#8a5a00,#9a4f00)",
     action:  "#b9f227", actionInk: "#0b0f0a", actionEdge: "rgba(84,122,10,0.55)",
@@ -419,14 +424,14 @@ FLOODLIT.key = { stroke: "#ff9142", big: "#2fd3c6", def: "#9fb0c6", met: "#c08a6
  * EVERY CHART'S LOOK (Kameel, 28 Dec 2026: "One look for every chart"), and
  * the only place it is held: ui/charts/kit.jsx draws from here. A pair is one
  * hue building from A to B, towards now or towards the value, never a rainbow:
- * bat and bowl are cricket's two, main is the ink. `quiet` and `other` are all
+ * bat, bowl and field are cricket's three, main is the ink. `peak` marks a landmark or a best on what is not gold. `quiet` and `other` are all
  * that is not lit. A target is `target`, always. `cell` is the grid's four
  * steps, quieter to stronger and never red, each with the ink that reads on it.
  */
-DAYLIGHT.chart = { batA: "#e39a3c", batB: "#8f4600", bowlA: "#4fb3c8", bowlB: "#07566a", mainA: "#93a097", mainB: "#0f1a13",
+DAYLIGHT.chart = { batA: "#e39a3c", batB: "#8f4600", bowlA: "#7ea4f2", bowlB: "#1f4fc5", fieldA: "#e58abb", fieldB: "#a8146e", peak: "#b9f227", peakInk: "#0b0f0a", mainA: "#93a097", mainB: "#0f1a13",
   quietA: "#e6eae2", quietB: "#c9d0c5", other: "#8b978f", track: "#d3d8cf", rule: "#dde1d8", target: "#8fc31a",
   cell1: "#e4efd2", cell2: "#c0dc93", cell3: "#8fbf52", cell4: "#3f7420", ink1: "#0f1712", ink2: "#0f1712", ink3: "#0b0f0a", ink4: "#ffffff", sheen: "rgba(255,255,255,.28)" };
-FLOODLIT.chart = { batA: "#b4561a", batB: "#ffd166", bowlA: "#1b6f86", bowlB: "#8be9f8", mainA: "#4a5566", mainB: "#ffffff",
+FLOODLIT.chart = { batA: "#b4561a", batB: "#ffd166", bowlA: "#2a55c9", bowlB: "#8ab8ff", fieldA: "#a3246f", fieldB: "#ff8cc6", peak: "#b9f227", peakInk: "#0b0f0a", mainA: "#4a5566", mainB: "#ffffff",
   quietA: "#1a212c", quietB: "#38445a", other: "#6f7b8c", track: "#2b3442", rule: "#232a36", target: "#b9f227",
   cell1: "#1d2a1b", cell2: "#2f5226", cell3: "#4d8a33", cell4: "#9ed63a", ink1: "#f4f6f3", ink2: "#f4f6f3", ink3: "#0b0f0a", ink4: "#0b0f0a", sheen: "rgba(255,255,255,.16)" };
 
@@ -573,10 +578,10 @@ const T = {
    */
   cover: [
     { ground: "#0f3d2e", deep: "#06211a", accent: "#b9f227", ink: "#f4f6f3" },  // pavilion green
-    { ground: "#14295f", deep: "#0a1433", accent: "#2ee6d6", ink: "#f4f6f3" },  // cobalt
+    { ground: "#14295f", deep: "#0a1433", accent: "#7db2fe", ink: "#f4f6f3" },  // cobalt
     { ground: "#5c2a14", deep: "#2e1409", accent: "#f9b233", ink: "#f4f6f3" },  // clay
     { ground: "#5a1426", deep: "#2b0811", accent: "#ff9aa6", ink: "#f4f6f3" },  // maroon
-    { ground: "#0e3a44", deep: "#052026", accent: "#34e58a", ink: "#f4f6f3" },  // deep teal
+    { ground: "#0f3450", deep: "#061a2b", accent: "#34e58a", ink: "#f4f6f3" },  // deep sea blue
     { ground: "#1b2340", deep: "#0b1022", accent: "#f7b733", ink: "#f4f6f3" },  // navy and gold
     { ground: "#36205a", deep: "#1a0f2e", accent: "#cdb4fb", ink: "#f4f6f3" },  // plum
     { ground: "#22402a", deep: "#0f2214", accent: "#c8a96a", ink: "#f4f6f3" },  // forest and willow
@@ -690,14 +695,14 @@ const aliases = () => ({
   // The 1.0 names, pointed at their 2.0 equivalents. `indigo` is now the
   // selective cobalt; `emerald` the luminous green; `cyan` the brand cyan.
   indigo:T.brand.blue, sky:T.semantic.info, emerald:T.semantic.positive, amber:T.semantic.warning,
-  rose:T.semantic.critical, orange:T.sport.batting, violet:T.sport.fielding, cyan:T.brand.cyan,
+  rose:T.semantic.critical, orange:T.sport.batting, violet:T.brand.violet, cyan:T.brand.cyan,
   teal:T.brand.cyan, lime:T.brand.lime, pink:T.sport.fielding,
 
   // ── Accents, as TEXT ──
   // The pairing, unchanged in principle and re-pointed in value. `indigo` for
   // fills and borders, `indigoText` for anything read.
   indigoText:T.brand.blueText,
-  violetText:T.sport.fieldingText,
+  violetText:T.brand.violetText,
   roseText:T.semantic.criticalText,
 
   // ── Gradients ──
@@ -769,6 +774,7 @@ const textOn = (accent) => {
     [T.semantic.critical]: T.semantic.criticalText,
     [T.semantic.warning]:  T.semantic.warningText,
     [T.sport.fielding]:    T.sport.fieldingText,
+    [T.brand.violet]:      T.brand.violetText,
     [T.brand.lime]:        T.brand.accentText,
   }[accent];
   if (pair) return pair;

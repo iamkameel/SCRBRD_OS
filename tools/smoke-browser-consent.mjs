@@ -54,7 +54,7 @@ import pg from "pg";
 import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { destLocator } from "./walk-nav.mjs";
+import { destLocator, openAbout } from "./walk-nav.mjs";
 
 const WEB_PORT = port(4359);
 const API_PORT = port(8896);
@@ -165,6 +165,7 @@ async function toMine(page) {
   if (!(await l.count())) return false;
   try { await l.click({ timeout: 6000 }); } catch { return false; }
   await afterReads(page, 1500);
+  await openAbout(page);
   return (await tid(page, "pupil-me").count()) === 1;
 }
 /** Settings → Me, which no longer draws health monitoring for anybody. */

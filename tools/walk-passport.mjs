@@ -27,7 +27,7 @@ export async function rowLinks(page) {
     const folds = await open.count() > 0;
     if (folds) { await open.click({ timeout: 4000 }); await page.waitForTimeout(150); }
     if (await row.locator('[data-testid="mc-passport-open"]').count()) {
-      bowl.push(((await row.locator('[role="rowheader"]').first().textContent()) ?? "").replace(/Passport ›/, "").trim());
+      bowl.push(((await row.locator('[role="rowheader"]').first().textContent()) ?? "").replace(/Profile ›/, "").trim());
     }
     if (folds && (await open.getAttribute("aria-expanded")) === "true") { await open.click({ timeout: 4000 }); await page.waitForTimeout(100); }
   }
@@ -130,8 +130,8 @@ export async function refusedChecks(page, link, ok, who) {
   await sheet.waitFor({ timeout: 8000 }).catch(() => {});
   await settle();
   const said = await sheet.innerText().catch(() => "");
-  ok(`${who}: the read refuses him: "You can't open his passport now.", and no line`,
-     await sheet.getAttribute("data-state") === "refused" && /You can't open his passport now\./.test(said) && !/Nothing on his record/.test(said)
+  ok(`${who}: the read refuses him: "You can't open his profile now.", and no line`,
+     await sheet.getAttribute("data-state") === "refused" && /You can't open his profile now\./.test(said) && !/Nothing on his record/.test(said)
      && await page.locator('[data-testid="passport-sheet-line"]').count() === 0, said.slice(0, 200));
   await page.keyboard.press("Escape");
   await page.unroute(door);

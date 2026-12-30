@@ -189,6 +189,7 @@ import { safeErr } from "./log-safe.mjs";
 import { devLoginRefusal } from "./dev-login-guard.mjs";
 import { dbConfig, dbPlace, lineState, tlsRefusal, checkIsOff } from "./db-tls.mjs";
 import { startLapseSweep } from "./notify/lapse-sweep.mjs";
+import { startCareerKeeper } from "./read/career-keeper.mjs";
 import { tellWaitingConcerns } from "./notify/waiting-concern.mjs";
 import { tellUnreadLinks } from "./notify/unread-links.mjs";
 import { startResultAckSweep } from "./notify/result-ack-sweep.mjs";
@@ -2461,6 +2462,10 @@ await assertSchemaCurrent();
 // owner of a parent link nobody has read in fourteen (db/216, notify/unread-links.mjs).
 const lapseSweep = startLapseSweep(pool, { also: async () => { await tellWaitingConcerns(pool); await tellUnreadLinks(pool); await lapseIdentityNumbers(pool); } });
 server.on("close", () => lapseSweep.stop());
+// db/255 (Kameel 30 Dec 2026): each match's figures kept, so that a career opens at once
+// (read/career-keeper.mjs). A read is right whether or not this has run.
+const careerKeeper = startCareerKeeper(pool);
+server.on("close", () => careerKeeper.stop());
 // db/182 (Kameel, 2 Dec 2026): the director's reminder of results outstanding
 // 48 hours after the finish, then each morning from 08:00; the database writes
 // it (result_ack_reminders(), idempotent), this asks at boot and hourly.

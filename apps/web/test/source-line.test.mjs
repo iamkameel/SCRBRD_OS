@@ -180,9 +180,11 @@ group("The screens use it, with no per-view line left beside it");
   ok("League: the ladder's basis sentence is the standings words, not a copy", /basisWords\(rows\[0\]\.basis\)/.test(lg) && !/As the schools entered it: the league's points are not confirmed yet\.["`]/.test(lg));
   ok("League: the ladder keeps its basis test id", /data-testid="ladder-basis"/.test(lg));
   const pr = read("../src/views/ProfilesView.jsx");
-  for (const id of ["career", "batting", "bowling", "wagon"]) ok(`Profiles: ${id} has a line`, new RegExp(`testid="source-line-${id}"`).test(pr));
+  for (const id of ["career", "wagon"]) ok(`Profiles: ${id} has a line`, new RegExp(`testid="source-line-${id}"`).test(pr));
   ok("Profiles: the dismissal cards have one", /testid=\{`\$\{testId\}-source`\}/.test(pr));
-  ok("Profiles: the floors are the package's", /MIN_BALLS_FACED/.test(pr) && /MIN_BALLS_BOWLED/.test(pr));
+  // A boy's batting and bowling, to his staff as to himself, are My profile's: on the board, with what they rest on.
+  ok("...a boy's figures there are My profile's, whose board says the balls they rest on and whose rates keep the floor",
+     /<BoyPage /.test(pr) && /<CareerPage boy=/.test(read("../src/views/profiles/boyPage.jsx")) && /basisWords\(career\)/.test(read("../src/views/me/scoreboard.jsx")) && /rateOrCount\("avg", career\)/.test(read("../src/views/me/scoreboard.jsx")));
   // GA-I24-I25 S1: the compare screen, a line on each of its three panels.
   const cp = read("../src/views/compare.jsx");
   for (const id of ["compare-batting", "compare-bowling", "compare-matchups"]) ok(`Compare: the ${id.replace("compare-", "")} panel has a line`, new RegExp(`testid="source-line-${id}"`).test(cp));
@@ -203,7 +205,7 @@ group("The screens use it, with no per-view line left beside it");
     }
   };
   walk("../src/");
-  ok("only the signed-in views import it, and the scenario panel (its own lazy chunk on the public page, Q2)", importers.length > 0 && importers.every((f) => /^(views\/(AnalyticsView|LeagueView|ProfilesView|SeasonHistoryView|seasonbars|seasontrend|sideseason|demoworm|compare)\.jsx|views\/matchcentre\/(?:scenario|stands)\.jsx|lib\/(?:seasonBars|seasonTrend|sideSeason)\.js|ui\/sourceLine\.jsx|lib\/sourceWords\.js|ui\/sourced(?:Lazy)?\.jsx)$/.test(f)), importers.join(" "));
+  ok("only the signed-in views import it, and the scenario panel (its own lazy chunk on the public page, Q2)", importers.length > 0 && importers.every((f) => /^(views\/(AnalyticsView|LeagueView|ProfilesView|SeasonHistoryView|seasonbars|seasontrend|sideseason|demoworm|compare)\.jsx|views\/matchcentre\/(?:scenario|stands)\.jsx|views\/me\/career\.jsx|lib\/(?:seasonBars|seasonTrend|sideSeason)\.js|ui\/sourceLine\.jsx|lib\/sourceWords\.js|ui\/sourced(?:Lazy)?\.jsx)$/.test(f)), importers.join(" "));
   ok("...and nothing the public page draws imports the signed-in stands and strip", ["../src/views/matchcentre/tabs-core.jsx", "../src/views/matchcentre/scorecard.jsx", "../src/public/PublicMatch.jsx", "../src/public/scorecardTab.jsx"]
     .every((f) => !/(?:from|import\()\s*"[^"]*(?:stands|topscores)\.jsx"/.test(read(f))));
   // CRI-2.2: the chart blocks. ui/sourced.jsx is the signed-in screens'; ui/sourcedLazy.jsx is the public

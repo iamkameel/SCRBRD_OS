@@ -239,7 +239,7 @@ try {
     const now = await deskActions(d.page);
     ok("the coach: 'Set availability' and 'Edit profile' exactly where the phone's row panel offers them", now.avail === today.avail && now.edit === today.edit, { today, now });
     ok("...the coach may set availability, as today", now.avail === true);
-    ok("...and 'Open his page', for a reader whose menu reaches Players", now.open === true);
+    ok("...and 'Open his profile', for a reader whose menu reaches Players", now.open === true);
     await tid(d.page, "player-page-open").click({ timeout: 4000 });
     await afterReads(d.page, 2000);
     await tid(d.page, "player-page").first().waitFor({ timeout: 8000 }).catch(() => {});

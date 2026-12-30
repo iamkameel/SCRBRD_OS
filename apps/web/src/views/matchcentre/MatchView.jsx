@@ -62,8 +62,8 @@ const PassportSheet = lazy(() => import("./passportSheet.jsx"));
  * CRI-3.2: the link on a scorecard row to a boy's passport, drawn here and not
  * in the scorecard the public page shares (its bundle pays for nothing it
  * cannot draw). With `label` (a bowler's name) the name itself is the link, one
- * tap; without (a batter's opened row) it is a Passport button beside Open profile,
- * named "Passport, {his name}" for a screen reader, the name the scorecard shows.
+ * tap; without (a batter's opened row) it is a Profile button,
+ * named "Profile, {his name}" for a screen reader, the name the scorecard shows.
  * @param {{onOpen: (e: any) => void, name: string, label?: any}} p
  */
 function PassportLink({ onOpen, name, label = null }) {
@@ -71,15 +71,15 @@ function PassportLink({ onOpen, name, label = null }) {
     <button type="button" onClick={onOpen} data-testid="mc-passport-open" className="os-state"
       style={{ minHeight: "44px", minWidth: 0, padding: 0, display: "flex", alignItems: "center", gap: T.space.xs, flexWrap: "wrap",
         cursor: "pointer", background: "transparent", border: "none", borderRadius: T.radius.sm, color: "inherit", font: "inherit", textAlign: "left" }}>
-      {label}<span style={{ fontSize: "13px", fontWeight: 500, color: T.content.secondary, whiteSpace: "nowrap" }}>Passport <span aria-hidden="true">›</span></span>
+      {label}<span style={{ fontSize: "13px", fontWeight: 500, color: T.content.secondary, whiteSpace: "nowrap" }}>Profile <span aria-hidden="true">›</span></span>
     </button>
   );
   return (
-    <button type="button" onClick={onOpen} data-testid="mc-passport-open" className="pressBtn os-state" aria-label={`Passport, ${name}`}
+    <button type="button" onClick={onOpen} data-testid="mc-passport-open" className="pressBtn os-state" aria-label={`Profile, ${name}`}
       style={{ minHeight: "44px", padding: `0 ${T.space.lg}`, cursor: "pointer", background: "transparent",
         border: `1px solid ${T.line.normal}`, borderRadius: T.radius.pill,
         color: T.content.primary, fontFamily: T.type.body, fontSize: "14px", fontWeight: 500 }}>
-      Passport
+      Profile
     </button>
   );
 }

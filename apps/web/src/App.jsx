@@ -29,6 +29,7 @@ import { Dock } from "./shell/Dock.jsx";
 import { useIsMobile } from "./shell/MobileNav.jsx";
 import { Sidebar } from "./shell/Sidebar.jsx";
 import { AppHeader } from "./shell/AppHeader.jsx";
+import { ProfileDoor } from "./lib/openProfile.js";
 import { navOff, resetFeatures, resetSports, shownPersonaOf, useFeatures, useNav } from "./lib/features.js";
 import { showAs, shownAs, shownRoles, useShownAs } from "./lib/showAs.js";
 import { holdsAsHeld } from "./lib/held.js";
@@ -124,8 +125,7 @@ const FamilyNotices     = view(() => import("./views/family/family.jsx"),     "F
 const FamilyFile        = view(() => import("./views/family/family.jsx"),     "FamilyFile");
 const PupilHome         = view(() => import("./views/family/pupil.jsx"),      "PupilHome");
 const PupilMatches      = view(() => import("./views/family/pupil.jsx"),      "PupilMatches");
-const PupilPassport     = view(() => import("./views/family/pupil.jsx"),      "PupilPassport");
-const PupilMe           = view(() => import("./views/family/pupil.jsx"),      "PupilMe");
+const MyProfile         = view(() => import("./views/me/profile.jsx"),        "MyProfile");
 // The auth screen nobody passes through on an ordinary visit (29 Oct, the
 // entry trim): the account that holds no school yet (SCRBRD-140). It needs the
 // network to do anything, so a chunk fetched on first use costs nothing a
@@ -224,7 +224,8 @@ const onAddress = (/** @type {() => void} */ fn) => {
 };
 const onFixtureAddress = () => /^\/app\/matches\/[^/]+/.test(window.location.pathname);
 /** Is the address the platform's home (/app/platform)? Written out rather than imported: the entry graph has a ceiling. */
-const onPlatformAddress = () => /^\/app\/platform\/?$/.test(window.location.pathname);
+/** ...and My profile's, /app/me, with its older names (/passport, /me). Null on any other address. */
+const pageAddress = () => { const m = /^(?:\/app)?\/(platform|me|passport)\/?$/.exec(window.location.pathname); return m ? (m[1] === "platform" ? "platform" : "me") : null; };
 /**
  * The page a role opens first: a persona's own Home; the platform's home for a role whose menu holds it
  * (superadmin, platformadmin: PLATFORM_CONTROLS §7, slice 5); else Today. Its Back's fixed parent too.
@@ -275,7 +276,8 @@ export default function SCRBRD_OS() {
   const [here, moveStep] = useReducer(trailStep, "dashboard", startTrail);
   // Every move (and a role switch, which forgets the trail) forgets the reads the last screen shared
   // (lib/api.js readShared): a page opened is read afresh, as it always was.
-  const moveTo = (/** @type {any} */ step) => { forgetReads(); moveStep(step); };
+  // "passport" is My profile's older name (a saved session, an old link).
+  const moveTo = (/** @type {any} */ step) => { forgetReads(); moveStep(step.key === "passport" ? { ...step, key: "me" } : step); };
   const page = here.page, pageSection = here.section;
   /** The person moves on: where he was goes on the trail. */
   const setPage = (k, section = null) => moveTo({ type: "go", key: k, section });
@@ -945,13 +947,13 @@ export default function SCRBRD_OS() {
   }, [appState, Push]);
   const push = Push && <Push role={role} onPad={scorerOpen} onOpen={openNotice}/>;
 
-  // PLATFORM_CONTROLS §7: the platform's home answers at /app/platform, as the Match Centre does at /app/matches.
+  // My profile answers at /app/me for everybody. PLATFORM_CONTROLS §7: the platform's home answers at /app/platform, as the Match Centre does at /app/matches.
   // Arriving on it opens the home for a reader whose menu reaches it; anyone else is left at /app. While the home
   // is open the address says so (written in place, never over another page's own address), and leaving it leaves
   // the address. The back button onto it is the home again.
   useEffect(() => {
     if (!inApp) return undefined;
-    const go = (/** @type {boolean} */ arrive) => { if (onPlatformAddress()) reaches("platform") ? (arrive ? replacePage : setPage)("platform") : toApp(); };
+    const go = (/** @type {boolean} */ arrive) => { const p = pageAddress(); if (p) p === "me" || reaches(p) ? (arrive ? replacePage : setPage)(p) : toApp(); };
     const popped = () => go(false);
     go(true);
     window.addEventListener("popstate", popped);
@@ -960,8 +962,9 @@ export default function SCRBRD_OS() {
   }, [inApp, role, reachKey]);
   useEffect(() => {
     if (appState !== "app") return;
-    if (page === "platform" && window.location.pathname === "/app") window.history.replaceState(window.history.state, "", "/app/platform" + window.location.search);
-    else if (page !== "platform" && onPlatformAddress()) toApp();
+    const own = page === "platform" || page === "me", was = pageAddress();
+    if (own && (was || window.location.pathname === "/app")) { if (window.location.pathname !== `/app/${page}`) window.history.replaceState(window.history.state, "", `/app/${page}` + window.location.search); }
+    else if (was) toApp();
   }, [appState, page]);
 
   // Counted by the SERVER over the notices it agreed to send this person
@@ -1170,8 +1173,7 @@ export default function SCRBRD_OS() {
     family:       <FamilyFile        role={role} onNav={setPage}/>,
     myhome:       <PupilHome         role={role} onNav={setPage} onOpenScorer={openScorer}/>,
     mymatches:    <PupilMatches      role={role}/>,
-    passport:     <PupilPassport     role={role}/>,
-    me:           <PupilMe           role={role} onNav={setPage}/>,
+    me:           <MyProfile         role={role} name={userName} onNav={setPage} onOpen={openFound}/>,
   };
   // One header for everybody (DESIGN_DIRECTION §2.1, slice 12), laid out for
   // a signed-in parent's or pupil's app without the staff's search; the
@@ -1239,7 +1241,7 @@ export default function SCRBRD_OS() {
                 {as && shown === home && <Suspense fallback={null}><ShowingAs role={role} onShow={handleShow}/></Suspense>}
                 {stepAsked && shown === home && <Suspense fallback={null}><StepNotice onOpen={() => { openPhoneNext(); setPage("settings"); }}/></Suspense>}
                 {shown === home && home !== "myhome" && signedIn() && <Suspense fallback={null}><FirstAidDoor page role={role}/></Suspense>}
-                <BackContext.Provider value={came}>{VIEW_MAP[shown] || VIEW_MAP.dashboard}</BackContext.Provider>
+                <ProfileDoor.Provider value={{ reach, go: setPage, player: (id) => openThing("players", id) }}><BackContext.Provider value={came}>{VIEW_MAP[shown] || VIEW_MAP.dashboard}</BackContext.Provider></ProfileDoor.Provider>
               </ErrorBoundary>
             </Suspense>
           </main>

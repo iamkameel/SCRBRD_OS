@@ -110,9 +110,9 @@ async function ev(match, inns, kind, f = {}, client = pool, device = "device-tre
   await client.query(
     `insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key,
                              client_seq, client_ts, server_ts, kind, ball_type, value, striker_id, bowler_id, dismissal, payload)
-     values ($1, $2, $3, 1, $4, $5, $6, $7, $3, $8, $8, $9, $10, $11, $12, null, $13, $14)`,
+     values ($1, $2, $3, 1, $4, $5, $6, $7, $3, $8, $8, $9, $10, $11, $12, $15, $13, $14)`,
     [match, HIL, seq, inns, U_COACH, device, key, f.at, kind, f.ballType ?? null, f.value ?? null,
-     f.striker ?? null, f.dismissal ?? null, f.payload ?? {}]);
+     f.striker ?? null, f.dismissal ?? null, f.payload ?? {}, f.bowler ?? null]);
   return key;
 }
 
@@ -145,7 +145,7 @@ async function playInnings(match, inns, at, { hilton, key, label, overs, target,
       runs += value; balls++; if (out) wickets++;
     } else {
       const value = (target || revision ? LOW : HIGH)[(i + k) % 6];
-      await ev(match, inns, "ball", { at: at2, ballType: "run", value });
+      await ev(match, inns, "ball", { at: at2, ballType: "run", value, bowler: P5 });   // R Pillay bowls to the other side
       runs += value; balls++;
     }
   }
@@ -401,6 +401,34 @@ try {
     ok("no token, no line: the public reads nothing", r.status === 401 && !r.body?.rows);
     const pub = await api(`/api/public/innings_by_season?playerId=${P1}`);
     ok("...and there is no public door to it", pub.status === 404 || !pub.body?.rows?.length);
+  }
+
+  group("How he was out and what he bowled (innings_figures): innings_by_season's readers, and no others");
+  {
+    const figs = async (tok, boy) => (await api(`/api/read/innings_figures?playerId=${boy}`, { token: tok })).body?.rows ?? [];
+    const readers = { coach, u14, head, tmTok, anTok, pupil, pWhit, pPillay, pBekker, scorer, medic, watcher, wesCoach, wesOffice, pending, ended, revoked };
+    const differ = [], seen = [];
+    for (const [who, tok] of Object.entries(readers)) for (const boy of [P1, P2, P5]) {
+      // Every boy has been out, or has bowled: so an empty answer beside a line is a refusal, and a wrong one.
+      const lines = (await inningsRows(tok, boy, null)).length, rows = await figs(tok, boy);
+      if ((lines === 0) !== (rows.length === 0)) differ.push(`${who} ${boy.slice(-2)}: ${lines} lines, ${rows.length} rows`);
+      if (rows.length) seen.push(`${who}:${boy.slice(-2)}`);
+      if (rows.some((r) => r.player_id !== boy)) differ.push(`${who} read another boy's`);
+    }
+    ok("every reader, every boy: it answers where his line does, and is empty where that is", differ.length === 0, differ);
+    ok(`...a boy his own alone, a parent her own alone (${seen.length} pairs answered)`, seen.filter((x) => x.startsWith("pupil:")).length === 1 && seen.filter((x) => x.startsWith("pWhit:")).length === 1);
+    ok("no token, and no boy named, are refused", (await api(`/api/read/innings_figures?playerId=${P1}`)).status === 401
+       && (await api("/api/read/innings_figures", { token: coach })).status === 400);
+    const career = (await api("/api/read/career", { token: coach })).body?.rows ?? [], off = [];
+    let bowled = 0;
+    for (const c of career.filter((r) => BOYS.includes(r.player_id))) {
+      const rows = await figs(coach, c.player_id), sum = (k) => rows.reduce((n, r) => n + Number(r[k] ?? 0), 0);
+      bowled += sum("balls_bowled");
+      const line = await inningsRows(coach, c.player_id, null);
+      if (sum("balls_bowled") !== Number(c.balls_bowled) || sum("runs_conceded") !== Number(c.runs_conceded) || sum("wickets") !== Number(c.wickets)
+        || rows.filter((r) => r.how_out).length !== line.filter((r) => r.out).length) off.push(c.full_name);
+    }
+    ok(`added up, they are his career's bowling, and a way out for every innings he was out in (${bowled} balls)`, bowled > 0 && off.length === 0, off);
   }
 
   group("The side's season, match by match (B2.1, Q10)");

@@ -39,7 +39,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { boyAction, destLocator, openSettingsPart } from "./walk-nav.mjs";
+import { boyAction, destLocator, openSettingsPart, openAbout } from "./walk-nav.mjs";
 import { CORRECT_OWN_CHILD, LIMITS_FOLLOW, SIGNIN_WAITS, correctedWords, previewWords } from "../packages/policy/src/date-of-birth.mjs";
 
 const WEB_PORT = port(5671);
@@ -375,7 +375,7 @@ try {
   ok("no console errors for his mother", mum.errors.length === 0, mum.errors.join(" | "));
   const boy = await open({ width: 390, height: 844 }); all.push(boy);
   ok("he signs in", await signIn(boy.page, famEmail));
-  const meOpened = await go(boy.page, "me");
+  const meOpened = await go(boy.page, "me"); await openAbout(boy.page);
   ok("...Me opens", meOpened);
   ok("his Me says the same about himself", await wait(boy.page, "me-dob-corrected")
      && await inner(boy.page, "me-dob-corrected") === correctedWords(today, null), await inner(boy.page, "me-dob-corrected"));

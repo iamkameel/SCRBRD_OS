@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { recordWords } from "../../lib/careerPage.js";
+import { QuickBoard, QuickHead, useWholePage } from "../me/quick.jsx";
 import { T } from "../../design/tokens.js";
 import { useLive } from "../../lib/live.js";
 import { readState } from "../../lib/readState.js";
@@ -21,7 +23,7 @@ import { scrollerOf } from "../../lib/toBall.js";
  * passport's own door (db/124): his name where passport() would open to this
  * reader, null where it would not. Neither logs anything for the readers a
  * link is drawn for (only a union's named reader is logged, and he is given no
- * link). Refused, the sheet says "You can't open his passport now." (the link
+ * link). Refused, the sheet says "You can't open his profile now." (the link
  * can be wider than the read: lib/passportLink.js names how); admitted with no
  * line, "Nothing on his record yet." (sheetState below).
  *
@@ -42,10 +44,6 @@ import { scrollerOf } from "../../lib/toBall.js";
 
 const FAMILY_WORDS = /** @type {Record<string, string>} */ ({ career: "Career", cap: "Caps", honour: "Honours", milestone: "Milestones" });
 const FAMILY_ORDER = ["career", "cap", "honour", "milestone"];
-/** How sure the record is, said in words, never a colour alone (§3.7). */
-const CONFIDENCE_WORDS = /** @type {Record<string, string>} */ ({
-  derived: "from the record", verified: "signed", asserted: "as stated", seeded: "unsigned",
-});
 
 /** Lines grouped by family, in the passport's order, unknown families last under their own name. @param {any[]} lines */
 export function groupLines(lines) {
@@ -77,10 +75,10 @@ const sheetCss = () => `@keyframes mcPassIn{from{opacity:0;transform:translateY(
  * @returns {{state: string, sentence: string | null, retry: boolean}}
  */
 export function sheetState(read, door) {
-  const opened = readState(door, { what: "his passport" });
+  const opened = readState(door, { what: "his record" });
   if (opened.state !== "ok" && opened.state !== "empty") return opened;
-  if (opened.state === "empty" || !door.rows[0]?.name) return { state: "refused", sentence: "You can't open his passport now.", retry: false };
-  const lines = readState(read, { what: "his passport" });
+  if (opened.state === "empty" || !door.rows[0]?.name) return { state: "refused", sentence: "You can't open his profile now.", retry: false };
+  const lines = readState(read, { what: "his record" });
   return lines.state === "empty" ? { ...lines, sentence: "Nothing on his record yet." } : lines;
 }
 
@@ -92,7 +90,7 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select
 export default function PassportSheet({ player, role, onClose }) {
   const headingId = useId();
   const card = useRef(/** @type {HTMLDivElement | null} */ (null));
-  const head = useRef(/** @type {HTMLHeadingElement | null} */ (null));
+  const head = useRef(/** @type {HTMLSpanElement | null} */ (null));
   // The row's button, held now: by the time the sheet closes the page may have redrawn.
   const opener = useRef(/** @type {Element | null} */ (player.from ?? (typeof document !== "undefined" ? document.activeElement : null)));
   const [nonce, setNonce] = useState(0);
@@ -100,6 +98,7 @@ export default function PassportSheet({ player, role, onClose }) {
   const door = useLive("passport_name", role, nonce, { playerId: player.id });
   const said = sheetState(read, door);
   const name = player.name || "This player";
+  const whole = useWholePage(player.id);
 
   useEffect(() => {
     head.current?.focus();
@@ -146,22 +145,30 @@ export default function PassportSheet({ player, role, onClose }) {
           background: T.surface.overlay, color: T.content.primary, border: `1px solid ${T.line.normal}`, borderBottom: "none",
           borderRadius: `${T.radius.lg} ${T.radius.lg} 0 0`, boxShadow: T.elevation.lg,
           padding: `${T.space.md} ${T.space.md} calc(${T.space.lg} + env(safe-area-inset-bottom))`, display: "grid", gap: T.space.md }}>
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: T.space.sm }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.space.sm }}>
           <div style={{ minWidth: 0, display: "grid", gap: "2px" }}>
-            <span style={{ ...T.role.label, color: T.content.secondary }}>Passport</span>
-            <h2 id={headingId} ref={head} tabIndex={-1} data-testid="passport-sheet-name"
-              style={{ ...T.role.title.md, color: T.content.primary, margin: 0, outline: "none", overflowWrap: "anywhere" }}>{name}</h2>
+            <span style={{ ...T.role.label, color: T.content.secondary }}>Profile</span>
           </div>
-          <button type="button" onClick={onClose} data-testid="passport-sheet-close" aria-label="Close the passport" className="pressBtn os-state"
+          <button type="button" onClick={onClose} data-testid="passport-sheet-close" aria-label="Close his profile" className="pressBtn os-state"
             style={{ flexShrink: 0, minWidth: "44px", minHeight: "44px", display: "inline-flex", alignItems: "center", justifyContent: "center",
               background: "transparent", border: `1px solid ${T.line.normal}`, borderRadius: T.radius.pill, cursor: "pointer",
               color: T.content.primary, fontFamily: T.type.body, fontSize: "18px", lineHeight: 1 }}>
             <span aria-hidden="true">×</span>
           </button>
         </div>
-        <p style={{ fontFamily: T.type.body, fontSize: "13px", lineHeight: 1.4, color: T.content.secondary, margin: 0 }}>
-          His cricket record, each line with where it came from.
-        </p>
+        <div style={{ margin: "-22px 0 -14px" }}>
+          <QuickHead id={player.id} role={role} name={<span id={headingId} ref={head} tabIndex={-1} data-testid="passport-sheet-name" style={{ outline: "none" }}>{name}</span>}/>
+        </div>
+        {said.state === "ok" && <QuickBoard id={player.id} role={role}/>}
+        {/* Only for a reader who may already open that page (views/me/quick.jsx). */}
+        {said.state === "ok" && whole && (
+          <button type="button" onClick={() => { onClose(); whole(); }} data-testid="quick-whole-page" className="pressBtn os-state"
+            style={{ minHeight: "48px", padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, cursor: "pointer", border: "none", background: T.light.action, color: T.light.actionInk,
+              fontFamily: T.type.body, fontSize: "16px", fontWeight: 700 }}>
+            Open his whole page
+          </button>
+        )}
+        {groups.length > 0 && <h3 style={{ ...T.role.title.md, fontSize: "16px", color: T.content.primary, margin: 0 }}>Who confirmed his record</h3>}
 
         {said.state !== "ok" && (
           <div role="status" data-testid="passport-sheet-state" style={{ display: "grid", gap: T.space.sm, justifyItems: "start" }}>
@@ -182,7 +189,7 @@ export default function PassportSheet({ player, role, onClose }) {
           <div data-testid="passport-sheet-lines" style={{ display: "grid", gap: T.space.md }}>
             {groups.map((g) => (
               <section key={g.family} aria-label={g.title} style={{ display: "grid", gap: T.space.xs }}>
-                <h3 style={{ ...T.role.label, color: T.content.secondary, margin: 0 }}>{g.title}</h3>
+                <h4 style={{ ...T.role.label, color: T.content.secondary, margin: 0 }}>{g.title}</h4>
                 <ul style={{ listStyle: "none", margin: 0, padding: 0, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md }}>
                   {g.lines.map((l, i) => (
                     <li key={`${l.label}-${i}`} data-testid="passport-sheet-line" data-family={l.family}
@@ -191,7 +198,7 @@ export default function PassportSheet({ player, role, onClose }) {
                         <span style={{ fontWeight: 600 }}>{l.label}</span>{l.value ? ` · ${l.value}` : ""}
                       </span>
                       <span data-testid="passport-sheet-source" style={{ fontFamily: T.type.body, fontSize: "13px", lineHeight: 1.4, color: T.content.secondary, overflowWrap: "anywhere" }}>
-                        {[l.on ? humanDate(l.on) : null, l.source, l.recordedBy, CONFIDENCE_WORDS[l.confidence] ?? l.confidence].filter(Boolean).join(" · ")}
+                        {recordWords(l, humanDate)}
                       </span>
                     </li>
                   ))}

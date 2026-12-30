@@ -560,7 +560,7 @@ try {
   ok("he has no Skills screen", await tid(h.page, "nav-skills").count() === 0);
   await nav(h.page, "profiles");
   await h.page.locator('[data-testid="os-main"] button', { hasText: /Pillay/ }).first().click({ timeout: 12000 });
-  await tid(h.page, "profile-tab-coaches-notes").click({ timeout: 12000 });
+  await tid(h.page, "boy-notes-open").click({ timeout: 12000 });
   await tid(h.page, `coach-note-${shareable.id}`).waitFor({ timeout: 12000 }).catch(() => {});
   const ht = await tid(h.page, "profile-coach-notes").innerText().catch(() => "");
   ok("every note is there, with its coach, and the shared one marked", ht.includes(SHARED) && ht.includes(KEPT) && new RegExp(COACH).test(ht) && /Shared \d/.test(ht), ht.slice(0, 300));

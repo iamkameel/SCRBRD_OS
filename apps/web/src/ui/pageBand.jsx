@@ -12,7 +12,7 @@ import { NIGHT_LIME } from "../auth/NightTop.jsx";
 // By URL, not an import: the screens that draw this are also loaded by the unit suite, which cannot import a picture.
 // `width` is what each is drawn at; the file is three times that, for a phone's screen. `right` and `bottom` are
 // where it stands (`edge` the least `right` on a narrow phone, `narrow` the room its words and button keep); one whose legs are cut by the foot of the band stands at bottom 0.
-const PICTURES = {
+export const PICTURES = {
   matches: { src: new URL("../assets/pictures/matches.webp", import.meta.url).href, w: 561, h: 442, width: 187 },
   team: { src: new URL("../assets/pictures/team.webp", import.meta.url).href, w: 640, h: 441, width: 206 },
   training: { src: new URL("../assets/pictures/training.webp", import.meta.url).href, w: 554, h: 444, width: 185 },
@@ -34,31 +34,32 @@ const PICTURES = {
 
 // The field, the same by night and by day, so its colours are its own and not the theme's (as NightTop's are).
 // White and lime both read on either green (5:1 and more), so words that grow onto the lighter one still read.
-const FIELD = "#0f5a37";
-const LIGHTER = "#1f7a4a";
+export const BAND_FIELD = "#0f5a37";
+export const BAND_LIGHTER = "#1f7a4a";
 
 /**
- * @param {{ as?: "h1" | "h2", titleTestid?: string, title: string, picture: keyof typeof PICTURES, line?: import("react").ReactNode,
+ * @param {{ as?: "h1" | "h2", titleTestid?: string, title: string, picture: keyof typeof PICTURES, person?: boolean, line?: import("react").ReactNode,
  *   action?: import("react").ReactNode, more?: import("react").ReactNode }} p
  *   `action`: the one main button, on the field. `more`: any others, under it.
+ *   `person`: the title is somebody's name (My profile): however long, it keeps to its own side and the drawing to its.
  */
-export function PageBand({ title, picture, line = null, action = null, more = null, as: Heading = "h2", titleTestid = undefined }) {
+export function PageBand({ title, picture, line = null, action = null, more = null, person = false, as: Heading = "h2", titleTestid = undefined }) {
   const art = PICTURES[picture];
   const { right = 6, edge = 0, bottom = 5, narrow = 172 } = art;
   return (
     <div data-testid="page-band" style={{ margin: "22px 0 14px" }}>
-      <div style={{ position: "relative", minHeight: "148px", borderRadius: "22px", background: FIELD, display: "flex" }}>
+      <div style={{ position: "relative", minHeight: "148px", borderRadius: "22px", background: BAND_FIELD, display: "flex" }}>
         <div aria-hidden="true" style={{ position: "absolute", inset: 0, borderRadius: "22px", overflow: "hidden", pointerEvents: "none" }}>
           <div style={{ position: "absolute", right: "-46px", top: "22px", width: "250px", height: "230px",
-            borderRadius: "58% 42% 48% 52%/52% 46% 54% 48%", background: LIGHTER }}/>
+            borderRadius: "58% 42% 48% 52%/52% 46% 54% 48%", background: BAND_LIGHTER }}/>
         </div>
         {/* Bottom right, a little over the top edge. On a narrow phone it gives way to the button beside it. */}
         <img src={art.src} alt="" width={art.w} height={art.h} decoding="async"
           style={{ position: "absolute", bottom: `${bottom}px`, right: `min(${right}px, max(${edge}px, calc(100% - ${narrow + art.width}px)))`,
-            width: `min(${art.width}px, calc(100% - ${narrow}px))`, height: "auto", pointerEvents: "none",
+            ...(person ? { right: `min(${right}px, 3%)` } : null), width: person ? `min(${art.width}px, 40%)` : `min(${art.width}px, calc(100% - ${narrow}px))`, height: "auto", pointerEvents: "none",
             borderBottomRightRadius: right < 22 && bottom === 0 ? "22px" : 0 }}/>
         <div style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "flex-start", justifyContent: "space-between",
-          gap: "12px", padding: "16px 16px 14px", minWidth: 0, ...(art.words ? { boxSizing: "border-box", maxWidth: art.words } : null) }}>
+          gap: "12px", padding: "16px 16px 14px", minWidth: 0, ...(person ? { boxSizing: "border-box", width: "60%" } : art.words ? { boxSizing: "border-box", maxWidth: art.words } : null) }}>
           <div>
             <Heading data-testid={titleTestid} style={{ fontFamily: "'Syne',sans-serif", fontSize: "27px", lineHeight: 1.05, fontWeight: 700, letterSpacing: "-0.01em", color: "#ffffff", margin: 0, overflowWrap: "anywhere" }}>{title}</Heading>
             {line && <p style={{ ...T.role.body, fontWeight: 600, color: NIGHT_LIME, margin: "5px 0 0" }}>{line}</p>}

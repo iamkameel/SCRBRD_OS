@@ -856,7 +856,7 @@ async function captainWalk(theme) {
     await check("captainafter");
     // GA-I23 B2: his Passport's innings-by-innings panel, the line drawn and
     // its table open, measured inside its own card by the same ratchets.
-    await tap("mnav-passport", 1800);
+    await tap("mnav-me", 1800);
     await page.waitForSelector('[data-testid="passport-trend"] [data-testid="season-trend"][data-line="drawn"]', { timeout: 8000 }).catch(() => {});
     ok("the Passport's innings-by-innings panel draws, with its line", await page.locator('[data-testid="passport-trend"] [data-testid="season-trend-line"]').count() === 1);
     await tap("season-trend-table-toggle", 400);

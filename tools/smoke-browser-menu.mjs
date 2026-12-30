@@ -137,14 +137,14 @@ try {
         ok("the button is named Menu", await tid(page, "header-account").getAttribute("aria-label") === "Menu");
 
         await openMenu(page);
-        const what = await page.$$eval('[data-testid="menu-who"] > div', (els) => els.map((e) => e.textContent));
+        const what = await page.$$eval('[data-testid="menu-me-says"] > span', (els) => els.map((e) => e.textContent));
         ok("it says who he is, and what he is here", !!what[0] && w.what.test(what[1] ?? ""), what.join(" / "));
         const lines = await page.$$eval('[data-testid="header-account-menu"] [role^="menuitem"]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid"), says: (e.textContent ?? "").trim() })));
-        ok("Raise a concern is the first line, in words, with nothing beside them", lines[0]?.id === "nav-safeguarding" && lines[0].says === "Raise a concern", JSON.stringify(lines[0]));
-        ok("focus goes to the first line", await page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === "nav-safeguarding");
+        ok("My profile is the first line, and Raise a concern the next, in words, with nothing beside them", lines[0]?.id === "menu-me" && lines[1]?.id === "nav-safeguarding" && lines[1].says === "Raise a concern", JSON.stringify(lines.slice(0, 2)));
+        ok("focus goes to the first line", await page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === "menu-me");
         const dock = await page.$$eval('[data-testid="mnav"] [data-testid^="mnav-"]', (els) => els.map((e) => (e.getAttribute("data-testid") ?? "").slice(5)));
         const homes = lines.map((l) => l.id ?? "").filter((x) => x.startsWith("nav-")).map((x) => x.slice(4));
-        ok("every home on the dock is in it", dock.length > 0 && dock.every((k) => homes.includes(k)), `${dock.join()} | ${homes.join()}`);
+        ok("every home on the dock is in it", dock.length > 0 && dock.every((k) => k === "me" || homes.includes(k)), `${dock.join()} | ${homes.join()}`);
         ok("light and dark, then Settings and Sign out", ["menu-theme-daylight", "menu-theme-floodlit", "menu-theme-system", "nav-settings", "header-signout"].every((k, i, a) => lines.findIndex((l) => l.id === k) > (i ? lines.findIndex((l) => l.id === a[i - 1]) : 0)));
         for (const b of await tid(page, "header-account-menu").locator('[data-testid^="menu-open-"]').all()) await b.click();
         const sheet = await faults(page, '[data-testid="header-account-menu"]');

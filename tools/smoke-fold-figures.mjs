@@ -114,6 +114,7 @@ import { padOpensOn } from "./walk-fixture.mjs";
 
 // The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
 await padOpensOn("77777777-0000-0000-0000-000000000002");
+import { keptDiffers } from "./kept-same.mjs";
 
 const PORT = port(8875);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -1509,6 +1510,10 @@ try {
     ok(`${label}: ball_on_free_hit() ${c.free ? "finds the free hits" : "finds none"}`, c.free ? fh.n > 0 : fh.n === 0);
   }
 
+  group("What is kept (db/255) is what the views say, on this log");
+  const keptBad = await keptDiffers(q, PLAYERS);
+  ok("careers, innings, ways out and fielding, worked out on the spot and kept", keptBad.length === 0, show(keptBad));
+
   group("Per batter per innings: player_innings is the fold");
   const inn = new Map((await q(`select player_id, innings, runs, balls_faced, out from player_innings where match_id = $1`, [MATCH]))
     .map((r) => [`${r.player_id}|${r.innings}`, { runs: Number(r.runs), balls: Number(r.balls_faced), out: r.out === true }]));
@@ -1893,6 +1898,8 @@ try {
       .filter((k) => JSON.stringify(wInn.get(k)) !== JSON.stringify(sInn.get(k)))
       .map((k) => `${k}: fold ${JSON.stringify(wInn.get(k))}, SQL ${JSON.stringify(sInn.get(k))}`);
     ok(`player_innings is the fold's line for each of our boys, and nobody typed (${wInn.size})`, innBad.length === 0 && wInn.size === 6, show(innBad));
+    const keptBad = await keptDiffers(q, PLAYERS);
+    ok("what is kept (db/255) is what the views say, with the scorebook's innings in", keptBad.length === 0, show(keptBad));
     const [live] = await q(`select string_agg(format('%s/%s/%s', runs, wickets, legal_balls), ' ' order by innings) s
                               from match_live_score where match_id = $1`, [SUMM]);
     ok("match_live_score is the fold's, both innings", live.s === sfold.map((i) => `${i.runs}/${i.wickets}/${i.balls}`).join(" "), live.s);

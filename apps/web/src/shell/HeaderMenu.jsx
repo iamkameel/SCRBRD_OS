@@ -8,12 +8,13 @@ import { rolesHeld, useShownAs, whatHeIs } from "../lib/showAs.js";
 import { Icon } from "../ui/icons.jsx";
 import { LockNow } from "../ui/lockNow.jsx";
 import { useLeaves } from "../ui/arrive.js";
+import { MyCard } from "./MyCard.jsx";
 
 /**
  * THE MENU, on a phone (Kameel, 26 Dec 2026: "I can't find any hamburger menus or settings options. I'm feeling a
  * little bit lost in terms of how to navigate some of these areas, like wanting to turn dark mode and light mode on,
  * switching user roles"). One button at the right of the header, the same for staff, a parent and a pupil: three
- * lines, named Menu. It opens a sheet, in this order: who he is here; Raise a concern; every home he reaches, with
+ * lines, named Menu. It opens a sheet, in this order: who he is here, which opens My profile; Raise a concern; every home he reaches, with
  * what is beneath each; light or dark; which of his roles SCRBRD is shown as; Settings, Lock now, Sign out. The
  * laptop's rail holds the homes itself, and offers light or dark and the roles at its foot (LookAndRole, below).
  *
@@ -209,10 +210,7 @@ export function HeaderMenu({ name, role, demo, active, open, setOpen, onNav, onS
       {open && (
         <div ref={leaves} className="os-menu" role="menu" aria-label={`Menu. ${name}${what && what !== name ? `, ${what}` : ""}`} data-testid="header-account-menu"
           style={{ ...sheetStyle(), right: "8px", width: "min(400px, calc(100% - 16px))", boxSizing: "border-box", maxHeight: tall ? `${tall}px` : "80vh" }}>
-          <div aria-hidden="true" data-testid="menu-who" style={{ padding: "10px 14px 8px", overflowWrap: "anywhere" }}>
-            <div style={{ fontFamily: T.type.head, fontSize: "16px", fontWeight: 700, color: T.content.primary }}>{name}</div>
-            {what && what !== name && <div style={{ fontFamily: T.type.body, fontSize: "13px", lineHeight: 1.4, color: T.content.secondary }}>{what}</div>}
-          </div>
+          <div role="none" data-testid="menu-who"><MyCard menu testid="menu-me" name={name} what={what} active={active === "me"} onOpen={() => leave(() => onNav("me"))}/></div>
           {as && (
             <button type="button" role="menuitem" tabIndex={-1} onClick={() => leave(() => onShow(null))} className="pressBtn os-state" data-testid="menu-showing" style={{ ...itemStyle(), display: "block" }}>
               Showing as {as.words} · <span style={{ fontWeight: 600, textDecoration: "underline" }}>Show everything</span>
@@ -227,7 +225,7 @@ export function HeaderMenu({ name, role, demo, active, open, setOpen, onNav, onS
             </button>
           </div>
           <div role="group" aria-label="Where to go" data-testid="menu-places" style={rule()}>
-            {places.map((p) => <Place key={p.key} p={p} active={active} onGo={(k, section = null) => leave(() => onNav(k, section))}/>)}
+            {places.filter((p) => p.key !== "me").map((p) => <Place key={p.key} p={p} active={active} onGo={(k, section = null) => leave(() => onNav(k, section))}/>)}
           </div>
           <div role="none" style={rule()}><LightOrDark/></div>
           {!demo && rolesHeld().length > 1 && <div role="none" style={rule()}><ShowAs onShow={(k) => leave(() => onShow(k))}/></div>}

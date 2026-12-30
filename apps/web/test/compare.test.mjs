@@ -183,7 +183,7 @@ group("Q12: the floor on every child's rate, the count always (EXPERIENCE_PASS, 
   ok("a count the scorebook did not record is said so, never 0", none.held && none.text === "balls not recorded", none);
   ok("no balls at all: the count, and no guide about nothing", zero.held && zero.text === "0 balls", zero);
   ok("the floor is Compare's own, not a copy", /childRate\(value, balls\)[\s\S]*n < COMPARE_FLOOR/.test(read("../src/lib/compare.js")));
-  const fam = ["views/family/pupil.jsx", "views/family/cards.jsx", "views/family/captain.jsx", "views/seasontrend.jsx", "lib/seasonTrend.js"];
+  const fam = ["views/me/career.jsx", "views/family/cards.jsx", "views/family/captain.jsx", "views/seasontrend.jsx", "lib/seasonTrend.js"];
   // Slice 18: or through lib/figureWords.js rateWords(), the reader's-voice sentences, which stand on the same two.
   ok("every family screen that draws a child's rate draws it through childRate, its average, rateWords or seasonLine", fam.every((f) => /childRate\(|childAverage\(|careerAverage\(|rateWords\(|seasonLine\(/.test(read(`../src/${f}`))), fam.join());
   ok("...and rateWords is the floor's, not a copy", /careerAverage\(row\)[\s\S]*childRate\(row\?\.\[kind\]/.test(read("../src/lib/figureWords.js")));

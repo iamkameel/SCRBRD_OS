@@ -194,7 +194,7 @@ running `roles.js`).
 | 26 | `family` Family (Family) | 1 | Parent's bar, unchanged; gains the consents that sit in Settings today (§1.6) | Decided. |
 | 27 | `myhome` Home (Yours) | persona | **Pupil's bar**, unchanged | Decided. |
 | 28 | `mymatches` Matches (Yours) | persona | Pupil's bar, unchanged | Decided. |
-| 29 | `passport` Passport (Yours) | persona | Pupil's bar, unchanged | Decided. |
+| 29 | `passport` Passport (Yours) | persona | **My profile** (`me`, /app/me), the first line of every person's menu and on the pupil's bar (**changed 30 Dec 2026**, Kameel: "I wasn't able to find My Profile as a player or other users"). "Passport" and "Me" are one page; the older names and addresses land on it. | One name, one place, for everybody. "Share my record" inside it is the record shared with a scout or a union. |
 | 30 | `me` Me (Yours) | persona | Pupil's bar, unchanged | Decided. |
 | 31 | `notifications` Alerts (You) | 28 | The header's bell, on every screen; unread ones last on Today | The bell is already there (`shell/TopBar.jsx:66`). One place, one count. |
 | 32 | `safeguarding` Safeguarding (You) | 28 | On a phone the first line of the Menu, on every screen (**changed 26 Dec 2026**, Kameel: "it's taken up too much space in a prime property", "Move it for everyone"); on a laptop the header. And the DSO card last on every Today and Home (`SAFEGUARDING_DSO.md` §2.5). A Safeguarding Officer lands on Today like everyone else; his inbox is one tap from the bell (Q7) | "You may raise a concern from any screen" is in the terms a parent agrees to (`lib/guardianLink.js`, Safeguarding). It must never be in a drawer. (The Menu is on every screen, and this is its first line, in words: two taps.) |
@@ -242,7 +242,7 @@ the count.
 | **Team manager** | **17**: as the coach, less Analytics and Skills | **4**: Today · Matches · Team · Logistics |
 | **Scorer** (adult, scorer only) | **12**: Dashboard, Newsfeed, Match Centre, Calendar, Officials, Squad, Profiles, To resolve, Alerts, Safeguarding, Settings, Rulebook | **3**: Today · Matches · Team |
 | **Parent** | **4**: Home, Matches, Notices, Family | **4**: unchanged |
-| **Pupil** | **4**: Home, Matches, Passport, Me | **4**: unchanged |
+| **Pupil** | **4**: Home, Matches, Passport, Me | **3** (30 Dec 2026): Home, Matches, My profile |
 | **Pupil who is captain** | **4**: the pupil's; captaincy is an honour, not a role | **4**: unchanged; the captain's block is on his Home and on his side's match |
 | **Pupil who scores** | **18**: a staff menu (A8) | **4**: the pupil's; scoring is a block on his Home and on the match he is appointed to (Q2) |
 | **Spectator, signed in** | **11**: Dashboard, Newsfeed, Match Centre, Calendar, Competitions, Officials, To resolve, Alerts, Safeguarding, Settings, Rulebook | **2**: Today · Matches |
