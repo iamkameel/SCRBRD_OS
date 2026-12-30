@@ -4158,10 +4158,6 @@ try {
       const M = await writeBookInnings(owner, { school: "11111111-1111-1111-1111-111111111111", daysAgo: 0, scorerUserId: scorer,
                                                 card: bookCard(players), ours: "Hilton 1XI", opponent: "Reader Voice XI" });
       const said = async (page, id) => (await page.locator(`[data-testid="${id}"]`).first().innerText({ timeout: 6000 }).catch(() => "")).replace(/\s+/g, " ").trim();
-      // The floor, read off the screen's own count: under thirty balls the count and the words, from thirty a figure to two places.
-      const floorHeld = (label, text, balls) => (balls < 30
-        ? text === `${label} ${balls} ball${balls === 1 ? "" : "s"}: a guide, not a figure` || (balls === 0 && text === `${label} 0 balls`)
-        : new RegExp(`^${label} \\d+\\.\\d{2}( \\(|$)`).test(text));
       const SEASON = /^He has made \d+ runs? in \d+ innings · average (\(\d+ balls?(: a guide, not a figure)?\)|\d+\.\d\d · (from \d+ balls?|\d+ inns, \d+ out · balls not recorded)|— \(not out yet\))/;
 
       const G = await open();
@@ -4184,11 +4180,18 @@ try {
       ok("his Matches open", await nav(P.page, /^Matches$/));
       ok("...the played row in his voice", (await said(P.page, `played-line-${M}`)) === "You made 12 off 15, bowled", await said(P.page, `played-line-${M}`));
       ok("My profile opens", await nav(P.page, /^My profile$/));
+      // The board gives a rate from thirty balls; under them the count stands in its place, named, and "How this is worked out" says so.
+      await P.page.locator('[data-testid="passport-board"] summary').first().click({ timeout: 15000 }).catch(() => {});
       const basis = await said(P.page, "passport-basis");
       const faced = Number(basis.match(/(\d+) balls? faced/)?.[1] ?? NaN), bowled = Number(basis.match(/(\d+) balls? bowled/)?.[1] ?? NaN);
-      const sr = await said(P.page, "passport-sr"), econ = await said(P.page, "passport-econ");
-      ok(`the passport's strike rate holds the floor on his ${faced} balls faced`, Number.isFinite(faced) && floorHeld("Strike rate", sr, faced), `${sr} | ${basis}`);
-      ok(`...and the economy on his ${bowled} bowled`, Number.isFinite(bowled) && floorHeld("Economy", econ, bowled), `${econ} | ${basis}`);
+      const named = async (id) => (await P.page.locator(`[data-testid="${id}"]`).first().locator("xpath=..").innerText({ timeout: 6000 }).catch(() => "")).replace(/\s+/g, " ").trim();
+      const overs = `${Math.floor(bowled / 6)}${bowled % 6 ? `.${bowled % 6}` : ""}`;
+      const sr = await named("passport-sr"), econ = await named("passport-econ");
+      ok(`the board's strike rate holds the floor on his ${faced} balls faced`, Number.isFinite(faced)
+         && (faced < 30 ? sr === `${faced} Ball${faced === 1 ? "" : "s"} faced` : /^\d+\.\d{2} Strike rate$/.test(sr)), `${sr} | ${basis}`);
+      ok(`...and the economy on his ${bowled} bowled`, Number.isFinite(bowled)
+         && (bowled === 0 ? econ === "" : bowled < 30 ? econ === `${overs} Over${bowled === 6 ? "" : "s"}` : /^\d+\.\d{2} Economy$/.test(econ)), `${econ} | ${basis}`);
+      ok("...and the reason is said once, under the board", /30 balls/.test(await said(P.page, "passport-floor")), await said(P.page, "passport-floor"));
       ok("no scoping refusals or console errors for the pupil", P.refusals.length === 0 && P.errors.length === 0, [...P.refusals, ...P.errors].join(" | "));
       await P.ctx.close();
     } finally { await owner.end().catch(() => {}); }
