@@ -117,10 +117,11 @@ CREATE OR REPLACE FUNCTION suspension_status(p_person uuid, p_school uuid) RETUR
      AND (p_person = app_user_id() OR person_live_at(app_user_id(), p_school, ARRAY['principal', 'schooladmin']))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
-/** Does he hold one of these roles here, and is he stopped? Where a concern about him goes is not changed by stopping him. */
+/** Would he hold one of these roles here (any, where none is named) but for the stop? A concern may still name him, and goes where it would have gone. */
 CREATE OR REPLACE FUNCTION stopped_as(p_person uuid, p_school uuid, p_roles text[]) RETURNS boolean AS $$
-  SELECT EXISTS (SELECT 1 FROM role_assignment a WHERE a.person_id = p_person AND a.school_id = p_school AND a.active
-                    AND a.role = ANY (p_roles) AND safeguarding_stops(a.person_id, a.school_id, a.role))
+  SELECT EXISTS (SELECT 1 FROM role_assignment a WHERE a.person_id = p_person AND a.school_id = p_school AND a.active AND (p_roles IS NULL OR a.role = ANY (p_roles))
+                    AND (a.valid_from IS NULL OR a.valid_from <= sa_today()) AND (a.valid_until IS NULL OR a.valid_until > sa_today()) AND (a.expires_at IS NULL OR a.expires_at > now())
+                    AND safeguarding_stops(a.person_id, a.school_id, a.role))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 /** A trip's driver, while he may drive it. */
@@ -179,6 +180,8 @@ BEGIN
     ('scoring_amendment', 'scoring_amendment_read', 'requested_by', 'school_id'),
     ('ball_event_quarantine', 'quarantine_read_own', 'scorer_user_id', 'school_id'),
     ('ball_event_quarantine', 'quarantine_read_own', 'scorer_user_id', 'match_away_school(match_id)'),
+    ('match_check_book', 'match_check_book_read', 'keeper_id', 'school_id'),
+    ('match_check_book', 'match_check_book_read', 'keeper_id', 'match_away_school(match_id)'),
     ('trip', 'trip_driver_own_read', 'driver_id', 'school_id')
   ) x(tab, pol, col, at) LOOP
     SELECT pg_get_expr(y.polqual, y.polrelid) AS q, pg_get_expr(y.polwithcheck, y.polrelid) AS w INTO p
@@ -264,6 +267,7 @@ BEGIN
     -- What an officer shared with him as staff is shut; a concern about somebody stopped goes where one about him working would.
     ('my_safeguarding_shares()', 'WHERE sh.with_person_id = app_user_id()', 'WHERE sh.with_person_id = app_user_id() AND (sh.with_link_id IS NOT NULL OR NOT safeguarding_stops(sh.with_person_id, c.school_id, NULL))'),
     ('safeguarding_share_open(uuid)', 'IF c.state <> ''open''', 'IF (s.with_link_id IS NULL AND safeguarding_stops(s.with_person_id, c.school_id, NULL)) OR c.state <> ''open'''),
+    ('safeguarding_concern_raise(uuid,text,text[],text,text,text,uuid,uuid,text,date,text,text,boolean,uuid)', 'NOT person_live_at(p_subject_person, v_school) THEN', 'NOT person_live_at(p_subject_person, v_school) AND NOT stopped_as(p_subject_person, v_school, NULL) THEN'),
     ('safeguarding_route(uuid,text,uuid)', 'IF person_live_at(p_subject_person, p_school, ARRAY[''dso''])', 'IF person_live_at(p_subject_person, p_school, ARRAY[''dso'']) OR stopped_as(p_subject_person, p_school, ARRAY[''dso''])'),
     ('safeguarding_route(uuid,text,uuid)', 'ELSIF v_kind <> ''dso''', 'ELSIF v_kind <> ''dso'' AND stopped_as(p_subject_person, p_school, ARRAY[''principal'', ''directorofsport'', ''schooladmin'', ''sportsadmin'']) THEN
       v_kind := ''leadership'';

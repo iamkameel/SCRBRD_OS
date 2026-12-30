@@ -31806,6 +31806,81 @@ CREATE OR REPLACE FUNCTION _v248_sees() RETURNS text AS $$
 $$ LANGUAGE sql;
 -- └── db/248 (section 227) helpers ─────────────────────────────────────────
 
+-- ┌── db/251 (section 230) helpers ─────────────────────────────────────────
+/** Everything a person may do at a school: each capability, for each of two sides, for nobody in particular and for each boy named. */
+CREATE OR REPLACE FUNCTION _v251_can(p_tag text, p_school uuid, p_boys uuid[]) RETURNS text AS $$
+  SELECT _v212_in(p_tag);
+  SELECT coalesce(string_agg(format('%s %s %s', c.name, t.team, b.n), E'\n' ORDER BY c.name, t.team, b.n), 'nothing')
+    FROM capability c CROSS JOIN unnest(ARRAY['1XI', 'U15A', '*']) t(team)
+    CROSS JOIN LATERAL unnest(ARRAY[NULL::uuid, '00000000-0000-0000-0000-000000000000'::uuid] || p_boys) WITH ORDINALITY b(id, n)
+   WHERE app_can(c.name, p_school, t.team, b.id, NULL)
+$$ LANGUAGE sql;
+/** How many rows of each table a person reads, through row security: "match 3, player 1". What is only about himself is left out. */
+CREATE OR REPLACE FUNCTION _v251_reads(p_tag text) RETURNS text AS $$
+DECLARE t text; n bigint; o text[] := '{}';
+BEGIN
+  PERFORM _v212_in(p_tag);
+  FOR t IN SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity AND has_table_privilege('scrbrd_app', c.oid, 'SELECT')
+              AND c.relname NOT IN ('role_assignment', 'app_user', 'notification', 'notification_read', 'assignment_subject', 'device_push_token', 'access_log', 'school', 'lift_driver_declaration') ORDER BY 1 LOOP
+    EXECUTE format('SELECT count(*) FROM %I', t) INTO n;
+    IF n > 0 THEN o := o || (t || ' ' || n); END IF;
+  END LOOP;
+  RETURN array_to_string(o, ', ');
+END $$ LANGUAGE plpgsql;
+/** Stop him, by a tag, from a concern: ok, or the answer. */
+CREATE OR REPLACE FUNCTION _v251_stop(p_by text, p_who uuid, p_school uuid, p_concern uuid) RETURNS text AS $$
+  SELECT _v212_in(p_by); SELECT coalesce(s.reason, 'ok') FROM safeguarding_suspend(p_who, p_school, p_concern) s
+$$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v251_lift(p_by text, p_id uuid, p_note text DEFAULT 'V251 the note') RETURNS text AS $$
+  SELECT _v212_in(p_by); SELECT coalesce(s.reason, 'ok') FROM safeguarding_suspension_lift(p_id, p_note) s
+$$ LANGUAGE sql;
+/** The open stop of a person at a school, whoever may read it. */
+CREATE OR REPLACE FUNCTION _v251_row(p_tag text, p_school uuid) RETURNS uuid AS $$
+  SELECT z.id FROM safeguarding_suspension z WHERE z.person_id = _v212_id(p_tag) AND z.school_id = p_school AND z.lifted_at IS NULL
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** What his account says of it to a reader: "suspended", "not", or nothing at all. */
+CREATE OR REPLACE FUNCTION _v251_status(p_by text, p_tag text, p_school uuid) RETURNS text AS $$
+  SELECT _v212_in(p_by); SELECT coalesce((SELECT CASE WHEN s.suspended THEN 'suspended' ELSE 'not' END FROM suspension_status(_v212_id(p_tag), p_school) s), 'nothing')
+$$ LANGUAGE sql;
+/** The notices written since a mark: "who: title", and never whose place it was. */
+CREATE OR REPLACE FUNCTION _v251_told(p_mark uuid[]) RETURNS text AS $$
+  SELECT coalesce(string_agg(DISTINCT replace(split_part(u.email, '@', 1), 'v212.', '') || ': ' || n.title, ', '), 'nobody') FROM notification n JOIN app_user u ON u.id = n.recipient_id WHERE n.id <> ALL (p_mark) AND u.email LIKE 'v212.ds%'
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v251_words(p_mark uuid[], p_not uuid) RETURNS text AS $$
+  SELECT coalesce(string_agg(n.title || ' ' || n.body, ' | '), '') FROM notification n WHERE n.id <> ALL (p_mark) AND n.recipient_id IS DISTINCT FROM p_not
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v251_mark() RETURNS uuid[] AS $$ SELECT coalesce(array_agg(n.id), '{}') FROM notification n $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** A match, and somebody down for a duty on it, as the owner. */
+CREATE OR REPLACE FUNCTION _v251_match(p_school uuid, p_team text, p_name text, p_in interval, p_status text DEFAULT 'scheduled', p_away uuid DEFAULT NULL) RETURNS uuid AS $$
+  INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status, away_school_id, away_team_code)
+  VALUES (p_school, p_team, p_name, now() + p_in, 'cricket', 'T20', 20, p_status, p_away, CASE WHEN p_away IS NOT NULL THEN '1XI' END) RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v251_duty(p_match uuid, p_duty text, p_tag text) RETURNS uuid AS $$
+  INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) SELECT m.id, m.school_id, p_duty, 'V212 ' || initcap(p_tag), _v212_id(p_tag) FROM match m WHERE m.id = p_match RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** A lift he offers to a match, by his declaration, meeting so long from now. */
+CREATE OR REPLACE FUNCTION _v251_lift_offer(p_match uuid, p_declaration uuid, p_in interval) RETURNS uuid AS $$
+  INSERT INTO lift_offer (school_id, match_id, team_code, leg, driver_id, declaration_id, seats, meet_kind, meet_at, fixture_starts_at)
+  SELECT m.school_id, m.id, m.team_code, 'out', d.person_id, d.id, 4, 'school', now() + p_in, m.starts_at FROM match m, lift_driver_declaration d WHERE m.id = p_match AND d.id = p_declaration RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** The pen held by a tag on one phone, with so many balls sent. */
+CREATE OR REPLACE FUNCTION _v251_pen(p_match uuid, p_tag text) RETURNS void AS $$
+  INSERT INTO scoring_session (match_id, school_id, state, epoch, holder_user_id, holder_device, lease_until) SELECT m.id, m.school_id, 'active', 3, _v212_id(p_tag), 'v212-device', now() + interval '80 seconds' FROM match m WHERE m.id = p_match
+  ON CONFLICT (match_id) DO UPDATE SET state = 'active', epoch = 3, holder_user_id = excluded.holder_user_id, holder_device = excluded.holder_device, lease_until = excluded.lease_until
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** Whether the statement is refused, and by which rule: "refused: not_at_present". */
+CREATE OR REPLACE FUNCTION _v251_try(p_sql text) RETURNS text AS $$
+DECLARE c text; m text;
+BEGIN PERFORM _v212_do(p_sql); RETURN 'done';
+EXCEPTION WHEN check_violation THEN GET STACKED DIAGNOSTICS c = CONSTRAINT_NAME, m = MESSAGE_TEXT; RETURN 'refused: ' || coalesce(nullif(c, ''), m); END $$ LANGUAGE plpgsql;
+/** A body's name, where it reads role_assignment and does not ask about a stop. (This file's own are left out.) */
+CREATE OR REPLACE FUNCTION _v251_unasked() RETURNS SETOF text AS $$
+  SELECT DISTINCT p.proname::text FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p') AND p.proname !~ '^_'
+     AND regexp_replace(regexp_replace(p.prosrc, '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g') ~ 'role_assignment\M'
+     AND regexp_replace(regexp_replace(p.prosrc, '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g') !~ '\m(safeguarding_stops|assignment_stopped)\(|FROM safeguarding_suspension z WHERE z\.person_id'
+$$ LANGUAGE sql STABLE;
+-- └── db/251 (section 230) helpers ─────────────────────────────────────────
+
 -- From here on we are the unprivileged application role, so every read below
 -- is subject to RLS exactly as it would be through the API.
 SET ROLE scrbrd_app;
@@ -77881,6 +77956,268 @@ $m130$;
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/249 (section 228) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§230 The safeguarding officer can stop an adult working with children (db/251)');
+  --   (before)  he coaches, scores, umpires, drives and helps in the office, and has a boy there
+  --   (never)   who may not: himself, the principal, the office, a coach, a parent, a pupil, another school, nobody; from a closed concern; at another school; of a pupil; of somebody not there. One answer for a concern that isn't theirs and one that isn't there
+  --   (stop)    at once he may do, and reads, what his boy's other parent does and nothing more; the other school he works at is untouched
+  --   (doors)   the pen, the bus, the lift, his duty, his invite link, his own posts and requests, a share, a push and an email
+  --   (gaps)    the match, the bus, the side and the lift are told as needing somebody, never whose place it was or why; the score is kept and the pen taken over; the away side's pen goes back to the home side
+  --   (new)     a role, a duty, a trip, a yes to a request, another school's coach's access, a support session, a longer end date and a register row give nothing
+  --   (words)   "suspended" to himself, the principal and the office; nothing to anybody else; the log says nothing; his one notice and no other
+  --   (kept)    never changed, deleted or emptied; read by nobody; the concern's purge leaves it
+  --   (lift)    not himself, not the principal; with a note, once; everything back
+  --   (last)    the only officer: the province stops her, and what comes next goes to the province
+  --   (whole)   every body that reads role_assignment asks, or is here with its reason; and every policy that names a man by his own row
+  -- ┌── db/251 (section 230) ─────────────────────────────────────────
+  DECLARE
+    sch uuid; oth uuid; uni uuid; c uuid; c2 uuid; cu uuid; z uuid; q uuid; m1 uuid; m2 uuid; mlive uuid; maway uuid; trip1 uuid; trip2 uuid; duty uuid; boy uuid; mate uuid; inv uuid; post uuid; ofr uuid; ar uuid; lift1 uuid; lift2 uuid; a1 uuid; k text; t text; was text; mum text; full_ text; mumr text; n int; mark uuid[]; seat uuid; d record;
+    away constant text := 'V251 the account';
+  BEGIN
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do('DELETE FROM second_step_switch');
+    PERFORM _v212_do('UPDATE feature_flag SET enabled = true, reason = ''Verify 230: '' || gen_random_uuid() WHERE NOT enabled AND key IN (''check_book'', ''lift_club'', ''officials'')');
+    PERFORM _v212_do($q$INSERT INTO school (code, name, kind, province) VALUES ('v212-dsa', 'V251 Home', 'school', 'V251 Province'), ('v212-dsb', 'V251 Away', 'school', 'V251 Province'), ('v212-dsu', 'V251 Union', 'union', 'V251 Province')$q$);
+    sch := _v212_school('dsa'); oth := _v212_school('dsb'); uni := _v212_school('dsu');
+    PERFORM _v212_role('dsdso', 'dso', sch), _v212_role('dsuni', 'dso', uni), _v212_role('dsprin', 'principal', sch), _v212_role('dsoff', 'schooladmin', sch), _v212_role('dsdir', 'directorofsport', sch),
+            _v212_role('dssport', 'sportsadmin', sch), _v212_role('dsbus', 'transportcoordinator', sch), _v212_role('dsscor', 'scorer', sch), _v212_role('dscoach', 'coach', sch), _v212_role('dsoffb', 'schooladmin', oth),
+            _v212_role('dsscorb', 'scorer', oth), _v212_role('dsdirb', 'directorofsport', oth), _v212_role('dsdriv', 'driver', sch);
+    boy := _v212_sql(format($q$INSERT INTO player (school_id, full_name, team_code, born) VALUES (%L, 'V251 His Boy', 'U15A', sa_today() - 14 * 365) RETURNING id$q$, sch))::uuid;
+    mate := _v212_sql(format($q$INSERT INTO player (school_id, full_name, team_code, born) VALUES (%L, 'V251 Another Boy', '1XI', sa_today() - 16 * 365) RETURNING id$q$, sch))::uuid;
+    -- He and the boy's mother are his parents, the same way; and he does all the rest besides.
+    FOREACH k IN ARRAY ARRAY['dsman', 'dsmum'] LOOP
+      a1 := _v212_role(k, 'guardian', sch);
+      PERFORM _v212_do(format($q$INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at, valid_from)
+        VALUES (%L, %L, 'parent', 'verified', %L, now(), 'granted', 'popia-2026-01', now(), sa_today() - 30)$q$, a1, boy, _v212_id('dsoff')));
+    END LOOP;
+    FOREACH k IN ARRAY ARRAY['scorer', 'official', 'driver', 'medical', 'sportsadmin', 'schooladmin', 'directorofsport', 'transportcoordinator', 'facilities'] LOOP PERFORM _v212_role('dsman', k, sch); END LOOP;
+    PERFORM _v212_role('dsman', 'coach', sch), _v212_role('dsman', 'coach', oth);
+    ar := _v212_role('dsman', 'enquiry', sch);
+    PERFORM _v212_do(format($q$INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, valid_from) VALUES (%L, %L, 'enquiry', 'verified', %L, now(), sa_today() - 30)$q$, ar, mate, _v212_id('dsoff')));
+    PERFORM _v212_do(format($q$INSERT INTO app_user (school_id, email, name, role, player_id) VALUES (%L, 'v212.dskid@example.invalid', 'V212 Dskid', 'none', %L)$q$, sch, mate));
+    PERFORM _v212_role('dskid', 'selfaccess', sch);
+
+    m1 := _v251_match(sch, '1XI', 'V251 Saturday', '3 days'); m2 := _v251_match(sch, '1XI', 'V251 Sunday', '4 days');
+    mlive := _v251_match(sch, '1XI', 'V251 Today', '-1 hour', 'live'); maway := _v251_match(oth, 'U15A', 'V251 Today away', '-1 hour', 'live', sch);
+    duty := _v251_duty(m1, 'scorer', 'dsman'); PERFORM _assert(_v212_sql(format('SELECT match_official_link(%L)', duty)) = 'true', '§230 (before): his duty gives him nothing');
+    PERFORM _v251_duty(m1, 'umpire', 'dsman'), _v251_duty(mlive, 'scorer', 'dsman');
+    trip1 := _v212_sql(format($q$INSERT INTO trip (match_id, school_id, driver_id, depart_at, return_at) VALUES (%L, %L, %L, now() + interval '3 days', now() + interval '3 days 8 hours') RETURNING id$q$, m1, sch, _v212_id('dsman')))::uuid;
+    trip2 := _v212_sql(format($q$INSERT INTO trip (match_id, school_id, driver_id, depart_at, return_at) VALUES (%L, %L, %L, now() - interval '1 hour', now() + interval '5 hours') RETURNING id$q$, mlive, sch, _v212_id('dsman')))::uuid;
+    PERFORM _v251_pen(mlive, 'dsman'), _v251_pen(maway, 'dsman');
+    PERFORM _v212_do(format('INSERT INTO match_away_pen (match_id, school_id, away_school_id, holder_id) VALUES (%L, %L, %L, %L)', maway, oth, sch, _v212_id('dsman')));
+    PERFORM _v212_do(format($q$INSERT INTO match_check_book (match_id, school_id, keeper_id, side, device_id) VALUES (%L, %L, %L, 'home', 'v212-device')$q$, m2, sch, _v212_id('dsman')));
+    -- Two lifts he offered: one to come, and one on the road with a boy in it.
+    ofr := _v212_sql(format($q$INSERT INTO lift_driver_declaration (person_id, school_id, vehicle_description, registration, seats, licence_held, insured, roadworthy, belts, code_acknowledged, policy_version, expires_on)
+      VALUES (%L, %L, 'white Polo', 'NP 251', 4, true, true, true, true, true, 1, sa_today() + 300) RETURNING id$q$, _v212_id('dsman'), sch))::uuid;
+    lift1 := _v251_lift_offer(_v251_match(sch, 'U15A', 'V251 Lift to come', '2 days'), ofr, '1 day 22 hours'); lift2 := _v251_lift_offer(_v251_match(sch, 'U15A', 'V251 Lift gone', '1 hour'), ofr, '-10 minutes');
+    PERFORM _v212_do(format($q$INSERT INTO lift_seat (offer_id, player_id, consent_by, guardian_assignment_id, guardian_link_id, requested_by, guardian_ok_version, driver_ok_version, state)
+      SELECT %L, g.player_id, 'guardian', g.assignment_id, g.id, a.person_id, 1, 1, 'confirmed' FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id WHERE a.person_id = %L AND a.role = 'guardian'$q$, lift2, _v212_id('dsmum')));
+    PERFORM _v212_do(format('UPDATE lift_seat SET boarded_at = now() WHERE offer_id = %L', lift2)); PERFORM _v212_do(format('UPDATE lift_offer SET departed_at = now() WHERE id = %L', lift2));
+    PERFORM _v212_in('dsman');
+    INSERT INTO news_post (scope, school_id, team_code, title, body) VALUES ('team', sch, '1XI', 'V251 a post', 'V251 the words');
+    post := _v212_sql('SELECT id FROM news_post WHERE title = ''V251 a post''')::uuid;
+    inv := _v212_sql(format('INSERT INTO team_invite (school_id, team_code, token, made_by, ends_on) VALUES (%L, ''1XI'', team_invite_new_token(), %L, sa_today() + 14) RETURNING id', sch, _v212_id('dsman')))::uuid;
+    PERFORM _v212_do(format($q$INSERT INTO device_push_token (person_id, token, platform) VALUES (%L, 'v251-the-drivers-own-phone-in-his-pocket', 'android'), (%L, 'v251-his-own-phone-in-his-own-pocket', 'android')$q$, _v212_id('dsdriv'), _v212_id('dsman')));
+
+    -- (before)
+    full_ := _v251_can('dsman', sch, ARRAY[boy, mate]); mum := _v251_can('dsmum', sch, ARRAY[boy, mate]); mumr := _v251_reads('dsmum'); was := _v251_can('dsman', oth, ARRAY[boy]);
+    PERFORM _assert(length(full_) > length(mum) * 2 AND full_ ~ 'scoring.edit 1XI' AND full_ ~ 'transport.drive' AND full_ ~ 'medical.details.read' AND mum ~ 'player.profile.read' AND _v251_reads('dsman') <> mumr AND was ~ 'team.select 1XI',
+      '§230 (before): he holds no more than a parent does, so this proves nothing');
+    PERFORM _v212_in('dsman');
+    PERFORM _assert(EXISTS (SELECT 1 FROM my_match_duties()) AND EXISTS (SELECT 1 FROM trip x WHERE x.id = trip1) AND EXISTS (SELECT 1 FROM news_post p WHERE p.id = post) AND scoring_away_pen_mine(maway) AND trip_driver_now(trip1) = app_user_id() AND (SELECT count(*) FROM lift_offer) = 2 AND _v212_sql(format('SELECT team_invite_state(%L)', inv)) = 'live', format('§230 (before): the doors were shut already: duty %s bus %s post %s pen %s driver %s link %s', (SELECT count(*) FROM my_match_duties()), (SELECT count(*) FROM trip x WHERE x.id = trip1), (SELECT count(*) FROM news_post p WHERE p.id = post), scoring_away_pen_mine(maway), trip_driver_now(trip1), _v212_sql(format('SELECT team_invite_state(%L)', inv))));
+    c := _v213_raise(sch, 'adult', _v212_id('dsman'), 'dsmum'); c2 := _v213_raise(sch, 'adult', _v212_id('dsdriv'), 'dsmum');
+    PERFORM _assert(_v212_sql(format('SELECT tenant_id FROM safeguarding_concern WHERE id = %L', c2))::uuid = sch, '§230 (before): a concern about a driver isn''t the school''s');
+    -- He runs sport and the office as well, so it is told upward too, and stays with the school's officer.
+    PERFORM _assert(_v212_sql(format('SELECT tenant_id FROM safeguarding_concern WHERE id = %L', c))::uuid = sch, '§230 (before): a concern about him isn''t the school''s');
+
+    -- (never)
+    FOREACH k IN ARRAY ARRAY['dsman', 'dsprin', 'dsoff', 'dsdir', 'dscoach', 'dsmum', 'dskid', 'dsoffb', 'dsuni'] LOOP
+      PERFORM _assert(_v251_stop(k, _v212_id('dsman'), sch, c) = 'no_such_concern' AND _v251_stop(k, _v212_id('dsman'), sch, gen_random_uuid()) = 'no_such_concern', format('§230 (never): %s is answered %s', k, _v251_stop(k, _v212_id('dsman'), sch, c)));
+      PERFORM _assert(safeguarding_stop_card(c) IS NULL AND NOT EXISTS (SELECT 1 FROM safeguarding_stops_open()), format('§230 (never): %s reads the officer''s card', k));
+    END LOOP;
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _assert((SELECT s.reason FROM safeguarding_suspend(_v212_id('dsman'), sch, c) s) = 'not_signed_in' AND safeguarding_stop_card(c) IS NULL AND NOT EXISTS (SELECT 1 FROM my_work_stops()), '§230 (never): nobody signed in');
+    PERFORM _assert(_v251_stop('dsdso', _v212_id('dsman'), oth, c) = 'no_such_concern', '§230 (never): stopped at a school the concern isn''t at');
+    PERFORM _assert(_v251_stop('dsdso', _v212_id('dsdso'), sch, c) = 'not_yourself', '§230 (never): she stopped herself');
+    PERFORM _assert(_v251_stop('dsdso', _v212_id('dsoffb'), sch, c) = 'no_such_person' AND _v251_stop('dsdso', gen_random_uuid(), sch, c) = 'no_such_person', '§230 (never): somebody who isn''t at the school');
+    PERFORM _assert(_v251_stop('dsdso', _v212_id('dskid'), sch, c) = 'not_an_adult', '§230 (never): a pupil was stopped');
+    PERFORM _v212_do(format('UPDATE player SET born = sa_today() - 19 * 365 WHERE id = %L', mate)); PERFORM _v212_do(format($q$INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%L, 'player', %L, '1XI')$q$, _v212_id('dskid'), sch));
+    PERFORM _assert(_v251_stop('dsdso', _v212_id('dskid'), sch, c) = 'not_an_adult', '§230 (never): a pupil of nineteen who plays there was stopped');
+    PERFORM _v212_in('dsdso');
+    PERFORM _assert(safeguarding_stop_card(c) #>> '{named,name}' = 'V212 Dsman' AND (safeguarding_stop_card(c) #>> '{named,parent}')::boolean AND (safeguarding_stop_card(c) #>> '{named,trips}')::int = 2
+      AND safeguarding_stop_card(c) -> 'people' @> '[{"name": "V212 Dscoach"}]' AND NOT safeguarding_stop_card(c) -> 'people' @> '[{"name": "V212 Dskid"}]' AND NOT safeguarding_stop_card(c) -> 'people' @> '[{"name": "V212 Dsmum"}]', '§230 (never): her card reads ' || safeguarding_stop_card(c)::text);
+
+    -- (stop)
+    t := _v212_sql(format('SELECT count(*) FROM ball_event WHERE match_id = %L', mlive));
+    mark := _v251_mark();
+    PERFORM _assert(_v251_stop('dsdso', _v212_id('dsman'), sch, c) = 'ok', '§230 (stop): not stopped');
+    PERFORM _assert(_v251_stop('dsdso', _v212_id('dsman'), sch, c) = 'already_stopped', '§230 (stop): stopped twice');
+    PERFORM _assert(_v251_can('dsman', sch, ARRAY[boy, mate]) = mum, '§230 (stop): he may do other than the boy''s mother may: ' || coalesce((SELECT string_agg(x, ', ') FROM (SELECT unnest(string_to_array(_v251_can('dsman', sch, ARRAY[boy, mate]), E'\n')) EXCEPT SELECT unnest(string_to_array(mum, E'\n'))) y(x)), 'less'));
+    PERFORM _assert(_v251_can('dsman', oth, ARRAY[boy]) = was, '§230 (stop): the other school he works at was touched');
+    PERFORM _v212_role('dsmum', 'coach', oth);                          -- What the other school gives him, given her: then the two read alike.
+    PERFORM _assert(_v251_reads('dsman') = _v251_reads('dsmum'), format('§230 (stop): he reads %s; the boy''s mother reads %s', _v251_reads('dsman'), _v251_reads('dsmum')));
+    PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L AND role = ''coach''', _v212_id('dsmum')));
+    PERFORM _v212_in('dsman');
+    PERFORM _assert(NOT app_can('medical.status.read', sch, '1XI', mate, NULL) AND app_can('player.profile.read', sch, 'U15A', boy, NULL) AND EXISTS (SELECT 1 FROM player_masked p WHERE p.id = boy) AND NOT EXISTS (SELECT 1 FROM player_masked p WHERE p.id = mate), '§230 (stop): his own boy, or another''s');
+    PERFORM _assert((SELECT string_agg(w.school_name, ',') FROM my_work_stops() w) = 'V251 Home', '§230 (stop): his own screen');
+
+    -- (doors)
+    PERFORM _v212_in('dsman');
+    PERFORM _assert((SELECT s.reason FROM scoring_claim(mlive, 'v212-device') s) = 'no_capability' AND (SELECT s.reason FROM scoring_takeover(mlive, 'v212-device', 3) s) = 'no_capability', '§230 (doors): the pen was his to take');
+    BEGIN PERFORM 1 FROM scoring_lease_check(mlive, 'v212-device', 3); PERFORM _assert(false, '§230 (doors): the pad on his phone is kept alive'); EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN PERFORM 1 FROM scoring_lease_check(maway, 'v212-device', 3); PERFORM _assert(false, '§230 (doors): the away pad on his phone is kept alive'); EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    PERFORM _assert((SELECT s.reason FROM pad_resume_issue(mlive, repeat('a', 64), '{}'::jsonb) s) = 'no_capability', '§230 (doors): a pad that opens by itself');
+    PERFORM _assert(NOT scoring_away_pen_may(maway) AND NOT scoring_away_pen_mine(maway) AND check_book_side_of(m2) IS NULL, '§230 (doors): the away pen, or the second book');
+    FOREACH z IN ARRAY ARRAY[trip1, trip2] LOOP
+      PERFORM _assert((SELECT s.reason FROM trip_mark(z, 'arrived') s) = 'not_this_driver' AND NOT EXISTS (SELECT 1 FROM trip_contacts(z)) AND NOT EXISTS (SELECT 1 FROM trip x WHERE x.id = z) AND trip_driver_now(z) IS NULL, '§230 (doors): the bus');
+    END LOOP;
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM my_match_duties()) AND NOT EXISTS (SELECT 1 FROM match_official o WHERE o.person_id = _v212_id('dsman')), '§230 (doors): his duties');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM news_post p WHERE p.id = post) AND (SELECT s.reason FROM news_public_request(post) s) = 'not_permitted', '§230 (doors): his posts');
+    UPDATE news_post SET body = 'V251 changed' WHERE id = post; GET DIAGNOSTICS n = ROW_COUNT; PERFORM _assert(n = 0, '§230 (doors): he rewrote a post');
+    PERFORM _assert(_v212_sql(format('SELECT team_invite_state(%L)', inv)) = 'ended', '§230 (doors): his invite link still brings families in');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM lift_my_offers()) AND lift_contacts(lift2) ->> 'as' IS DISTINCT FROM 'driver' AND (SELECT m.reason FROM lift_mark(lift2, 'arrived') m) = 'not_permitted', '§230 (doors): his lifts');
+    PERFORM _v212_in('dsdso');
+    PERFORM _assert((SELECT s.reason FROM safeguarding_share(c2, _v212_id('dsman'), ARRAY['summary'], now() + interval '1 day', 'V251 because he is on duty') s) = 'recipient_is_stopped', '§230 (doors): something was shared with him');
+
+    -- (gaps)
+    PERFORM _assert(_v251_told(mark) ~ 'dsdir: A scorer is needed' AND _v251_told(mark) ~ 'dsdir: An umpire is needed' AND _v251_told(mark) ~ 'dsbus: A driver is needed' AND _v251_told(mark) ~ 'dsdir: The scoring needs somebody'
+      AND _v251_told(mark) ~ 'dscoach: The scoring needs somebody' AND _v251_told(mark) ~ 'dsdirb: The scoring needs somebody' AND _v251_told(mark) ~ 'dsman: Your assignments are suspended' AND _v251_told(mark) !~ 'dsman: [^Y]' AND _v251_told(mark) !~ 'dsmum|dskid|dsprin|dsoffb', '§230 (gaps): told: ' || _v251_told(mark));
+    PERFORM _assert(_v251_words(mark, _v212_id('dsman')) !~* 'dsman|suspen|stopped|dso|safeguard|concern|police|complain', '§230 (gaps): a notice says whose place it was, or why: ' || _v251_words(mark, _v212_id('dsman')));
+    PERFORM _assert(_v212_sql(format('SELECT s.epoch || '' '' || (s.lease_until <= now()) || '' '' || (SELECT count(*) FROM ball_event b WHERE b.match_id = s.match_id) FROM scoring_session s WHERE s.match_id = %L', mlive)) = '3 true ' || t, '§230 (gaps): the score moved, or the pen is still held');
+    PERFORM _v212_do(format('UPDATE auth_session SET device_id = ''v251-other'' WHERE user_id = %L', _v212_id('dsscor')));
+    PERFORM _v212_in('dsscor'); PERFORM set_config('app.device_id', 'v251-other', true);
+    PERFORM _assert((SELECT s.ok AND s.epoch = 4 FROM scoring_takeover(mlive, 'v251-other', 3) s), '§230 (gaps): another scorer can''t take the pen');
+    PERFORM _v212_in('dsscorb'); PERFORM set_config('app.device_id', 'v251-other', true);
+    PERFORM _assert((SELECT s.ok AND s.epoch = 4 FROM scoring_takeover(maway, 'v251-other', 3) s), '§230 (gaps): the home side can''t take the away side''s pen');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM match_check_book WHERE match_id = %L AND closed_at IS NULL', m2)) = '0', '§230 (gaps): his second book stands open');
+    PERFORM _v212_in('dsdir');
+    PERFORM _assert(match_officials_sheet(m1)::text !~ 'Dsman' AND NOT EXISTS (SELECT 1 FROM match_official o WHERE o.match_id = m1), '§230 (gaps): the sheet still names him');
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(to_jsonb(x)::text, '' '') FROM ask_fixture(now()) x WHERE to_jsonb(x)::text ~ %L', m1)) IS NOT NULL, '§230 (gaps): SCRBRD doesn''t ask for somebody');
+    PERFORM _v212_in('dsbus'); PERFORM _assert(trip_driver_name(trip1) IS NULL AND trip_driver_now(trip1) IS NULL, '§230 (gaps): the bus still shows him');
+
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(o.state, '' '' ORDER BY o.meet_at DESC) FROM lift_offer o WHERE o.id IN (%L, %L)', lift1, lift2)) IN ('cancelled open', 'cancelled closed') AND _v251_told(mark) ~ 'dsbus: A lift needs checking', '§230 (gaps): the lifts: ' || _v251_told(mark));
+    PERFORM _v212_in('dsbus'); PERFORM _assert((SELECT string_agg(e.kind, ',') FROM lift_exceptions(sch, NULL) e WHERE e.offer_id = lift2) = 'not_handed_over', '§230 (gaps): the lift on the road isn''t the school''s to see in');
+
+    -- (new)
+    PERFORM _assert(_v251_try(format('INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%L, ''teammanager'', %L, ''U15A'')', _v212_id('dsman'), sch)) = 'refused: not_at_present', '§230 (new): a role');
+    PERFORM _assert(_v251_try(format('INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES (%L, %L, ''umpire'', ''V251'', %L)', m2, sch, _v212_id('dsman'))) = 'refused: not_at_present', '§230 (new): a duty');
+    PERFORM _assert(_v251_try(format('INSERT INTO trip (match_id, school_id, driver_id) VALUES (%L, %L, %L)', m2, sch, _v212_id('dsman'))) = 'refused: not_at_present', '§230 (new): a trip');
+    PERFORM _assert(_v251_try(format('UPDATE role_assignment SET valid_until = sa_today() + 400 WHERE person_id = %L AND school_id = %L AND role <> ''guardian''', _v212_id('dsman'), sch)) IS NOT NULL
+      AND _v251_can('dsman', sch, ARRAY[boy, mate]) = mum, '§230 (new): a later end gave him something');
+    PERFORM _assert(_v251_try(format('UPDATE role_assignment SET school_id = %L WHERE person_id = %L AND school_id = %L', sch, _v212_id('dsman'), oth)) <> 'done', '§230 (new): another school''s role was moved here');
+    -- He may ask; whoever answers is told no more than that it can't be done now.
+    PERFORM _v212_in('dsman'); INSERT INTO role_request (person_id, role, school_id, team_code) VALUES (app_user_id(), 'teammanager', sch, 'U15A') RETURNING id INTO q;
+    PERFORM _assert(_v248_answer('dsoff', q, true) = 'not_at_present' AND _v212_sql(format('SELECT state FROM role_request WHERE id = %L', q)) = 'pending', '§230 (new): a yes to his request: ' || _v248_answer('dsoff', q, true));
+    ar := _v212_sql(format($q$INSERT INTO access_request (player_id, school_id, for_team, requested_by, reason) VALUES (%L, %L, '1XI', %L, 'other') RETURNING id$q$, mate, sch, _v212_id('dsman')))::uuid;
+    PERFORM _v212_in('dscoach');
+    SELECT * INTO d FROM access_request_decide(ar, true, NULL, 3); PERFORM _assert(NOT d.ok AND d.reason = 'not_at_present', '§230 (new): another coach''s pupil: ' || coalesce(d.reason, 'yes'));
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM role_assignment a WHERE a.person_id = _v212_id('dsman') AND a.created_at >= now() AND a.role = 'enquiry' AND a.valid_from = sa_today()), '§230 (new): access was given');
+    PERFORM _v212_in('dsman'); PERFORM _assert(NOT EXISTS (SELECT 1 FROM access_request r WHERE r.id = ar), '§230 (new): he reads what he asked about another boy');
+    -- Another role, at the school where he works on, is given as ever.
+    PERFORM _assert(_v251_try(format('INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%L, ''teammanager'', %L, ''U15A'')', _v212_id('dsman'), oth)) = 'done', '§230 (new): the other school may not appoint him');
+
+    -- (words)
+    FOREACH k IN ARRAY ARRAY['dsman', 'dsprin', 'dsoff'] LOOP PERFORM _assert(_v251_status(k, 'dsman', sch) = 'suspended', format('§230 (words): %s reads %s', k, _v251_status(k, 'dsman', sch))); END LOOP;
+    PERFORM _assert(_v251_status('dsprin', 'dscoach', sch) = 'not', '§230 (words): another man reads as suspended');
+    FOREACH k IN ARRAY ARRAY['dsdir', 'dssport', 'dscoach', 'dsmum', 'dskid', 'dsoffb', 'dsscor', 'dsbus'] LOOP
+      PERFORM _assert(_v251_status(k, 'dsman', sch) = 'nothing' AND _v251_status(k, 'dscoach', sch) = CASE WHEN k = 'dscoach' THEN 'not' ELSE 'nothing' END, format('§230 (words): %s reads whether he is suspended', k));
+    END LOOP;
+    FOREACH k IN ARRAY ARRAY['dsprin', 'dsoff', 'dsdir'] LOOP
+      PERFORM _v212_in(k);
+      SELECT replace(coalesce(string_agg(l::text, ' '), ''), 'Safeguarding Officer', '') INTO t FROM audit_log(sch, NULL, NULL, NULL, NULL, 200) l;
+      PERFORM _assert(t !~* 'suspen|safeguard|concern|not_at_present|stopped', format('§230 (words): the log %s reads: %s', k, substring(t from '(?i).{0,160}(?:suspen|safeguard|concern|not_at_present|stopped).{0,120}')));
+    END LOOP;
+    PERFORM _v212_in('dsman');
+    PERFORM _assert((SELECT string_agg(x.body, '|') FROM notification x WHERE x.title = 'Your assignments are suspended') = 'Your assignments at V251 Home are suspended by the DSO. Contact the DSO.', '§230 (words): his notice');
+    PERFORM _v212_in('dsdso');
+    PERFORM _assert((SELECT string_agg(o.name, ',') FROM safeguarding_stops_open() o) = 'V212 Dsman' AND safeguarding_stop_card(c) #>> '{stopped,0,name}' = 'V212 Dsman', '§230 (words): the officer doesn''t read it');
+
+    -- (push) Another, who has no child there: a driver, stopped from the second concern.
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM push_candidates(%L) p WHERE p.token = ''v251-the-drivers-own-phone-in-his-pocket''', sch)) = '1', '§230 (push): he was never reached, so this proves nothing');
+    PERFORM _assert(_v251_stop('dsdso', _v212_id('dsdriv'), sch, c2) = 'ok', '§230 (push): the driver');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM push_candidates(%L) p WHERE p.token = ''v251-the-drivers-own-phone-in-his-pocket''', sch)) = '0' AND _v212_sql(format('SELECT count(*) FROM email_candidates_for(%L) p WHERE p = %L', sch, _v212_id('dsdriv'))) = '0'
+      AND _v251_can('dsdriv', sch, ARRAY[boy]) = 'nothing', '§230 (push): he is still reached');
+
+    -- (kept)
+    FOREACH k IN ARRAY ARRAY['dsman', 'dsprin', 'dsoff', 'dsdso'] LOOP
+      PERFORM _v212_in(k); BEGIN SELECT count(*) INTO n FROM safeguarding_suspension; PERFORM _assert(false, format('§230 (kept): %s reads the rows', k)); EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    END LOOP;
+    FOREACH k IN ARRAY ARRAY['DELETE FROM safeguarding_suspension', 'TRUNCATE safeguarding_suspension', 'UPDATE safeguarding_suspension SET set_at = set_at - interval ''1 day''', 'UPDATE safeguarding_suspension SET person_id = set_by',
+                             'UPDATE safeguarding_suspension SET lifted_at = now()'] LOOP
+      PERFORM _assert(_v251_try(k) LIKE 'refused%', '§230 (kept): ' || k);
+    END LOOP;
+    PERFORM _v212_do(format('DELETE FROM safeguarding_concern_note WHERE concern_id = %L', c2)); PERFORM _v212_do(format('DELETE FROM safeguarding_concern_reporter WHERE concern_id = %L', c2)); PERFORM _v212_do(format('DELETE FROM safeguarding_concern WHERE id = %L', c2));
+    PERFORM _assert(_v251_row('dsdriv', sch) IS NOT NULL AND _v251_can('dsdriv', sch, ARRAY[boy]) = 'nothing', '§230 (kept): the concern''s purge lifted it');
+    PERFORM _assert(_v251_lift('dsdso', _v251_row('dsdriv', sch)) = 'ok' AND _v251_can('dsdriv', sch, ARRAY[boy]) ~ 'transport.drive', '§230 (kept): it can''t be lifted once the concern is gone');
+
+    -- (lift)
+    z := _v251_row('dsman', sch);
+    FOREACH k IN ARRAY ARRAY['dsman', 'dsprin', 'dsoff', 'dsdir', 'dscoach', 'dsmum', 'dskid', 'dsoffb'] LOOP
+      PERFORM _assert(_v251_lift(k, z) = 'no_such_suspension' AND _v251_lift(k, gen_random_uuid()) = 'no_such_suspension', format('§230 (lift): %s is answered %s', k, _v251_lift(k, z)));
+    END LOOP;
+    PERFORM _assert(_v251_lift('dsdso', z, '  ') = 'note_required' AND _v251_lift('dsdso', z, NULL) = 'note_required', '§230 (lift): with no note');
+    PERFORM _v212_in('dsdso'); PERFORM _assert((SELECT x.ok FROM safeguarding_close(c, 'no_action', false, 'V251 nothing was found in it') x), '§230 (lift): the concern isn''t closed');
+    PERFORM _assert(_v251_stop('dsdso', _v212_id('dscoach'), sch, c) = 'concern_closed', '§230 (never): from a concern that is closed');
+    PERFORM _assert(_v251_lift('dsdso', z) = 'ok' AND _v251_lift('dsdso', z) = 'already_lifted', '§230 (lift): not lifted, or lifted twice');
+    PERFORM _assert(_v251_can('dsman', sch, ARRAY[boy, mate]) = full_, '§230 (lift): not everything came back: ' || coalesce((SELECT string_agg(x, ', ') FROM (SELECT unnest(string_to_array(full_, E'\n')) EXCEPT SELECT unnest(string_to_array(_v251_can('dsman', sch, ARRAY[boy, mate]), E'\n'))) y(x)), 'more did'));
+    PERFORM _v212_in('dsman');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM my_work_stops()) AND EXISTS (SELECT 1 FROM my_match_duties()) AND EXISTS (SELECT 1 FROM trip x WHERE x.id = trip1) AND EXISTS (SELECT 1 FROM news_post p WHERE p.id = post)
+      AND NOT EXISTS (SELECT 1 FROM my_notifications x WHERE x.title = 'Your assignments are suspended'), format('§230 (lift): stops %s duties %s bus %s post %s notice %s', (SELECT count(*) FROM my_work_stops()), (SELECT count(*) FROM my_match_duties()), (SELECT count(*) FROM trip x WHERE x.id = trip1), (SELECT count(*) FROM news_post p WHERE p.id = post), (SELECT count(*) FROM my_notifications x WHERE x.title = 'Your assignments are suspended')));
+    PERFORM _assert(_v251_status('dsprin', 'dsman', sch) = 'not' AND _v212_sql(format('SELECT team_invite_state(%L)', inv)) = 'live', '§230 (lift): his account, or his link');
+    PERFORM _assert(_v251_try(format('UPDATE safeguarding_suspension SET lift_note = ''other'' WHERE id = %L', z)) LIKE 'refused%', '§230 (kept): a lifted one was rewritten');
+
+    -- (last)
+    cu := _v213_raise(sch, 'adult', _v212_id('dsdso'), 'dsmum');
+    PERFORM _assert(_v212_sql(format('SELECT tenant_id FROM safeguarding_concern WHERE id = %L', cu))::uuid = uni AND _v251_stop('dsdso', _v212_id('dsdso'), sch, cu) = 'no_such_concern', '§230 (last): a concern about the officer isn''t the province''s');
+    PERFORM _assert(_v251_stop('dsuni', _v212_id('dsdso'), sch, cu) = 'ok' AND _v251_can('dsdso', sch, ARRAY[boy]) = 'nothing', '§230 (last): the province can''t stop her');
+    PERFORM _assert(_v251_lift('dsdso', _v251_row('dsdso', sch)) = 'no_such_suspension', '§230 (last): she lifted her own');
+    PERFORM _v212_in('dsdso'); PERFORM _assert(NOT EXISTS (SELECT 1 FROM safeguarding_inbox(sch)) AND NOT EXISTS (SELECT 1 FROM safeguarding_stops_open()), '§230 (last): she still reads the school''s concerns');
+    c2 := _v213_raise(sch, 'child', NULL, 'dsmum');
+    PERFORM _assert(_v212_sql(format('SELECT tenant_id FROM safeguarding_concern WHERE id = %L', c2))::uuid = uni, '§230 (last): with no officer at the school, a concern reaches nobody');
+    c2 := _v213_raise(sch, 'adult', _v212_id('dsdso'), 'dsmum');
+    PERFORM _assert(_v212_sql(format('SELECT tenant_id FROM safeguarding_concern WHERE id = %L', c2))::uuid = uni, '§230 (last): a second concern about her, stopped, goes to the school');
+    PERFORM _assert(_v251_lift('dsuni', _v251_row('dsdso', sch)) = 'ok' AND _v251_can('dsdso', sch, ARRAY[boy]) ~ 'safeguarding.suspend', '§230 (last): not lifted');
+
+    -- (whole)
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    CREATE TEMP TABLE _v251_list ON COMMIT DROP AS SELECT x.why, unnest(string_to_array(x.names, ' ')) AS name FROM (VALUES
+      ('about a parent''s own link, which a stop never touches', 'account_address_checks account_address_correct account_only_parent_for ask_family auth_guardian_account availability_ask_again availability_guardians born_after_change born_change_followthrough born_confirm_followthrough born_followups born_link_reopen born_links_to_review born_own_child_ever born_reread dob_gaps family_link_ended_on family_link_live family_register_after_end family_register_claim family_register_due_on family_register_rows guardian_code_sessions_sweep guardian_consent_record guardian_consent_withdraw guardian_link_family_ever guardian_link_made_by guardian_link_marked_told guardian_link_office_finishes guardian_link_revoke guardian_link_stands_besides guardian_link_told guardian_link_verify guardian_links_between guardian_links_close_on_leaving guardian_links_reopen_at_school guardian_signin_boys guardian_signin_withheld guardian_terms_recorded hurt_off_parents injury_writer_is_family lift_acting_for lift_guardians_of lift_link_changed lift_links_settle lift_my_sides lift_seat_asker match_award_guardian_of pending_claim_about player_born_own_child player_guardian_link_counts player_leave_guardians player_leave_other_child player_linked player_join_second_of public_name_giver_is_me public_name_facts_own'),
+      ('about a pupil''s own account, which is never stopped', 'audit_names_pupil auth_identity_pupil_consent born_corrected_on family_address_pupil_here family_child_has_account lift_is_pupil lift_self_accounts my_own_boy my_own_signin person_is_pupil person_pupil_of_age player_assignment_carry player_assignment_disagreements player_join_check player_leave player_leave_roles player_own_accounts player_return player_scoring_now potm_is_the_boy pupil_account_opened pupil_claim_not_him pupil_claim_recognise pupil_claim_remove_account pupil_claim_send pupil_side_on pupil_signin_carry_over pupil_signin_child_account pupil_signin_is_pupils pupil_signin_link_no pupil_signin_open safeguarding_not_an_adult'),
+      ('the child is his by a link, and app_can() is asked beside it', 'fixture_end_reach health_monitoring_consent_set identity_number_holds my_child_fixtures my_fixture_ends my_sides player_born_correct_preview side_reach_on'),
+      ('the caller is asked by app_can() or its like; the row read is somebody else''s', 'account_disable_refusal account_offboard_preview account_rename account_rename_refusal account_schools app_user_email_seen assignment_suspended auth_office_refusal clearance_of_family clearance_register colours_sides duty_suspend enrol_person guardian_link_establish lift_contacts login_code_issue match_award match_award_role_word match_umpire_also official_conflict recognition_review_tell register_upload safeguarding_dso_end safeguarding_family scorebook_import_actors team_invite_make'),
+      ('who it names or tells is asked by person_live_at(), ask_first() or the notice''s own reader', 'ask_schools availability_answer_told email_address_failed guardian_link_mark_told hurt_off_carers login_code_told pending_claim_declined_notice player_join_seconds principal_else_dso_else_owner result_official_notices result_query_cleared_notice school_drivers school_head_told'),
+      ('what a school has on its books, for the office and the platform', 'audit_log school_official_account school_side_stands school_starts'),
+      ('the platform''s own, at no school', 'access_log_platform_reader app_is_platform_wide log_platform_read owner_recovery_issue platform_role_of result_confirm_platform role_request_platform_notice second_step_confirmer second_step_lone_owner second_step_only_owner'),
+      ('ends or keeps an assignment, and gives nothing', 'login_code_guardian_withdraw match_official_link_guard match_official_withdraw_revokes role_assignment_ends_code_sessions role_assignment_expiry_backed role_assignment_expiry_check role_assignment_expiry_kept support_access_end'),
+      ('a support session narrows its reader: to ask here would open what it shuts', 'app_support_access_id support_access_live'),
+      ('his sign-in, his switches and his own answers: he may still open the app', 'auth_identity_sign_in my_feature_enabled school_add_request_ask school_answer_subject_is_mine second_step_log stay_limits'),
+      ('its grant is refused in words by role_request_grant_as()', 'register_claim'),
+      ('the stop''s own', 'safeguarding_gaps_told safeguarding_stop_person')
+    ) x(why, names);
+    SELECT string_agg(u, ' ' ORDER BY u) INTO t FROM _v251_unasked() u WHERE u NOT IN (SELECT l.name FROM _v251_list l);
+    PERFORM _assert(t IS NULL, '§230 (whole): reads role_assignment and does not ask about a stop. Ask safeguarding_stops(), or give its reason here: ' || t);
+    SELECT string_agg(l.name, ' ' ORDER BY l.name) INTO t FROM _v251_list l WHERE l.name NOT IN (SELECT u FROM _v251_unasked() u);
+    PERFORM _assert(t IS NULL, '§230 (whole): on the list, and it is gone or asks: ' || t);
+    SELECT string_agg(p.oid::regprocedure::text, ' ') INTO t FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname !~ '^_' AND p.prosrc ~ 'duty_suspension (\w+)\s+WHERE \1\.assignment_id = \w+\.id' AND p.prosrc !~ 'safeguarding_stops\(|safeguarding_suspension z';
+    PERFORM _assert(t IS NULL, '§230 (whole): asks whether an assignment is paused, and not whether he is stopped: ' || t);
+    -- What a policy gives him because his own name is on the row.
+    SELECT string_agg(p.tablename || '.' || p.policyname, ' ' ORDER BY p.tablename, p.policyname) INTO t FROM pg_policies p
+     WHERE p.schemaname = 'public' AND p.permissive = 'PERMISSIVE' AND p.cmd <> 'INSERT' AND p.qual ~ '\w+ = app_user_id\(\)' AND p.qual !~ 'safeguarding_stops' AND p.qual !~ '^\(\((\w+ = app_user_id\(\))\) AND app_can'
+       AND p.tablename || '.' || p.policyname NOT IN ('access_request.access_request_update', 'adult_clearance.adult_clearance_own_read', 'app_user.app_user_read', 'assignment_subject.assignment_subject_read', 'device_push_token.device_push_token_read', 'device_push_token.device_push_token_update',
+         'feature_suppression.feature_suppression_read', 'followed_school.followed_school_delete', 'followed_school.followed_school_read', 'lift_driver_declaration.lift_driver_declaration_read', 'news_post_public.news_post_public_read',
+         'notification_delivery.notification_delivery_read', 'notification_delivery.notification_delivery_update', 'notification_pref.notification_pref_read', 'notification_pref.notification_pref_update', 'school_add_request.school_add_request_read', 'scout_accreditation.scout_accreditation_read', 'notification_read.notification_read_read', 'notification_read.notification_read_update',
+         'official.official_read', 'official_accreditation.official_accreditation_read', 'request_replay.request_replay_own_read', 'role_assignment.role_assignment_read', 'role_request.role_request_read', 'role_request.role_request_update', 'school.school_read',
+         'scoring_amendment.scoring_amendment_update', 'support_access.support_access_read')
+       AND p.tablename <> 'notification';
+    PERFORM _assert(t IS NULL, '§230 (whole): a policy gives him a row by his own name, and does not ask: ' || t);
+    -- app_can() and its copies say in their own words what safeguarding_stops() says: the same roles go on counting.
+    FOREACH k IN ARRAY ARRAY['app_can', 'app_can_but_player', 'app_can_but_scorer', 'safeguarding_stops'] LOOP
+      PERFORM _assert((SELECT bool_and(p.prosrc ~ 'role IN \(''guardian'', ''selfaccess'', ''player''\)' AND p.prosrc ~ 'safeguarding_suspension z') FROM pg_proc p WHERE p.proname = k AND p.pronamespace = 'public'::regnamespace), format('§230 (whole): %s() stops other roles', k));
+    END LOOP;
+    DROP TABLE _v251_list;
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/251 (section 230) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
