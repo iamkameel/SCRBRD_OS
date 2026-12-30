@@ -194,10 +194,10 @@ export function StopCard({ s: page, concernId, onDone }) {
       {live.map((/** @type {Stop} */ z) => <Stopped key={z.id} s={s} stop={z} school={card.schoolName} still={() => isStopped(z.personId)}
         onLifted={(name) => settle(`The stop is lifted. ${name} can work at ${card.schoolName} again.`)}/>)}
       {card.open && !asking && <>
-        <p style={s.body}>While this concern is open you can stop an adult working with children at {card.schoolName}. It isn't a finding against them, and you can lift it.</p>
+        {!live.length && <p style={s.body}>While this concern is open you can stop an adult working with children at {card.schoolName}. It isn't a finding against them, and you can lift it.</p>}
         {all.length > (card.named && p ? 1 : 0) && (
           <div>
-            <label htmlFor="sg-stop-who" style={s.fieldLabel}>Who</label>
+            <label htmlFor="sg-stop-who" style={s.fieldLabel}>{live.length ? "Stop somebody else" : "Who"}</label>
             <select id="sg-stop-who" style={s.field} value={p?.personId ?? ""} data-testid="sg-stop-who" onChange={(e) => { setChosen(e.target.value); setSaid(null); }}>
               {!p && <option value="">Choose an adult at the school</option>}
               {all.map((x) => <option key={x.personId} value={x.personId}>{x.name}{x.roles.length ? ` · ${x.roles.join("; ")}` : ""}</option>)}

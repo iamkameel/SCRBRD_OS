@@ -19,7 +19,7 @@ export function stopsWords(p, school) {
   const down = [...several(p.duties, "match or first aid duty", "match or first aid duties"), ...several(p.trips, "school trip", "school trips"), ...several(p.lifts, "lift", "lifts")];
   const n = p.duties + p.trips + p.lifts;
   return [
-    `Everything ${p.name} does with children at ${school}, from the moment you press Stop. The app closes to ${p.name} for this school.`,
+    `Everything ${p.name} does with children at ${school}, from the moment you press Stop. SCRBRD closes to them for this school.`,
     ...(down.length ? [`${listed(down)} still to come ${n === 1 ? "needs" : "need"} somebody else, and the school is asked to find them.`] : []),
   ];
 }

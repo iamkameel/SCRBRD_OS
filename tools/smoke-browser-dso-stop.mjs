@@ -16,7 +16,7 @@
  *   pnpm build && node tools/smoke-browser-dso-stop.mjs      SATURDAY_SHOTS=<dir> for pictures
  */
 import { join } from "node:path";
-import { BASE, BEKKER, HIL, balls, begin, choose, finish, group, home, job, legal, now, ok, onPurpose, padReady, q, seen, shows, tap, text, tid, type, until } from "./saturday-kit.mjs";
+import { BASE, BEKKER, HIL, balls, begin, choose, finish, group, job, legal, now, ok, onPurpose, padReady, q, seen, shows, tap, text, tid, type, until } from "./saturday-kit.mjs";
 import { afterReads } from "./walk-wait.mjs";
 
 const SHOTS = process.env.SATURDAY_SHOTS;
@@ -48,13 +48,16 @@ const all = (page) => page.evaluate(() => document.body.innerText.replace(/\s*\n
 /** A tap on the page itself, as a thumb makes: nothing is chosen by it. App asks again as he acts, twenty seconds apart. */
 const touch = async (page) => { await page.waitForTimeout(20_500); await page.locator("h1:visible, main:visible").first().click({ position: { x: 4, y: 4 } }); };
 
+const NEXT = "77777777-0000-0000-0000-000000000002";   // 1XI v Michaelhouse, on Saturday
 let threw;
 try {
-  const { M, who } = await begin();
+  const { who } = await begin();
   // The team manager's son is at the school.
   const mum = (await q(`insert into role_assignment (person_id, role, school_id) values ($1, 'guardian', $2) returning id`, [who.manager, HIL]))[0].id;
   await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at)
     values ($1, $2, 'parent', 'verified', $3, now(), 'granted', 'popia-2026-01', now())`, [mum, BEKKER, who.office]);
+  // He is down to score Saturday's match too.
+  await q(`insert into match_official (match_id, school_id, duty, person_name, person_id) values ($1, $2, 'scorer', 'Ruan Botha', $3)`, [NEXT, HIL, who.scorer]);
   const { token } = await call("/api/auth/dev-login", null, { email: "saturday.parent@example.invalid", deviceId: "device-walk-stop" });
   const ref = {};
   for (const p of ["scorer", "coach", "manager"]) ref[p] = (await call("/api/safeguarding/concerns", token, { schoolId: HIL, aboutKind: "adult", nature: ["bullying"], certainty: "suspicion", account: "ZEBRA is what I was told about it.", howLearned: "told", subjectPersonId: who[p] })).reference;
@@ -87,7 +90,7 @@ try {
     await shot(page, "1-the-card", "sg-stop-card");
     await tap("#sg-stop-open");
     await shows("what stops, from when", /Everything Ruan Botha does with children at .*, from the moment you press Stop/);
-    await shows("the match he was to score needs somebody", /1 match or first aid duty still to come needs somebody else/);
+    await shows("the match he was to score needs somebody", /2 match or first aid duties still to come need somebody else/);
     await shows("what doesn't, and that nobody is told why", /What doesn't.*Anything they do at another school.*Nobody is told why/);
     ok("dso: a man with no child here is not told he keeps one", !/own child/.test(await tid(page, "sg-stop-ask").innerText()));
     ok("dso: nothing has happened yet", (await stoppedNow("scorer")) === 0);
@@ -141,7 +144,14 @@ try {
   }, { stay: true });
   ok("every ball he sent is kept, and nothing after", (await balls()).length === before, `${before} → ${(await balls()).length}`);
   await job("assistant", "takes the pad and scores on", async (page) => {
-    await tap("Matches"); await shot(page, "7-the-assistant");
+    await tap("Matches"); await tap("Resume scoring");
+    await until(async () => (await tid(page, "sync-confirm-takeover").count()) || (await tid(page, "basic-pad").count()), 20000);
+    await shot(page, "7-the-assistant");
+    ok("assistant: nothing on the pad says who was stopped, or that anybody was", !/suspend|stopped by|DSO/i.test(await all(page)), await all(page));
+    if (await tid(page, "sync-confirm-takeover").count()) await tap("#sync-confirm-takeover");
+    await padReady(page); await tid(page, "run-2").first().click({ timeout: 5000 });
+    ok("assistant: his ball is with the server", await until(async () => legal(await balls(), 0) === 3), await all(page));
+    await shot(page, "7b-scoring-on");
   });
 
   group("The coach, with names on his screen");
@@ -153,6 +163,15 @@ try {
     await shot(page, "8-the-coach");
     await tap("#work-stopped-again");
     ok("coach: checked, and told nothing has changed", await until(async () => /Nothing has changed yet/.test(await all(page))));
+    // A new sign-in on the same phone: the page again, not "you have no school yet".
+    await page.reload({ waitUntil: "networkidle" });
+    if (!(await tid(page, "work-stopped").count())) {
+      const start = page.locator("button:not([disabled])", { hasText: /Get Started|Log In/ }).first();
+      if (await start.count()) await start.click().catch(() => {});
+      await tid(page, "work-stopped").or(page.locator("#login-email")).first().waitFor({ timeout: 15000 });
+      if (await page.locator("#login-email").count()) { await page.locator("#login-email").fill("saturday.coach@example.invalid"); await page.locator("button:not([disabled])", { hasText: /^Sign In$/ }).first().click(); }
+    }
+    ok("coach: signed in again, it says the same", await seen(page, "work-stopped", 20000) && !(await tid(page, "no-school-title").count()), await all(page));
   }, { stay: true });
 
   group("The team manager, who is a mother here");
@@ -167,9 +186,61 @@ try {
   }, { stay: true });
 
   group("The school, which is told there is a gap and not why");
+  const SINCE = /Suspended by the DSO since \d+ \w+ \d{4}/;
+  const look = async (page) => {
+    await tap("School"); await type("staff-find", "Hadebe"); await afterReads(page, 600);
+    const card = await tid(page, "staff-card").first().innerText().catch(() => "no card");
+    if (!(await tid(page, "people-search").count())) return { card, row: "" };
+    await type("people-search", "Hadebe"); await afterReads(page, 600);
+    return { card, row: await tid(page, "people-list").innerText() };
+  };
   for (const p of ["principal", "office"]) await job(p, "reads his account", async (page) => {
-    await tap("#nav-settings");
-    await shot(page, `11-${p}-settings`);
+    const { card, row } = await look(page);
+    ok(`${p}: suspended by the DSO, and since when, in Staff and in Accounts`, SINCE.test(card) && SINCE.test(row), `${card} // ${row}`);
+    ok(`${p}: never why, and no door to it`, !WHY.test(card + row), (card + row).match(WHY)?.[0]);
+    await shot(page, `11-${p}-staff`, "staff-card"); await shot(page, `11-${p}-accounts`, "people-list");
   });
+  await job("director", "finds somebody to score on Saturday", async (page) => {
+    await shows("Saturday has no scorer", /Officials · No scorer on record/);
+    await tap("Open the Coach tab");
+    ok("director: no word of why, there or on Today", !/suspend|by the DSO/i.test(await all(page)) && !WHY.test(await text(page)));
+    await tap("#match-officials-open");
+    const listed = await tid(page, "match-officials-sheet").innerText().catch(() => text(page));
+    ok("director: nobody is down to score", !/Ruan Botha/.test(listed.split("Who")[0]), listed);
+    await choose("match-officials-duty", { label: "Scorer" }); await afterReads(page, 400);
+    const options = await tid(page, "match-officials-who").evaluate((e) => [...e.options].map((o) => ({ label: o.label, value: o.value })));
+    const him = options.find((o) => /Ruan Botha/.test(o.label)), other = options.find((o) => /Wessels/.test(o.label));
+    if (him) {
+      onPurpose.push(/^director: 409 POST .*officials\/add/);
+      await tid(page, "match-officials-who").selectOption(him.value); await tap("#match-officials-add");
+      await shows("he can't be given it at present, and that is all that is said", /This person can't be given work at this school at present\./);
+      await shot(page, "12-not-at-present");
+    }
+    await tid(page, "match-officials-who").selectOption(other?.value); await tap("#match-officials-add");
+    ok("director: somebody else is down to score", await until(async () => (await q(`select count(*)::int n from match_official where match_id = $1 and duty = 'scorer' and person_name ~ 'Wessels'`, [NEXT]))[0].n === 1), await text(page));
+    await shot(page, "13-somebody-else");
+  });
+  await job("assistant", "sees nothing of it", async (page) => {
+    for (const where of ["Today", "Matches", "Team"]) { await tap(where); const t = await all(page); ok(`assistant: not a word on ${where}`, !/suspend|by the DSO/i.test(t) && !WHY.test(t.replace(/Raise a concern/g, "")), t.match(/.{60}(suspend|by the DSO|concern).{40}/i)?.[0]); }
+  });
+
+  group("Lifted");
+  await job("dso", "lifts it for the coach, with a note", async (page) => {
+    await card(page, "coach"); await tap("#sg-lift-open");
+    await tap("#sg-lift");
+    ok("dso: not without a note, and he is still stopped", /Bongani Hadebe is still stopped\. Write a note first/.test(await tid(page, "sg-stop-card").innerText()) && (await stoppedNow("coach")) === 1);
+    await type("sg-lift-note", "Spoken to, and nothing was found.");
+    await shot(page, "14-lifting", "sg-stop-card");
+    await tap("#sg-lift");
+    await shows("lifted, and he can work again", /The stop is lifted\. Bongani Hadebe can work at .* again\./);
+    ok("dso: and it is so", (await stoppedNow("coach")) === 0);
+    await shows("when it was, by whom, and her note", /was stopped from .* to .*Lifted by Thandi Shezi: Spoken to, and nothing was found/);
+    await shot(page, "15-lifted", "sg-stop-card");
+  });
+  await job("coach", "checks again, and has his side back", async (page) => {
+    await tap("#work-stopped-again");
+    ok("coach: his Today", await seen(page, "os-main"), await all(page));
+    await tap("Team"); await shows("and his boys", /T Bekker/);
+  }, { stay: true });
 } catch (e) { threw = e; }
 await finish(threw);
