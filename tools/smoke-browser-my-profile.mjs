@@ -502,6 +502,7 @@ try {
     ok("...what he is for stays first, and his headline as it was", k1.kind === k0.kind && k1.runs === k0.runs && k1.tabs.startsWith(k0.tabs), JSON.stringify([k0, k1]));
     ok("the gloves for an innings: the tab last, the page open on it, and the season's line", /,Keeping$/.test(b1.tabs) && b1.season.endsWith("/1") && b1.kind === "keep", JSON.stringify([b0, b1]));
     ok("...and until he bats his board leads with what he has done, no nought and no batting row", b1.rows === "" && b1.runs === "" && /innings kept/.test(await inner(bat.page, "passport-board")) && !/\bruns\b|Average|Strike rate|0 balls/i.test(await inner(bat.page, "passport-board")), await inner(bat.page, "passport-board"));
+    ok("...and the drawing is a keeper, in the frame and on the green", await bat.page.locator('img[src*="calendar"]').count() === 2, await bat.page.locator('img[src*=".webp"]').evaluateAll((x) => x.map((i) => i.getAttribute("src"))));
     ok("...the innings counted, and no catch made of it", (await inner(bat.page, "passport-hands")) === "1" && await tid(bat.page, "profile-caught-behind").count() === 0);
     const last = `walk-day-${seq}`; await ball("void", null, null, null, { target: last });
     const k2 = await until(his.page, (s) => !/Bowling/.test(s.tabs));
