@@ -12,8 +12,8 @@ ok("out for nought is a figure", againstSchools([L("Hill", "2026", 0)], (r) => r
 ok("deeper for more, and the least still drawn", depthOf(80, 80) === 20 && depthOf(0, 80) === 1 && depthOf(0, 0) === 1);
 const M = (/** @type {string | null} */ bowlingStyle, /** @type {number} */ balls, /** @type {number} */ runs, /** @type {number} */ dismissals) => ({ bowlerName: "A Boy", bowlerId: "b", bowlingStyle, balls, runs, dismissals });
 const k = againstKinds([M("F", 20, 25, 1), M("F", 16, 11, 0), M("S", 12, 9, 2), M(null, 10, 4, 0)], 100);
-ok("each kind of bowling added up, pace, medium, then spin", k.rows.map((r) => `${r.kind} ${r.balls} ${r.runs} ${r.outs}`).join() === "Pace 36 36 1,Spin 12 9 2", k.rows);
-ok("a rate over the floor alone", k.rows[0].sr === 100 && k.rows[1].sr === null && k.floor === 30);
+ok("each kind of bowling added up, pace, medium, then spin, the one he has not faced too", k.rows.map((r) => `${r.kind} ${r.balls} ${r.runs} ${r.outs}`).join() === "Pace 36 36 1,Medium 0 0 0,Spin 12 9 2", k.rows);
+ok("a rate over the floor alone", k.rows[0].sr === 100 && k.rows[2].sr === null && k.floor === 30);
 ok("the balls nobody's kind is recorded for are said", k.said === 48 && k.unsaid === 52 && againstKinds([], null).unsaid === null);
 ok("no bowler is in it", !/A Boy|bowlerId|"b"/.test(JSON.stringify(k)));
 ok("a radar from three groups", enoughForRadar({ rated: 3 }) && !enoughForRadar({ rated: 2 }) && !enoughForRadar(null));

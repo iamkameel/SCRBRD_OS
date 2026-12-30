@@ -33,7 +33,7 @@
     {"route":"/api/read/notes","covered":["player.note.read"],"roles":["directorofsport","principal","superadmin"],"component":"apps/web/src/views/ProfilesView.jsx#CoachNotesTab"},
     {"route":"/api/read/notifications","covered":["medical.nature.read","safeguarding.concern.read"],"roles":["directorofsport","dso","medical","principal","schooladmin","sportsadmin","superadmin"],"component":"apps/web/src/views/NotificationsView.jsx#NotificationsView"},
     {"route":"/api/read/parent_links_waiting","covered":["guardian.link.manage","safeguarding.concern.read"],"roles":["dso","principal","schooladmin","superadmin"],"component":"apps/web/src/lib/queue.js#unreadRow"},
-    {"route":"/api/read/passport","covered":["guardian.link.manage"],"roles":["principal","schooladmin","superadmin"],"component":"apps/web/src/views/ProfilesView.jsx#PassportCard"},
+    {"route":"/api/read/passport","covered":["guardian.link.manage"],"roles":["principal","schooladmin","superadmin"],"component":"apps/web/src/views/me/career.jsx#RecordLines"},
     {"route":"/api/read/passport_consents","covered":["guardian.link.manage"],"roles":["principal","schooladmin","superadmin"],"component":"apps/web/src/views/SettingsView.jsx#PassportTab"},
     {"route":"/api/read/passport_name","covered":["guardian.link.manage"],"roles":["principal","schooladmin","superadmin"],"component":"apps/web/src/views/SelectionView.jsx#SelectionPassport"},
     {"route":"/api/read/players","covered":["player.biometric.read","player.identity.read"],"roles":["medical","schooladmin","superadmin"],"component":"apps/web/src/views/ProfilesView.jsx#ProfilesView"},

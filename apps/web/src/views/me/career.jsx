@@ -240,7 +240,7 @@ function InFull({ career, seasons }) {
           <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(104px, 1fr))", gap: T.space.md }}>
             {g.rows.map(([k, v]) => (
               <div key={k} style={{ display: "grid", gap: "2px", minWidth: 0, alignContent: "start" }}>
-                <dd data-figure={k} style={{ ...(/^[\d.]+$/.test(v) ? { ...T.role.figure.md, color: T.content.primary } : { ...T.role.body, fontSize: "14px", color: T.content.secondary }), margin: 0, order: 1 }}>{v}</dd>
+                <dd data-figure={k} style={{ ...(/^[\d.]+$/.test(v) ? { fontFamily: T.type.body, fontSize: "22px", lineHeight: 1.2, fontWeight: 700, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.01em", color: T.content.primary } : { ...T.role.body, fontSize: "14px", color: T.content.secondary }), margin: 0, order: 1 }}>{v}</dd>
                 <dt style={{ ...T.role.label, color: T.content.secondary, order: 2 }}>{k}</dt>
               </div>))}
           </dl>

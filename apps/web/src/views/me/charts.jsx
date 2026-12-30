@@ -7,11 +7,10 @@
 import { useState } from "react";
 import { T } from "../../design/tokens.js";
 import { useLive, useSkills } from "../../lib/live.js";
-import { overallOf } from "../../lib/radar.js";
+import { RUBRIC_MAX, overallOf } from "../../lib/radar.js";
 import { againstKinds, againstSchools, depthOf, enoughForRadar } from "../../lib/profileCharts.js";
 import { rateWords } from "../../lib/figureWords.js";
 import { Bar, GridCell, GridKey } from "../../ui/charts/kit.jsx";
-import { OverallRadar } from "../../ui/overallRadar.jsx";
 import { Action, Card, Line } from "../family/parts.jsx";
 
 const EIGHT = 8;
@@ -52,7 +51,7 @@ export function AgainstSchools({ bat, bowl, opponent, self, row }) {
                     {c ? <button type="button" onClick={() => setOpen(open === key ? null : key)} aria-expanded={open === key} data-testid="schools-cell" data-v={c.v}
                       aria-label={`${o.opponent}, ${g.seasons[i]}: ${unit(c.v)} in ${c.rows.length} innings`} className="pressBtn"
                       style={{ display: "grid", alignContent: "center", width: "100%", minHeight: "44px", minWidth: "44px", padding: 0, background: "none", border: "none", cursor: "pointer", borderRadius: "11px",
-                        outline: open === key ? `2px solid ${T.content.primary}` : undefined, outlineOffset: "1px" }}><GridCell v={depthOf(c.v, g.top)} none="">{c.v}</GridCell></button>
+                        outline: open === key ? `3px solid ${T.brand.accentText}` : undefined, outlineOffset: "1px" }}><GridCell v={depthOf(c.v, g.top)} none="">{c.v}</GridCell></button>
                       : <span style={{ display: "grid", alignContent: "center", minHeight: "44px" }}><GridCell v={null} none="Did not meet"/></span>}
                   </td>);
               })}
@@ -66,7 +65,7 @@ export function AgainstSchools({ bat, bowl, opponent, self, row }) {
         </div>
       )}
       {g.rows.length > EIGHT && <div><Action testid="schools-all" onClick={() => setAll(!all)}>{all ? `Show the first ${EIGHT}` : `Show all ${g.rows.length} schools`}</Action></div>}
-      <GridKey top="Higher">Deeper for more. An empty square: {self ? "you" : "he"} did not {runs ? "bat" : "bowl"} against them that season. Tap a square to see the matches.</GridKey>
+      <GridKey ends={["Fewer", "More"]}>An empty square: {self ? "you" : "he"} did not {runs ? "bat" : "bowl"} against them that season. Tap a square to see the matches.</GridKey>
       {g.unknown > 0 && <Line quiet testid="schools-unknown">{g.unknown} {g.unknown === 1 ? "innings is" : "innings are"} left out: the match is not on your fixtures, so the school is not known here.</Line>}
     </Card>
   );
@@ -79,22 +78,21 @@ export function AgainstSchools({ bat, bowl, opponent, self, row }) {
  */
 export function AgainstKinds({ boy, role, career, self }) {
   const { rows } = useLive("matchups", role, 0, { batterId: boy.id });
-  const k = againstKinds(rows.filter((m) => m.batterId === boy.id), career?.ballsFaced ?? null), max = Math.max(1, ...k.rows.map((r) => r.balls));
-  if (!k.rows.length) return null;
+  const k = againstKinds(rows.filter((m) => m.batterId === boy.id), career?.ballsFaced ?? null), max = Math.max(1, ...k.rows.map((r) => r.runs));
+  if (!k.said) return null;
   return (
     <Card label="Against pace, medium and spin" testid="profile-kinds">
-      {k.rows.map((r) => {
-        const rate = rateWords("sr", { sr: r.sr, ballsFaced: r.balls, runs: r.runs, dismissals: r.outs });
-        return (
-          <div key={r.kind} data-testid="kinds-row" data-kind={r.kind} style={{ display: "grid", gap: "4px", padding: `${T.space.xs} 0` }}>
-            <span style={{ display: "flex", justifyContent: "space-between", gap: T.space.sm, flexWrap: "wrap" }}>
-              <span style={{ fontFamily: T.type.body, fontSize: "15px", fontWeight: 600, color: T.content.primary }}>{r.kind}</span>
-              <span style={{ fontFamily: T.type.body, fontSize: "15px", color: T.content.primary, fontVariantNumeric: "tabular-nums" }}>{r.runs} runs · {r.balls} balls · out {r.outs}</span>
-            </span>
-            <Bar value={r.balls} max={max} kind="bat" lit/>
-            <Line quiet>{r.sr != null ? `Strike rate ${rate.text}` : `${r.balls} balls: too few for a strike rate (${k.floor} or more)`}</Line>
-          </div>);
-      })}
+      {k.rows.map((r) => (
+        <div key={r.kind} data-testid="kinds-row" data-kind={r.kind} data-balls={r.balls} style={{ display: "grid", gap: "4px", padding: `${T.space.xs} 0` }}>
+          <span style={{ display: "flex", justifyContent: "space-between", gap: T.space.sm, flexWrap: "wrap", fontFamily: T.type.body, fontSize: "15px", color: T.content.primary, fontVariantNumeric: "tabular-nums" }}>
+            <span style={{ fontWeight: 600 }}>{r.kind}</span>
+            {r.balls > 0 ? <span><strong style={{ fontWeight: 700 }}>{r.runs} {r.runs === 1 ? "run" : "runs"}</strong> from {r.balls} {r.balls === 1 ? "ball" : "balls"}</span> : <span style={{ color: T.content.secondary }}>None recorded</span>}
+          </span>
+          {r.balls > 0 && <>
+            <Bar value={r.runs} max={max} kind="bat" lit/>
+            <Line quiet>{r.outs === 0 ? "Never out to it" : `Out ${r.outs === 1 ? "once" : r.outs === 2 ? "twice" : `${r.outs} times`}`} · {r.sr != null ? `strike rate ${rateWords("sr", { sr: r.sr, ballsFaced: r.balls }).text}` : `too few balls for a strike rate (${k.floor} or more)`}</Line>
+          </>}
+        </div>))}
       <Line quiet testid="kinds-unsaid">{k.unsaid == null ? "Some balls have no bowling kind recorded." : k.unsaid > 0 ? `${k.unsaid} of the ${k.said + k.unsaid} balls ${self ? "you" : "he"} faced have no bowling kind recorded, so they are not here.` : `Every ball ${self ? "you" : "he"} faced is here.`} Run outs are not counted: no bowler got {self ? "you" : "him"} out.</Line>
     </Card>
   );
@@ -105,6 +103,37 @@ export function useRadar(role, id) {
   const { skills } = useSkills(role), mine = skills?.[id];
   return mine && enoughForRadar(overallOf(mine)) ? mine : null;
 }
+
+const W = 340, H = 310, MIDX = W / 2, MIDY = 152, REACH = 104, RINGS = [5, 10, 15, 20];
+/**
+ * The web alone, as wide as its card, with each group's figure at its point: the bars the Skills page sets beside it
+ * would say the same four numbers again. A group nobody has rated is named under it, never a point at the centre.
+ */
 export function SkillsShape({ skills, self = false }) {
-  return <Card label={`${self ? "Your" : "His"} coach's ratings, 1 to 20`} testid="profile-radar"><OverallRadar skills={skills} size={140} testId="profile-skills-shape" plain/></Card>;
+  const o = overallOf(skills), rated = o.axes.filter((a) => a.value != null), missing = o.axes.filter((a) => a.value == null);
+  const at = (/** @type {number} */ i, /** @type {number} */ v) => { const t = -Math.PI / 2 + (i * 2 * Math.PI) / rated.length; return [MIDX + Math.cos(t) * REACH * (v / RUBRIC_MAX), MIDY + Math.sin(t) * REACH * (v / RUBRIC_MAX)]; };
+  const line = (/** @type {(a: any) => number} */ v) => rated.map((a, i) => at(i, v(a)).map((n) => n.toFixed(1)).join(",")).join(" ");
+  const said = rated.map((a) => `${a.label} ${a.value}`).join(", ");
+  return (
+    <Card label={`${self ? "Your" : "His"} coach's ratings, 1 to 20`} testid="profile-radar">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${said}, out of ${RUBRIC_MAX}`} data-testid="profile-skills-shape" style={{ width: "100%", maxWidth: "440px", height: "auto", display: "block", margin: "0 auto" }}>
+        {RINGS.map((v) => <polygon key={v} points={line(() => v)} fill="none" stroke={v === RUBRIC_MAX ? T.line.strong : T.line.normal} strokeWidth="1"/>)}
+        {rated.map((a, i) => { const [x, y] = at(i, RUBRIC_MAX); return <line key={a.key} x1={MIDX} y1={MIDY} x2={x} y2={y} stroke={T.line.normal} strokeWidth="1"/>; })}
+        <polygon points={line((a) => a.value)} fill={T.brand.accentText} fillOpacity="0.22" stroke={T.brand.accentText} strokeWidth="3" strokeLinejoin="round"/>
+        {rated.map((a, i) => { const [x, y] = at(i, a.value); return <circle key={a.key} cx={x} cy={y} r="5" fill={T.brand.accentText} stroke={T.surface.raised} strokeWidth="2"/>; })}
+        {rated.map((a, i) => {
+          const [x, y] = at(i, RUBRIC_MAX), side = Math.abs(x - MIDX) < 4 ? "middle" : x > MIDX ? "start" : "end", dy = y < MIDY - 20 ? -26 : y > MIDY + 20 ? 20 : -4, dx = side === "start" ? 7 : side === "end" ? -7 : 0;
+          return (
+            <text key={a.key} x={x + dx} y={y + dy} textAnchor={side} fontFamily={T.type.body}>
+              <tspan fontSize="15" fontWeight="600" fill={T.content.secondary}>{SHORT[a.key] ?? a.label}</tspan>
+              <tspan x={x + dx} dy="20" fontSize="20" fontWeight="700" fill={T.content.primary}>{a.value}</tspan>
+            </text>);
+        })}
+      </svg>
+      <Line strong>{o.overall} of {RUBRIC_MAX}, the average of the {["", "one", "two", "three", "four"][rated.length]}</Line>
+      {missing.length > 0 && <Line quiet>{missing.map((a) => a.label).join(" and ")} {missing.length === 1 ? "is" : "are"} not rated yet.</Line>}
+    </Card>
+  );
 }
+/** The side labels are drawn beside the web, so the widest is kept to the room there is. */
+const SHORT = /** @type {Record<string, string>} */ ({ technical: "Technical", mental: "Mental", tactical: "Tactical", physical: "Physical" });

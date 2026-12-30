@@ -35,7 +35,7 @@ export const depthOf = (v, top) => (top > 0 ? Math.max(1, (v / top) * 20) : 1);
 const KIND = Object.freeze({ F: "Pace", M: "Medium", S: "Spin" });
 /**
  * His batting against each kind of bowling, from `matchups`: the balls, the runs and the times that bowling got him
- * out, and a strike rate only over the floor every rate in SCRBRD keeps. A bowler whose kind nobody recorded is in no
+ * out, all three kinds always, and a strike rate only over the floor every rate in SCRBRD keeps. A bowler whose kind nobody recorded is in no
  * row, and his balls are counted in `unsaid`, with those the read could not give a bowler for.
  * @param {any[]} matchups  this batter's rows  @param {number | null} faced  every ball he has faced, from his career
  */
@@ -48,7 +48,7 @@ export function againstKinds(matchups, faced) {
     o.balls += Number(m.balls) || 0; o.runs += Number(m.runs) || 0; o.outs += Number(m.dismissals) || 0;
     by.set(k, o);
   }
-  const rows = Object.values(KIND).filter((k) => by.has(k)).map((k) => { const o = by.get(k); return { ...o, sr: o.balls >= COMPARE_FLOOR ? (o.runs * 100) / o.balls : null }; });
+  const rows = Object.values(KIND).map((k) => { const o = by.get(k) ?? { kind: k, balls: 0, runs: 0, outs: 0 }; return { ...o, sr: o.balls >= COMPARE_FLOOR ? (o.runs * 100) / o.balls : null }; });
   const said = rows.reduce((n, r) => n + r.balls, 0);
   return { rows, said, unsaid: faced == null ? null : Math.max(0, faced - said), floor: COMPARE_FLOOR };
 }
