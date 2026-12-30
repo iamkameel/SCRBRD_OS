@@ -290,6 +290,10 @@ BEGIN
   INSERT INTO role_assignment (person_id, role, school_id, team_code,'),
     ('support_access_begin(uuid,text,text,text,integer)', '  v_until := now() + make_interval(mins => p_minutes);', '  IF safeguarding_stops(v_actor, p_school, p_role) THEN RETURN QUERY SELECT false, ''not_at_present'', NULL::uuid, NULL::timestamptz; RETURN; END IF;
   v_until := now() + make_interval(mins => p_minutes);'),
+    ('safeguarding_share(uuid,uuid,text[],timestamp with time zone,text,uuid)', '  IF person_is_pupil(p_with) THEN', '  IF p_with_link IS NULL AND safeguarding_stops(p_with, c.school_id, NULL) THEN
+    RETURN QUERY SELECT false, ''recipient_is_stopped'', NULL::uuid; RETURN;
+  END IF;
+  IF person_is_pupil(p_with) THEN'),
     -- A principal who is stopped confirms nobody, so he is not the one the switch needs.
     ('second_step_turn_on(uuid,uuid)', 'a.role = ''principal'' AND a.school_id = p_school AND a.active', 'a.role = ''principal'' AND a.school_id = p_school AND a.active AND NOT safeguarding_stops(a.person_id, a.school_id, a.role)')
   ) x(fn, a, b) LOOP
