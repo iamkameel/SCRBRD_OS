@@ -279,7 +279,7 @@ group("A. fielding_by_match (db/255): one boy in the field, under innings_by_sea
   ok("never the ball log, nor the table it is kept in", !/ball_event|career_kept|career_line/.test(flat));
   ok("what leaves is this and nothing else: no name, no other child",
      [...flat.slice(0, flat.indexOf(" from kept_fielding")).matchAll(/(?:as |[im]\.)(\w+)(?=,|$)/g)].map((m) => m[1]).join() ===
-     "player_id,match_id,starts_at,season,current_season,catches,run_outs,keeping_catches,stumpings,kept_wicket", flat.slice(0, 400));
+     "player_id,match_id,starts_at,season,current_season,catches,run_outs,keeping_catches,stumpings,kept_wicket");
   for (const [why, query] of /** @type {[string, Record<string, string>][]} */ ([["no boy", {}], ["not a uuid", { playerId: "x' or true --" }]])) {
     const fp = fakePool({});
     let status = 0;
