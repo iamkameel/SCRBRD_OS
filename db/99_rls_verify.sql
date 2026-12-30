@@ -6680,7 +6680,7 @@ CREATE OR REPLACE FUNCTION _v112_fact(p_what text, p_id uuid DEFAULT NULL) RETUR
     -- out again here, exactly as db/176 writes it, on db/92's clock. Answered
     -- only while db/108's block is in the body, so the md5 says both.
     WHEN 'grant_md5' THEN (SELECT CASE WHEN position(k.b108 IN p.prosrc) > 0 THEN
-          md5(replace(replace(replace(replace(replace(replace(replace(replace(replace(_v251_undo(p.prosrc), 'sa_today()', 'current_date'),
+          md5(replace(replace(replace(replace(replace(replace(replace(replace(replace(p.prosrc, 'sa_today()', 'current_date'),
           -- db/206's reading of eighteen, put back as the raw date's
           'adult_by(v_player, current_date)', 'majority_on(v_born) <= current_date'), 'adult_on(v_player)', 'majority_on(v_born)'),
           'IF r.role IN (''guardian'', ''selfaccess'', ''enquiry'', ''player'') AND v_player IS NULL THEN',
@@ -6694,7 +6694,7 @@ CREATE OR REPLACE FUNCTION _v112_fact(p_what text, p_id uuid DEFAULT NULL) RETUR
           k.p197, ''),
           -- db/248's way for somebody who asked to umpire, taken out again
           k.p248, '')) END
-       FROM pg_proc p,
+       FROM (SELECT x.oid, _v251_undo(x.prosrc) AS prosrc FROM pg_proc x) p,
             (SELECT '  -- db/108: a pupil is a pupil OF A SIDE (role_assignment_player_team_scoped).' || chr(10)
                  || '  -- No side named by the request or the decider: his own side on the roster,' || chr(10)
                  || '  -- at this school. None there either: refused by name, before anything is' || chr(10)
@@ -71242,7 +71242,7 @@ $m130$;
 
     -- (held)
     PERFORM _assert((SELECT _v209_undo(p.prosrc) <> p.prosrc
-                        AND _v209_undo(p.prosrc) = (SELECT h.prosrc FROM pg_proc h WHERE h.oid = 'app_can_held(text,uuid,text,uuid,uuid)'::regprocedure)
+                        AND _v209_undo(p.prosrc) = (SELECT _v251_undo(h.prosrc) FROM pg_proc h WHERE h.oid = 'app_can_held(text,uuid,text,uuid,uuid)'::regprocedure)
                        FROM pg_proc p WHERE p.oid = 'app_can(text,uuid,text,uuid,uuid)'::regprocedure),
       '§187 (held): app_can_held() is not app_can() bar its marked lines: carry the change to it there');
     SELECT string_agg(x, ' ' ORDER BY x) INTO got FROM (
