@@ -78,7 +78,7 @@ export function shotsOf(shots, row) {
 }
 
 /** Which half of the game his page opens on: a bowler's with the ball, everyone else's with the bat. @param {string | null | undefined} role @param {any[]} bat @param {any[]} bowl */
-export function opensOn(role, bat, bowl) {
+export function leadsWith(role, bat, bowl) {
   const w = (bowl ?? []).some((r) => r.wickets > 0);
   return (/bowl/i.test(role ?? "") && w) || (!(bat ?? []).length && w) ? "bowl" : "bat";
 }

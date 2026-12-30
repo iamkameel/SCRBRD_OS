@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { T } from "../../design/tokens.js";
-import { FIELD, LIGHTER, PICTURES } from "../../ui/pageBand.jsx";
+import { BAND_FIELD, BAND_LIGHTER, PICTURES } from "../../ui/pageBand.jsx";
 import { MOUNT, PersonPicture } from "../../ui/personPicture.jsx";
 import { NIGHT_LIME } from "../../auth/NightTop.jsx";
 import { keptPicture } from "../../lib/personPicture.js";
@@ -34,9 +34,9 @@ export function ProfileBanner({ name, scene, lines, facts = [], own, whose, chan
   const beside = facts.length > 0 && art.w > art.h ? 20 : 0, room = foot + (cut ? 0 : 10) + Math.round((wide * art.h) / art.w) - beside;
   return (
     <header data-testid={testid} style={{ marginTop: "10px" }}>
-      <div style={{ position: "relative", minHeight: `${board ? 312 : 248}px`, borderRadius: T.radius.xxl, background: FIELD, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+      <div style={{ position: "relative", minHeight: `${board ? 312 : 248}px`, borderRadius: T.radius.xxl, background: BAND_FIELD, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
         <div aria-hidden="true" style={{ position: "absolute", inset: 0, borderRadius: T.radius.xxl, overflow: "hidden", pointerEvents: "none" }}>
-          <div style={{ position: "absolute", right: "-34%", bottom: `${foot - 190}px`, width: "126%", height: "370px", borderRadius: "58% 42% 48% 52%/52% 46% 54% 48%", background: LIGHTER }}/>
+          <div style={{ position: "absolute", right: "-34%", bottom: `${foot - 190}px`, width: "126%", height: "370px", borderRadius: "58% 42% 48% 52%/52% 46% 54% 48%", background: BAND_LIGHTER }}/>
           <img src={art.src} alt="" width={art.w} height={art.h} decoding="async"
             style={{ position: "absolute", right: cut ? 0 : "10px", bottom: `${cut ? foot : foot + 10}px`, width: `min(${wide}px, calc(100% - 142px))`, height: "auto" }}/>
         </div>

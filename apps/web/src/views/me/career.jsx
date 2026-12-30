@@ -32,7 +32,7 @@ import { FoldSources } from "../../ui/sourceLine.jsx";
 import { ProfileBanner } from "./banner.jsx";
 import { Scoreboard } from "./scoreboard.jsx";
 import { Story } from "./story.jsx";
-import { opensOn } from "../../lib/careerStory.js";
+import { leadsWith } from "../../lib/careerStory.js";
 import { pictureByPlay, pictureByScene } from "../../lib/personPicture.js";
 import { bowlWords } from "../../lib/squadAnswers.js";
 import { teamLabel } from "@scrbrd/policy/teams";
@@ -252,7 +252,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
   const blocked = done && !bat?.length && !bowl?.length && !!career && (career.innings > 0 || career.ballsBowled > 0);
   const fresh = done && !blocked && isNew({ career, seasons, bat: bat ?? [], bowl: bowl ?? [] });
   const board = boardOf({ career, seasons: answered(seasonsAll) ? seasons : null, bat, bowl });
-  const opens = opensOn(boy.role, bat ?? [], bowl ?? []);
+  const opens = leadsWith(boy.role, bat ?? [], bowl ?? []);
   const byId = new Map(matches.map((m) => [m.id, m]));
   const against = (/** @type {any} */ r) => { const m = byId.get(r.matchId); return m ? `v ${opponentOf(m, { school: boy.school, team: boy.team })}` : "Opponent not on your fixtures"; };
   const open = (/** @type {any} */ r) => (onOpenMatch && byId.has(r.matchId) ? () => onOpenMatch(r.matchId) : null);

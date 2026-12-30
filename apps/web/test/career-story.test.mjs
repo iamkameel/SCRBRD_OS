@@ -1,6 +1,6 @@
 /** My profile's drawings (lib/careerStory.js) and its picture (lib/personPicture.js): what is drawn is what the innings say. */
 import { existsSync } from "node:fs";
-import { bestDay, flagsOf, opensOn, placeFlags, runningTotal, seasonsAlong, shotsOf } from "../src/lib/careerStory.js";
+import { bestDay, flagsOf, leadsWith, placeFlags, runningTotal, seasonsAlong, shotsOf } from "../src/lib/careerStory.js";
 import { CRICKETERS, goodPicture, keptPicture, pictureByPlay, pictureByScene } from "../src/lib/personPicture.js";
 
 let pass = 0, fail = 0;
@@ -28,7 +28,7 @@ ok("no flag sits on the line", at.every((a, i) => pts.filter((p) => p.x >= a.lef
 const shot = (value) => ({ matchId: "m3", innings: 1, type: "run", value, theta: 90 }), whole = { matchId: "m3", innings: 1, runs: 11 };
 ok("fours and sixes are counted where every run has its shot", shotsOf([shot(4), shot(6), shot(1), shot(0)], whole).fours === 1 && shotsOf([shot(4), shot(6), shot(1)], whole).sixes === 1);
 ok("...and not where one is missing", shotsOf([shot(4), shot(6)], whole).fours === null && shotsOf([shot(4), shot(6)], whole).shots.length === 2);
-ok("a bowler's page opens with the ball, once he has a wicket; everybody else's with the bat", opensOn("bowler", bat, bowl) === "bowl" && opensOn("bowler", bat, []) === "bat" && opensOn("allrounder", bat, bowl) === "bat" && opensOn(null, [], bowl) === "bowl");
+ok("a bowler's page opens with the ball, once he has a wicket; everybody else's with the bat", leadsWith("bowler", bat, bowl) === "bowl" && leadsWith("bowler", bat, []) === "bat" && leadsWith("allrounder", bat, bowl) === "bat" && leadsWith(null, [], bowl) === "bowl");
 
 ok("every cricketer is cut from a drawing we have, once, and says what it is", CRICKETERS.every((c) => existsSync(new URL(`../src/assets/pictures/${c.from}.webp`, import.meta.url)) && c.words.length > 5) && new Set(CRICKETERS.map((c) => c.id)).size === CRICKETERS.length);
 ok("what he starts with can be drawn, whatever he does", ["batter", "bowler", "allrounder", "keeper", null].every((r) => goodPicture(pictureByPlay(r))) && ["coaching", "officials", "scorer", "groundstaff", "pavilion"].every((s) => goodPicture(pictureByScene(s))));

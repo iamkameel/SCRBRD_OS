@@ -8,9 +8,9 @@
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { T } from "../../design/tokens.js";
-import { Drawing, Glow, Label, Level, Line as Rising, litColor, useWidth } from "../../ui/charts/kit.jsx";
+import { Drawing, Glow, Label, Level, Line, litColor, useWidth } from "../../ui/charts/kit.jsx";
 import { Icon } from "../../ui/icons.jsx";
-import { FIELD, LIGHTER } from "../../ui/pageBand.jsx";
+import { BAND_FIELD, BAND_LIGHTER } from "../../ui/pageBand.jsx";
 import { GROUND_COLOUR, MOUNT } from "../../ui/personPicture.jsx";
 import { dayMonthYear } from "../../lib/recognitionWords.js";
 import { bestDay, flagsOf, placeFlags, runningTotal, seasonsAlong, shotsOf } from "../../lib/careerStory.js";
@@ -101,7 +101,7 @@ function CareerLine({ kind, line, words, against, open }) {
         <Drawing box={box} width={w} height={H} aria-hidden="true">
           <line x1={x0} x2={w} y1={base} y2={base} stroke={T.chart.rule}/>
           <Years seasons={seasons} top={top} base={base} edge={(i) => (x(i) + x(i - 1)) / 2} mid={(s) => Math.min(w - 16, Math.max(16, (x(s.from) + x(s.to)) / 2))}/>
-          <Rising points={pts} kind={kind} base={base}/>
+          <Line points={pts} kind={kind} base={base}/>
           {on && <line x1={x(on.i)} x2={x(on.i)} y1={top - 26} y2={base} stroke={T.chart.target} strokeWidth="2"/>}
           {flags.map((f, k) => {
             const p = placed[k], py = y(line[f.i].total), mid = p.top + 10;
@@ -130,7 +130,7 @@ function SmallWheel({ shots, hand }) {
   const ends = shots.map((s) => ({ v: Number(s.value), xy: wagEnd(ballAngle(s, hand), s).xy })), big = (/** @type {{ v: number }} */ e) => e.v >= 4;
   return (
     <svg viewBox="12 12 276 276" aria-hidden="true" data-testid="story-wheel" style={{ display: "block", width: "100%", height: "auto" }}>
-      <circle cx={CX} cy={CY} r="137" fill={FIELD}/><ellipse cx={CX} cy={CY} rx="62" ry="74" fill={LIGHTER}/><circle cx={CX} cy={CY} r={R_BND} fill="none" stroke={MOUNT} strokeOpacity=".35" strokeWidth="2.5"/>
+      <circle cx={CX} cy={CY} r="137" fill={BAND_FIELD}/><ellipse cx={CX} cy={CY} rx="62" ry="74" fill={BAND_LIGHTER}/><circle cx={CX} cy={CY} r={R_BND} fill="none" stroke={MOUNT} strokeOpacity=".35" strokeWidth="2.5"/>
       {[...ends].sort((a, b) => a.v - b.v).map((e, i) => <line key={i} x1={CX} y1={CY} x2={e.xy[0]} y2={e.xy[1]} stroke={big(e) ? GROUND_COLOUR.gold : MOUNT} strokeWidth={big(e) ? 4 : 2.5} strokeLinecap="round" opacity={big(e) ? 1 : 0.6}/>)}
       <rect x={CX - 5} y={CY - 16} width="10" height="32" rx="2" fill={T.strip.clay}/>
     </svg>

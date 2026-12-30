@@ -34,8 +34,8 @@ export const PICTURES = {
 
 // The field, the same by night and by day, so its colours are its own and not the theme's (as NightTop's are).
 // White and lime both read on either green (5:1 and more), so words that grow onto the lighter one still read.
-export const FIELD = "#0f5a37";
-export const LIGHTER = "#1f7a4a";
+export const BAND_FIELD = "#0f5a37";
+export const BAND_LIGHTER = "#1f7a4a";
 
 /**
  * @param {{ as?: "h1" | "h2", titleTestid?: string, title: string, picture: keyof typeof PICTURES, person?: boolean, line?: import("react").ReactNode,
@@ -48,10 +48,10 @@ export function PageBand({ title, picture, line = null, action = null, more = nu
   const { right = 6, edge = 0, bottom = 5, narrow = 172 } = art;
   return (
     <div data-testid="page-band" style={{ margin: "22px 0 14px" }}>
-      <div style={{ position: "relative", minHeight: "148px", borderRadius: "22px", background: FIELD, display: "flex" }}>
+      <div style={{ position: "relative", minHeight: "148px", borderRadius: "22px", background: BAND_FIELD, display: "flex" }}>
         <div aria-hidden="true" style={{ position: "absolute", inset: 0, borderRadius: "22px", overflow: "hidden", pointerEvents: "none" }}>
           <div style={{ position: "absolute", right: "-46px", top: "22px", width: "250px", height: "230px",
-            borderRadius: "58% 42% 48% 52%/52% 46% 54% 48%", background: LIGHTER }}/>
+            borderRadius: "58% 42% 48% 52%/52% 46% 54% 48%", background: BAND_LIGHTER }}/>
         </div>
         {/* Bottom right, a little over the top edge. On a narrow phone it gives way to the button beside it. */}
         <img src={art.src} alt="" width={art.w} height={art.h} decoding="async"
