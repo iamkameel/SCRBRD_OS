@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
-import { T, inkOn } from "../../design/tokens.js";
+import { T } from "../../design/tokens.js";
 import { useLive } from "../../lib/live.js";
 import { api } from "../../lib/api.js";
 import { profile } from "../../lib/session.js";
@@ -28,11 +28,12 @@ const ContactParentSheet = lazy(() => import("../ContactParentSheet.jsx").then((
  *
  * Its own chunk: loaded by the Coach tab on the day of the match.
  *
- * @param {{ match: any, role: string, squad: {playerId: string, name: string}[] | null, today: boolean, ask?: string | null, askAt?: number | null, onChanged?: () => void }} p
+ * @param {{ match: any, role: string, squad: {playerId: string, name: string}[] | null, today: boolean, ask?: string | null, askAt?: number | null, onChanged?: () => void, adult?: boolean }} p
  *   `ask`: the boy a notice sent him here about, chosen for him; `askAt`: when the scorer retired him.
+ *   `adult`: the adult off the field (db/254), who may not coach him: the same record and taps, and no number to ring.
  *   `squad`: our end of the sheet, the twelfth with them; null until it is read. `today`: may one still be recorded.
  */
-export default function HurtOff({ match, role, squad: read0, today, ask = null, askAt = null, onChanged }) {
+export default function HurtOff({ match, role, squad: read0, today, ask = null, askAt = null, onChanged, adult = false }) {
   // The sheet as last read stands: with no signal a later read of it fails, and that is when he needs it.
   const sheet = useRef(read0);
   if (read0) sheet.current = read0;
@@ -109,7 +110,7 @@ export default function HurtOff({ match, role, squad: read0, today, ask = null, 
   const quiet = { ...T.role.body, fontSize: "14px", color: T.content.secondary, margin: 0 };
   const btn = { minHeight: "44px", padding: `0 ${T.space.lg}`, background: "transparent", color: T.content.primary, border: `1px solid ${T.line.strong}`,
     borderRadius: T.radius.pill, cursor: "pointer", fontFamily: T.type.body, fontSize: "15px", fontWeight: 600 };
-  const main = { ...btn, border: "none", background: T.content.primary, color: inkOn(T.content.primary) };
+  const main = { ...btn, border: "none", background: T.light.action, color: T.light.actionInk };
   const field = { minHeight: "48px", fontFamily: T.type.body, fontSize: "16px", color: T.content.primary, background: T.surface.base, border: `1px solid ${T.line.strong}`,
     borderRadius: T.radius.md, padding: `0 ${T.space.md}`, width: "100%", boxSizing: /** @type {const} */ ("border-box") };
   const label = { display: "grid", gap: T.space.xs, fontFamily: T.type.body, fontSize: "14px", color: T.content.secondary };
@@ -118,7 +119,7 @@ export default function HurtOff({ match, role, squad: read0, today, ask = null, 
   return (
     <section ref={box} data-testid="hurt-off" aria-labelledby={`${ids.who}-h`} style={{ scrollMarginTop: "64px", display: "grid", gap: T.space.md, background: T.surface.raised, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.lg, padding: T.space.lg }}>
       <h2 id={`${ids.who}-h`} style={{ ...T.role.label, color: T.content.secondary, margin: 0 }}>Hurt, off the field</h2>
-      <AidHere matchId={match.id}/>
+      {!adult && <AidHere matchId={match.id}/>}
       <p role="status" data-testid="hurt-said" style={{ ...p, display: said ? "block" : "none" }}>{said}</p>
       {read.error && !read.loading && <p style={quiet}>Couldn&apos;t read what is already recorded. You can still record one.</p>}
 
@@ -159,11 +160,12 @@ export default function HurtOff({ match, role, squad: read0, today, ask = null, 
                         : "The school's medical staff have him on their list. Until they've looked, he can't be picked."}</span>
                     </>
                   )}
+                {adult && r.row && (nobody || !r.row.parentsTold) && <p data-testid="hurt-ask-coach" style={{ ...p, fontWeight: 600 }}>His coach or the school&apos;s office has his parents&apos; number.</p>}
                 {r.row && <HurtSteps steps={r.row.steps}/>}
                 {aid && <AidTaps who={who} matchId={match.id} boy={{ playerId: r.playerId, name }} steps={stepsNow(r.row.steps, kept, match.id, r.playerId)} sentence={r.row.sentence} kept={kept} onOffAndOn={(w) => say(r.playerId, w)}/>}
                 {today && held && <p data-testid="hurt-held" style={p}>{heldWords(r.row.steps)}</p>}
                 <div style={row}>
-                  {!r.waiting && r.row && (nobody || !r.row.parentsTold) && <button type="button" className="os-state" style={main} data-testid="hurt-ring" onClick={() => setRinging({ id: r.playerId, name })}>Ring his parents</button>}
+                  {!adult && !r.waiting && r.row && (nobody || !r.row.parentsTold) && <button type="button" className="os-state" style={main} data-testid="hurt-ring" onClick={() => setRinging({ id: r.playerId, name })}>Ring his parents</button>}
                   {today && !aid && (r.backAt
                     ? <button type="button" className="os-state" style={btn} data-testid="hurt-off-again" onClick={() => say(r.playerId, "off")}>Off again</button>
                     : <button type="button" className="os-state" style={btn} data-testid="hurt-back-on" onClick={() => say(r.playerId, "back_on")}>He&apos;s back on</button>)}
@@ -222,5 +224,5 @@ function AidHere({ matchId }) {
   }, [matchId]);
   if (!rows.length) return null;
   return <p data-testid="first-aider-here" style={{ ...T.role.body, color: T.content.primary, margin: 0, overflowWrap: "anywhere" }}>
-    First-aider{rows.length > 1 ? "s" : ""}: <strong>{rows.map((r) => `${r.name}${r.wholeDay ? ", for all the school's matches that day" : ""}`).join("; ")}</strong></p>;
+    First-aider{rows.length > 1 ? "s" : ""}: <strong>{rows.map((r) => `${r.name}${r.wholeDay ? ", for all the school's matches that day" : ""}${r.adult ? `, a pupil, with ${r.adult}` : ""}`).join("; ")}</strong></p>;
 }

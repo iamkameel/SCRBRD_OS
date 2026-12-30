@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useId, useState } from "react";
-import { T, inkOn } from "../../design/tokens.js";
+import { T } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";
 
 /**
- * THE PAGE THE SAFEGUARDING OFFICER READS AND AGREES TO (docs/design/FIRST_AIDER.md §10, version 1), once a season, with
+ * THE PAGE THE SAFEGUARDING OFFICER READS AND AGREES TO (docs/design/FIRST_AIDER.md §10, version 2), once a season, with
  * the school's own sentence on a knock to the head: until she has, nobody at the school can be put on as first-aider.
  * She takes it back here, at once, and takes any first-aider off with one tap. Taken off by her he is off at the school for
  * the season, until she says here that he may be put on again.
  *
- * The words are version 1. A change to what a first-aider may do is a new page, a new number here and in the database
+ * The words are version 2: a pupil may be one, with an adult beside him (db/254). A change to what a first-aider may do is a new page, a new number here and in the database
  * (first_aid_page_version()), and a new yes.
  */
-const VERSION = 1;
+const VERSION = 2;
 const REFUSED = /** @type {Record<string, string>} */ ({
   sentence_required: "Write the school's rule in one sentence first, from 10 to 300 letters.",
   not_permitted: "Only the school's own safeguarding officer can answer this.",
@@ -48,7 +48,7 @@ export function FirstAidPageCard({ school }) {
 
   const p = { ...T.role.body, color: T.content.primary, margin: 0 };
   const btn = { minHeight: "44px", padding: `0 ${T.space.lg}`, background: "transparent", color: T.content.primary, border: `1px solid ${T.line.strong}`, borderRadius: T.radius.pill, cursor: "pointer", fontFamily: T.type.body, fontSize: "15px", fontWeight: 600 };
-  const main = { ...btn, border: "none", background: T.content.primary, color: inkOn(T.content.primary) };
+  const main = { ...btn, border: "none", background: T.light.action, color: T.light.actionInk };
   const row = { display: "flex", gap: T.space.sm, flexWrap: /** @type {const} */ ("wrap") };
   const list = { ...p, paddingLeft: "20px", display: "grid", gap: T.space.xs };
 
@@ -79,7 +79,9 @@ export function FirstAidPageCard({ school }) {
           {open === s.season && (
             <article data-testid="first-aid-page-words" style={{ display: "grid", gap: T.space.md, borderTop: `1px solid ${T.line.subtle}`, paddingTop: T.space.md }}>
               <h3 style={{ ...p, fontWeight: 700 }}>What you are agreeing to (version {VERSION})</h3>
-              <p style={p}>{"The director of sport or sports administrator may name an adult (a teacher, a parent, a hired volunteer) as first-aider for one match. You are told each time, and can take that person off, for the season, until you say otherwise. Nobody can be named without a first-aid certificate that the school has seen and that is valid on the day."}</p>
+              <p style={p}>{"The director of sport or sports administrator may name an adult (a teacher, a parent, a hired volunteer) as first-aider for one match, or for all of the school's matches on one day. You are told each time, and can take that person off, for the season, until you say otherwise. Nobody can be named without a first-aid certificate that the school has seen and that is valid on the day."}</p>
+              <p style={p}><strong>A pupil may be named too</strong>{", with a first-aid certificate of his own and his own sign-in agreed to by the school and a parent. If he is under eighteen, an adult of the school is named beside him, who is off the field, and is neither umpiring nor scoring. Without that adult he can't open the screen. His parents are told, and can say no. He never records himself, and isn't told whether another boy's parents have a message."}</p>
+              <p style={p}><strong>Where a side&apos;s coach is umpiring or scoring,</strong>{" the school names an adult to look after the side. That adult, and the one beside a pupil, record a boy who is hurt as his coach would, and are told of one with no name."}</p>
               <p style={{ ...p, fontWeight: 600 }}>From two hours before play to two hours after, on their own phone, they can:</p>
               <ul style={list}>
                 <li>see the names on both team sheets;</li>
@@ -109,7 +111,7 @@ export function FirstAidPageCard({ school }) {
           <h3 style={{ ...p, fontWeight: 600 }}>Down for a match</h3>
           {page.down.map((/** @type {any} */ d) => (
             <div key={d.id} data-testid="first-aid-page-down" style={{ display: "grid", gap: T.space.sm }}>
-              <p style={{ ...p, overflowWrap: "anywhere" }}><strong>{d.name}</strong>, {d.match}. Put on by {d.by}.</p>
+              <p style={{ ...p, overflowWrap: "anywhere" }}><strong>{d.name}</strong>, {d.match}. {d.pupil ? `A pupil${d.adult ? `, with ${d.adult} beside them` : ", with no adult beside them now"}. ` : ""}Put on by {d.by}.</p>
               <div style={row}><button type="button" className="os-state" style={btn} disabled={busy} aria-label={`Take ${d.name} off`} data-testid="first-aid-page-off" onClick={() => post(`/api/first-aiders/${d.id}/take-off`, {}, `${d.name} is off, and stays off until you say so. The school has been told.`)}>Take off</button></div>
             </div>
           ))}

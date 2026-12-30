@@ -4,6 +4,8 @@ import { T } from "../../design/tokens.js";
 /** His big buttons: 56px tall, one to a row. */
 export const bigBtn = () => ({ minHeight: "56px", width: "100%", padding: `${T.space.sm} ${T.space.lg}`, background: T.surface.base, color: T.content.primary, border: `2px solid ${T.line.strong}`, borderRadius: T.radius.md,
   cursor: "pointer", fontFamily: T.type.body, fontSize: "17px", fontWeight: 700, textAlign: /** @type {const} */ ("left"), boxSizing: /** @type {const} */ ("border-box") });
+/** The one that does it: the app's lime, as every main button is. */
+export const mainBtn = () => ({ ...bigBtn(), border: "2px solid transparent", background: T.light.action, color: T.light.actionInk, boxShadow: `inset 0 0 0 1px ${T.light.actionEdge}`, textAlign: /** @type {const} */ ("center") });
 
 /**
  * A page of its own over the app, on a phone at a ground (db/239, db/254): what is behind it is not reached, and each view

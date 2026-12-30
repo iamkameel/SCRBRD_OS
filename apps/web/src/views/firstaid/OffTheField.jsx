@@ -1,9 +1,9 @@
 import { lazy, Suspense, useState } from "react";
-import { T, inkOn } from "../../design/tokens.js";
+import { T } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";
 import { saClock } from "../../lib/saTime.js";
 import { hourWords } from "../../lib/firstAid.js";
-import { FullPage, bigBtn } from "./FullPage.jsx";
+import { FullPage, bigBtn, mainBtn as main } from "./FullPage.jsx";
 import { useAdults } from "../../lib/useAdults.js";
 
 const HurtOff = lazy(() => import("../cockpit/HurtOff.jsx"));
@@ -17,7 +17,6 @@ const HurtOff = lazy(() => import("../cockpit/HurtOff.jsx"));
  *   FamilyAid   a parent whose child is a first-aider: who is beside them, and "I'd rather not".
  */
 const p = () => ({ ...T.role.body, color: T.content.primary, margin: 0, overflowWrap: /** @type {const} */ ("anywhere") });
-const main = () => ({ ...bigBtn(), border: "2px solid transparent", background: T.content.primary, color: inkOn(T.content.primary), textAlign: /** @type {const} */ ("center") });
 const plain = () => ({ ...bigBtn(), textAlign: /** @type {const} */ ("center") });
 const card = () => ({ display: "grid", gap: T.space.md, marginBottom: T.space.lg, padding: T.space.lg, background: T.surface.raised, border: `2px solid ${T.line.strong}`, borderRadius: T.radius.lg });
 const h2 = () => ({ fontFamily: T.type.body, fontSize: "20px", fontWeight: 700, color: T.content.primary, margin: 0, overflowWrap: /** @type {const} */ ("anywhere") });
