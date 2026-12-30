@@ -3607,6 +3607,25 @@ export const READ_QUERIES = {
   },
 
   /**
+   * ONE BOY'S BATTING AGAINST PACE, MEDIUM AND SPIN (db/258), for his profile:
+   * the kind, his balls, his runs and the times it got him out. `matchups`
+   * cannot say it: a bowler of another school is nobody this reader may read,
+   * so his balls are in no row there. kinds_of_bowling() looks the kind up and
+   * names no bowler, school or match. It asks the reader itself; he is asked
+   * here too, so that nobody else's matches are gathered. The matches are the
+   * ones his innings are read from (kept_innings), as his career's are.
+   */
+  kinds_of_bowling: {
+    text: `select p.id as player_id, k.kind, k.balls, k.runs, k.times_out
+             from player p
+            cross join lateral kinds_of_bowling(p.id,
+              (select coalesce(array_agg(distinct i.match_id), '{}') from kept_innings i where i.player_id = $1 and i.bat)) k
+            where p.id = $1
+              and ${REACH_FAMILY_OR_STAFF}`,
+    params: q => [uuidParam(q, "playerId", true)],
+  },
+
+  /**
    * How much of the log a matchup can actually speak for.
    *
    * Most bowlers a school's batter faces are not SCRBRD players: a fixture
@@ -4933,6 +4952,8 @@ export const RESTRICTED_FIELDS = Object.freeze(/** @type {Record<string, string[
   innings_figures: [],
   // His fielding and keeping, a match a row: career_by_season's figures one grain finer.
   fielding_by_match: [],
+  // His batting by the kind of bowling: `career`'s own runs, to `career`'s own readers.
+  kinds_of_bowling: [],
   dismissal_breakdown: [],
   skills:   ["score"],
   users:    ["email"],

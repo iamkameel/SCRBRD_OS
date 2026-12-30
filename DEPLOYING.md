@@ -6429,6 +6429,23 @@ In this order:
 2. **The API,** whose `services/api/expected-migrations.json` lists 257.
 <!-- ── end db/257 ── -->
 
+<!-- ── db/258: kinds of bowling ── -->
+#### Kinds of bowling (db/258)
+
+`db/258_kinds_of_bowling.sql`. Not pasted yet. A boy's page draws his batting against pace, medium and spin. It was empty against another
+school, whose bowlers are nobody the reader may read. One new function answers the kind, the balls, the runs and the times out, and names
+no bowler, no school and no match.
+
+- **Who may ask is who reads that boy's career figures now:** himself, his family and the staff who may. Nobody new.
+- No table, column, capability or policy changes, and no existing function.
+- Its proof is db/99 §237.
+
+In this order:
+
+1. **Paste it after db/257, as the schema owner, as one transaction.** It can be pasted twice. The app that is live goes on working.
+2. **The API,** whose `services/api/expected-migrations.json` lists 258.
+<!-- ── end db/258 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

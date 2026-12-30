@@ -313,6 +313,28 @@ group("A. fielding_by_match (db/255): one boy in the field, under innings_by_sea
   ok("it leaves as no file, and is watched as innings_by_season is", NOT_EXPORTED.has("fielding_by_match") && Array.isArray(RESTRICTED_FIELDS.fielding_by_match));
 }
 
+group("A. kinds_of_bowling (db/258): one boy against pace, medium and spin, under career's own gate");
+{
+  const { REACH_FAMILY_OR_STAFF } = await import("./read-api.mjs");
+  const { readFileSync } = await import("node:fs");
+  const flatten = (/** @type {string} */ t) => t.replace(/--[^\n]*/g, "").replace(/\s+/g, " ").trim();
+  const flat = flatten(READ_QUERIES.kinds_of_bowling.text), gate = flatten(REACH_FAMILY_OR_STAFF);
+  ok("the gate is career's family and staff, and nobody more: no team-mate, no captain", flat.endsWith(`where p.id = $1 and ${gate}`) && !/reach_self|reach_captaincy/.test(flat));
+  ok("...of the one boy named, through the policed player table", /from player p cross join lateral kinds_of_bowling\(p\.id, /.test(flat));
+  ok("...in the matches this reader reads his innings of", /from kept_innings i where i\.player_id = \$1 and i\.bat/.test(flat));
+  ok("what leaves names no bowler, no school and no match", flat.startsWith("select p.id as player_id, k.kind, k.balls, k.runs, k.times_out from "));
+  const sql = readFileSync(new URL("../../../db/258_kinds_of_bowling.sql", import.meta.url), "utf8");
+  const inside = flatten((sql.split("reach_family_or_staff_258:begin */")[1] ?? "").split("/* reach_family_or_staff_258:end")[0]);
+  ok("db/258 asks the same inside, word for word", inside === gate, inside);
+  for (const [why, query] of /** @type {[string, Record<string, string>][]} */ ([["no boy", {}], ["not a uuid", { playerId: "x' or true --" }]])) {
+    const fp = fakePool({});
+    let status = 0;
+    try { await readResource(fp.pool, SECRET, bearer("uPupil"), "kinds_of_bowling", query); } catch (/** @type {any} */ e) { status = e.status; }
+    ok(`${why} is a 400, with nothing read`, status === 400 && fp.log.length === 0);
+  }
+  ok("it leaves as no file, and is watched as career is", NOT_EXPORTED.has("kinds_of_bowling") && Array.isArray(RESTRICTED_FIELDS.kinds_of_bowling));
+}
+
 group("A. side_season (GA-I23 slice 2, B1): a side's completed matches, team-level, under the fixture's own scope");
 {
   const t = READ_QUERIES.side_season.text;
