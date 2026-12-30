@@ -140,7 +140,7 @@ function PadScore({ team, total, wickets, overs, sub, state = null, batters = []
   const over = <Over marks={thisOver} toCome={toCome} last={lastOver} size="pad"/>;
   const batter = (b) => b && (
     <span key={b.name} data-testid="board-batter" data-on-strike={b.onStrike ? "true" : undefined} data-out={b.out || undefined} style={{ color: !b.out && (!marked || b.onStrike) ? B.figure : B.dim }}>
-      <StrikeBat on={!!b.onStrike} style={{ color: B.lime, marginRight: "3px" }}/>
+      <StrikeBat on={!!b.onStrike} style={{ color: B.lime, marginRight: 0 }}/>
       {b.onStrike && <span className="sr-only">on strike: </span>}
       {b.out && <span className="sr-only">out: </span>}
       <span style={words}>{b.name}</span> {fig(b.runs ?? 0, b.balls)}
