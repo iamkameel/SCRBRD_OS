@@ -198,7 +198,7 @@ try {
     const { card, row } = await look(page);
     ok(`${p}: suspended by the DSO, and since when, in Staff and in Accounts`, SINCE.test(card) && SINCE.test(row), `${card} // ${row}`);
     ok(`${p}: never why, and no door to it`, !WHY.test(card + row), (card + row).match(WHY)?.[0]);
-    await shot(page, `11-${p}-staff`, "staff-card"); await shot(page, `11-${p}-accounts`, "people-list");
+    if (p === "office") { await shot(page, "11-the-office-staff", "staff-card"); await shot(page, "12-the-office-accounts", "people-list"); }
   });
   await job("director", "finds somebody to score on Saturday", async (page) => {
     await shows("Saturday has no scorer", /Officials · No scorer on record/);
@@ -211,13 +211,8 @@ try {
     ok("director: nobody is down to score", !/Ruan Botha/.test(listed.split("Who")[0]), listed);
     await choose("match-officials-duty", { label: "Scorer" }); await afterReads(page, 400);
     const options = await tid(page, "match-officials-who").evaluate((e) => [...e.options].map((o) => ({ label: o.label, value: o.value })));
-    const him = options.find((o) => /Ruan Botha/.test(o.label)), other = options.find((o) => /Wessels/.test(o.label));
-    if (him) {
-      onPurpose.push(/^director: 409 POST .*officials\/add/);
-      await tid(page, "match-officials-who").selectOption(him.value); await tap("#match-officials-add");
-      await shows("he can't be given it at present, and that is all that is said", /This person can't be given work at this school at present\./);
-      await shot(page, "12-not-at-present");
-    }
+    ok("director: he is not offered", !options.some((o) => /Ruan Botha/.test(o.label)), JSON.stringify(options));
+    const other = options.find((o) => /Wessels/.test(o.label));
     await tid(page, "match-officials-who").selectOption(other?.value); await tap("#match-officials-add");
     ok("director: somebody else is down to score", await until(async () => (await q(`select count(*)::int n from match_official where match_id = $1 and duty = 'scorer' and person_name ~ 'Wessels'`, [NEXT]))[0].n === 1), await text(page));
     await shot(page, "13-somebody-else");

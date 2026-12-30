@@ -92,9 +92,9 @@ function Stopped({ s, stop, school, still, onLifted }) {
       {open && <>
         <div>
           <label htmlFor={`sg-lift-${stop.id}`} style={s.fieldLabel}>Why you are lifting it</label>
-          <div style={{ ...s.meta, marginBottom: T.space.xs }}>Kept with your record. Nobody else reads it.</div>
+          <div style={{ ...s.meta, marginBottom: T.space.xs }}>Kept with the concern, for the DSO alone.</div>
           <textarea id={`sg-lift-${stop.id}`} rows={3} maxLength={2000} style={{ ...s.field, resize: "vertical" }} value={note} data-testid="sg-lift-note"
-            onChange={(e) => setNote(e.target.value)}/>
+            onChange={(e) => { setNote(e.target.value); setSaid(null); }}/>
         </div>
         <p style={s.small}>Once lifted, everything {stop.name} held at {school} counts again. Matches and trips given to somebody else meanwhile stay with them.</p>
         <Said s={s} said={said}/>
