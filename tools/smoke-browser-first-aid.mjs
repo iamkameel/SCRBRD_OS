@@ -126,7 +126,7 @@ async function floors(page, id, what, tap = 44) {
   const bad = await page.evaluate(([sel, min]) => {
     const out = [], box = document.querySelector(`[data-testid="${sel}"]`);
     if (!box) return ["not drawn"];
-    for (const el of box.querySelectorAll("button, select, textarea, input:not([type=checkbox])")) { const r = el.getBoundingClientRect(); if (r.height && r.height < min - 0.01) out.push(`${el.innerText || el.tagName} ${Math.round(r.height)}px`); }
+    for (const el of box.querySelectorAll("button, select, textarea, input:not([type=checkbox], [type=radio]), label:has(input[type=radio])")) { const r = el.getBoundingClientRect(); if (r.height && r.height < min - 0.01) out.push(`${el.innerText || el.tagName} ${Math.round(r.height)}px`); }
     for (const el of box.querySelectorAll("*")) if (!el.children.length && el.textContent.trim() && parseFloat(getComputedStyle(el).fontSize) < 12) out.push(`small: ${el.textContent.trim().slice(0, 24)}`);
     for (const el of box.querySelectorAll("*")) if (el.getBoundingClientRect().right > innerWidth + 1) out.push(`past the edge: ${el.textContent.trim().slice(0, 30)}`);
     if (document.documentElement.scrollWidth > innerWidth || box.scrollWidth > box.clientWidth + 1) out.push("scrolls sideways");
@@ -472,7 +472,7 @@ try {
   await q(`delete from match_first_aider`);
   await q(`update match set starts_at = starts_at + interval '30 days' where id <> $1 and $2 in (school_id, away_school_id) and sa_date(starts_at) = sa_today()`, [M, HIL]);
   const mk = async (team, opponent, inMinutes, status) => (await q(`insert into match (school_id, team_code, opponent, starts_at, format, overs, status, ground_id)
-    select $1, $2, $3, now() + make_interval(mins => $4::int), 'T20', 20, $5::text::text, $6) returning id`, [HIL, team, opponent, inMinutes, status, (await q(`insert into ground (school_id, name) values ($1, $2) returning id`, [HIL, `Invented Field ${team}`]))[0].id]))[0].id;
+    select $1, $2, $3, now() + make_interval(mins => $4::int), 'T20', 20, $5::text, $6 returning id`, [HIL, team, opponent, inMinutes, status, (await q(`insert into ground (school_id, name) values ($1, $2) returning id`, [HIL, `Invented Field ${team}`]))[0].id]))[0].id;
   const [{ night }] = await q(`select extract(hour from now() at time zone 'Africa/Johannesburg') >= 22 or extract(hour from now() at time zone 'Africa/Johannesburg') < 1 as night`);
   if (!night) {
     const playing = await mk("U15A", "Invented Visitors U15A", -20, "live"); await mk("U14A", "Invented Visitors U14A", 60, "scheduled");
@@ -491,7 +491,7 @@ try {
     await tid(f.page, "first-aid-day-match").first().click(); await afterReads(f.page, 600);
     ok("a tap opens that match", /U15A/.test(await f.page.locator('[role="dialog"], #fa-title').first().innerText().catch(() => "")) || /U15A/.test(await f.page.locator("body").innerText()));
     ok("...said once for the day", (await q(`select count(distinct day_id)::int n from match_first_aider where match_id = $1`, [playing]))[0].n === 1);
-    await shot(f.page, "8-day-opened", null, true);
+    await shot(f.page, "8-day-opened", "first-aid-screen", true);
     await leave(f, "the day's first-aider");
   }
 } catch (e) {
