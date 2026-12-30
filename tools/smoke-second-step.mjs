@@ -164,6 +164,8 @@ try {
   const share = await api(`/api/safeguarding/concerns/${CONCERN}/shares`, { method: "POST", token: token.dso, body: {
     withPersonId: id[ROLES.directorofsport], what: ["summary"], openUntil: new Date(Date.now() + 86400000).toISOString(), reason: "An invented reason, for this walk alone" } });
   ok("...and shared", share.status === 200, share.text);
+  // Somebody the officer has stopped (db/251), so that her list of them has a row to keep shut.
+  await q(`insert into safeguarding_suspension (person_id, school_id, held_at, set_by, notice_id) select u.id, $1, $1, $2, gen_random_uuid() from app_user u where u.email = 'watcher@example.invalid'`, [HIL, id[ROLES.dso]]);
   const [{ id: MATCH }] = await q(`select id from match order by id limit 1`);
   // Hilton organises the competition, the league's administrator runs it, and the matter is filed at a match in it.
   await q(`update role_assignment set active = false where person_id = $1`, [id[ROLES.competitionadmin]]);
