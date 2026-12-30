@@ -458,76 +458,106 @@ BEGIN
 END $$;
 
 -- ── 4 · When his page opens ────────────────────────────────────────
-CREATE OR REPLACE FUNCTION pupil_page_opened_told()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-BEGIN
-  -- Every parent linked to him who has agreed the terms, the one who said yes among them. Neither his name nor the whole address.
-  INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body, required_capability, is_public, subject_kind, subject_id, recipient_id, subject_person_id)
-  SELECT NEW.school_id, NULL, 'school', 'system', 'medium', 'Your child''s own page has opened',
-         'It opened today for the account ' || pupil_claim_address(NEW.user_id) || '. If that is not your child, open Family and tap "Not him": it shuts at once.',
-         'news.read', false, 'system', NEW.id, g, NEW.player_id
-    FROM unnest(player_leave_guardians(NEW.player_id)) g
-   WHERE g <> NEW.user_id AND NOT person_is_pupil(g) AND EXISTS (SELECT 1 FROM ask_parents(g) a WHERE a.player_id = NEW.player_id AND a.agreed);
-  RETURN NULL;
-END $$;
-
 CREATE OR REPLACE FUNCTION pupil_claim_address(p_user uuid)
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   SELECT sign_in_part(coalesce((SELECT i.email_at_link FROM auth_identity i WHERE i.user_id = p_user AND i.revoked_at IS NULL AND i.email_at_link IS NOT NULL ORDER BY i.linked_at, i.id LIMIT 1),
                                (SELECT u.email FROM app_user u WHERE u.id = p_user)))
 $$;
 
+CREATE OR REPLACE FUNCTION pupil_page_opened_told()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE v_user uuid; v_school uuid;
+BEGIN
+  -- His request opened; or the office enrolled him, with no request, and his own record opened to that account.
+  IF TG_TABLE_NAME = 'pupil_claim' THEN v_user := NEW.user_id; v_school := NEW.school_id;
+  ELSE
+    SELECT a.person_id, a.school_id INTO v_user, v_school FROM role_assignment a WHERE a.id = NEW.assignment_id AND a.active;
+    IF app_user_id() IS NULL OR v_user IS NULL OR EXISTS (SELECT 1 FROM pupil_claim c WHERE c.user_id = v_user) THEN RETURN NULL; END IF;
+  END IF;
+  IF adult_by(NEW.player_id, sa_today()) THEN RETURN NULL; END IF;
+  -- Every parent linked to him who has agreed the terms, the one who said yes among them. Neither his name nor the whole address.
+  INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body, required_capability, is_public, subject_kind, subject_id, recipient_id, subject_person_id)
+  SELECT v_school, NULL, 'school', 'system', 'medium', 'Your child''s own page has opened',
+         'It opened today for the account ' || pupil_claim_address(v_user) || '. If that is not your child, open Family and tap "Not him": it shuts at once.',
+         'news.read', false, 'system', NEW.id, g, NEW.player_id
+    FROM unnest(player_leave_guardians(NEW.player_id)) g
+   WHERE g <> v_user AND NOT person_is_pupil(g) AND EXISTS (SELECT 1 FROM ask_parents(g) a WHERE a.player_id = NEW.player_id AND a.agreed);
+  RETURN NULL;
+END $$;
+
 DROP TRIGGER IF EXISTS pupil_page_opened_told ON pupil_claim;
 CREATE TRIGGER pupil_page_opened_told AFTER UPDATE OF state ON pupil_claim
   FOR EACH ROW WHEN (NEW.state = 'open' AND OLD.state <> 'open' AND NEW.player_id IS NOT NULL) EXECUTE FUNCTION pupil_page_opened_told();
+DROP TRIGGER IF EXISTS pupil_page_opened_told ON assignment_subject;
+CREATE TRIGGER pupil_page_opened_told AFTER INSERT ON assignment_subject
+  FOR EACH ROW WHEN (NEW.relationship = 'self' AND NEW.verification_state = 'verified' AND NEW.consent_state = 'granted') EXECUTE FUNCTION pupil_page_opened_told();
+DROP TRIGGER IF EXISTS pupil_page_opened_told_later ON assignment_subject;
+CREATE TRIGGER pupil_page_opened_told_later AFTER UPDATE OF consent_state ON assignment_subject
+  FOR EACH ROW WHEN (NEW.relationship = 'self' AND NEW.verification_state = 'verified' AND NEW.consent_state = 'granted' AND OLD.consent_state <> 'granted') EXECUTE FUNCTION pupil_page_opened_told();
+
+CREATE OR REPLACE FUNCTION pupil_pages_opened(p_person uuid)
+RETURNS TABLE (id uuid, user_id uuid, player_id uuid, school_id uuid, opened_at timestamptz) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  -- Her own child's page, opened in the last 30 days: by his request, or by the office with no request, where she was told of it.
+  WITH a AS MATERIALIZED (SELECT DISTINCT x.player_id FROM ask_parents(p_person) x WHERE p_person IS NOT NULL AND x.agreed AND NOT adult_by(x.player_id, sa_today()))
+  SELECT o.* FROM (
+    SELECT c.id, c.user_id, c.player_id, c.school_id, c.opened_at FROM a JOIN pupil_claim c ON c.player_id = a.player_id AND c.state = 'open'
+    UNION ALL
+    SELECT g.id, r.person_id, g.player_id, r.school_id, t.published_at FROM a JOIN assignment_subject g ON g.player_id = a.player_id AND g.relationship = 'self' AND g.verification_state = 'verified'
+      JOIN role_assignment r ON r.id = g.assignment_id AND r.active
+      JOIN LATERAL (SELECT max(n.published_at) AS published_at FROM notification n WHERE n.recipient_id = p_person AND n.subject_id = g.id AND n.title = 'Your child''s own page has opened') t ON t.published_at IS NOT NULL
+     WHERE NOT EXISTS (SELECT 1 FROM pupil_claim c WHERE c.user_id = r.person_id)) o
+   WHERE sa_date(o.opened_at) > sa_today() - 30 AND o.user_id <> p_person AND lift_cuts_ok(o.school_id) AND pupil_signin_is_pupils(o.user_id) AND NOT pupil_signin_child_account(p_person)
+$$;
 
 CREATE OR REPLACE FUNCTION pupil_signins_opened()
 RETURNS TABLE (claim_id uuid, player_id uuid, player_name text, address text, opened_on date, until date) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  -- Her own child's page, opened in the last 30 days, and which account it opened for.
-  SELECT c.id, p.id, p.full_name, pupil_claim_address(c.user_id), sa_date(c.opened_at), sa_date(c.opened_at) + 30
-    FROM ask_parents(app_user_id()) a JOIN pupil_claim c ON c.player_id = a.player_id AND c.state = 'open' AND sa_date(c.opened_at) > sa_today() - 30
-    JOIN player p ON p.id = c.player_id
-   WHERE app_user_id() IS NOT NULL AND NOT app_pad_scoped() AND a.agreed AND c.user_id <> app_user_id()
-     AND NOT pupil_signin_child_account(app_user_id()) AND lift_cuts_ok(c.school_id) AND pupil_signin_is_pupils(c.user_id)
-   ORDER BY c.opened_at DESC, c.id
+  -- Which account it opened for, masked.
+  SELECT o.id, p.id, p.full_name, pupil_claim_address(o.user_id), sa_date(o.opened_at), sa_date(o.opened_at) + 30
+    FROM pupil_pages_opened(app_user_id()) o JOIN player p ON p.id = o.player_id
+   WHERE NOT app_pad_scoped()
+   ORDER BY o.opened_at DESC, o.id
 $$;
 
 CREATE OR REPLACE FUNCTION pupil_claim_family_not_him(p_claim uuid)
 RETURNS TABLE (ok boolean, reason text) LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-DECLARE v_me uuid := app_user_id(); v_user uuid; v_boy uuid; c pupil_claim%ROWTYPE; v_id uuid; v_open boolean;
+DECLARE v_me uuid := app_user_id(); v_user uuid; v_boy uuid; v_school uuid; v_since timestamptz; c pupil_claim%ROWTYPE; o record; v_id uuid; v_open boolean;
 BEGIN
   IF v_me IS NULL OR app_pad_scoped() THEN RETURN QUERY SELECT false, 'not_signed_in'::text; RETURN; END IF;
   SELECT x.user_id, coalesce(x.player_id, x.match_id) INTO v_user, v_boy FROM pupil_claim x WHERE x.id = p_claim;
+  IF NOT FOUND THEN SELECT x.user_id, x.player_id INTO v_user, v_boy FROM pupil_pages_opened(v_me) x WHERE x.id = p_claim; END IF;
   IF v_boy IS NOT NULL THEN PERFORM pg_advisory_xact_lock(hashtextextended('pupil_signin:' || v_boy::text, 164)); END IF;
   IF v_user IS NOT NULL THEN PERFORM pg_advisory_xact_lock(hashtextextended('pupil_claim:' || v_user::text, 163)); END IF;
   SELECT * INTO c FROM pupil_claim x WHERE x.id = p_claim FOR UPDATE;
-  v_open := EXISTS (SELECT 1 FROM pupil_signins_opened() o WHERE o.claim_id = p_claim);
+  SELECT * INTO o FROM pupil_pages_opened(v_me) x WHERE x.id = p_claim;
+  v_open := FOUND;
   -- One answer for whatever is not hers to answer, a request that is not there among them.
   IF NOT v_open AND NOT EXISTS (SELECT 1 FROM pupil_signins_asked(v_me) a WHERE a.claim_id = p_claim AND a.player_id = v_boy) THEN
     RETURN QUERY SELECT false, 'not_permitted'::text; RETURN;
   END IF;
+  v_school := CASE WHEN v_open THEN o.school_id ELSE c.school_id END;
+  v_since := coalesce(c.last_claim_at, o.opened_at);
   IF v_open THEN
     -- As the office takes one back (db/169): his links to the boy on that account, then its pupil roles there.
     UPDATE assignment_subject g SET verification_state = 'revoked', valid_until = greatest(sa_today(), g.valid_from)
       FROM role_assignment a
-     WHERE a.id = g.assignment_id AND a.person_id = c.user_id AND a.school_id = c.school_id AND g.relationship = 'self' AND g.player_id = c.player_id AND g.verification_state IN ('pending', 'verified');
-    UPDATE role_assignment a SET active = false WHERE a.person_id = c.user_id AND a.school_id = c.school_id AND a.active AND a.role IN ('player', 'selfaccess');
-    UPDATE app_user SET player_id = NULL WHERE id = c.user_id AND player_id = c.player_id;
-    PERFORM family_register_notice(c.school_id, 'A pupil''s page was shut by his family',
-      format('A parent or guardian of %s says the account that opened his own page is not his. It was shut at once. Which account it was is under Pupil claims. Ring the family today.', family_register_child_words(c.player_id)));
+     WHERE a.id = g.assignment_id AND a.person_id = v_user AND a.school_id = v_school AND g.relationship = 'self' AND g.player_id = v_boy AND g.verification_state IN ('pending', 'verified');
+    UPDATE role_assignment a SET active = false WHERE a.person_id = v_user AND a.school_id = v_school AND a.active AND a.role IN ('player', 'selfaccess');
+    UPDATE app_user SET player_id = NULL WHERE id = v_user AND player_id = v_boy;
+    PERFORM family_register_notice(v_school, 'A pupil''s page was shut by his family',
+      format('A parent or guardian of %s says the account that opened his own page is not his. It was shut at once. Ring the family today, and see him and his phone before you let an account in for him again.', family_register_child_words(v_boy)));
   END IF;
   -- Every yes to this request goes with it; one given before he asked still says only that she expects him.
   INSERT INTO pupil_signin_consent (player_id, answer, how, given_by, given_by_name, since)
-  VALUES (v_boy, 'no', 'not_him', v_me, (SELECT left(u.name, 200) FROM app_user u WHERE u.id = v_me), c.last_claim_at)
+  VALUES (v_boy, 'no', 'not_him', v_me, (SELECT left(u.name, 200) FROM app_user u WHERE u.id = v_me), v_since)
   RETURNING id INTO v_id;
   UPDATE pupil_claim SET state = 'declined', decided_at = now(), decided_by = v_me WHERE id = c.id;
-  PERFORM pupil_claim_wait_put(c.user_id, 'not_him');
-  PERFORM declined_claim_notice(c.school_id, CASE WHEN v_open THEN 'A pupil''s own page was shut by his family' ELSE 'A pupil account was turned away' END,
+  PERFORM pupil_claim_wait_put(v_user, 'not_him');
+  PERFORM declined_claim_notice(v_school, CASE WHEN v_open THEN 'A pupil''s own page was shut by his family' ELSE 'A pupil account was turned away' END,
     'An account saying it belongs to a pupil at your school was found not to be his, and was ' || CASE WHEN v_open THEN 'shut' ELSE 'turned away' END || ' by his family on '
-      || to_char(sa_today(), 'FMDD FMMonth YYYY') || CASE WHEN v_open THEN '. His own page had opened to it on ' || to_char(sa_date(c.opened_at), 'FMDD FMMonth YYYY') ELSE '. Nothing had opened to it' END
+      || to_char(sa_today(), 'FMDD FMMonth YYYY') || CASE WHEN v_open THEN '. His own page had opened to it on ' || to_char(sa_date(o.opened_at), 'FMDD FMMonth YYYY') ELSE '. Nothing had opened to it' END
       || '. The office can tell you which account it was. If anything about it concerns you, raise a concern.');
-  PERFORM pupil_claim_log('pupil_claim.not_him', c.school_id, ARRAY[c.id, v_id]);
-  PERFORM pupil_claims_settle(c.school_id);
+  PERFORM pupil_claim_log('pupil_claim.not_him', v_school, ARRAY[p_claim, v_id]);
+  PERFORM pupil_claims_settle(v_school);
   RETURN QUERY SELECT true, NULL::text;
 END $$;
 
@@ -1039,7 +1069,7 @@ DECLARE
     'pupil_words_same(text,text)', 'pupil_claim_whole()', 'pupil_claim_tries(uuid,text,uuid)', 'pupil_claim_went(uuid,text,text)', 'pupil_claim_addresses(uuid)', 'pupil_claim_waits(uuid,text)',
     'pupil_claim_wait_put(uuid,text)', 'pupil_claim_her_yes(uuid,uuid)', 'pupil_claim_school_said(uuid)', 'pupil_claim_back(uuid)', 'pupil_claim_coach_gone()', 'pupil_claim_rival(uuid,uuid)',
     'pupil_claim_yes_counts(uuid)', 'pupil_claim_school_next(uuid)', 'pupil_claim_words_out(uuid)', 'pupil_claim_office_next(uuid)', 'pupil_claims_settle(uuid)', 'pupil_office_first(uuid)',
-    'pupil_signins_asked(uuid)', 'pupil_page_opened_told()', 'pupil_claim_address(uuid)', 'guardian_needs_second(uuid,uuid)', 'guardian_link_seconds(uuid)', 'guardian_link_waits(uuid)',
+    'pupil_signins_asked(uuid)', 'pupil_page_opened_told()', 'pupil_pages_opened(uuid)', 'pupil_claim_address(uuid)', 'guardian_needs_second(uuid,uuid)', 'guardian_link_seconds(uuid)', 'guardian_link_waits(uuid)',
     'guardian_links_by_hand(uuid,uuid)', 'ask_signin_him()', 'ask_link_second(uuid)', 'ask_add_school()'];
 BEGIN
   FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP

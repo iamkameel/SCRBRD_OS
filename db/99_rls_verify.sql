@@ -78989,6 +78989,23 @@ $m130$;
     SELECT coalesce(x.reason, '-') INTO got FROM enrol_person('v252.plain@example.invalid', 'V252 plain', 'guardian', SCH, NULL, (b->>'Own')::uuid) x;
     PERFORM _assert(got = '-', format('§231 (second): the control: a parent who does not work there waits: %s', got));
 
+    -- (enrolled): the office opens his account itself, with no request: she is told the same, and may shut it the same.
+    b := b || jsonb_build_object('Enrol', gen_random_uuid());
+    PERFORM _v216_do(format('INSERT INTO player (id, school_id, full_name, team_code, born) VALUES (%L, %L, ''Verify Enrol Poster'', ''U14A'', %L)', b->>'Enrol', SCH, BORN));
+    PERFORM _v216_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at) VALUES (%L, %L, ''parent'', ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now())', a2, b->>'Enrol', z->>'office'));
+    PERFORM _as((z->>'office')::uuid);
+    SELECT x.user_id INTO q FROM enrol_person('v252.enrolled@example.invalid', 'V252 enrolled', 'player', SCH, 'U14A', (b->>'Enrol')::uuid) x;
+    PERFORM _as((z->>'mum')::uuid);
+    PERFORM _assert(q IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pupil_signins_opened() o WHERE o.player_id = (b->>'Enrol')::uuid), '§231 (enrolled): she is told of a page that is shut');
+    PERFORM pupil_signin_consent_set((b->>'Enrol')::uuid, true);
+    SELECT o.claim_id INTO a FROM pupil_signins_opened() o WHERE o.player_id = (b->>'Enrol')::uuid AND o.address = 'v...@example.invalid';
+    PERFORM _assert(a IS NOT NULL AND _v169_open(q), '§231 (enrolled): it opened, and she has no card of it');
+    PERFORM _as((z->>'dad')::uuid);
+    PERFORM _assert((SELECT x.reason FROM pupil_claim_family_not_him(a) x) = 'not_permitted', '§231 (enrolled): another boy''s father shuts it');
+    PERFORM _as((z->>'mum')::uuid);
+    SELECT x.ok::text INTO got FROM pupil_claim_family_not_him(a) x;
+    PERFORM _assert(got = 'true' AND _v212_sql(format('SELECT count(*) FROM role_assignment r WHERE r.person_id = %L AND r.active', q)) = '0', format('§231 (enrolled): "Not him" left it open: %s', got));
+
     PERFORM _v216_do(format('CREATE TEMP TABLE _v252_n ON COMMIT DROP AS SELECT t.* FROM notification t WHERE t.school_id = %L AND t.kind = ''safeguarding''', SCH));
     PERFORM _v216_do('GRANT SELECT ON _v252_n TO PUBLIC');
     PERFORM _assert((SELECT count(*) >= 3 AND bool_and(t.body !~ 'V252|v252|Verify') FROM _v252_n t), '§231 (slot): the officers were not told, or were told a name');
