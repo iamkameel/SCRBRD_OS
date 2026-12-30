@@ -14,8 +14,8 @@
 --   Retired, or his email moved          the role ends
 --   The role ended                       off the matches still to come, and retired
 -- An umpire who is stopped (db/251) is given nothing then, and what he is owed when it is lifted.
---   SEES: fixtures, live scores and scorecards. team.read leaves the role: training sessions, a
--- side's own posts, its drills, its kit and its caps are nothing a match needs.
+--   SEES: fixtures, live scores and scorecards, and notices sent to him. team.read leaves the role: training sessions, a
+-- side's own posts and notices, its drills, its kit and its caps are nothing a match needs.
 --   ACTS (officiating.report, discipline.write) only at a match he is on, from when he is put on
 -- it until its result is official: umpire_acts(), asked by the decision functions themselves. The
 -- pen goes with the scorer's duty, as ever, and the umpire's yes to a result with the umpire's.
@@ -157,6 +157,25 @@ CREATE OR REPLACE TRIGGER umpire_stop_lifted AFTER UPDATE OF lifted_at ON safegu
 
 -- Nothing a match needs. packages/policy roles.mjs, and WITHDRAWN_SINCE_01.
 DELETE FROM role_capability WHERE role = 'official' AND capability = 'team.read';
+
+/**
+ * db/123's question of a side's notice. A side's own news, and what happens to it (news.read, fixture.read), is for
+ * whoever reads the side (team.read) or every side's news (news.team.read), and a match's for whoever keeps its ground
+ * too. One about a child is asked of that child. Whoever a notice names reads it. It is what db/110 asks of a side's posts.
+ */
+CREATE OR REPLACE FUNCTION notice_follows_side(p_cap text, p_school uuid, p_team text, p_kind text, p_subject_kind text, p_subject uuid, p_child uuid, p_recipient uuid, p_at timestamptz)
+RETURNS boolean AS $$
+  SELECT p_team IS NULL OR p_recipient IS NOT NULL
+      OR p_kind = 'safeguarding'
+      OR (p_kind = 'notice' AND p_subject_kind = 'news' AND p_subject IS NOT NULL)     -- its post is asked
+      OR CASE WHEN p_child IS NOT NULL THEN q.cap = p_cap OR app_can(q.cap, p_school, p_team, p_child, '00000000-0000-0000-0000-000000000000'::uuid)
+              -- the side on the notice's day; and a match's, to that end of the match and its sheet
+              ELSE side_reach_on(q.cap, p_school, p_team, '00000000-0000-0000-0000-000000000000'::uuid, sa_date(p_at))
+                   OR (p_subject_kind = 'match' AND p_subject IS NOT NULL AND fixture_end_reach(q.cap, p_subject, p_school, p_team)) END
+      OR (q.cap <> p_cap AND (app_can('news.team.read', p_school, '*', 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+                              OR (p_subject_kind = 'match' AND p_child IS NULL AND app_can('facility.read', p_school, p_team, '00000000-0000-0000-0000-000000000000'::uuid, '00000000-0000-0000-0000-000000000000'::uuid))))
+    FROM (SELECT CASE WHEN p_cap IN ('news.read', 'fixture.read') THEN 'team.read' ELSE p_cap END AS cap) q
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 DO $acts$
 DECLARE
@@ -594,7 +613,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 
 /** Who of them is down to umpire or score then, where every one of them is: the side has nobody off the field. */
 CREATE OR REPLACE FUNCTION side_left(p_school uuid, p_team text, p_match uuid) RETURNS uuid[] AS $$
-  SELECT CASE WHEN p_team IS NULL OR EXISTS (SELECT 1 FROM unnest(s.who) x WHERE NOT match_person_out(x, p_match)) THEN '{}' ELSE s.who END FROM (SELECT side_people(p_school, p_team, p_match) AS who) s
+  SELECT CASE WHEN p_team IS NULL OR EXISTS (SELECT 1 FROM unnest(s.who) x WHERE NOT match_person_out(x, p_match)) THEN '{}' ELSE s.who END FROM (SELECT side_people(p_school, p_team, p_match) AS who OFFSET 0) s
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 /** Is it answered: somebody named who still may, or somebody not on SCRBRD? */
@@ -617,11 +636,13 @@ CREATE OR REPLACE FUNCTION side_adults_owed(p_at timestamptz) RETURNS TABLE (kin
      WHERE m.status = 'scheduled' AND m.promoted_from IS NULL AND m.starts_at > p_at AND m.starts_at < (sa_date(p_at) + 4)::timestamp AT TIME ZONE 'Africa/Johannesburg'),
   busy AS MATERIALIZED (SELECT DISTINCT coalesce(o.person_id, k.person_id) AS id FROM match m JOIN match_official o ON o.match_id = m.id AND NOT o.withdrawn LEFT JOIN school_official k ON k.id = o.school_official_id
      WHERE m.starts_at > p_at - interval '5 days' AND m.starts_at < (sa_date(p_at) + 4)::timestamp AT TIME ZONE 'Africa/Johannesburg' AND m.status IN ('scheduled', 'live')),
-  sides AS (SELECT DISTINCT fx.id, e.school, e.team, fx.on_day FROM fx CROSS JOIN LATERAL (VALUES (fx.school_id, fx.team_code), (fx.away_school_id, fx.away_team_code)) e(school, team)
+  -- Each step kept: folded into one, the planner asks who runs a side again for every row.
+  sides AS MATERIALIZED (SELECT DISTINCT fx.id, e.school, e.team, fx.on_day FROM fx CROSS JOIN LATERAL (VALUES (fx.school_id, fx.team_code), (fx.away_school_id, fx.away_team_code)) e(school, team)
      JOIN role_assignment a ON a.school_id = e.school AND (a.team_code = e.team OR a.team_code IS NULL) AND a.active AND a.role IN ('coach', 'assistantcoach', 'teammanager') JOIN busy b ON b.id = a.person_id
-     WHERE e.school IS NOT NULL AND e.team IS NOT NULL)
-  SELECT 'side', s.id, s.school, s.team, NULL::uuid, w.who, s.on_day FROM sides s JOIN school c ON c.id = s.school AND c.archived_at IS NULL CROSS JOIN LATERAL (SELECT side_left(s.school, s.team, s.id) AS who) w
-   WHERE cardinality(w.who) > 0 AND NOT side_adult_stands(s.school, s.team, s.id)
+     WHERE e.school IS NOT NULL AND e.team IS NOT NULL),
+  alone AS MATERIALIZED (SELECT s.*, side_left(s.school, s.team, s.id) AS who FROM sides s)
+  SELECT 'side', s.id, s.school, s.team, NULL::uuid, s.who, s.on_day FROM alone s JOIN school c ON c.id = s.school AND c.archived_at IS NULL
+   WHERE cardinality(s.who) > 0 AND NOT side_adult_stands(s.school, s.team, s.id)
   UNION ALL
   SELECT 'beside', fx.id, l.school_id, NULL, l.id, '{}', fx.on_day FROM fx JOIN match_first_aider l ON l.match_id = fx.id AND l.taken_off_at IS NULL AND l.for_day = fx.on_day AND l.person_id IS NOT NULL
    WHERE first_aider_alone(l.id) AND first_aid_leads(l.id)
@@ -823,6 +844,8 @@ BEGIN
      'AND first_aider_certified(l.id) AND NOT first_aider_alone(l.id) AND NOT first_aider_barred('),
     ('my_first_aid()', 'WHEN h.opens > now() THEN ''before''',
      'WHEN first_aider_alone(l.id) THEN ''alone'' WHEN h.opens > now() THEN ''before'''),
+    ('my_first_aid()', 'l.taken_off_at > now() - interval ''12 hours'')',
+     'l.taken_off_at > now() - interval ''12 hours'' AND NOT EXISTS (SELECT 1 FROM match_first_aider y WHERE y.match_id = l.match_id AND y.person_id = l.person_id AND y.taken_off_at IS NULL))'),
     ('first_aid_watch_for(uuid,uuid)', 'WHEN NOT first_aider_certified(l.id) THEN l.full_name',
      'WHEN first_aider_alone(l.id) THEN l.full_name || '' is a pupil, and no adult is down beside him now.''
       WHEN NOT first_aider_certified(l.id) THEN l.full_name'),
