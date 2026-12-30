@@ -20,7 +20,8 @@ const WHO = [
   ["dso@example.invalid", "Safeguarding", "the officer"],
 ];
 
-const text = { fontFamily: "'DM Sans',sans-serif", fontSize: "13px", lineHeight: 1.5, color: T.content.secondary, margin: 0 };
+// Read when drawn, never at import: the theme may change.
+const textStyle = () => ({ fontFamily: "'DM Sans',sans-serif", fontSize: "13px", lineHeight: 1.5, color: T.content.secondary, margin: 0 });
 const big = { width: "100%", minHeight: "48px", padding: "12px 16px", borderRadius: "999px", cursor: "pointer", fontFamily: "'Syne',sans-serif", fontSize: "14px", fontWeight: 700 };
 
 export function DemoStart({ onPick }) {
@@ -30,6 +31,7 @@ export function DemoStart({ onPick }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => { api("/api/demo/match").then(setState).catch(() => setState(null)); }, []);
   if (!state?.available) return null;
+  const text = textStyle();
   const match = state.match;
   const link = match ? `${window.location.origin}${match.publicPath}` : "";
 
@@ -70,7 +72,7 @@ export function DemoStart({ onPick }) {
       </>}
 
       {match && <>
-        <ul data-testid="demo-who" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(132px,1fr))", gap: "8px" }}>
+        <ul data-testid="demo-who" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(116px,1fr))", gap: "8px" }}>
           {WHO.map(([email, label, note]) => (
             <li key={email} style={{ minWidth: 0 }}>
               <button type="button" data-testid={`demo-as-${email.split("@")[0]}`} className="pressBtn" onClick={() => onPick(email)}

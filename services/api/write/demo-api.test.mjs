@@ -4,13 +4,15 @@
 import { demoRoutes } from "./demo-api.mjs";
 
 let pass = 0, fail = 0;
-const ok = (name, cond, extra) => { if (cond) pass += 1; else { fail += 1; console.error("FAIL", name, extra ?? ""); } };
+const ok = (/** @type {string} */ name, /** @type {unknown} */ cond, /** @type {unknown} */ extra = "") => { if (cond) pass += 1; else { fail += 1; console.error("FAIL", name, extra ?? ""); } };
 
 /** A pool that answers the gate's questions and records every statement. */
+/** @param {{ everyone?: number, real?: number, platform?: string | null, cast?: string | null }} [o] */
 function fake({ everyone = 40, real = 0, platform = "p1", cast = "u2" } = {}) {
+  /** @type {string[]} */
   const seen = [];
   const client = {
-    async query(sql, params) {
+    async query(/** @type {string} */ sql, /** @type {any[]} */ params = []) {
       seen.push(sql);
       if (/auth_account_for_email/.test(sql)) return { rows: [{ id: params[0].startsWith("platform@") ? platform : params[0].startsWith("dos.wes@") ? cast : "u1" }] };
       if (/from app_user$/.test(sql.trim())) return { rows: [{ everyone, real }] };
@@ -20,16 +22,18 @@ function fake({ everyone = 40, real = 0, platform = "p1", cast = "u2" } = {}) {
   };
   return { seen, pool: { connect: async () => client } };
 }
-const writes = (seen) => seen.filter((s) => /^\s*(insert|update|delete)\b/i.test(s) || /enrol_person|fixture_publish|duty_link|sheet_captain_set/.test(s));
-const refused = async (run) => { try { await run(); return null; } catch (e) { return e; } };
+const writes = (/** @type {string[]} */ seen) => seen.filter((s) => /^\s*(insert|update|delete)\b/i.test(s) || /enrol_person|fixture_publish|duty_link|sheet_captain_set/.test(s));
+const refused = async (/** @type {() => unknown} */ run) => { try { await run(); return null; } catch (/** @type {any} */ e) { return e; } };
 
-for (const [why, devOn, db] of [
+/** @type {[string, boolean, NonNullable<Parameters<typeof fake>[0]>][]} */
+const CASES = [
   ["dev login off", false, {}],
   ["one account outside @example.invalid", true, { real: 1 }],
   ["no platform account", true, { platform: null }],
   ["the accounts cannot be seen", true, { everyone: 0 }],
-]) {
-  for (const call of ["read", "start"]) {
+];
+for (const [why, devOn, db] of CASES) {
+  for (const call of /** @type {const} */ (["read", "start"])) {
     const f = fake(db);
     const routes = demoRoutes({ pool: f.pool, devLoginOn: () => devOn });
     const e = await refused(() => routes[call]({ overs: 20 }));

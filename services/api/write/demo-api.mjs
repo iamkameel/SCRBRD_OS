@@ -90,6 +90,7 @@ export function demoRoutes({ pool, devLoginOn, onChange = () => {} }) {
 
   /** The XI for one side: registered to play, R Pillay first among Hilton's, a captain and a keeper. */
   async function eleven(/** @type {Function} */ q, /** @type {string} */ school) {
+    /** @type {{ id: string, squad_no: number | null, playing_role: string | null }[]} */
     const rows = await q(
       `select p.id, p.squad_no, p.playing_role from player p
         where p.school_id = $1 and p.team_code = '1XI'
@@ -98,7 +99,7 @@ export function demoRoutes({ pool, devLoginOn, onChange = () => {} }) {
     if (rows.length < 11) throw refuse("demo_not_loaded", "Paste the demo's players and history first: a side has fewer than eleven.");
     const xi = rows.slice(0, 11).sort((a, b) => (a.squad_no ?? 999) - (b.squad_no ?? 999));
     const keeper = xi.find((p) => p.playing_role === "keeper")?.id ?? xi[4].id;
-    const captain = xi.find((p) => p.squad_no === 2 && p.id !== keeper)?.id ?? xi.find((p) => p.id !== keeper).id;
+    const captain = xi.find((p) => p.squad_no === 2 && p.id !== keeper)?.id ?? xi.filter((p) => p.id !== keeper)[0].id;
     return { xi, keeper, captain };
   }
 
