@@ -166,7 +166,8 @@ const SQUAD = Array.from({ length: 11 }, (_, i) => ({ id: `tp-${i + 1}`, name: `
 /** A match of the 1XI. `status` "live": the first innings only, and no seal. */
 async function play(scorer, competition, { opponent, hoursAgo, hiltonFirst, hilton, them, status = "complete", team = "1XI" }) {
   const [{ id }] = await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status, competition_id)
-    values ($1, $5, $2, now() - ($3 || ' hours')::interval, 'cricket', 'T20', 20, 'live', $4) returning id`, [HIL, opponent, String(hoursAgoThisSeason(hoursAgo, 14)), competition, team]);
+    values ($1, $5, $2, case when $6 then greatest(now() - ($3 || ' hours')::interval, sa_today()::timestamp at time zone 'Africa/Johannesburg') else now() - ($3 || ' hours')::interval end,
+            'cricket', 'T20', 20, 'live', $4) returning id`, [HIL, opponent, String(hoursAgoThisSeason(hoursAgo, 14)), competition, team, status === "live"]);
   const inns = hiltonFirst ? [[team, opponent, hilton, true], [opponent, team, them, false]] : [[opponent, team, them, false], [team, opponent, hilton, true]];
   for (const [i, [bat, bowl, values, ours]] of inns.entries()) {
     if (status === "live" && i > 0) break;

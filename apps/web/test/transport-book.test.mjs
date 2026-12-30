@@ -16,7 +16,7 @@
  */
 import { readFileSync } from "node:fs";
 import {
-  VEHICLE_CONDITIONS, VEHICLE_KINDS, fixtureLine, transportWords, tripBody, tripChange, tripChangeWords, tripOffWords, returnAsk, returnInstant, returnOpen, boxTime, tripProblem,
+  VEHICLE_CONDITIONS, VEHICLE_KINDS, fixtureLine, transportWords, tripBody, tripChange, tripChangeWords, tripOffWords, returnAsk, returnInstant, returnOpen, stillToLeave, boxTime, tripProblem,
   driversFor, unbookedFixtures, vehicleBody, vehicleLabel, vehicleProblem, vehiclesFor,
 } from "../src/lib/transportBook.js";
 
@@ -140,6 +140,20 @@ group("A bus called off, and the time it is back");
   ok("the same time, a time gone by and no time are said so", ["2026-03-07T17:45", "2026-03-07T17:00", ""].every((v) => returnAsk(v, trip, at("2026-03-07T15:50:00Z")).problem));
   ok("it moves from the bus leaving to six hours after it was due", returnOpen(trip, at("2026-03-07T21:45:00Z")) && !returnOpen(trip, at("2026-03-07T21:46:00Z")) && !returnOpen({ ...trip, departedAt: null }, at("2026-03-07T15:00:00Z")) && !returnOpen({ ...trip, state: "cancelled" }, at("2026-03-07T15:00:00Z")));
   ok("...or eighteen after it left, where no time was given", returnOpen({ ...trip, returnAt: null }, at("2026-03-08T00:05:00Z")) && !returnOpen({ ...trip, returnAt: null }, at("2026-03-08T00:06:00Z")));
+}
+
+group("A bus due late yesterday that nobody said had left");
+{
+  const at = (/** @type {string} */ iso) => Date.parse(iso);
+  // Due 23:00 on the 7th, South African time, back 00:30.
+  const late = { state: "scheduled", departedAt: null, departAt: "2026-03-07T21:00:00Z", returnAt: "2026-03-07T22:30:00Z" };
+  ok("at 23:50 it is today's, not yesterday's", !stillToLeave(late, at("2026-03-07T21:50:00Z")));
+  ok("at 00:10 it is still his", stillToLeave(late, at("2026-03-07T22:10:00Z")));
+  ok("...and no longer once it was due back", !stillToLeave(late, at("2026-03-07T22:30:00Z")));
+  ok("...twelve hours from leaving where no time was given", stillToLeave({ ...late, returnAt: null }, at("2026-03-08T08:59:00Z")) && !stillToLeave({ ...late, returnAt: null }, at("2026-03-08T09:00:00Z")));
+  ok("never one called off, arrived or already left", !stillToLeave({ ...late, state: "cancelled" }, at("2026-03-07T22:10:00Z"))
+     && !stillToLeave({ ...late, state: "arrived" }, at("2026-03-07T22:10:00Z")) && !stillToLeave({ ...late, state: "under_way", departedAt: late.departAt }, at("2026-03-07T22:10:00Z")));
+  ok("nor one from two days ago", !stillToLeave({ ...late, returnAt: "2026-03-10T00:00:00Z" }, at("2026-03-08T22:10:00Z")));
 }
 
 group("Every refusal has words");

@@ -961,6 +961,8 @@ export function mayGrantRole(granter, role) {
 /** Staff roles a person may ask for at a school (the join screen's staff list). */
 export const SELF_REGISTRABLE_STAFF_ROLES = Object.freeze([
   "coach", "assistantcoach", "teammanager", "scorer", "medical", "facilities", "directorofsport", "schooladmin",
+  // "I umpire". A yes gives no role across the school: it puts him on its umpires' list, and he reads the matches he is put on (db/248).
+  "official",
 ]);
 
 /** Every role a stranger may register himself for: staff, a pupil, a parent, a follower. */

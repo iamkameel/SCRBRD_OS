@@ -24,24 +24,25 @@ const text = (size = 14, color = T.content.secondary) => ({ fontFamily: FONT.bod
 /**
  * Each answer: `next`, the one line on its card; `now`, what to do, once it is
  * chosen.
- * An umpire is added by the school (SELF_REGISTRABLE_STAFF_ROLES), so his line
- * says that and never sends him to a form with no umpire in it.
+ * An umpire asks a school, and its yes puts him on its umpires' list (db/248).
  */
 export const WHO = Object.freeze([
   { id: "parent", title: "My child plays", next: "Ask your child's school to link you. Once it says yes, you see your child's matches.",
     now: "Find your child's school below and ask to be linked. The school checks it and answers here." },
   { id: "coach", title: "I coach or work at a school", next: "Ask your school to let you in. If the office has listed you, you are in at once.",
     now: "Pick your school below, then \"I work at the school\". If the office has not listed you, someone there answers here." },
-  { id: "score", title: "I score or umpire", next: "Score a match on this phone now. If you umpire, the school adds you.",
-    now: "Start a match above. To score for a school, ask to join it further down. If you umpire, ask the school's office to add you." },
+  { id: "score", title: "I score", next: "Score a match on this phone now.",
+    now: "Start a match above. To score for a school, ask to join it further down." },
+  { id: "umpire", title: "I umpire", next: "Ask a school to put you on its umpires' list. Your matches then come to you.",
+    now: "Pick the school below and ask. Someone there answers here, and each match it puts you on comes to you." },
   { id: "school", title: "I run a school's cricket", next: "Tell SCRBRD your school's name and town. A person reads every request.",
-    now: "Tell SCRBRD about your school below. The answer shows on this page, under Your requests. No message is sent, so look here again." },
+    now: "Tell SCRBRD about your school below. We tell you here when it is answered." },
   { id: "follow", title: "I just want to follow", next: "Pick a school and see its public scores, fixtures and results.",
     now: "Pick a school below and follow it. Nothing is asked of the school." },
 ]);
 
 /** Which kind the join form starts with. Never staff: that would ask the school's register before the person had said so. @param {string | null} who */
-export const joinKindFor = (who) => (who === "parent" ? "parent" : who === "follow" ? "follower" : null);
+export const joinKindFor = (who) => (who === "parent" || who === "umpire" ? who : who === "follow" ? "follower" : null);
 
 const KEY = "scrbrd:who";
 const SKIP = "skip";

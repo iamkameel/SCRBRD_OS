@@ -55,6 +55,7 @@ import { retireMatches } from "./retire-match.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { boyAction, boyPanel, destLocator, openSettingsRow } from "./walk-nav.mjs";
+import { sqlAgo } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5631);
 const API_PORT = port(5632);
@@ -671,7 +672,7 @@ try {
   ok("put back on, it is booked as it was", await co.page.waitForFunction((id) => !/called off/i.test(document.querySelector(`[data-testid="trip-card-${id}"]`)?.innerText ?? "called off"), M2, { timeout: 8000 }).then(() => true, () => false)
      && (await q(`select driver_id, cancelled_at from trip where id = $1`, [TRIP]))[0].driver_id === DRV);
   // Its day: brought to today, so that he can leave.
-  await q(`update trip set depart_at = now() - interval '1 hour', return_at = now() + interval '20 minutes' where id = $1`, [TRIP]);
+  await q(`update trip set depart_at = ${sqlAgo("1 hour")}, return_at = now() + interval '20 minutes' where id = $1`, [TRIP]);
   await q(`delete from notification where subject_id = $1`, [M2]);
   const saBox = (ms) => new Date(Date.now() + 2 * 3600e3 + ms).toISOString().slice(0, 16);
   const later = saBox(65 * 60e3), clock = later.slice(11);
@@ -703,6 +704,24 @@ try {
      && (await call(`/api/trips/${TRIP}/off`, { method: "POST", token: coordTok, body: { off: true } })).status === 409);
   await co.page.setViewportSize({ width: 1280, height: 900 });
   ok("Logistics keeps the floors at desktop", (await floors(co.page, "transport-book")).small.length === 0);
+
+  // Due late yesterday and nobody said it left (past midnight, or he forgot): still his to say, on his Today.
+  const [{ id: LATE_BUS }] = await q(`insert into trip (match_id, school_id, driver_id, depart_at, return_at, pickup, seats_taken)
+    values ($1, $2, $3, (sa_today() - 1 + time '23:00') at time zone 'Africa/Johannesburg', now() + interval '2 hours', 'Late bus gate', 9) returning id`, [M2, HIL, DRV]);
+  await asPhone("the driver, the morning after", DRV_MAIL, async (page) => {
+    await wait(page, "dayof-driver", 8000);
+    const bus = page.locator(`[data-testid="driver-trip"][data-trip-id="${LATE_BUS}"]`);
+    await bus.waitFor({ timeout: 8000 }).catch(() => {});
+    const words = (await bus.innerText().catch(() => "")).replace(/\n/g, " | ");
+    ok("yesterday's bus that was never said to have left is on his Today, with its day", /not yet departed/i.test(words) && /Departure, /.test(words), words);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/driver-late-390.png`, fullPage: true });
+    await bus.locator('[data-testid="driver-trip-departed"]').click({ timeout: 4000 }).catch(() => {});
+    await bus.locator('[data-testid="driver-trip-arrived"]').click({ timeout: 8000 }).catch(() => {});
+    await afterReads(page, 1500);
+    const [row] = await q(`select departed_at, arrived_at from trip where id = $1`, [LATE_BUS]);
+    ok("...and he says it left, and then that it arrived", row.departed_at !== null && row.arrived_at !== null, JSON.stringify(row));
+  });
+  await q(`delete from trip where id = $1`, [LATE_BUS]);
 
   // The registrar holds the capability too, and can read the drivers.
   group("2b. The registrar books a trip and names the driver");

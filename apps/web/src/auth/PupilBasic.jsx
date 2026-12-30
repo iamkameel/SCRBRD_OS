@@ -3,9 +3,12 @@ import { T, clr } from "../design/tokens.js";
 import { NightTop, NIGHT_LIME, nightHead } from "./NightTop.jsx";
 import { api } from "../lib/api.js";
 import { profile } from "../lib/session.js";
+import { isPupilAnswer } from "../lib/answered.js";
+import { useNotifications } from "../lib/notifications.js";
 import { useFollowed } from "../lib/follow.js";
 import { FollowedSchools } from "../follow/Followed.jsx";
 import { REMOVE_WORDS, keepWords, stateWords } from "../lib/pupilClaim.js";
+import { ParentCode } from "./ParentCode.jsx";
 import { SIGNIN_WAITS, correctedWords } from "@scrbrd/policy/date-of-birth";
 
 // The raise form and its receipt are the safeguarding screen's own (views/
@@ -132,13 +135,15 @@ function Safeguarding({ claim }) {
  * The screen. `claim` is GET /api/pupil/state's; `onChanged` reads it again;
  * `onSignOut` is the shell's; `onRemoved` is what the shell does once his
  * account is gone (sign out, and say so).
- * @param {{ name?: string, claim: any, onSignOut: () => void, onRemoved: () => void, onOpenPad?: any }} p
+ * `to`: what his parent's code opens (lib/invites.js), while a parent's yes is still to come.
+ * @param {{ name?: string, claim: any, to?: import("../lib/invites.js").ParentTo | null, onSignOut: () => void, onRemoved: () => void, onOpenPad?: any }} p
  */
-export function PupilBasic({ name, claim, onSignOut, onRemoved, onOpenPad = null }) {
+export function PupilBasic({ name, claim, to = null, onSignOut, onRemoved, onOpenPad = null }) {
   const me = profile()?.user;
   const followed = useFollowed();
   const words = stateWords(claim);
   const keep = keepWords(claim);
+  const [showing, setShowing] = useState(false);
   const [asking, setAsking] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [problem, setProblem] = useState("");
@@ -156,6 +161,12 @@ export function PupilBasic({ name, claim, onSignOut, onRemoved, onOpenPad = null
       .catch(() => { if (live) setCorrected(null); });
     return () => { live = false; };
   }, [claim?.state]);
+  // His school's answer came as a notice (db/248). The card below says the same thing, so seeing it here is reading it.
+  const { rows: told, open: readIt } = useNotifications("spectator");
+  const [isNew, setIsNew] = useState(false);
+  useEffect(() => {
+    for (const n of told.filter((x) => isPupilAnswer(x) && !x.read)) { setIsNew(true); void readIt(n.id); }
+  }, [told]);   // eslint-disable-line react-hooks/exhaustive-deps
   const redated = claim?.state === "closed" && corrected;
 
   const follow = async () => {
@@ -174,6 +185,7 @@ export function PupilBasic({ name, claim, onSignOut, onRemoved, onOpenPad = null
     setRemoving(false);
   };
 
+  if (showing && to) return <ParentCode schoolName={claim.schoolName} to={to} onDone={() => setShowing(false)}/>;
   return (
     <div data-testid="pending-requests" style={{ minHeight: "100vh", background: T.surface.canvas }}>
       <main data-testid="pupil-basic" data-state={claim.state}>
@@ -186,12 +198,15 @@ export function PupilBasic({ name, claim, onSignOut, onRemoved, onOpenPad = null
         {/* His state, first (§3.3): one true sentence, how a yes comes, and Q9's date. */}
         <section data-testid="pupil-state" data-state={claim.state} aria-labelledby="pupil-state-h"
           style={{ ...card(), border: `1px solid ${T.line.strong}`, borderTop: `3px solid ${T.brand.accentText}` }}>
+          {isNew && <div data-testid="pupil-answer-new" style={{ fontFamily: FONT.head, fontSize: "12px", fontWeight: 700, color: T.brand.accentText, marginBottom: "4px" }}>New</div>}
           <h2 id="pupil-state-h" style={{ margin: "0 0 6px", fontFamily: FONT.head, fontSize: "18px", fontWeight: 800, color: T.content.primary }}>{words.title}</h2>
           <div data-testid="pupil-state-line" role="status" style={text(15, T.content.primary)}>{redated ? SIGNIN_WAITS : words.line}</div>
           {redated && <div data-testid="pupil-dob-corrected" style={{ ...text(14), marginTop: "8px" }}>{correctedWords(corrected, null)}</div>}
           {words.how && !redated && <div data-testid="pupil-state-how" style={{ ...text(14), marginTop: "8px" }}>{words.how}</div>}
           {/* db/169: a boy the office enrolled, whose page a no closed, sent no claim: nothing he typed to repeat. */}
           {claim.name && <div style={{ ...text(13), marginTop: "10px" }}>You said you are at <strong style={{ color: T.content.primary }}>{claim.schoolName}</strong>, as <span data-testid="pupil-typed-name" style={{ color: T.content.primary }}>{claim.name}</span>{claim.year ? <> ({claim.year})</> : null}.</div>}
+          {/* His parent's part starts from his phone: a code with the school in it, and nothing of him. */}
+          {to && ["with_office", "recognised"].includes(claim.state) && <div style={{ marginTop: "12px" }}><Btn kind="primary" data-testid="pupil-show-parent" onClick={() => setShowing(true)}>Show this to your parent</Btn></div>}
           {keep && <div data-testid="pupil-keep" style={{ ...text(13), marginTop: "8px" }}>{keep}</div>}
         </section>
 

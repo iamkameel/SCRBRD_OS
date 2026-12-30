@@ -94,3 +94,58 @@ export function keptToken() {
 export function dropToken() {
   try { globalThis.sessionStorage?.removeItem(KEY); } catch { /* nothing to drop */ }
 }
+
+// ── The side's day: a boy scans the poster, and his parent scans his phone ──
+//
+// The same link, with who it is held up for in its query (`?for=pupil`,
+// `?for=parent`). It chooses the first screen and grants nothing. Neither
+// address ever names a person: his parent types his name herself.
+
+const FOR = ["pupil", "parent"];
+const FOR_KEY = "scrbrd:invite-for", PARENT_KEY = "scrbrd:invite-parent";
+/** Whom a link's address is held up for, or null. @param {string | null | undefined} search @returns {"pupil" | "parent" | null} */
+export function forIn(search) {
+  const who = new URLSearchParams(search ?? "").get("for");
+  return who !== null && FOR.includes(who) ? /** @type {any} */ (who) : null;
+}
+/** What App.jsx kept at boot beside the token (the address's query). */
+export function keptFor() {
+  try { return keptToken() ? forIn(globalThis.sessionStorage?.getItem(FOR_KEY)) : null; } catch { return null; }
+}
+/** The poster's code. @param {string} url  the side's link */
+export const posterUrl = (url) => `${url}?for=pupil`;
+
+/** @typedef {{ schoolId: string | null, token: string | null, teamCode: string | null }} ParentTo */
+/**
+ * What his parent's code opens: the side's link, with the school beside it where
+ * it is known, so a link stopped that evening still takes her on to the school's
+ * own sign-up (auth/JoinLink.jsx); else sign-up with the school chosen, else
+ * sign-up. Never his name, his address or an id of his.
+ * @param {string} origin @param {ParentTo} to
+ */
+export function parentUrl(origin, { token, schoolId }) {
+  const at = String(origin).replace(/\/$/, "");
+  const school = schoolId ? `&school=${encodeURIComponent(schoolId)}` : "";
+  return token && TOKEN.test(token) ? `${at}/j/${token}?for=parent${school}` : `${at}/app?door=parent${school}`;
+}
+/** The link he came through, for his parent's code once he has asked: a school's and a side's, nothing of his. @param {ParentTo} to */
+export function keepForParent(to) {
+  try { globalThis.sessionStorage?.setItem(PARENT_KEY, JSON.stringify({ schoolId: to.schoolId, token: to.token, teamCode: to.teamCode })); } catch { /* the school's sign-up, then */ }
+}
+/** @param {string | null | undefined} schoolId  the school he asked: another school's link is not his. @returns {ParentTo} */
+export function forParent(schoolId) {
+  try {
+    const x = JSON.parse(globalThis.sessionStorage?.getItem(PARENT_KEY) ?? "null");
+    if (x && x.schoolId === schoolId && TOKEN.test(x.token)) return { schoolId: x.schoolId, token: x.token, teamCode: typeof x.teamCode === "string" ? x.teamCode : null };
+  } catch { /* nothing kept */ }
+  return { schoolId: schoolId ?? null, token: null, teamCode: null };
+}
+/** He signs out: the next person on this phone starts with nothing of his. */
+export function dropForParent() {
+  try { globalThis.sessionStorage?.removeItem(PARENT_KEY); } catch { /* nothing to drop */ }
+}
+/** The school a parent's code named (…&school=…), or null. @param {string} search */
+export function schoolIn(search) {
+  const s = new URLSearchParams(search ?? "").get("school");
+  return s && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s) ? s : null;
+}

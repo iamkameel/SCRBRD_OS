@@ -59,6 +59,8 @@ const make = (/** @type {any} */ schools, urgent = false, soon = false) => email
   ok("three at two schools, counted", two.subject === "You have 3 new notices in SCRBRD" && two.text.includes("2 from Hill College, 1 from Dale"), two.text);
   ok("a school's name is text in the page", !two.html.includes("<b>Sons") && two.html.includes("Dale"));
   ok("urgent, as a phone says it", make([{ name: "Hill College", notices: 1 }], true).subject === "You have a notice in SCRBRD that needs you now");
+  const none = make([{ name: "SCRBRD", notices: 1 }]);
+  ok("about no school yet (db/248): from SCRBRD, said once", none.text.startsWith("You have a new notice in SCRBRD.\n") && none.text.includes("because you have a SCRBRD account. An email"), none.text);
   const three = make([{ name: "Hill College", notices: 3 }], false, true), one = make([{ name: "Hill College", notices: 1 }], false, true);
   ok("one is about a match soon", three.subject === "You have 3 new notices in SCRBRD. One is about a match soon" && three.text.startsWith("You have 3 new notices in SCRBRD, from Hill College. One is about a match soon.\n"), three.text);
   ok("...the only one", one.subject === "You have a new notice in SCRBRD. It is about a match soon");

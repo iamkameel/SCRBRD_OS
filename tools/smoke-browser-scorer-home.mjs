@@ -49,6 +49,7 @@ import pg from "pg";
 import { retireMatches } from "./retire-match.mjs";
 import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { sqlAgo } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5313);
 const API_PORT = port(8816);
@@ -148,7 +149,7 @@ try {
   await dbq(`insert into match_official (match_id, school_id, duty, person_name, person_id) values ($1, $2, 'scorer', $3, $4)`,
     [APPT, HIL, scorer.name, scorer.id]);
   // Live, and another device holds the token with a lease that outlasts the walk.
-  const OTHER = await fixture("Home Walk Other Device XI", "now() - interval '1 hour'", "live");
+  const OTHER = await fixture("Home Walk Other Device XI", sqlAgo("1 hour"), "live");
   await dbq(`insert into scoring_session (match_id, school_id, state, epoch, holder_user_id, holder_device, lease_until)
              values ($1, $2, 'active', 1, $3, 'dev-another-phone', now() + interval '2 hours')`, [OTHER, HIL, COACH_ID]);
   made.sessions.push(OTHER);

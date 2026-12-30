@@ -14,7 +14,8 @@ import { afterReads, watchReads } from "./walk-wait.mjs";
 
 refuseUnlessLocal("the Saturday walks");
 const PORT = port(8877);
-export const BASE = `http://127.0.0.1:${PORT}`;
+/** An IP address has no phones (WebAuthn): a walk that touches one is served at localhost, and asks for its port first. */
+export const BASE = `http://${process.env.WALK_HOST ?? "127.0.0.1"}:${PORT}`;
 const SHOTS = process.env.SATURDAY_SHOTS ?? "";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 /** Three hours on, and never past midnight here: the day's screens are the day's. */

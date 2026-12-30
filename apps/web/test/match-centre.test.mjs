@@ -18,6 +18,7 @@ import {
 } from "../src/lib/matchCentre.js";
 import { scoresOf } from "../src/lib/matchCard.js";
 import { deliveryOptions } from "../src/lib/correctionEffect.js";
+import { rainStory } from "../src/lib/rainStory.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${JSON.stringify(d)}`); } };
@@ -461,6 +462,30 @@ group("A match page opened before play, left open through it (the match-day bug 
   ok("...NOT on an answer read before play, once the result is to confirm", offersCheckBook(checkBookAsked({ status: "live" }, { provisional: true }), kept) === false);
   ok("...never to the pen's own scorer, nor where the server said no", offersCheckBook(true, { may: "home", party: "pen" }) === false
      && offersCheckBook(true, { may: false }) === false && offersCheckBook(true, null) === false);
+}
+
+console.log("\nRain, only where the record says rain");
+{
+  const S = await import("@scrbrd/scoring");
+  const opening = [S.inningsStart({ battingTeam: "A", bowlingTeam: "B", squad: [{ id: "a", name: "A" }, { id: "b", name: "B" }], overs: 20 }),
+    S.batters({ striker: "a", nonStriker: "b" }), S.bowler({ bowler: "Bowler" }), S.ball({ value: 1 })];
+  const inn = (/** @type {any[]} */ more) => S.deriveMatch([...opening, ...more].map((e, i) => ({ ...e, innings: 0, id: `r${i}` }))).innings[0];
+  const stop = (/** @type {string} */ reason) => inn([S.playStopped({ reason })]);
+  const ended = (/** @type {string} */ reason) => inn([S.playStopped({ reason }), S.inningsEnd({ reason: "abandoned", confirmed: { runs: 1, wickets: 0, balls: 1 } })]);
+  ok("stopped for rain: stopped", rainStory(stop("rain"), "in_progress") === "stopped");
+  ok("bad light or a wet ground is not rain", rainStory(stop("bad_light"), null) === null && rainStory(stop("wet_ground"), null) === null);
+  ok("resumed: nothing", rainStory(inn([S.playStopped({ reason: "rain" }), S.playResumed({})]), "no_result") === null);
+  ok("ended at a rain stop with no result, or called off: ended", rainStory(ended("rain"), "no_result") === "ended" && rainStory(ended("rain"), "abandoned") === "ended");
+  ok("...but not where the match has a result, nor for another reason", rainStory(ended("rain"), "home_win") === null && rainStory(ended("bad_light"), "no_result") === null);
+  ok("a match with no log, or no rain in it, says nothing", rainStory(null, "abandoned") === null && rainStory(inn([]), "no_result") === null);
+}
+
+{
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const root = new URL("../src/", import.meta.url);
+  const users = readdirSync(root, { recursive: true }).map(String).filter((f) => /\.jsx?$/.test(f) && /rainArt\.jsx|weather\.webp/.test(readFileSync(new URL(f, root), "utf8"))).sort();
+  ok("the rain drawing is the signed-in Match Centre's alone: never the pad, the public page or the ground display",
+     users.join() === "views/matchcentre/MatchView.jsx,views/matchcentre/rainArt.jsx", users);
 }
 
 console.log(`\n${"─".repeat(52)}\nMATCH CENTRE SUITE: ${pass} passed, ${fail} failed`);

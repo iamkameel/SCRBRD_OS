@@ -30,7 +30,7 @@
 -- The figures' SQL is the career views' own (db/121, db/150 and the scorebook's lines), held to
 -- one boy and one side's matches; db/99 §229 proves them equal to his own coach's `career`.
 --
--- db/248 and db/249 are other branches' numbers: this needs neither. Safe to run twice.
+-- TO PASTE: after db/249, as the schema owner, as one transaction. Safe to run twice.
 
 SET lock_timeout = '10s';
 

@@ -51,6 +51,8 @@ const DOCS = [
   "docs/pilot/MATCH_DAY_SCRIPTS.md",
   // The visit: every guarded person's phone set up, before a school's lists load.
   "docs/pilot/VISIT_RUNBOOK.md",
+  // The day the boys ask for their own sign-ins, a side at a time.
+  "docs/pilot/SIGN_UP_DAY.md",
 ];
 
 /**

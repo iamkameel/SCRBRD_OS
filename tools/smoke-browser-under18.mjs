@@ -253,8 +253,11 @@ try {
     await tid(P, "join-pupil-name").fill("Sipho Walker");
     await tid(P, "join-pupil-year").fill("Grade 9");
     await tid(P, "join-pupil-send").click();
+    await P.waitForSelector('[data-testid="pupil-thanks"]', { timeout: 8000 }).catch(() => {});
+    ok("sent: his thanks, and nothing said of whether anybody was found", /Your school and your parent will check\. Nothing opens until they do\./.test(await bodyText(P)) && !/Walker|Grade 9|recognised|found|list/i.test(await bodyText(P)), (await bodyText(P)).slice(0, 300));
+    await tid(P, "pupil-thanks-done").click();
     await P.waitForSelector('[data-testid="pupil-basic"]', { timeout: 8000 }).catch(() => {});
-    ok("sent: the screen is his basic view", (await tid(P, "pupil-basic").count()) === 1, (await bodyText(P)).slice(0, 300));
+    ok("then the screen is his basic view", (await tid(P, "pupil-basic").count()) === 1, (await bodyText(P)).slice(0, 300));
     const sent = h.bodies.filter((b) => b.startsWith("/api/pupil/claim"));
     ok("the claim sent his school, his name and his year, and nothing else", sent.length === 1 && /"name":"Sipho Walker"/.test(sent[0]) && !/born|playerId|player/.test(sent[0]), sent);
     ok("no role was asked for", !h.bodies.some((b) => b.startsWith("/api/requests")), h.bodies);
@@ -373,6 +376,11 @@ try {
     const P = h.page;
     await P.waitForSelector('[data-testid="pupil-safeguarding"]', { timeout: 8000 }).catch(() => {});
     ok("he is recognised", (await tid(P, "pupil-basic").getAttribute("data-state")) === "recognised");
+    // db/248: he was told. The card that leads his page is the answer, marked new, and seeing it is reading it.
+    ok("...and his school's answer leads the page, marked new", await tid(P, "pupil-answer-new").waitFor({ timeout: 6000 }).then(() => true, () => false) && /Your school knows this is you\./.test(await tid(P, "pupil-state").innerText()));
+    if (process.env.UNDER18_SHOTS) { await P.waitForTimeout(700); await P.screenshot({ path: join(process.env.UNDER18_SHOTS, "boy-known-390-dark.png") }); }
+    const notes = (await call("/api/read/notifications", { token: (await exchange(idToken(KID_UID, KID_EMAIL))).body?.token })).body?.rows ?? [];
+    ok("...one notice, the system's own, naming his school and nobody", notes.length === 1 && notes[0].kind === "system" && notes[0].title === "Your school knows you" && notes[0].read === true && !/Rosterboy|registrar/i.test(notes[0].body), JSON.stringify(notes));
     await holdsTheTable(P, { recognised: true, label: "recognised" });
     const tok = (await exchange(idToken(KID_UID, KID_EMAIL))).body?.token;
     ok("recognised, his session still holds no role", (await call("/api/session", { token: tok })).body?.assignments?.length === 0);
@@ -409,6 +417,7 @@ try {
     await tid(P, "join-pupil-minor").click();
     await tid(P, "join-pupil-name").fill("Lungi Walker");
     await tid(P, "join-pupil-send").click();
+    await tid(P, "pupil-thanks-done").click({ timeout: 8000 });
     await P.waitForSelector('[data-testid="pupil-basic"]', { timeout: 8000 }).catch(() => {});
     await tid(P, "pupil-remove").click();
     ok("it asks first, saying what goes", /sign-in and the schools you follow/.test(await tid(P, "pupil-remove-ask").innerText().catch(() => "")));

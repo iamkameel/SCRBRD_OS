@@ -50,6 +50,7 @@ import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { sqlAgo } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(4395);
 const API_PORT = port(8987);
@@ -82,11 +83,23 @@ const dbq = async (text, params) => (await pool.query(text, params)).rows;
 const fixture = (id, startsAt) => dbq(`
   INSERT INTO match (id, school_id, team_code, away_school_id, away_team_code, opponent, ground_id, starts_at, format, overs, status)
   VALUES ($1, $2, '1XI', $3, '1XI', 'Westville Boys'' High', NULL, ${startsAt}, 'T20', 1, 'scheduled')`, [id, HIL, WES]);
-await fixture(ONE, "now() - interval '1 minute'");
-await fixture(LATE, "now() - interval '1 minute'");
-await fixture(NONE, "greatest(now() - interval '2 hours', sa_today()::timestamp at time zone 'Africa/Johannesburg')");   // today's, after midnight too
-await fixture(AWAY, "now() - interval '1 minute'");
-await fixture(FLOOR, "now() - interval '1 minute'");
+await fixture(ONE, sqlAgo("1 minute"));
+await fixture(LATE, sqlAgo("1 minute"));
+// Group 3 needs a match of today's that is over an hour old (D5). From 00:00 to about 01:00 South African there is none,
+// and a match of yesterday's reads "No score was kept" (lib/matchDay.js pastOf), rightly. In that hour alone the match
+// starts two hours ago and group 3's screens are given a clock still on its day; the server's clock is never touched.
+// SCORER_MISSING_AFTER_MIDNIGHT=1 takes that way at any hour.
+const [late] = await dbq(`SELECT (now() - sa_today()::timestamp AT TIME ZONE 'Africa/Johannesburg') < interval '61 minutes' AS small_hours`);
+const SMALL_HOURS = late.small_hours || !!process.env.SCORER_MISSING_AFTER_MIDNIGHT;
+await fixture(NONE, SMALL_HOURS
+  ? "least(now() - interval '2 hours', (sa_today() - 1 + time '22:30') at time zone 'Africa/Johannesburg')"
+  : "greatest(now() - interval '2 hours', sa_today()::timestamp at time zone 'Africa/Johannesburg')");
+/** Group 3's clock: 23:59 on the match's own day, or the real one. */
+const clock = SMALL_HOURS
+  ? (await dbq(`SELECT (sa_date(starts_at) + time '23:59') AT TIME ZONE 'Africa/Johannesburg' AS at FROM match WHERE id = $1`, [NONE]))[0].at : null;
+if (clock) console.log("  (just after midnight: group 3's screens read the clock of the match's own day)");
+await fixture(AWAY, sqlAgo("1 minute"));
+await fixture(FLOOR, sqlAgo("1 minute"));
 await dbq(`UPDATE match SET overs = 5 WHERE id = $1`, [LATE]);
 for (const m of [ONE, LATE, NONE, AWAY, FLOOR]) {
   await dbq(`INSERT INTO match_squad (match_id, player_id, side, batting_no) VALUES
@@ -149,6 +162,7 @@ async function phone(email, label, opts = null) {
   const ctx = await browser.newContext(opts ?? {});
   await offline(ctx);
   const page = await ctx.newPage();
+  if (opts?.clock) await page.clock.install({ time: opts.clock });
   watchReads(page);
   const errors = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -369,12 +383,13 @@ try {
   const pub = await get(`/api/public/matches/${NONE}`);
   ok("the public header: noLiveScore, a boolean and no reason", pub.status === 200 && pub.body?.match?.noLiveScore === true && !/scorer/i.test(JSON.stringify(pub.body)), JSON.stringify(pub).slice(0, 300));
   X = { page: await (await browser.newContext()).newPage(), label: "public", errors: [] };
+  if (clock) await X.page.clock.install({ time: clock });
   X.page.on("pageerror", (e) => X.errors.push(`pageerror: ${e.message}`));
   X.page.on("console", (m) => { if (m.type() === "error") X.errors.push(`console.error: ${m.text()}`); });
   await X.page.goto(`${API}/live/${NONE}`, { waitUntil: "networkidle" });
   ok("the public page reads 'No live score for this match'", await until(X.page, async () => (await X.page.locator("body").innerText({ timeout: 2000 }).catch(() => "")).includes(NO_LIVE), 30000),
      (await X.page.locator("body").innerText({ timeout: 1000 }).catch(() => "")).slice(0, 300) + " | " + X.errors.slice(0, 3).join(" | "));
-  F = await phone("parent@example.invalid", "family");
+  F = await phone("parent@example.invalid", "family", clock && { clock });
   await F.page.locator("nav button", { hasText: /Matches|Fixtures/ }).first().click({ timeout: 6000 }).catch(() => {});
   await afterReads(F.page, 2500);
   ok("the family reads 'No live score for this match'", await until(F.page, async () => (await F.text()).includes(NO_LIVE), 15000), (await F.text()).slice(0, 400));
@@ -391,7 +406,7 @@ try {
   ok("the office links it: his authority, for this fixture alone", linked.status === 200 && !!linked.body?.assignmentId, JSON.stringify(linked.body));
   const [asg] = await dbq(`select fixture_id, role from role_assignment where person_id = $1 and active`, [standIn.id]);
   ok("...a scorer's assignment over this fixture only", asg?.fixture_id === NONE && asg.role === "scorer", JSON.stringify(asg));
-  S = await phone(STAND_IN, "stand-in");
+  S = await phone(STAND_IN, "stand-in", clock && { clock });
   ok("the stand-in opens the pad", await openFixture(S, NONE), (await S.text()).slice(0, 300));
   const t3 = await toss(S);
   ok("...one book, the match can start", t3.words === "Only you are scoring today · one book. The match can start.", t3.words);
@@ -456,7 +471,7 @@ try {
   const claimOn = (c, m, device) => c.query("select ok, reason, epoch from scoring_claim($1, $2)", [m, device]).then((r) => r.rows[0], (e) => ({ error: e.code, message: e.message }));
   for (const [firstSide, idle] of [["home", false], ["away", false], ["home", true], ["away", true]]) {
     const m = randomUUID();
-    await fixture(m, "now() - interval '1 minute'");
+    await fixture(m, sqlAgo("1 minute"));
     if (idle) await dbq(`INSERT INTO scoring_session (match_id, school_id) VALUES ($1, $2)`, [m, HIL]);
     const home = { c: await asApp(homeScorer.id, "v195-race-home"), device: "v195-race-home", user: homeScorer.id };
     const away = { c: await asApp(wesId, "v195-race-away"), device: "v195-race-away", user: wesId };
@@ -488,7 +503,7 @@ try {
   if (runs(7)) {
   group("7 · A keeper from ball one on a fresh phone is never a late joiner");
   const BALL1 = randomUUID();
-  await fixture(BALL1, "now() - interval '1 minute'");
+  await fixture(BALL1, sqlAgo("1 minute"));
   await dbq(`UPDATE match SET overs = 5 WHERE id = $1`, [BALL1]);
   await dbq(`INSERT INTO match_squad (match_id, player_id, side, batting_no) VALUES
     ($1, 'aaaaaaaa-0000-0000-0000-000000000001', 'home', 1), ($1, 'aaaaaaaa-0000-0000-0000-000000000002', 'home', 2),

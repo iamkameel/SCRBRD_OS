@@ -5,7 +5,8 @@ import { makeKey, signInWithToken, stayOf } from "../lib/session.js";
 import { googleAvailable, googleIdToken, GOOGLE_FAILURE_WORDS } from "../lib/google.js";
 import { exchangeGoogle, EXCHANGE_WORDS } from "../lib/signin.js";
 import { primaryRole } from "../lib/primaryRole.js";
-import { keepToken, tokenOf } from "../lib/invites.js";
+import { dropToken, forIn, keepToken, parentUrl, schoolIn, tokenOf } from "../lib/invites.js";
+import { ParentCode } from "./ParentCode.jsx";
 import { NIGHT_LIME, NightTop, nightHead } from "./NightTop.jsx";
 
 // ══════════════════════════════════════════════════════
@@ -21,6 +22,14 @@ import { NIGHT_LIME, NightTop, nightHead } from "./NightTop.jsx";
 //  form (auth/NoSchool.jsx) with the school chosen. The token waits in
 //  sessionStorage across the sign-in and is dropped once she has asked.
 //  It is the server that says what a token means; this page only draws it.
+//
+//  From the side's poster (?for=pupil) it is headed for a boy, and says what
+//  he does. Where a parent starts it at his school (db/249) there is no way to
+//  sign in here at all: only the code his parent scans. From that code
+//  (?for=parent) it is headed for her, and a link stopped since is no dead end:
+//  she goes on to the sign-up of the school her address names, or to choosing
+//  one. The school is the address's own; the server says nothing of a link
+//  that has ended.
 // ══════════════════════════════════════════════════════
 
 const KeepMe = lazy(() => import("./KeepMe.jsx").then((m) => ({ default: m.KeepMe }), () => ({ default: () => null })));
@@ -60,17 +69,24 @@ export function JoinLink({ onLogin, onLeave }) {
   const [asked, setAsked] = useState(0);    // Try again asks once more
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [whom] = useState(() => forIn(window.location.search));
+  const [forParent, setForParent] = useState(false);
   const googleOn = googleAvailable();
   const [keep, setKeep] = useState(false);
+
+  // To sign-up as a parent, with the school her address names where it names one. The side's link is let go of.
+  const goOn = () => { dropToken(); window.location.replace(parentUrl(window.location.origin, { token: null, teamCode: null, schoolId: schoolIn(window.location.search) })); };
 
   useEffect(() => {
     let off = false;
     api(`/api/join/${token}`).then((r) => {
       if (off) return;
+      if (r?.state !== "live" && whom === "parent" && schoolIn(window.location.search)) { goOn(); return; }
       setRead(r);
       if (r?.state === "live") keepToken(token);
     }).catch(() => { if (!off) setRead({ state: "unreachable", words: "Could not reach SCRBRD. Check your connection and try again." }); });
     return () => { off = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, asked]);
 
   const again = () => { setRead(null); setAsked((n) => n + 1); };
@@ -104,6 +120,8 @@ export function JoinLink({ onLogin, onLeave }) {
   const dead = read !== null && !live;
   const [head, rest] = dead ? firstSentence(read.words ?? "This link has ended. Ask your coach for a new one.") : ["", ""];
   const lime = { ...mainBtn(), cursor: busy ? "wait" : "pointer" };
+  const asks = live && whom === "pupil" && read.parentStarts === true;
+  if (asks || (live && forParent)) return <ParentCode schoolName={read.schoolName} to={{ schoolId: null, token, teamCode: read.teamCode }} asks={asks} onDone={asks ? null : () => setForParent(false)}/>;
   const card = { borderRadius: "18px", border: `1px solid ${T.line.normal}`, borderTop: `3px solid ${T.brand.accentText}`, background: T.surface.base, padding: "22px 18px" };
   return (
     <main data-testid="join-link" style={{ minHeight: "100dvh", boxSizing: "border-box", background: T.surface.canvas }}>
@@ -111,7 +129,7 @@ export function JoinLink({ onLogin, onLeave }) {
       <div {...(dead ? { role: "status", "data-testid": "join-link-words", "data-state": read.state } : {})}>
         <NightTop width={420}>
           {read === null && <div role="status"><Heading text="Opening the link…"/></div>}
-          {live && <Heading text="You are invited to follow a team"/>}
+          {live && <Heading text={whom === "pupil" ? "Get your own sign-in" : whom === "parent" ? "Your child plays here" : "You are invited to follow a team"}/>}
           {dead && <Heading text={head}/>}
         </NightTop>
         {read !== null && (
@@ -120,10 +138,22 @@ export function JoinLink({ onLogin, onLeave }) {
               <div style={card}>
                 <p data-testid="join-link-school" style={{ margin: "0 0 4px", fontFamily: FONT.head, fontSize: "clamp(19px, 5.6vw, 24px)", lineHeight: 1.25, fontWeight: 800, color: T.content.primary, overflowWrap: "anywhere", textWrap: "balance" }}>{read.schoolName}</p>
                 <p data-testid="join-link-side" style={{ margin: "0 0 20px", fontFamily: FONT.head, fontSize: "18px", fontWeight: 700, color: T.content.secondary }}>{read.teamCode}</p>
+                {whom && (
+                  <ol data-testid="join-link-steps" style={{ margin: "0 0 18px", padding: "0 0 0 22px", display: "grid", gap: "8px", fontFamily: FONT.body, fontSize: "15px", lineHeight: 1.45, color: T.content.primary }}>
+                    {(whom === "pupil" ? ["Sign in with your own Google account.", "Say who you are.", "Show your parent a code. Nothing opens until your school and your parent say yes."]
+                      : ["Sign in with your own Google account.", "Type your child's name and date of birth.", "The school checks it, and you read the terms before anything opens."]).map((s) => <li key={s}>{s}</li>)}
+                  </ol>
+                )}
                 {googleOn && <Suspense fallback={null}><KeepMe keep={keep} onKeep={setKeep}/></Suspense>}
                 {googleOn
                   ? <button type="button" className="pressBtn" data-testid="join-link-google" disabled={busy} onClick={signIn} style={lime}>{busy ? "Opening Google…" : "Sign in with Google"}</button>
                   : <button type="button" className="pressBtn" data-testid="join-link-signin" onClick={leave} style={mainBtn()}>Sign in</button>}
+                {whom === "pupil" && (
+                  <div style={{ marginTop: "14px", fontFamily: FONT.body, fontSize: "14px", lineHeight: 1.5, color: T.content.secondary }}>
+                    Under 13, or no Google account? Your parent can do it.
+                    <button type="button" className="pressBtn" data-testid="join-link-parent" onClick={() => setForParent(true)} style={{ ...quietBtn(), width: "100%" }}>Show a code to my parent</button>
+                  </div>
+                )}
                 {problem && (
                   <div role="alert" data-testid="join-link-problem" style={{ marginTop: "12px", padding: "10px 12px", borderRadius: "10px", fontFamily: FONT.body, fontSize: "14px", lineHeight: 1.5,
                     color: T.semantic.criticalText, background: clr(T.semantic.critical, 0.1), border: `1px solid ${clr(T.semantic.critical, 0.2)}` }}>
@@ -137,7 +167,8 @@ export function JoinLink({ onLogin, onLeave }) {
               <>
                 {rest && <p style={{ margin: "0 0 20px", fontFamily: FONT.body, fontSize: "16px", lineHeight: 1.5, color: T.content.primary }}>{rest}</p>}
                 {read.state === "unreachable" && <button type="button" className="pressBtn" data-testid="join-link-again" onClick={again} style={{ ...mainBtn(), marginBottom: "2px" }}>Try again</button>}
-                <button type="button" className="pressBtn" onClick={leave} style={read.state === "unreachable" ? { ...quietBtn(), width: "100%" } : mainBtn()}>Go to SCRBRD</button>
+                {whom === "parent" && read.state !== "unreachable" && <button type="button" className="pressBtn" data-testid="join-link-choose" onClick={goOn} style={mainBtn()}>Sign up and choose your school</button>}
+                <button type="button" className="pressBtn" onClick={leave} style={read.state === "unreachable" || whom === "parent" ? { ...quietBtn(), width: "100%" } : mainBtn()}>Go to SCRBRD</button>
               </>
             )}
           </div>
