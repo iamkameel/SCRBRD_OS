@@ -11,7 +11,9 @@
  *   4. The team manager who is also a mother: she is told, carries on, and has her son's page and nothing of the school's.
  *   5. The office and the principal read "Suspended by the DSO since"; the fixture asks for a scorer, the director of
  *      sport finds one, and nobody else's screen says a word.
- *   6. Lifted, with a note: the coach's page opens again.
+ *   6. A driver who has left with the boys: the officer is told before she presses, whoever runs transport rings him and
+ *      marks the bus in, and then it has nobody down to drive it.
+ *   7. Lifted, with a note: the coach's page opens again. The province's officer has every stop on one list.
  *
  *   pnpm build && node tools/smoke-browser-dso-stop.mjs      SATURDAY_SHOTS=<dir> for pictures
  */
@@ -51,17 +53,23 @@ const touch = async (page) => { await page.waitForTimeout(20_500); await page.lo
 const NEXT = "77777777-0000-0000-0000-000000000002";   // 1XI v Michaelhouse, on Saturday
 let threw;
 try {
-  const { who } = await begin();
+  const { M, who } = await begin();
   // The team manager's son is at the school.
   const mum = (await q(`insert into role_assignment (person_id, role, school_id) values ($1, 'guardian', $2) returning id`, [who.manager, HIL]))[0].id;
   await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at)
     values ($1, $2, 'parent', 'verified', $3, now(), 'granted', 'popia-2026-01', now())`, [mum, BEKKER, who.office]);
   // He is down to score Saturday's match too.
   await q(`insert into match_official (match_id, school_id, duty, person_name, person_id) values ($1, $2, 'scorer', 'Ruan Botha', $3)`, [NEXT, HIL, who.scorer]);
+  // The province has an officer; and a second match today has a bus that has left, driven by Themba Ngcobo.
+  const union = (await q(`insert into school (code, name, kind, province) select 'WALKU', 'Walk Union', 'union', province from school where id = $1 returning id`, [HIL]))[0].id;
+  const above = (await q(`insert into app_user (school_id, email, name, role) values ($1, 'saturday.above@example.invalid', 'Winnie Abrahams', 'dso') returning id`, [union]))[0].id;
+  await q(`insert into role_assignment (person_id, role, school_id, valid_from) values ($1, 'dso', $2, sa_today() - 30)`, [above, union]);
+  await q(`insert into staff (school_id, name, duty, email, phone) values ($1, 'Themba Ngcobo', 'driver', 'saturday.driver@example.invalid', '+27 82 555 0199')`, [HIL]);
+  const TRIP = (await q(`insert into trip (match_id, school_id, driver_id, depart_at, departed_at, return_at) values ($1, $2, $3, now() - interval '20 minutes', now() - interval '20 minutes', now() + interval '4 hours') returning id`, [M, HIL, who.driver]))[0].id;
   const { token } = await call("/api/auth/dev-login", null, { email: "saturday.parent@example.invalid", deviceId: "device-walk-stop" });
   const ref = {};
-  for (const p of ["scorer", "coach", "manager"]) ref[p] = (await call("/api/safeguarding/concerns", token, { schoolId: HIL, aboutKind: "adult", nature: ["bullying"], certainty: "suspicion", account: "ZEBRA is what I was told about it.", howLearned: "told", subjectPersonId: who[p] })).reference;
-  ok("three concerns raised", Object.values(ref).every(Boolean), JSON.stringify(ref));
+  for (const p of ["scorer", "coach", "manager", "driver"]) ref[p] = (await call("/api/safeguarding/concerns", token, { schoolId: HIL, aboutKind: "adult", nature: ["bullying"], certainty: "suspicion", account: "ZEBRA is what I was told about it.", howLearned: "told", subjectPersonId: who[p] })).reference;
+  ok("a concern about each", Object.values(ref).every(Boolean), JSON.stringify(ref));
   const stoppedNow = async (p) => (await q(`select count(*)::int n from safeguarding_suspension where person_id = $1 and lifted_at is null`, [who[p]]))[0].n;
   onPurpose.push(/^scorer: 403 POST /, /^scorer: 404 POST /);
 
@@ -88,6 +96,10 @@ try {
     ok("dso: the person named is chosen already", /Ruan Botha/.test(await tid(page, "sg-stop-open").innerText()));
     ok("dso: nobody under eighteen, and not herself, is on the list", !/Pillay|Bekker|Shezi/.test(await tid(page, "sg-stop-card").innerText()), await tid(page, "sg-stop-card").innerText());
     await shot(page, "1-the-card", "sg-stop-card");
+    // Somebody the concern doesn't name: she reads that the province's officer is told.
+    await choose("sg-stop-who", who.assistant); await tap("#sg-stop-open");
+    await shows("the officer above is told of anybody else", /Winnie Abrahams, the DSO above the school, is told that Craig Venter was stopped and by whom, not why/);
+    await tap("#sg-stop-not"); await choose("sg-stop-who", who.scorer);
     await tap("#sg-stop-open");
     await shows("what stops, from when", /Everything Ruan Botha does with children at .*, from the moment you press Stop/);
     await shows("the match he was to score needs somebody", /2 match or first aid duties still to come need somebody else/);
@@ -123,9 +135,27 @@ try {
     await tap("#sg-stop-go");
     await shows("pressed again, she is", /Lindiwe Zuma is stopped at/);
   });
+  await job("dso", "stops a driver whose bus is on the road", async (page) => {
+    await card(page, "driver"); await tap("#sg-stop-open");
+    await shows("the bus he is driving, before the press", /Themba Ngcobo is driving a school bus now.*whoever runs transport can ring Themba Ngcobo and mark the bus in/);
+    await shot(page, "16-a-bus-on-the-road", "sg-stop-ask");
+    await tap("#sg-stop-go"); await shows("stopped", /Themba Ngcobo is stopped at/);
+  });
+  await job("transport", "rings the bus, and marks it in", async (page) => {
+    await tap("Logistics");
+    if (!(await seen(page, `trip-card-${M}`, 6000))) await tap("Transport");
+    const ring = tid(page, `trip-ring-${TRIP}`);
+    ok("transport: his number, to ring", await until(async () => (await ring.count()) && (await ring.getAttribute("href")) === "tel:+27825550199"), await text(page));
+    ok("transport: never why", !WHY.test(await text(page)) && !/suspend|by the DSO/i.test(await text(page)));
+    await shot(page, "17-transport-rings", `trip-card-${M}`);
+    await tap("#trip-in-open"); await tap("#trip-in-yes");
+    await shows("it is in, and nobody is down to drive it", /The bus is in/);
+    ok("transport: his name is gone from it", await until(async () => !/Themba Ngcobo/.test(await tid(page, `trip-card-${M}`).innerText())), await tid(page, `trip-card-${M}`).innerText());
+    await shot(page, "18-nobody-down", `trip-card-${M}`);
+  });
   await job("dso", "reads who is stopped on her own page", async (page) => {
     await tap("#nav-safeguarding");
-    await shows("all three, since when", /Stopped from working with children.*(is stopped.*){3}/);
+    await shows("all four, since when", /Stopped from working with children.*(is stopped.*){4}/);
     ok("dso: right at 320", !(await floors(page, "sg-stopped-now")).length, (await floors(page, "sg-stopped-now")).join("; "));
     await shot(page, "5-her-page", "sg-stopped-now");
   });
@@ -233,6 +263,13 @@ try {
     ok("dso: and it is so", (await stoppedNow("coach")) === 0);
     await shows("when it was, by whom, and her note", /was stopped from .* to .*Lifted by Thandi Shezi: Spoken to, and nothing was found/);
     await shot(page, "15-lifted", "sg-stop-card");
+  });
+  await job("above", "reads every stop at her schools", async (page) => {
+    await tap("#nav-safeguarding");
+    await shows("those that stand, and the one lifted with its note", /Stopped from working with children.*(is stopped.*){3}Lifted, at your schools.*Bongani Hadebe, .*Lifted by Thandi Shezi: Spoken to/);
+    ok("above: never the concern", !/ZEBRA|bully/i.test(await tid(page, "sg-stopped-now").innerText()));
+    ok("above: right at 320", !(await floors(page, "sg-stopped-now")).length, (await floors(page, "sg-stopped-now")).join("; "));
+    await shot(page, "19-the-province", "sg-stopped-now");
   });
   await job("coach", "checks again, and has his side back", async (page) => {
     await tap("#work-stopped-again");
