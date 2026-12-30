@@ -14,7 +14,7 @@
  * The words are chosen so a nine-year-old can read them and an
  * eighteen-year-old is not patronised (§1.2).
  */
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { useLive, useRatings } from "../../lib/live.js";
 import { signedIn } from "../../lib/api.js";
@@ -54,6 +54,8 @@ import { ownRecordsOf } from "../../lib/held.js";
 import { navOff, useFeatures } from "../../lib/features.js";
 // What he reads about himself, his parent reads too (db/207): one drawing of each.
 import { BowlingLoad, ConductRecord, RatingsLine, SharedNotes, SkillsView } from "./hesees.jsx";
+
+const FirstAidDoor = lazy(() => import("../firstaid/FirstAid.jsx").then((m) => ({ default: m.FirstAidDoor })));
 
 /** The pupil himself, in the shape the shared cards take: his own player row. */
 function useSelf(role) {
@@ -143,6 +145,8 @@ function PupilHomeBody({ me, role, onNav, onOpenScorer, matches, matchesRead, re
         {/* Question 6 (a): his open injury, one quiet line, opening his own Health on Me. */}
         <InjuryLine child={me} role={role} onOpen={onNav ? () => onNav("me") : null}/>
       </header>
+      {/* db/254: a pupil with a certificate may be the first-aider, on the day above everything else. */}
+      <Suspense fallback={null}><FirstAidDoor/></Suspense>
       {/* The lead: exactly one block (§2.6). */}
       {lead.kind === "live" && <LiveCard child={me} matches={matches} self now={now} onFollow={toMatch} under={lead.captainUnder ? captainCard("under") : null}/>}
       {lead.kind === "captain" && captainCard("lead")}

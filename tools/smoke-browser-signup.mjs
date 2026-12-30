@@ -334,7 +334,7 @@ try {
     const said = await tid(P, "who-are-you").innerText();
     ok("...six answers and a way to skip, and no answer for a pupil", (await P.locator('[data-testid="who-are-you"] button').count()) === 7 && !/I am a pupil/i.test(said));
     ok("...a pupil is told his school shows him the code, with a match to watch beside it", /Play for a school\? Your school will show you a code to scan\./.test(said) && (await tid(P, "who-watch").getAttribute("href")) === "/");
-    ok("...an umpire is told he asks a school, and his matches come to him", /Ask a school to put you on its umpires' list\. Your matches then come to you\./.test(said));
+    ok("...an umpire is told he asks a school, and his matches come to him", /Ask a school to put you on its umpires' list\. You then see its matches, and umpire the ones it puts you on\./.test(said));
     ok("...and it fits: no sideways scroll, nothing under 44px to tap", await P.evaluate(() => document.documentElement.scrollWidth <= innerWidth
        && [...document.querySelectorAll('[data-testid="who-are-you"] button, [data-testid="who-are-you"] a')].every((e) => e.getBoundingClientRect().height >= 43.5)));
     const focused = () => P.evaluate(() => document.activeElement?.id ?? "");
@@ -1015,23 +1015,31 @@ try {
       const row = await asksOf("umpire"), o = await open({ viewport: PHONE, scheme: "dark" });
       ok("the office signs in on a phone", (await devSignIn(o, "registrar@example.invalid")) && (await settingsTab(o.page, "roles")));
       await tid(o.page, `request-grant-${row?.id}`).waitFor({ timeout: 10000 }).catch(() => {});
-      ok("...is told what its yes does, and that he must be 18", /Granting puts him on your list of umpires\. He sees only the matches he is put on\. Grant it if you know him and he is 18 or older\./.test(await tid(o.page, `request-umpire-${row?.id}`).innerText().catch(() => "")));
+      ok("...is told what its yes does, and that he must be 18", /Granting puts him on your list of umpires\. He sees all your matches and their scores, and umpires or scores only a match he is put on\. Grant it if you know him and he is 18 or older\./.test(await tid(o.page, `request-umpire-${row?.id}`).innerText().catch(() => "")));
       await tid(o.page, `request-grant-${row?.id}`).scrollIntoViewIfNeeded(); await shot(o.page, "office-umpire-390-dark");
       await tid(o.page, `request-grant-${row?.id}`).click({ timeout: 5000 });
       await tid(o.page, `request-done-${row?.id}`).waitFor({ timeout: 8000 }).catch(() => {});
-      ok("...and says yes, and what comes next", /On your list of umpires, and told\. The director of sport puts him on a match/.test(await tid(o.page, `request-done-${row?.id}`).innerText().catch(() => "")));
+      ok("...and says yes, and what comes next", /On your list of umpires, and told\. He sees your matches now\. The director of sport puts him on a match/.test(await tid(o.page, `request-done-${row?.id}`).innerText().catch(() => "")));
       await o.ctx.close();
 
-      const r = await reads("umpire");
-      ok("he reads that he is on the list, and how a match reaches him", (await first(r.P)) && /^You're on the umpires' list .* has you on its list of umpires\. When it puts you on a match, the day, the time and the ground come to you here\. Got it$/.test(r.said), r.said);
+      // db/254: the yes is the sight of the school's matches, and an act at none of them until he is put on one.
+      const day = async (o) => {
+        const h = await phone("umpire", o), P = h.page;
+        await tid(P, "down-for-none").waitFor({ timeout: 12000 }).catch(() => {});
+        return { h, P, said: sentence(await tid(P, "down-for").first().innerText().catch(() => "")) };
+      };
+      const r = await day();
+      ok("he is in the school, and his Today says what he sees and what he waits for", /No match yet\. You see your school's matches and their scores\. You umpire or score only the ones it puts you on, and each comes to you here\./.test(r.said), r.said || sentence(await text(r.P)).slice(0, 400));
       const tok = (await exchange(idToken(who("umpire").uid, who("umpire").email))).body?.token;
-      ok("...and the page says whose list he is on, after the notice too", /You are on the umpires' list at .*Your matches come to you once it puts you on one\./.test(sentence(await text(r.P))));
-      ok("...and holds no role, and reads no match of the school's", (await call("/api/session", { token: tok })).body?.assignments?.length === 0 && ((await call("/api/read/matches", { token: tok })).body?.rows ?? []).length === 0);
-      await fits(r.P, "his answer"); await shot(r.P, "umpire-yes-390-dark"); await r.h.ctx.close();
-      const small = await reads("umpire", { viewport: { width: 320, height: 640 }, scheme: "light" });
-      await fits(small.P, "his answer at 320, in daylight"); await shot(small.P, "umpire-yes-320-light");
-      await tid(small.P, "no-school-notices-read").click();
-      ok("Got it, and it is gone", await small.P.waitForFunction(() => !document.querySelector('[data-testid="no-school-notices"]'), null, { timeout: 5000 }).then(() => true, () => false));
+      const mine = (await call("/api/session", { token: tok })).body?.assignments ?? [];
+      ok("...with the umpire's role for the school, and the school's matches read", mine.length === 1 && mine[0].role === "official" && !mine[0].fixture && ((await call("/api/read/matches", { token: tok })).body?.rows ?? []).length > 0, JSON.stringify(mine));
+      ok("...and no boy, no injury and nobody on the staff", (await Promise.all(["players", "injuries", "staff"].map((x) => call(`/api/read/${x}`, { token: tok })))).every((x) => (x.body?.rows ?? []).length === 0));
+      const words = (await call("/api/read/notifications", { token: tok })).body?.rows?.map((n) => `${n.title} ${n.body}`).join(" | ") ?? "";
+      ok("he is told he is on the list, and how a match reaches him", /You're on the umpires' list .* has you on its list of umpires\. You see its matches and their scores now\. When it puts you on one, the day, the time and the ground come to you here\./.test(words), words.slice(0, 400));
+      const across = async (P, what) => ok(`${what}: no sideways scroll`, await P.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await across(r.P, "his Today"); await shot(r.P, "umpire-yes-390-dark"); await r.h.ctx.close();
+      const small = await day({ viewport: { width: 320, height: 640 }, scheme: "light" });
+      await across(small.P, "his Today at 320, in daylight"); await shot(small.P, "umpire-yes-320-light");
       await small.h.ctx.close();
     }
 

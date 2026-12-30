@@ -1,8 +1,9 @@
 import { T } from "../../../design/tokens.js";
+import { matchOnly } from "@scrbrd/policy/roles";
 import { holdsCapability } from "../../../rbac/index.js";
 import { isOff, useFeatures } from "../../../lib/features.js";
 import { inspectorAction, inspectorBlocks, isFixtureStaff } from "../../../lib/matchInspector.js";
-import { couldConfirmResult, profile } from "../../../lib/session.js";
+import { couldAtMatch, couldConfirmResult, profile } from "../../../lib/session.js";
 import { signedIn } from "../../../lib/api.js";
 import { Btn } from "../../../ui/primitives.jsx";
 import { ErrorBoundary } from "../../../ui/ErrorBoundary.jsx";
@@ -54,7 +55,8 @@ const SAID_BY_THE_TAB = Object.freeze(["competition", "ground", "weather", "offi
 export function Inspector({ match, role, nonce = 0, scores = false, decided = false,
                             onArrange, onReport = () => {}, onDossier = () => {}, children = null }) {
   const { features } = useFeatures();
-  const holds = (/** @type {string} */ cap) => holdsCapability(role, cap);
+  // An umpire's own acts are his at a match he is on (db/254); a match he only sees is read as anybody reads it.
+  const holds = (/** @type {string} */ cap) => holdsCapability(role, cap) && (!signedIn() || !matchOnly(role, cap) || couldAtMatch(cap, match.id));
   const staff = isFixtureStaff(holds);
   const off = { logistics: isOff(features, "logistics"), fields: isOff(features, "fields"), opposition: isOff(features, "opposition"),
                 officials: isOff(features, "officials") };

@@ -58,6 +58,10 @@ Only if the school wants one. The director of sport or sports administrator puts
 
 On the fixture's **Match details** tab: **First-aider**, then **Put one on**. It needs a name, the email they sign in with, and a first-aid certificate the school has seen that covers the day. Their screen opens two hours before the start and shuts two hours after play. They read both team sheets and record a boy of your school who is hurt. No phone numbers, no health details.
 
+A pupil may be one, playing or not: **A pupil with a first-aid certificate**, with their own sign-in open. While they play, the adult with them has the phone. Under eighteen, choose **The adult with them, off the field**, who can't be umpiring or scoring. The parents are told, and can say no on their Home. Without that adult the pupil's screen stays shut.
+
+Where a side's only coach is down to umpire or score, SCRBRD asks the coach and you, the day before: who looks after the side? Tap a name on Today, or **Somebody who isn't on SCRBRD**. That adult records a boy who is hurt.
+
 ### Pavilion screen
 
 1. Someone who may publish Westville Boys' High School's side (the director of sport or the office) taps the fixture's card on Matches, then **Match details**. Under **Public page** they tap **Publish** for the home side. If Westville Boys' High School is the away side, the home school publishes its own side.

@@ -6386,6 +6386,33 @@ In this order:
 2. **The API and the app,** whose `services/api/expected-migrations.json` lists 251. The app before it goes on working.
 <!-- ── end db/251 ── -->
 
+<!-- ── db/254: who stands where at a school match ── -->
+#### Who stands where at a school match (db/254)
+
+`db/254_matchday_people.sql`. Not pasted yet. Every umpire a school has said yes to sees its matches, live scores and
+scorecards, and acts as umpire only at a match he is put on, until its result is official. One first-aider may cover the
+school's match day; a pupil with a certificate may be one, with an adult beside him; and where a side's staff are all
+umpiring or scoring, SCRBRD asks who looks after it.
+
+- **Umpires already there:** one with the role for the whole school goes on the school's list of umpires, and one on the
+  list with an account is given the role. What anybody filed is untouched.
+- **A later file that replaces app_can(), app_can_held(), app_can_but_player(), app_can_but_scorer() or app_holds()**
+  carries the db/254 line (`services/api/rls/generate-rls.mjs`); db/99 §230 and `rls.test.mjs` hold the two alike.
+- **The first-aider page is version 2.** A yes to version 1 counts no longer: nobody is first-aider at a school until its
+  safeguarding officer has read the page again. The paste asks her. The API before it still sends version 1, and is told
+  "This page has changed".
+- **Two new tables,** `match_adult` and `pupil_first_aid_certificate`, both closed to the application. The second is a
+  child's: `packages/policy/src/public.mjs` and `tools/access-request-pack.sql` name it.
+- **`notice_follows_side()` is written again here** (db/123's): a side's own notice (`news.read`, `fixture.read`) asks for
+  `team.read` or `news.team.read`, and a match's also lets in whoever keeps the ground. Pasting db/123 again needs this one after.
+- Its proof is db/99 §233.
+
+In this order:
+
+1. **Paste it after db/253, as the schema owner, as one transaction.** It can be pasted twice.
+2. **The API and the app,** whose `services/api/expected-migrations.json` lists 254.
+<!-- ── end db/254 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

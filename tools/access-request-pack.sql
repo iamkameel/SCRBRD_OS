@@ -2,7 +2,7 @@
 -- (docs/pilot/ACCESS_REQUEST_RUNBOOK.md section 6). Read only. Run by SCRBRD at the school's written ask;
 -- the school notes the read in the request's entry.
 -- Put in the child's id, the asker's account id ('' if he or she has no account), and the id of the
--- school that was asked. Needs db/237 on the database it is run on.
+-- school that was asked. Needs db/254 on the database it is run on.
 -- `held`: the lines about his date of birth the information officer holds back, by the code each carries in
 -- the draft: '{a1b2c3d4.2}', or '{a1b2c3d4.2,a1b2c3d4.4}'. Such a line is left out; a code that is none of
 -- his stops the run.
@@ -38,6 +38,11 @@ select x.* from ask, lateral (
   union all select 'own sign-in', p.given_at::date, p.answer from pupil_signin_consent p where p.player_id = boy
   union all select 'bowling limit passed', b.bowled_on, concat_ws(' ', b.kind, b.overs, 'of', b.allowed) from bowling_breach b where b.bowler_id = boy and b.retracted_at is null
   union all select 'kit', e.issued_on, k.label || coalesce(', returned ' || e.returned_on, '') from equipment_issue e join equipment k on k.id = e.equipment_id where e.player_id = boy
+  -- db/254: when he was put down as first-aider, and the certificate the school saw. The adult beside him is a member of staff: by role.
+  union all select 'first-aider', l.for_day, concat_ws(', ', 'v ' || m.opponent, case when l.day_id is not null then 'every match that day' end, 'a member of staff beside him',
+      case l.taken_off_how when 'family' then 'taken off: the family said no' when 'left' then 'he could not do it' when 'moved' then 'the match moved' when 'school' then 'taken off by the school' when 'safeguarding' then 'taken off by the school' end)
+    from match_first_aider l join match m on m.id = l.match_id where l.person_id in (select id from app_user where player_id = boy)
+  union all select 'first-aid certificate', c.issued_on, concat_ws(', ', c.reference, 'runs out ' || c.expires_on, 'seen by the school ' || c.seen_at::date) from pupil_first_aid_certificate c where c.player_id = boy
   union all select 'Corrections to his date of birth', c.on_day, c.code || ' ' || c.line from born_corrections_pack(boy, school, held) c
   union all select 'name or ID corrected', c.at::date, 'ID number, ' || c.how from player_id_number_change c where c.player_id = boy
   -- db/232: never the number, which nobody reads: its kind, its country, its first six, who gave it, and each use.

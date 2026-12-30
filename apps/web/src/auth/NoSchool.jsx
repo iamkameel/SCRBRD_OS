@@ -380,7 +380,7 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
 
       {schoolId && kind === "umpire" && (
         <div data-testid="join-form-umpire">
-          <div role="note" style={{ ...text(14), marginBottom: "12px" }}>{`If ${school?.name ?? "the school"} says yes, your name and email go on its list of umpires. You see the matches it puts you on, and nothing else of the school's.`}</div>
+          <div role="note" style={{ ...text(14), marginBottom: "12px" }}>{`If ${school?.name ?? "the school"} says yes, your name and email go on its list of umpires. You see all its matches and their scores. You umpire or score only a match it puts you on.`}</div>
           <label htmlFor="join-umpire-adult" style={{ display: "flex", alignItems: "center", gap: "12px", minHeight: px(T.floor.target), marginBottom: "12px", cursor: "pointer", ...text(14, T.content.primary) }}>
             <input id="join-umpire-adult" type="checkbox" checked={form.adult === "yes"} onChange={(e) => set("adult", e.target.checked ? "yes" : "")} data-testid="join-umpire-adult" style={{ width: "22px", height: "22px", flexShrink: 0, accentColor: T.light.action }}/>
             I am 18 or older
@@ -539,7 +539,7 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
   // rule, said here without importing it: that module draws the match centre and the scoring package
   // into this screen's first load, which a slow phone feels before the sign-in screen appears).
   const waiting = rows.filter((r) => r.mine && r.state === "pending" && PERSONA_NAV.family.roles.includes(r.role));
-  // A school has him on its umpires' list (db/248): he holds no role until it puts him on a match.
+  // A school has him on its umpires' list (db/248), and his role there is on its way to this phone (db/254).
   const listed = umpiresListOf(rows);
   // Red-team S4: a link the office set up itself (an offline form) and ended, or did not verify, has no
   // request on the list above; with her role gone with it she is here, and her answered notice must point at
@@ -718,7 +718,7 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
         <AnsweredNotices match/>
         <AnsweredNotices onDoor={answerDoor}/>
         <div style={{ ...text(14), marginBottom: "4px" }}>You are signed in{me?.email ? <> as <span data-testid="no-school-email" style={{ color: T.content.primary }}>{me.email}</span></> : ""}. {listed ? `You are on the umpires' list at ${listed.schoolName ?? "a school"}.` : "You are not at a school yet."}</div>
-        {listed ? <div data-testid="no-school-umpire" style={{ ...text(14), marginBottom: "20px" }}>Your matches come to you once it puts you on one. You can score a match on this phone meanwhile.</div>
+        {listed ? <div data-testid="no-school-umpire" style={{ ...text(14), marginBottom: "20px" }}>You see its matches and their scores, and umpire or score the ones it puts you on. Open the school to start.</div>
           : <div style={{ ...text(14), marginBottom: "20px" }}>Your account holds nothing of a school's until a school says yes.{onOpenPad ? " You can score a match on this phone meanwhile." : " Until then, this page is all you can see."}</div>}
 
         {first && join}

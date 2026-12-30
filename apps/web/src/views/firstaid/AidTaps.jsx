@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { T, inkOn } from "../../design/tokens.js";
+import { T } from "../../design/tokens.js";
 import { saClock } from "../../lib/saTime.js";
+import { bigBtn, mainBtn } from "./FullPage.jsx";
 import { TAPS, sinceOff, tapRefusal, tapWords } from "../../lib/firstAid.js";
 import { dropHurt, keepHurt, keepUndo, sendHurtSoon, unrefuseHurt } from "../../lib/hurtKept.js";
 
@@ -41,9 +42,8 @@ export function AidTaps({ who, matchId, boy, steps, sentence, kept, onOffAndOn =
   const undo = (/** @type {string} */ step) => { keepUndo(who, { matchId, playerId: boy.playerId, step, duty }, Date.now()); sendHurtSoon(); };
 
   const p = { ...T.role.body, color: T.content.primary, margin: 0 };
-  const big = { minHeight: "56px", width: "100%", padding: `${T.space.sm} ${T.space.lg}`, background: T.surface.base, color: T.content.primary, border: `2px solid ${T.line.strong}`, borderRadius: T.radius.md,
-    cursor: "pointer", fontFamily: T.type.body, fontSize: "17px", fontWeight: 700, textAlign: /** @type {const} */ ("left"), boxSizing: /** @type {const} */ ("border-box") };
-  const main = { ...big, border: "2px solid transparent", background: T.content.primary, color: inkOn(T.content.primary), textAlign: /** @type {const} */ ("center") };
+  const big = bigBtn();
+  const main = mainBtn();
   const plain = { ...big, textAlign: /** @type {const} */ ("center") };
   const rule = sentence && <p data-testid="aid-sentence" style={{ ...p, fontWeight: 700, borderLeft: `4px solid ${T.semantic.critical}`, padding: `${T.space.xs} ${T.space.md}` }}><span style={{ display: "block", fontSize: "14px", fontWeight: 600, color: T.content.secondary }}>The school&apos;s rule on a knock to the head</span>{sentence}</p>;
 

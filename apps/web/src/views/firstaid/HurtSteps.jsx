@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { T, inkOn } from "../../design/tokens.js";
+import { T } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";
 import { stepWords, tapRefusal } from "../../lib/firstAid.js";
 
@@ -36,7 +36,7 @@ export function HurtSteps({ steps, onUndone = null }) {
               <span style={{ color: T.content.primary }}>{s.kind === "off" ? "He wasn't hurt? All of this is taken back" : "Take it back"}, and everybody who was told is told it was a mistake.</span>
               {bad && <span role="alert" style={{ color: T.semantic.criticalText }}>{bad}</span>}
               <span style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
-                <button type="button" className="os-state" disabled={busy} style={{ ...btn, border: "none", background: T.content.primary, color: inkOn(T.content.primary) }} data-testid="hurt-step-back-yes" onClick={() => back(s)}>Yes, take it back</button>
+                <button type="button" className="os-state" disabled={busy} style={{ ...btn, border: "none", background: T.light.action, color: T.light.actionInk }} data-testid="hurt-step-back-yes" onClick={() => back(s)}>Yes, take it back</button>
                 <button type="button" className="os-state" style={btn} onClick={() => setSure(null)}>Keep it</button>
               </span>
             </span>

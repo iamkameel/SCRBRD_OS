@@ -84,7 +84,7 @@ Sensitivity is `capabilities.mjs:487-600`'s scale: 0 public, 1 internal, 2 restr
 | **Analyst** | `analyst`, school-wide | roster and figures; no judgement, no health, no age |
 | **Media** | `media`, school-wide | roster and figures; publishes news |
 | **Scorer** | `scorer`, usually one fixture; may be a pupil | the sheet and the sporting profile behind it, nothing else (`roles.mjs:306-321`) |
-| **Official / umpire** | `official` | the fixture; writes the umpire's report |
+| **Official / umpire** | `official` | **sees** every match of a school that has said yes to him, its live score and its scorecard, as a spectator does (Kameel, 30 Dec 2026; db/254): no squad record, health, rating, note, load, contact, date of birth or conduct record, and no training or side's post. **Writes** the umpire's report, and a boy's conduct, only at a match he is put on, until its result is official; he does not read what he filed back. One from the union's panel holds the one fixture |
 | **Spectator** | `spectator` | fixtures, results, the signed-in scorecard, posts; never a boy as a person |
 | **Enquiry** | `enquiry`, one named boy, time-boxed | a coach-to-coach grant: profile and status (`roles.mjs:365`) |
 | **The other school** | no role: `match.away_school_id` on `match` and `ball_event` | their own people read our fixture's log and scorecard; staff read our squad through the dossier in the window, logged |
@@ -258,6 +258,12 @@ The citation is read by team-mates and is public only when the boy is named (`RE
 
 Agreed except the two rows marked.
 
+*30 Dec 2026 (Kameel; `db/254`, `FIRST_AIDER.md` §0):* that a boy **came off hurt** (`hurt_off`, no diagnosis) is read on
+the day by two more: a **pupil first-aider**, of the boys who are off now or whom he recorded, and never whether their
+parents were told; and the **adult off the field**, of the one side or match they are named for, from two hours before to
+twelve after. Neither reads an `injury` row. A pupil's own **first-aid certificate** (`pupil_first_aid_certificate`) is read
+by whoever puts a first-aider on at his school, by function alone.
+
 ### G · Workload (overs, nets band, breaches) and G2 · Wellness (check-ins, flags, tests, guidelines)
 
 | reader | load (G) | wellness (G2) | condition | source |
@@ -304,7 +310,7 @@ Agreed everywhere. A coaching point never reaches a pupil or a parent (`GA-I27_c
 | parent | **no** | `guardian` holds no `discipline.read`; the school tells parents by letter (STEP4 Q5, "not in step 4") | `STEP4_parent_pupil.md:641` |
 | director, principal, office | yes | school-wide | `roles.mjs:166, 188, 218` |
 | coach, assistant, manager | **no** | | `SCRBRD-136-137_coach_cockpit_and_feed.md:197`; `roles.mjs:257-304` |
-| umpire | writes the report | `discipline.write` | `roles.mjs:322` |
+| umpire | writes the report, at a match he is put on, until its result is official (db/254) | `discipline.write` | `roles.mjs:322` |
 | league organiser | **holds `discipline.read`**; no design says what it reads (G1) | | `roles.mjs:544` |
 | *league organiser, 28 Oct 2026 (R2)* | its own competitions' records only, logged (Q10) | `competition.discipline.read` at the competition's organiser; **a platform-wide caller reads none**, and a competition with no organiser opens to nobody (db/118) | `db/118_privacy_followups.sql` §5 |
 | DSO | no | | `roles.mjs:520` |

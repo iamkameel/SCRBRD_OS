@@ -207,7 +207,7 @@ export function sentWords(kind, schoolName) {
   if (kind === "pupil") {
     return `Your request has gone to ${at}. The office will match it to your place on the school's list and answer.`;
   }
-  if (kind === "umpire") return `Your request has gone to ${at}. Once it says yes you are on its list of umpires, and each match it puts you on comes to you here.`;
+  if (kind === "umpire") return `Your request has gone to ${at}. Once it says yes you are on its list of umpires: you see all its matches and their scores, and each match it puts you on comes to you.`;
   if (kind === "staff") return `Your request has gone to ${at}. Somebody there will answer it, and you will see the answer here.`;
   return `Your request has gone to ${at}. Somebody there will answer it, and you will see the answer here.`;
 }

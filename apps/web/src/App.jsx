@@ -1228,7 +1228,7 @@ export default function SCRBRD_OS() {
                 )}
                 {as && shown === home && <Suspense fallback={null}><ShowingAs role={role} onShow={handleShow}/></Suspense>}
                 {stepAsked && shown === home && <Suspense fallback={null}><StepNotice onOpen={() => { openPhoneNext(); setPage("settings"); }}/></Suspense>}
-                {shown === home && home !== "myhome" && signedIn() && <Suspense fallback={null}><FirstAidDoor page/></Suspense>}
+                {shown === home && home !== "myhome" && signedIn() && <Suspense fallback={null}><FirstAidDoor page role={role}/></Suspense>}
                 <BackContext.Provider value={came}>{VIEW_MAP[shown] || VIEW_MAP.dashboard}</BackContext.Provider>
               </ErrorBoundary>
             </Suspense>

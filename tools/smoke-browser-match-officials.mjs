@@ -28,6 +28,7 @@ import { appUrl, ownerUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destByWord } from "./walk-nav.mjs";
 import { openDetails } from "./walk-tabs.mjs";
+import { buildMatchCentreFixture } from "./fixture-matchcentre.mjs";
 
 const WEB_PORT = port(5391);
 const API_PORT = port(8891);
@@ -190,8 +191,9 @@ try {
   const umar = await tid(sa.page, "match-officials-who").locator("option", { hasText: "Umar Stander" }).getAttribute("value");
   await tid(sa.page, "match-officials-who").selectOption(umar);
   await tid(sa.page, "match-officials-add").click();
-  await tid(sa.page, "match-officials-refused").waitFor({ timeout: 6000 });
-  ok("the umpire is not the scorer too", /can't both umpire and score/.test(await inner(sa.page, "match-officials-refused")));
+  await sa.page.waitForFunction(() => /Umar Stander is down as scorer/.test(document.querySelector('[data-testid="match-officials-done"]')?.textContent ?? ""), null, { timeout: 6000 });
+  await sa.page.waitForTimeout(500);
+  ok("the umpire may be the scorer too", /Scorer · Umar Stander/.test(await inner(sa.page, "match-officials-down")), await inner(sa.page, "match-officials-down"));
   ok("the sheet does not run off the side, and its buttons are a thumb's size", (await fits(sa.page)) && (await small(sa.page, "match-officials")).length === 0, (await small(sa.page, "match-officials")).join(" "));
   await tid(sa.page, "match-officials").scrollIntoViewIfNeeded();
   await shot(sa.page, "3-sheet-full");
@@ -215,14 +217,33 @@ try {
     const [r] = await q("select outcome from auth_identity_sign_in('google.com', $1, $2, $3)", [uid, email, name]);
     ok(`${name}'s first sign-in opens an account`, r?.outcome === "new_account", JSON.stringify(r));
   }
+  const STARTS = (await q("select starts_at from match where id = $1", [M]))[0].starts_at;
   const ump = await open();
   ok("he signs in", await signInAs(ump.page, "umar.stander@example.invalid"));
   await tid(ump.page, "down-for-match").first().waitFor({ timeout: 8000 }).catch(() => {});
   const today = await inner(ump.page, "down-for");
-  ok("he reads the match, his duty, the day and the time", /2nd XI|2XI/.test(today) && /Umpire\./.test(today) && /09:30/.test(today), today || (await ump.page.locator("body").innerText()).slice(0, 500));
+  ok("he reads the match, his duty, the day and the time", /2nd XI|2XI/.test(today) && /Umpire and scorer\./.test(today) && /09:30/.test(today), today || (await ump.page.locator("body").innerText()).slice(0, 500));
   ok("nothing to confirm before it is played", (await tid(ump.page, "down-for-confirm").count()) === 0);
   ok("his Today does not run off the side", await fits(ump.page));
   await shot(ump.page, "5-umpire-today");
+  ok("one line for the match, not two", (await tid(ump.page, "down-for-match").count()) === 1, today);
+  // Kameel, 30 Dec 2026: "A coach/umpire out in the middle may score a match and umpire simultaneously."
+  await q("update match set starts_at = now() + interval '20 minutes' where id = $1", [M]);
+  const mid = await open();
+  await signInAs(mid.page, "umar.stander@example.invalid");
+  await tid(mid.page, "down-for-pad").click({ timeout: 8000 });
+  await mid.page.waitForTimeout(2500);
+  ok("the pad opens in the umpire's hand", /toss|scoring|who is|bat/i.test(await mid.page.locator("body").innerText()), (await mid.page.locator("body").innerText()).slice(0, 400));
+  ok("...and does not run off the side", await fits(mid.page));
+  await shot(mid.page, "5b-umpire-pad");
+  await mid.page.setViewportSize({ width: 320, height: 640 });
+  await mid.page.waitForTimeout(400);
+  ok("...nor at 320", await fits(mid.page));
+  await shot(mid.page, "5b-umpire-pad-320");
+  // He puts the phone away before a ball; the school's scorer keeps this one's book.
+  await mid.page.close();
+  await q("delete from scoring_session where match_id = $1", [M]);
+  await q("update match set starts_at = $2 where id = $1", [M, STARTS]);
   const vera = await open();
   await signInAs(vera.page, "vera.middleton@example.invalid");
   await tid(vera.page, "down-for-match").first().waitFor({ timeout: 8000 }).catch(() => {});
@@ -245,18 +266,53 @@ try {
   const left = await inner(dos.page, "match-officials-down");
   ok("she is off, and the others stand", !/Vera/.test(left) && /Umar Stander/.test(left) && /Scorer · /.test(left), left);
   const vera2 = await open();
-  await click(vera2.page, /Get Started|Log In/, 5000);
-  await vera2.page.locator("#login-email").fill("vera.middleton@example.invalid");
-  await click(vera2.page, /^Sign In$/, 5000);
-  await tid(vera2.page, "no-school-notice").first().waitFor({ timeout: 10000 }).catch(() => {});
-  const told = await vera2.page.locator('[data-testid="no-school-notices"]').innerText().catch(() => "");
-  ok("she is told", /You are not needed as umpire/.test(told), told || (await vera2.page.locator("body").innerText()).slice(0, 600));
-  ok("...and no longer sees the match", (await tid(vera2.page, "down-for-match").count()) === 0);
-  await tid(vera2.page, "no-school-notices").scrollIntoViewIfNeeded().catch(() => {});
+  ok("she signs in, and is in the school still", await signInAs(vera2.page, "vera.middleton@example.invalid"));
+  const [toldOff] = await q("select title from notification n join app_user u on u.id = n.recipient_id where u.email = 'vera.middleton@example.invalid' and n.title ~ 'not needed' limit 1");
+  ok("she is told", /You are not needed as umpire/.test(toldOff?.title ?? ""), JSON.stringify(toldOff));
+  await tid(vera2.page, "down-for-none").waitFor({ timeout: 8000 }).catch(() => {});
+  const none = await inner(vera2.page, "down-for");
+  ok("her Today says she is down for nothing, what she sees and what she may do", (await tid(vera2.page, "down-for-match").count()) === 0
+    && /You see your school's matches and their scores\. You umpire or score only the ones it puts you on/.test(none), none);
   await shot(vera2.page, "7-told-off");
   const veraTok = await token("vera.middleton@example.invalid");
   const reads = await call("/api/read/matches", veraTok);
-  ok("...by the API either", !(reads.body?.rows ?? []).some((m) => m.id === M), JSON.stringify(reads).slice(0, 200));
+  ok("...and she sees the match still", (reads.body?.rows ?? []).some((m) => m.id === M), JSON.stringify(reads).slice(0, 200));
+
+  // Kameel, 30 Dec 2026: umpires "should see all matches but only be able to score or umpire matches they're assigned to" (db/254).
+  group("An umpire opens a match that isn't hers");
+  // Hilton's first side against Westville's, in play, scored ball by ball: nobody has put her on it.
+  const { live: LIVE, players } = await buildMatchCentreFixture(q);
+  const other = await open();
+  ok("she signs in", await signInAs(other.page, "vera.middleton@example.invalid"));
+  await tid(other.page, "down-for-matches").click({ timeout: 8000 });
+  await afterReads(other.page, 1500);
+  await openDetails(other.page, LIVE);
+  await afterReads(other.page, 1500);
+  const seen = await tid(other.page, "os-main").first().innerText().catch(() => "");
+  ok("she reads its score", /\d+\/\d+/.test(seen) && /Westville/i.test(seen), seen.slice(0, 700));
+  const offers = await other.page.locator("button:visible, a:visible").allInnerTexts();
+  ok("no pen, no report and no yes to its result is offered", !offers.some((w) => /^(score(?!card)|enter scoring|start scoring|take over|open the scorer|resume scoring|report an incident|confirm the result|umpires and scorer)/i.test(w.trim())), offers.join(" | ").slice(0, 600));
+  ok("the match does not run off the side", await fits(other.page));
+  await shot(other.page, "11-another-match");
+  await other.page.getByRole("tab", { name: "Scorecard" }).or(other.page.getByRole("button", { name: "Scorecard", exact: true })).first().click({ timeout: 6000 });
+  await afterReads(other.page, 900);
+  const card = await tid(other.page, "mc-scorecard").first().innerText().catch(() => "");
+  ok("she reads the scorecard, with the players' names on it", Object.keys(players).filter((n) => card.includes(n)).length >= 3, card.slice(0, 500));
+  await shot(other.page, "12-another-scorecard");
+  await other.page.setViewportSize({ width: 320, height: 640 });
+  await other.page.waitForTimeout(500);
+  ok("...nor at 320", await fits(other.page));
+  await shot(other.page, "11-another-match-320");
+  const BOY = (await q("select id from player where school_id = $1 and team_code = '1XI' limit 1", [HIL]))[0].id;
+  const balls = (await q("select count(*)::int as n from ball_event where match_id = $1", [LIVE]))[0].n;
+  const pen = await call(`/api/matches/${LIVE}/session/claim`, veraTok, {});
+  ok("the server refuses her the pen", pen.status === 403 || pen.body?.ok === false, JSON.stringify(pen));
+  const report = await call(`/api/players/${BOY}/discipline`, veraTok, { matchId: LIVE, body: "Not hers to say" });
+  ok("...a report on a boy there", report.status === 403, JSON.stringify(report));
+  const yes = await call(`/api/matches/${LIVE}/confirm`, veraTok, {});
+  ok("...and a yes to its result", yes.status >= 400 || yes.body?.ok === false, JSON.stringify(yes));
+  ok("nothing was written", (await q("select count(*)::int as n from ball_event where match_id = $1", [LIVE]))[0].n === balls
+    && (await q("select count(*)::int as n from disciplinary_record where match_id = $1", [LIVE]))[0].n === 0);
 
   group("The visiting school, and an umpire of another match, can do none of it");
   const vis = await open();

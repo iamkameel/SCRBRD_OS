@@ -431,6 +431,8 @@ export const NEVER_PUBLIC = Object.freeze({
   // the office looked at whom to ring for him. By functions alone; never public as a whole.
   ask_item: "N4",
   contact_check: "N4",
+  // db/254: a pupil's first-aid certificate, its number and its days. By functions alone; never public as a whole.
+  pupil_first_aid_certificate: "N4",
 });
 
 /**

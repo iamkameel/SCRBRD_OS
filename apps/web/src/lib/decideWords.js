@@ -67,8 +67,8 @@ export function decideWords(e) {
  */
 export function decidedWords(grant, roleLabel, teams) {
   if (!grant) return "Declined.";
-  // db/248: a yes to an umpire gives no role; the director of sport puts him on each match.
-  if (roleLabel === UMPIRE_LABEL) return "On your list of umpires, and told. The director of sport puts him on a match under Umpires and scorer, on the fixture.";
+  // db/248, db/254: he sees the school's matches; the director of sport puts him on each he umpires.
+  if (roleLabel === UMPIRE_LABEL) return "On your list of umpires, and told. He sees your matches now. The director of sport puts him on a match under Umpires and scorer, on the fixture.";
   const at = [teams ?? []].flat().join(", ");
   return `Granted: ${roleLabel}${at ? ` at ${at}` : ""}.`;
 }

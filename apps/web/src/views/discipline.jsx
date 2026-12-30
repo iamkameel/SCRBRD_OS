@@ -6,6 +6,8 @@ import { useLive } from "../lib/live.js";
 import { NEEDED, actWords, isCovered } from "../lib/secondStep.js";
 import { Covered } from "../ui/covered.jsx";
 import { filesConduct } from "../rbac/conduct.js";
+import { couldAtMatch, onlyAsUmpire } from "../lib/session.js";
+import { useOfficial } from "./matchcentre/official.jsx";
 import { Badge, Btn, Card, EmptyState } from "../ui/primitives.jsx";
 import { DISMISSAL_LABEL } from "@scrbrd/scoring";
 import { sidesOf, otherSideOf } from "../lib/matchCentre.js";
@@ -306,7 +308,10 @@ function ReportIncident({ match, role }) {
   const [said, setSaid] = useState(null);
   const [done, setDone] = useState(false);
 
-  const offered = signedIn() && filesConduct(role) && !!match?.id && match.status !== "upcoming";
+  // An umpire reports from a match he is on, until its result is official (db/254).
+  const mine = signedIn() && !!match?.id && match.status !== "upcoming" && couldAtMatch("discipline.write", match.id);
+  const official = useOfficial(match, mine && match.status !== "live" && onlyAsUmpire("discipline.write", match.id), 0);
+  const offered = mine && official.data?.state !== "official";
 
   useEffect(() => {
     if (!open || !offered) return;
