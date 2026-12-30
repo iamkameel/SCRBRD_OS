@@ -256,16 +256,16 @@ try {
     const theirs = await readRows(token, `innings_by_season?playerId=${WHITFIELD}`);
     ok("his son's innings are his to read; a team-mate's are not", his.length > 0 && his.every((r) => r.player_id === PILLAY) && theirs.length === 0,
        `${his.length} / ${theirs.length}`);
-    {
-      const t = await open(320, `/app/players/${PILLAY}`, "light");
-      await signIn(t.page, "parent@example.invalid");
-      await tid(t.page, "top-scores-row").first().waitFor({ timeout: 20000 }).catch(() => {});
-      const rows = await tid(t.page, "top-scores-row").evaluateAll((els) => els.map((e) => ({ runs: Number(e.getAttribute("data-runs")), words: (e.textContent ?? "").trim() })));
-      const want = his.map((r) => Number(r.runs)).sort((a, b) => b - a).slice(0, 5);
-      ok("his highest scores on his page, from those same innings, highest first", rows.length > 0 && rows.map((r) => r.runs).join() === want.join(), JSON.stringify(rows));
-      ok("...each with who it was against, and no empty row", rows.every((r) => / v \S/.test(` ${r.words}`)), JSON.stringify(rows));
+    // Kameel, 28 Dec 2026: his highest scores, on his page for the coach of his side and on his parent's.
+    const want = his.map((r) => Number(r.runs)).sort((a, b) => b - a).slice(0, 5).join();
+    for (const [who, email, path, id] of [["his coach", "coach@example.invalid", `/app/players/${PILLAY}`, "top-scores"], ["his parent", "parent@example.invalid", "/app", "family-top-scores"]]) {
+      const t = await open(320, path, "light");
+      await signIn(t.page, email);
+      await tid(t.page, `${id}-row`).first().waitFor({ timeout: 25000 }).catch(() => {});
+      const rows = await tid(t.page, `${id}-row`).evaluateAll((els) => els.map((e) => ({ runs: Number(e.getAttribute("data-runs")), words: (e.textContent ?? "").trim() })));
+      ok(`${who} reads his highest scores, from those same innings, highest first`, rows.length > 0 && rows.map((r) => r.runs).join() === want, `${JSON.stringify(rows)} want ${want}`);
+      ok("...each with who it was against, and no empty row", rows.length > 0 && rows.every((r) => /v \S/.test(r.words)), JSON.stringify(rows));
       ok("...and at 320 the page does not scroll sideways", await t.page.evaluate(() => document.scrollingElement.scrollWidth - document.documentElement.clientWidth) <= 0);
-      await tid(t.page, "player-page-top-scores").scrollIntoViewIfNeeded().catch(() => {});
       await t.ctx.close();
     }
     const seen = [];

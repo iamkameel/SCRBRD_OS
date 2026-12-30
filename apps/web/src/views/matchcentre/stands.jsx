@@ -5,7 +5,8 @@ import { ChartTable } from "../../ui/ChartTable.jsx";
 import { extrasOf, oversOf, teamOf } from "../../lib/matchCentre.js";
 import { isSuperOver, superOverTitle, superOversOf } from "../../lib/superOver.js";
 import { fallOf, nthOf, outsideStands, standsOf } from "../../lib/stands.js";
-import { Sourced, ballsLine } from "../../ui/sourced.jsx";
+import { SourceLine } from "../../ui/sourceLine.jsx";
+import { ballsLine } from "../../ui/sourced.jsx";
 import { InningsToggle } from "./inningsToggle.jsx";
 import { Quiet } from "./bits.jsx";
 
@@ -92,9 +93,9 @@ function Foot({ inn }) {
 
 /**
  * An innings' stands. The figure is the biggest; the sentence says whose.
- * @param {{ inn: any, title?: string, testid?: string, rowTestid?: string }} p
+ * @param {{ inn: any, title?: string, source?: import("react").ReactNode, testid?: string, rowTestid?: string }} p
  */
-export function StandsCard({ inn, title = "Partnerships", testid = "mc-stands", rowTestid = "mc-partnership" }) {
+export function StandsCard({ inn, title = "Partnerships", source = null, testid = "mc-stands", rowTestid = "mc-partnership" }) {
   const rows = standsOf(inn);
   if (!rows.length) return <ChartFrame title={title} data-testid={testid}><EmptyFrame testid={`${testid}-empty`}>{noStands(inn)}</EmptyFrame></ChartFrame>;
   const big = rows.reduce((a, r) => (r.runs > a.runs ? r : a));
@@ -105,7 +106,7 @@ export function StandsCard({ inn, title = "Partnerships", testid = "mc-stands", 
   const table = [{ caption: "Partnerships, in the order they were made", columns: ["Wicket", "First batter", "Runs", "Other batter", "Runs", "Extras", "Together", "Balls"], text: [1, 3],
     rows: rows.map((r) => [`${nthOf(r.wicket)}${r.unbroken ? " (unbroken)" : r.retired ? " (retired)" : ""}`, r.one.name, r.one.runs, r.two.name, r.two.runs, r.extras, r.runs, r.balls]) }];
   return (
-    <ChartFrame title={title} figure={big.runs} unit={big.runs === 1 ? "run" : "runs"} say={say} data-testid={testid}>
+    <ChartFrame title={title} figure={big.runs} unit={big.runs === 1 ? "run" : "runs"} say={say} source={source} data-testid={testid}>
       <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {rows.map((r) => <StandLine key={r.key} r={r} most={most} lit={r === big && big.runs > 0} testid={rowTestid}/>)}
       </ol>
@@ -123,9 +124,7 @@ export function StandsTab({ match, innings, inningsSel, setInningsSel }) {
   return (
     <section data-testid="mc-partnerships" aria-label="Partnerships" style={{ display: "grid", gap: T.space.lg }}>
       <InningsToggle match={match} innings={innings} inningsSel={sel} setInningsSel={setInningsSel}/>
-      {inn.summarised ? <StandsCard key={sel} inn={inn}/> : (
-        <Sourced line={ballsLine(`${teamOf(match, inn).full} innings`, inn.balls ?? 0)} testid="source-line-stands"><StandsCard key={sel} inn={inn}/></Sourced>
-      )}
+      <StandsCard key={sel} inn={inn} source={<SourceLine {...ballsLine(`${teamOf(match, inn).full} innings`, inn.balls ?? 0)} testid="source-line-stands"/>}/>
       {superOversOf(innings).flatMap((p) => p.at.map((i) => (
         <StandsCard key={i} inn={innings[i]} title={`${superOverTitle(p.n)}: ${teamOf(match, innings[i]).full}`} testid="mc-stands-super" rowTestid="mc-partnership-super"/>
       )))}
