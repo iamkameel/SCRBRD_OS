@@ -5,7 +5,7 @@ import { D, T, textOn } from "../design/tokens.js";
 import { ageGroupWords, ageOn, humanDay, humanDob, stat } from "../lib/format.js";
 import { SR } from "../scorer/format.js";
 import { rowRate } from "../lib/compare.js";
-import { Avatar, Badge, Btn, Card, Input, Modal, ReadState, Select } from "../ui/primitives.jsx";
+import { EmptyState, Avatar, Badge, Btn, Card, Input, Modal, ReadState, Select } from "../ui/primitives.jsx";
 import { PageBand } from "../ui/pageBand.jsx";
 import { OverallRadar } from "../ui/overallRadar.jsx";
 import { readLive, useLive, usePlayersWithCareerState, useSkills } from "../lib/live.js";
@@ -427,11 +427,11 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   const notNow = useCallback(() => setAdded(null), []);
   const openAdd = () => { setNp(n=>({...n,teamCode:""})); setAddModal(true); };
   // Quiet at the head of the list; the filled button only when the side is empty.
-  const addButton = canEdit ? (
+  const addButton = canEdit ? (sideEmpty ? <div><Btn data-testid="squad-add" onClick={openAdd}>Add a player</Btn></div> :
     <div><button type="button" className="pressBtn os-state" data-testid="squad-add" onClick={openAdd} style={{
       minHeight:"44px",padding:`0 ${T.space.lg}`,borderRadius:T.radius.pill,cursor:"pointer",...T.role.control,
-      background:sideEmpty?T.content.primary:"transparent",color:sideEmpty?T.surface.canvas:T.content.primary,
-      border:`1px solid ${sideEmpty?T.content.primary:T.line.strong}`,fontWeight:sideEmpty?700:500}}>Add a player</button></div>
+      background:"transparent",color:T.content.primary,
+      border:`1px solid ${T.line.strong}`,fontWeight:500}}>Add a player</button></div>
   ) : null;
   const side = onOpenTeam && team ? sideSchool(PLAYERS, team, profile()?.assignments ?? []) : null;
 
@@ -543,8 +543,14 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
         )}
         {sideEmpty&&(
           <div data-testid="squad-empty" style={{display:"grid",gap:T.space.md}}>
-            <p style={{...T.role.body,color:T.content.secondary,margin:0}}>{PLAYERS.length===0&&!addButton?"No player is shown to this account. A side's names are for its coaches, its families and the school's office.":"No players in this side yet"}</p>
-            {addButton}
+            <Card>
+              {!addButton&&!holdsCapability(role,"player.profile.read")
+                ? <EmptyState title="No names to show you." sub="A side's names are for its coaches, its families and the school's office."/>
+                : <EmptyState title="No players in this side yet."
+                    sub={addButton ? "Add the first one here, or bring in the school's list under School, then People."
+                      : "The school office or the director of sport adds them."}
+                    action={addButton}/>}
+            </Card>
           </div>
         )}
         <div className="os-squad">

@@ -136,7 +136,7 @@ function NoChild({ loading, error, testid, onRetry = null, onRaise = null, role 
             ))}
             <LinkLines lines={links.lines}/>
             {departed && <Line testid="family-departed">{departed}</Line>}
-            {!said && !departed && <Line>No child is linked to your account yet. The school office verifies each link; ask them if one is missing.</Line>}
+            {!said && !departed && <><Line>No child is linked to you yet.</Line><Line quiet>Ask the school office to add your child. They check each one first.</Line></>}
             {links.failed && <Line quiet testid="family-links-failed">Couldn't load your other links just now.</Line>}
           </>}
       </Card>
@@ -484,7 +484,7 @@ export function FamilyNotices({ role, onNav = null }) {
       {pushedGone && <p role="status" data-testid="notice-pushed-gone" style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>
         That notice is no longer here: it was answered, taken back or its fixture has started.</p>}
       {answered && counted > 0 && <div><Action onClick={() => { void markAll(); }} testid="family-notices-mark-all">Mark all read</Action></div>}
-      {!items.length && <Card label="Notices"><NoneOr read={notesRead} what="notices" none="No notices yet." onRetry={() => setNonce((n) => n + 1)} testid="notices-none"/></Card>}
+      {!items.length && <Card label="Notices"><NoneOr read={notesRead} what="notices" none="No notices yet. The school and coaches post them here." onRetry={() => setNonce((n) => n + 1)} testid="notices-none"/></Card>}
       {/* Day groups (Flow C): Today, Yesterday, then the weekday and the date, by Johannesburg's day. */}
       {days.map((g) => (
         <section key={g.day ?? "undated"} data-testid="notice-day" data-day={g.day ?? undefined} style={{ display: "grid", gap: T.space.sm }}>

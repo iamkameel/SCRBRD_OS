@@ -3,9 +3,9 @@ import { Suspense, lazy, useEffect, useState } from "react";
 import { humanDay } from "../lib/format.js";
 import { holdsCapability } from "../rbac/index.js";
 import { D, T, inkOn } from "../design/tokens.js";
-import { Avatar, Badge, Btn, Card, SectionHeader, StatusDot } from "../ui/primitives.jsx";
+import { Avatar, Badge, Btn, Card, EmptyState, SectionHeader, StatusDot } from "../ui/primitives.jsx";
 import { PageBand } from "../ui/pageBand.jsx";
-import { usePlayersWithCareer, useRows } from "../lib/live.js";
+import { useLive, usePlayersWithCareer, useRows } from "../lib/live.js";
 import { heldOutLine, rankable, rowRate } from "../lib/compare.js";
 import { Icon } from "../ui/icons.jsx";
 import { api, signedIn } from "../lib/api.js";
@@ -66,7 +66,8 @@ function CompetitionsView({ role, homeBar = null }) {
   // principal. Importing the raw constant here would bypass both.
   // `nonce` reads the competitions again after the wizard has made or changed one.
   const [nonce, setNonce] = useState(0);
-  const COMPETITIONS = useRows("competitions", role, nonce);
+  const compsRead = useLive("competitions", role, nonce);
+  const COMPETITIONS = compsRead.rows;
   const MATCHES = useRows("matches", role);
   const PLAYERS = usePlayersWithCareer(role);
   // Recognition D23 / A15 (R5b): the Top Performers card orders players by a
@@ -110,13 +111,21 @@ function CompetitionsView({ role, homeBar = null }) {
       </div>
     );
   }
+  const noComps = signedIn() && !compsRead.loading && !compsRead.error && COMPETITIONS.length === 0;
   return (
     <div className="os-page">
       <PageBand picture="competitions" title="Competitions"
         line={COMPETITIONS.length ? `${COMPETITIONS.length} ${COMPETITIONS.length===1?"competition":"competitions"}` : null}
-        action={canMake&&<Btn data-testid="new-competition" onClick={()=>setMode({wizard:true,competitionId:null})}>Start a competition</Btn>}/>
+        action={canMake&&!noComps&&<Btn data-testid="new-competition" onClick={()=>setMode({wizard:true,competitionId:null})}>Start a competition</Btn>}/>
       {homeBar}
       <LeagueInvitations role={role} onAnswered={()=>setNonce((n)=>n+1)}/>
+      {noComps&&(
+        <Card data-testid="competitions-empty">
+          <EmptyState title="No competitions yet."
+            sub={canMake ? "Start one, or accept a league's invitation when it comes." : "One shows here when the school joins a league or somebody starts a cup."}
+            action={canMake&&<Btn data-testid="new-competition" onClick={()=>setMode({wizard:true,competitionId:null})}>Start a competition</Btn>}/>
+        </Card>
+      )}
       <div style={{display:"flex",gap:"8px",marginBottom:"20px",flexWrap:"wrap"}}>
         {COMPETITIONS.map(c=>(
           <button key={c.id} onClick={()=>setActive(c.id)} aria-pressed={comp?.id===c.id} data-testid={`competition-${c.id}`} className="pressBtn" style={{

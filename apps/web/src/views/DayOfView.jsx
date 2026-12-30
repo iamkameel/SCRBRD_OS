@@ -168,7 +168,7 @@ function DriverDayView({ role }) {
       {loading && <EmptyState loading what="your trips"/>}
       {!loading && error && <EmptyState error={error} what="your trips" onRetry={() => setNonce((n) => n + 1)}/>}
       {!loading && !error && live && mine.length === 0 && off.length === 0 && (
-        <EmptyState icon="bus" message="No trips are arranged for you."/>
+        <EmptyState title="No trips for you yet." sub="A trip shows here when the transport coordinator or the school office puts you down to drive it."/>
       )}
 
       {off.map((t) => (

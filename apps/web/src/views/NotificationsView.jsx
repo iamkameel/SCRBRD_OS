@@ -2,7 +2,7 @@ import { isCovered } from "../lib/secondStep.js";
 import { CoveredWhere } from "../ui/covered.jsx";
 import { useEffect, useState } from "react";
 import { D, textOn } from "../design/tokens.js";
-import { Badge, Card, ReadState, SectionHeader } from "../ui/primitives.jsx";
+import { Badge, Card, EmptyState, ReadState, SectionHeader } from "../ui/primitives.jsx";
 import { useNotifications, report, reportable, asksIfHurt, confirmsResult, noticeInAddress, dropNoticeFromAddress, snapshot } from "../lib/notifications.js";
 import { requestHurt, requestResult } from "../lib/cockpitNav.js";
 import { readState } from "../lib/readState.js";
@@ -137,7 +137,8 @@ function NotificationsView({ role, onNav = null }) {
         )}/>
       {pushedSays && <p role="status" data-testid="notice-pushed-gone" style={{fontFamily:D.body,fontSize:"13px",color:D.textSecondary,margin:"0 0 12px"}}>{pushedSays}</p>}
       {said.state==="ok"&&isCovered(list)&&<Card><CoveredWhere from={list} compact onRetry={()=>setNonce(n=>n+1)} testId="notifications-covered"/></Card>}
-      {said.state!=="ok"&&<Card><ReadState read={said} onRetry={()=>setNonce(n=>n+1)} icon="bell" testId="notifications-read-state"/></Card>}
+      {said.state==="empty"&&<Card><EmptyState title="No notices yet." sub="Notices from the school, your coaches and your leagues show here."/></Card>}
+      {said.state!=="ok"&&said.state!=="empty"&&<Card><ReadState read={said} onRetry={()=>setNonce(n=>n+1)} icon="bell" testId="notifications-read-state"/></Card>}
       {/* Day groups (Flow C): Today, Yesterday, then the weekday and the date, by Johannesburg's day. */}
       {days.map((g) => (
       <section key={g.day ?? "undated"} data-testid="notice-day" data-day={g.day ?? undefined} style={{display:"flex",flexDirection:"column",gap:"8px",marginBottom:"8px"}}>

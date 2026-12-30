@@ -7,7 +7,7 @@ import { D } from "../design/tokens.js";
 const HILTON_KIT = "#003366";
 import { SR } from "../scorer/format.js";
 import { heldOutLine, rankable, rowRate } from "../lib/compare.js";
-import { Avatar, Badge, Btn, Card, Pill, SectionHeader } from "../ui/primitives.jsx";
+import { Avatar, Badge, Btn, Card, EmptyState, Pill, SectionHeader } from "../ui/primitives.jsx";
 import { WeatherChip } from "./shared.jsx";
 import { SeasonHistory } from "./SeasonHistoryView.jsx";
 import { RecordBoards } from "./records.jsx";
@@ -45,7 +45,8 @@ import { MIN_BALLS_FACED } from "@scrbrd/scoring";
 function LeagueView({ role, homeBar = null }) {
   // Read through the choke point: row-scoped and column-masked for this
   // principal. Importing the raw constant here would bypass both.
-  const COMPETITIONS = useRows("competitions", role);
+  const compsRead = useLive("competitions", role);
+  const COMPETITIONS = compsRead.rows;
   const [fixtureNonce, setFixtureNonce] = useState(0);
   const MATCHES = useLive("matches", role, fixtureNonce).rows;
   const GROUNDS = useRows("grounds", role);
@@ -183,6 +184,11 @@ function LeagueView({ role, homeBar = null }) {
       <SectionHeader title="League Management" sub={ranks ? "Standings · Fixtures · Results · Top Performers" : "Standings · Fixtures · Results"} color={D.amber}
         actions={fixtureSchools.length>0&&<Btn size="sm" onClick={()=>setAddFixture(true)}>Add a fixture</Btn>}/>
       {homeBar}
+      {signedIn()&&!compsRead.loading&&!compsRead.error&&COMPETITIONS.length===0&&(
+        <Card data-testid="leagues-empty">
+          <EmptyState title="No leagues yet." sub="A league shows here, with its table, when the school joins one."/>
+        </Card>
+      )}
 
       {/* Competition selector */}
       <div style={{display:"flex",gap:"8px",marginBottom:"20px",flexWrap:"wrap"}}>

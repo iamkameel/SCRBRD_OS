@@ -13,6 +13,7 @@ import { api, signedIn } from "../lib/api.js";
 import { combineReads, readState } from "../lib/readState.js";
 import { schoolsWhere } from "../lib/session.js";
 import { holdsCapability } from "../rbac/index.js";
+import { askAddGround } from "../lib/arrangeNav.js";
 import { BookBus, BusIsIn, CallOffTrip, ChangeTrip, NameDriver } from "./transportbook.jsx";
 import { ReturnTime } from "./tripreturn.jsx";
 import { WhoIsOnTheBus } from "./onthebus.jsx";
@@ -82,6 +83,8 @@ function LogisticsView({ role, section = null, onNav }) {
   const upcomingTransport = MATCHES.filter(m=>tripFor(m.id)&&!(new Date(m.startsAt).getTime()<since))
     .sort((a,b)=>String(a.startsAt??"").localeCompare(String(b.startsAt??"")));
 
+  const noFleet = ["ok","empty"].includes(fleetRead.state) && VEHICLES.length === 0 && upcomingTransport.length === 0;
+
   return (
     <div className="os-page">
       {tab === "equipment" ? <PageBand picture="kitbag" title="Equipment" line="The school's kit"/>
@@ -98,7 +101,8 @@ function LogisticsView({ role, section = null, onNav }) {
               loading={vehiclesRead.loading||tripsRead.loading} readError={!!(vehiclesRead.error||tripsRead.error)}
               onChanged={()=>setNonce(n=>n+1)}/>
           )}
-          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:"12px",marginBottom:"20px"}}>
+          {/* Four noughts say nothing about a school with no bus and no trip yet. */}
+          {!noFleet&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:"12px",marginBottom:"20px"}}>
             <KPICard label="Upcoming Trips" value={fig(upcomingTransport.length)} icon="bus" color={D.sky}/>
             {/* Counted from the staff list, so only for a reader of it: "0" to anybody else would be untrue. */}
             {STAFF.length>0&&<KPICard label="Drivers Available"   value={STAFF.filter(s=>s.role==="driver"&&s.active).length} icon="user" color={D.lime}/>}
@@ -109,7 +113,7 @@ function LogisticsView({ role, section = null, onNav }) {
                 mock version counted it as due because an absent date parsed to
                 the epoch. */}
             <KPICard label="Services Due"        value={fig(VEHICLES.filter(v=>v.nextService&&(new Date(v.nextService)-today)/86400000<=14).length)} icon="wrench" color={D.amber} sub="Within 14 days"/>
-          </div>
+          </div>}
 
           {signedIn()&&!["ok","empty"].includes(fleetRead.state)&&(
             <Card sx={{marginBottom:"16px"}}><ReadState read={fleetRead} icon="van" testId="transport-read-state" onRetry={()=>setNonce(n=>n+1)}/></Card>
@@ -213,10 +217,10 @@ function LogisticsView({ role, section = null, onNav }) {
                 </Card>
               );
             })}
-            {upcomingTransport.length===0&&(
-              <Card sx={{padding:"32px",textAlign:"center"}}>
-                <div style={{fontSize:"32px",marginBottom:"10px",color:D.textMuted}}><Icon name="bus"/></div>
-                <div style={{fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>No bus trips scheduled for upcoming fixtures.</div>
+            {/* Whoever books sees "Book a bus" above, which says what to do; the rest are told who does it. */}
+            {upcomingTransport.length===0&&!mayBook&&(
+              <Card data-testid="transport-none">
+                <EmptyState title="No buses booked yet." sub="The transport coordinator or the school office books them for matches."/>
               </Card>
             )}
           </div>
@@ -237,7 +241,10 @@ function LogisticsView({ role, section = null, onNav }) {
       )}
 
       {/* ── GROUNDS SCHEDULE ── */}
-      {tab==="grounds"&&GROUNDS.length===0&&<EmptyState icon="map-pin" message="No ground is shown to this account. The grounds and what is on them are for the school's office, its coaches and the groundskeeper."/>}
+      {tab==="grounds"&&GROUNDS.length===0&&<Card>{holdsCapability(role,"facility.read")
+        ? <EmptyState title="No grounds yet." sub="The school office or the groundskeeper adds them."
+            action={schoolsWhere("facility.manage").length>0&&onNav&&<Btn onClick={()=>{ askAddGround(); onNav("fields"); }}>Add a ground</Btn>}/>
+        : <EmptyState title="No grounds to show you." sub="Grounds are for the school's office, its coaches and the groundskeeper."/>}</Card>}
       {tab==="grounds"&&(
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(280px,1fr))",gap:"12px"}}>
           {GROUNDS.map(g=>{
@@ -313,6 +320,7 @@ function KitRegister({ role }) {
         ? <ReadState compact read={kitSaid} testId="kit-read-state" onRetry={()=>setNonce(n=>n+1)}/>
         : <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>
             {signedIn()||live ? "No kit is on the register yet." : "Sign in to see the kit register."}
+            {signedIn()&&<div style={{marginTop:"6px"}}>Adding kit isn&apos;t in the app yet.</div>}
           </div>}
     </Card>
   );

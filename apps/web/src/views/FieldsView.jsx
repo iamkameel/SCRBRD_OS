@@ -12,6 +12,7 @@ import { GroundOffers } from "./groundoffers.jsx";
 import { VenueParCard } from "./venuePar.jsx";   // SCRBRD-130 R3
 import { PutGroundRight, RetiredGrounds } from "./grounds/PutGroundRight.jsx";
 import { AddGroundButton, AddGroundForm } from "./addground.jsx";
+import { takeAddGround } from "../lib/arrangeNav.js";
 import { PageBand } from "../ui/pageBand.jsx";
 import { HomeBar } from "../shell/HomeBar.jsx";   // GA-I30
 import { sidesOf } from "../lib/matchCentre.js";
@@ -79,7 +80,7 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
   const canEdit = holdsCapability(role,"facility.manage");
   // Add ground: offered where this person holds facility.manage at a school.
   // POST /api/grounds decides again, under the ground table's own policy.
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(takeAddGround);
   const addSchools = signedIn() ? schoolsWhere("facility.manage") : [];
   const addControl = addSchools.length > 0 && <AddGroundButton open={adding} onClick={()=>setAdding(a=>!a)}/>;
   const addForm = adding && addSchools.length > 0 && (
@@ -162,11 +163,13 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
   // became asynchronous.
   if (!selGround) return (
     <div className="os-page">
-      <PageBand picture="groundstaff" title="Fields" line="Grounds and pitches" more={addControl}/>
+      <PageBand picture="groundstaff" title="Fields" line="Grounds and pitches"/>
       <HomeBar home="fields" role={role} onNav={onNav}/>
       {addForm}
       {addSchools.length>0&&<RetiredGrounds role={role} nonce={groundsNonce} onDone={()=>setGroundsNonce(n=>n+1)}/>}
-      <EmptyState loading={loading} error={error} what="the grounds" onRetry={()=>setGroundsNonce(n=>n+1)} icon="ground" message={addSchools.length>0 ? "No grounds yet." : "No grounds are in scope for you."} />
+      <Card><EmptyState loading={loading} error={error} what="the grounds" onRetry={()=>setGroundsNonce(n=>n+1)} icon="ground" title="No grounds yet."
+        sub={addSchools.length>0 ? "Add the school's ground. Its pitches and reports go under it." : "The school office or the groundskeeper adds them."}
+        action={addSchools.length>0 ? <Btn data-testid="add-ground-open" aria-expanded={adding} onClick={()=>setAdding(a=>!a)}>Add ground</Btn> : null} /></Card>
     </div>
   );
 
