@@ -7,6 +7,7 @@ import { usePlaces } from "../lib/homeNav.js";
 import { rolesHeld, useShownAs, whatHeIs } from "../lib/showAs.js";
 import { Icon } from "../ui/icons.jsx";
 import { LockNow } from "../ui/lockNow.jsx";
+import { useLeaves } from "../ui/arrive.js";
 
 /**
  * THE MENU, on a phone (Kameel, 26 Dec 2026: "I can't find any hamburger menus or settings options. I'm feeling a
@@ -181,6 +182,7 @@ function Place({ p, active, onGo }) {
 export function HeaderMenu({ name, role, demo, active, open, setOpen, onNav, onShow, onSignOut, onRoleChange }) {
   const btn = useRef(/** @type {HTMLButtonElement | null} */ (null));
   const menu = useRef(/** @type {HTMLDivElement | null} */ (null));
+  const leaves = useLeaves(menu);
   const leave = useBackCloses(open, setOpen);
   const close = useCallback(() => leave(), [leave]);
   useMenuKeys(open, close, btn, menu);
@@ -205,7 +207,7 @@ export function HeaderMenu({ name, role, demo, active, open, setOpen, onNav, onS
         <Icon name="menu"/>
       </button>
       {open && (
-        <div ref={menu} role="menu" aria-label={`Menu. ${name}${what && what !== name ? `, ${what}` : ""}`} data-testid="header-account-menu"
+        <div ref={leaves} className="os-menu" role="menu" aria-label={`Menu. ${name}${what && what !== name ? `, ${what}` : ""}`} data-testid="header-account-menu"
           style={{ ...sheetStyle(), right: "8px", width: "min(400px, calc(100% - 16px))", boxSizing: "border-box", maxHeight: tall ? `${tall}px` : "80vh" }}>
           <div aria-hidden="true" data-testid="menu-who" style={{ padding: "10px 14px 8px", overflowWrap: "anywhere" }}>
             <div style={{ fontFamily: T.type.head, fontSize: "16px", fontWeight: 700, color: T.content.primary }}>{name}</div>

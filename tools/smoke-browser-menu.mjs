@@ -304,6 +304,54 @@ try {
     await s.ctx.close();
   }
 
+  group("Arrivals: ten fast opens stick nothing, and a loading page holds its place");
+  {
+    const s = await open(393, 1), { page } = s;
+    await signIn(s, "sarah@example.invalid");
+    const to = async (home, key) => { await openMenu(page); await tid(page, `menu-open-${home}`).click(); await tid(page, `menu-to-${key}`).click(); };
+    const gone = () => page.locator(".os-gone").count();
+    const focused = () => page.evaluate(() => document.activeElement?.getAttribute("data-testid"));
+    ok("the menu drops in", (await tid(page, "header-account").click(), await tid(page, "header-account-menu").evaluate((e) => getComputedStyle(e).animationName)) === "osMenuIn");
+    await page.keyboard.press("Escape");
+    ok("...and leaves a copy that nothing finds or taps, while the real one is already gone",
+      await page.evaluate(() => { const g = document.querySelector(".os-gone"); return !!g && g.inert && getComputedStyle(g).pointerEvents === "none" && !g.getAttribute("role") && !document.querySelector('[data-testid="header-account-menu"]'); }));
+    for (let i = 0; i < 10; i++) { await tid(page, "header-account").click(); await page.keyboard.press("Escape"); }
+    ok("ten fast opens: shut, focus on its button, nothing left behind", await until(async () => (await tid(page, "header-account-menu").count()) === 0 && (await gone()) === 0) && await focused() === "header-account", await focused());
+    const home = await pageNow(page);
+    await openMenu(page); await page.goBack();
+    ok("Back still closes it", await shut(page) && await pageNow(page) === home, await pageNow(page));
+    await page.locator('[data-testid^="mnav-"]').nth(1).click({ timeout: 2000 });
+    ok("...and the next tap lands at once", await until(async () => (await pageNow(page)) !== home), await pageNow(page));
+
+    await to("dashboard", "news"); await afterReads(page, 1200);
+    await tid(page, "news-compose").or(tid(page, "news-empty-compose")).first().click();
+    const card = page.locator('[data-testid="modal-backdrop"] .os-modal-card');
+    ok("a dialog on a phone keeps its sheet", await card.evaluate((e) => getComputedStyle(e).animationName) === "sheetUp");
+    for (let i = 0; i < 10; i++) { await page.keyboard.press("Escape"); await tid(page, "news-compose").or(tid(page, "news-empty-compose")).first().click({ timeout: 2000 }); }
+    await page.keyboard.press("Escape");
+    ok("ten fast opens of a dialog: shut, and nothing left behind", await until(async () => (await tid(page, "modal-backdrop").count()) === 0 && (await gone()) === 0));
+
+    // Its answer held back, so the loading state can be measured.
+    let release = () => {};
+    const held = new Promise((r) => { release = r; });
+    await page.route(`${API}/api/**`, async (route) => { if (route.request().method() === "GET") await held; await route.fallback(); });
+    await to("matches", "officials");
+    const loading = page.locator('main [data-state="loading"]').first();
+    await loading.waitFor({ timeout: 8000 }).catch(() => {});
+    const box = await loading.boundingBox().catch(() => null);
+    ok("a loading page holds a sensible height", !!box && box.height >= 160, JSON.stringify(box));
+    release();
+    ok("...and its bars go once it has loaded, with no copy left", await until(async () => (await page.locator('main [data-state="loading"]').count()) === 0 && (await gone()) === 0, 15000));
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openMenu(page);
+    ok("with less motion it simply appears", await tid(page, "header-account-menu").evaluate((e) => getComputedStyle(e).animationName) === "none");
+    await page.keyboard.press("Escape");
+    ok("...and goes, with no copy", await gone() === 0);
+    ok("no error on the page", s.errors.length === 0, s.errors.slice(0, 2).join(" | "));
+    await s.ctx.close();
+  }
+
   group("At a desk: the rail keeps the places, and offers the same two choices");
   {
     const s = await open(393, 1), { page } = s;
