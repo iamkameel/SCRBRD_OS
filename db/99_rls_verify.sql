@@ -78116,6 +78116,17 @@ $m130$;
     -- Another role, at the school where he works on, is given as ever.
     PERFORM _assert(_v251_try(format('INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%L, ''teammanager'', %L, ''U15A'')', _v212_id('dsman'), oth)) = 'done', '§230 (new): the other school may not appoint him');
 
+    -- Somebody whose role was ended while he was stopped, with a row waiting for him; and somebody from the platform.
+    PERFORM _v212_role('dsref', 'coach', sch), _v212_role('dsplat', 'platformadmin', NULL), _v212_role('dsplat', 'scorer', sch);
+    FOREACH k IN ARRAY ARRAY['dsref', 'dsplat'] LOOP PERFORM _assert(_v251_stop('dsdso', _v212_id(k), sch, _v213_raise(sch, 'adult', _v212_id(k), 'dsmum')) = 'ok', format('§230 (new): %s', k)); END LOOP;
+    PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', _v212_id('dsref')));
+    PERFORM _v212_do($q$INSERT INTO auth_identity (user_id, provider, provider_uid, email_at_link, linked_how) VALUES (_v212_id('dsref'), 'google.com', 'v251 dsref', 'v251.dsref@example.invalid', 'self_added')$q$);
+    PERFORM _v212_do(format($q$INSERT INTO school_register (school_id, email, name, role, team_code, valid_until, uploaded_by, upload_id) VALUES (%L, 'v251.dsref@example.invalid', 'V251 Ref', 'coach', '1XI', sa_today() + 30, %L, gen_random_uuid())$q$, sch, _v212_id('dsoff')));
+    PERFORM _v212_in('dsref');
+    PERFORM _assert((SELECT string_agg(r.outcome, ',') FROM register_claim(sch) r) = 'requested' AND _v251_can('dsref', sch, ARRAY[boy]) = 'nothing', '§230 (new): a row on the staff register let him back in');
+    PERFORM _v212_in('dsplat');
+    PERFORM _assert((SELECT x.reason FROM support_access_begin(sch, 'coach', 'V251 looking at something here', '1XI', 10) x) = 'not_at_present', '§230 (new): a support session: ' || (SELECT x.reason FROM support_access_begin(sch, 'coach', 'V251 looking at something here', '1XI', 10) x));
+
     -- (words)
     FOREACH k IN ARRAY ARRAY['dsman', 'dsprin', 'dsoff'] LOOP PERFORM _assert(_v251_status(k, 'dsman', sch) = 'suspended', format('§230 (words): %s reads %s', k, _v251_status(k, 'dsman', sch))); END LOOP;
     PERFORM _assert(_v251_status('dsprin', 'dscoach', sch) = 'not', '§230 (words): another man reads as suspended');
@@ -78130,7 +78141,7 @@ $m130$;
     PERFORM _v212_in('dsman');
     PERFORM _assert((SELECT string_agg(x.body, '|') FROM notification x WHERE x.title = 'Your assignments are suspended') = 'Your assignments at V251 Home are suspended by the DSO. Contact the DSO.', '§230 (words): his notice');
     PERFORM _v212_in('dsdso');
-    PERFORM _assert((SELECT string_agg(o.name, ',') FROM safeguarding_stops_open() o) = 'V212 Dsman' AND safeguarding_stop_card(c) #>> '{stopped,0,name}' = 'V212 Dsman', '§230 (words): the officer doesn''t read it');
+    PERFORM _assert((SELECT string_agg(o.name, ',' ORDER BY o.name) FROM safeguarding_stops_open() o) = 'V212 Dsman,V212 Dsplat,V212 Dsref' AND safeguarding_stop_card(c) #>> '{stopped,0,name}' = 'V212 Dsman', '§230 (words): the officer doesn''t read it');
 
     -- (push) Another, who has no child there: a driver, stopped from the second concern.
     PERFORM _assert(_v212_sql(format('SELECT count(*) FROM push_candidates(%L) p WHERE p.token = ''v251-the-drivers-own-phone-in-his-pocket''', sch)) = '1', '§230 (push): he was never reached, so this proves nothing');
