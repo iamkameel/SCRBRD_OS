@@ -18,6 +18,10 @@ import { spawn } from "node:child_process";
 import pg from "pg";
 import { inningsStart, batters, bowler, ball, BALL_TYPE } from "@scrbrd/scoring";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { padOpensOn } from "./walk-fixture.mjs";
+
+// The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
+await padOpensOn("77777777-0000-0000-0000-000000000002");
 
 const PORT = port(8888), BASE = `http://127.0.0.1:${PORT}`;
 const DB = ownerUrl();

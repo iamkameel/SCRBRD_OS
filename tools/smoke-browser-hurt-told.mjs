@@ -16,7 +16,7 @@
  *   pnpm build && node tools/smoke-browser-hurt-told.mjs
  *   SATURDAY_SHOTS=<dir>   a picture at the end of every job
  */
-import { HIL, OVAL, BEKKER, PILLAY, M, begin, finish, ok, group, q, tid, until, seen, text, tap, choose, shows, job, balls, legal, padReady } from "./saturday-kit.mjs";
+import { HIL, OVAL, BEKKER, PILLAY, M, begin, finish, ok, group, q, tid, until, seen, text, tap, choose, shows, job, balls, legal, padReady, padTime } from "./saturday-kit.mjs";
 import { afterReads } from "./walk-wait.mjs";
 
 async function ball(page, r, n) {
@@ -47,6 +47,7 @@ try {
     (gen_random_uuid(), $1, 'strip', 1, 'turf', 'in_use', sa_today() - 5, null, $2, now()), (gen_random_uuid(), $1, 'strip', 2, 'turf', 'resting', sa_today() - 5, sa_today() + 9, $2, now())`, [OVAL, S.who.groundsman]);
 
   group("The strips");
+  await padTime();
   await job("assistant", "reads the groundsman's strips", async (page) => {
     await tap("Logistics"); await tap("Fields"); await tap(/Gordon Sherwood Oval/);
     ok("assistant: the square is drawn", await seen(page, "ground-strips"), await text(page));

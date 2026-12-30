@@ -33,6 +33,7 @@ import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destByWord } from "./walk-nav.mjs";
 import { pickFixtureSide, pickGround } from "./walk-fixture.mjs";
+import { padOpensOn } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5391);
 const API_PORT = port(8891);
@@ -185,6 +186,12 @@ try {
   group("C. The pad says the conditions; the bowled after a no-ball stands; the cap is words");
   const MATCH = m?.id;
   // The home side won the toss and bowls: its bowlers are the 1XI players.
+  // The day comes. A version is dated ahead and its matches with it, and a pad opens 30 minutes before its match (db/253):
+  // both are brought to today together, by the owner, so what is in force on the day is the same version.
+  await dbq(`alter table condition_set disable trigger user`);
+  try { await dbq(`update condition_set set effective_from = sa_today() where competition_id = $1 and effective_from > sa_today()`, [m.competition_id]); }
+  finally { await dbq(`alter table condition_set enable trigger user`); }
+  await padOpensOn(MATCH);
   await dbq(`insert into match_toss (match_id, school_id, won_by, decision)
              select id, school_id, 'home', 'bowl' from match where id = $1 on conflict (match_id) do nothing`, [MATCH]);
   const sc = await open();
@@ -215,7 +222,7 @@ try {
     const isBtn = (b) => /Start Scoring|Open Live Scorer|Resume Scoring/i.test(b.textContent || "");
     for (const b of [...document.querySelectorAll("button")].filter(isBtn)) {
       let card = b;
-      while (card.parentElement && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
+      while (card.parentElement && card.getAttribute("role") !== "listitem" && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
       if ((card.textContent || "").includes(opp)) { b.click(); return true; }
     }
     return false;

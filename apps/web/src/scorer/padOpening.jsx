@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { T, px } from "../design/tokens.js";
 import { padSides } from "./sideNames.js";
+import { opensWords } from "../lib/padOpens.js";
+import { clockNow } from "../lib/serverClock.js";
+import { PadWaiting } from "./padWaiting.jsx";
 
 /**
  * A live fixture, while the pad reads it (audit slice 2: an honest opening).
@@ -36,8 +39,9 @@ export function openingTitle(cfg) {
 }
 
 /** The words, for the screen and for the tests. */
-export function openingWords(cfg, failed = false) {
+export function openingWords(cfg, failed = false, opens = null) {
   const title = openingTitle(cfg);
+  if (opens) return { head: title ?? "This match", body: `${opens}. The pad opens 30 minutes before the match, and this page opens it by itself.` };
   return failed
     ? { head: title ? `${title} did not open.` : "This match did not open.",
         body: "The pad could not read this match. Try again, or go back." }
@@ -54,10 +58,31 @@ const button = (primary) => ({
 });
 
 /**
- * @param {{ cfg: any, failed?: boolean, onRetry?: (() => void) | null, onExit?: (() => void) | null, backTo?: string | null }} p
+ * `opensAt`: the pad is not open yet (ms); `onOpen` is called when it is, and each minute after if it still is not.
+ * While it is shut the screen is PadWaiting's; `wait` is what the pad had read of the fixture (both sides, the ground),
+ * and `onPractice` leaves for a practice match.
+ * @param {{ cfg: any, failed?: boolean, opensAt?: number | null, onOpen?: (() => void) | null, onRetry?: (() => void) | null,
+ *   onExit?: (() => void) | null, backTo?: string | null, wait?: {sides?: any, venue?: string | null} | null, onPractice?: (() => void) | null }} p
  */
-export function PadOpening({ cfg, failed = false, onRetry = null, onExit = null, backTo = null }) {
-  const w = openingWords(cfg, failed);
+export function PadOpening({ cfg, failed = false, opensAt = null, onOpen = null, onRetry = null, onExit = null, backTo = null, wait = null, onPractice = null }) {
+  const w = openingWords(cfg, failed, opensAt ? opensWords(opensAt, clockNow()) : null);
+  const [, tick] = useState(0);   // the minutes left, said again as they pass
+  const open = useRef(onOpen);
+  open.current = onOpen;
+  useEffect(() => {
+    if (!opensAt) return undefined;
+    let t = /** @type {any} */ (null);
+    const look = () => {
+      clearTimeout(t);
+      const left = opensAt - clockNow();
+      if (left <= 0) open.current?.();
+      tick((n) => n + 1);
+      t = setTimeout(look, left > 0 ? Math.min(60e3, left + 250) : 60e3);
+    };
+    t = setTimeout(look, Math.max(250, Math.min(60e3, opensAt - clockNow() + 250)));
+    document.addEventListener("visibilitychange", look);
+    return () => { clearTimeout(t); document.removeEventListener("visibilitychange", look); };
+  }, [opensAt]);
   // The way out in words, its accessible name starting with them (as ExitKey does).
   const outWords = backTo ? `Back to ${backTo}` : "Back";
   const outName = `${outWords}: leave the scorer`;
@@ -79,6 +104,23 @@ export function PadOpening({ cfg, failed = false, onRetry = null, onExit = null,
     try { to?.focus({ preventScroll: true }); } catch { /* focus is a courtesy */ }
   }, [failed]);
   const retry = () => { retried.current = true; onRetry?.(); };
+  if (opensAt) {
+    const { home, away } = padSides(cfg);
+    const homeName = home ?? cfg?.team1 ?? "home", awayName = away ?? cfg?.team2 ?? "visitors";
+    return (
+      <div data-testid="pad-opening" data-state="shut"
+        style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center",
+          padding: `64px ${T.space.lg} ${T.space.xl}`, boxSizing: "border-box", background: T.surface.canvas }}>
+        <PadWaiting opensAt={opensAt} homeName={homeName} awayName={awayName} venue={wait?.venue} sides={wait?.sides} onPractice={onPractice}
+          words={<div ref={statusRef} tabIndex={-1} role="status" data-testid="pad-opening-words" style={{ minHeight: "2.6em", width: "100%", outline: "none" }}>
+            {said && <>
+              <h1 style={{ ...T.role.title.md, margin: 0, color: T.content.primary, overflowWrap: "anywhere", textWrap: "balance" }}>{w.head}</h1>
+              <p className="sr-only" style={{ position: "absolute", width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap", margin: 0 }}>{w.body}</p>
+            </>}
+          </div>}/>
+      </div>
+    );
+  }
   return (
     <div data-testid="pad-opening" data-state={failed ? "failed" : "opening"}
       style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center",

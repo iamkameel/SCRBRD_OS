@@ -704,6 +704,14 @@ export default function SCRBRD_OS() {
     window.addEventListener("online", ask); window.addEventListener("scrbrd:pad-closed", ask);
     return () => { gone = true; stop?.(); window.removeEventListener("online", ask); window.removeEventListener("scrbrd:pad-closed", ask); };
   }, [maySend]);
+  // What a match he is to score needs is kept on the phone for a ground with no signal (scorer/keptSides.js).
+  const mayKeep = maySend && canScore(role);
+  useEffect(() => {
+    if (!mayKeep) return undefined;
+    let gone = false, stop = /** @type {null | (() => void)} */ (null);
+    import("./scorer/keptSides.js").then((m) => { if (!gone) stop = m.keepWhileOpen(); }).catch(() => {});
+    return () => { gone = true; stop?.(); };
+  }, [mayKeep, userName]);
 
   // ── Session durability ──────────────────────────────────
   // A reload mid-over must not drop the scorer back to the login screen. The
@@ -1026,6 +1034,8 @@ export default function SCRBRD_OS() {
             // title bar (step 2 of the redesign), floating on its setup and
             // result screens. It used to float over the pad's bar from here.
             onExit={closePad}
+            // The waiting screen's "Start a practice match": the pad's own start screen, as Matches' button opens it.
+            onPractice={() => { setScorerEntry(null); setScorerMatchId(null); setScorerResume(null); }}
             // SECOND_SCORER C2: "Keep the check book" on the other-phone screen
             // reopens this pad as the match's check book (opened on the server first).
             onKeepCheckBook={() => setScorerResume((r) => (r?.cfg ? { ...r, cfg: { ...r.cfg, checkBook: true, restored: undefined } } : r))}

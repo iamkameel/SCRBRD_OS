@@ -11,6 +11,7 @@
  * input to layout. If a view uses it to gate a fetch, that is an optimisation
  * for the person's own benefit — the server refuses regardless.
  */
+import { forgetKeptSides } from "./persist.js";
 import { READ_TIMEOUT_MS, api, setToken, apiStatus, resetApi, getToken, signInLine } from "./api.js";
 import { leftDemo } from "./standing.js";
 import { setWho } from "./secondStep.js";
@@ -215,8 +216,9 @@ export function forgetPerson() {
   resetNotifications();
 }
 
-/** The names a first-aider's screen keeps for a ground with no signal (lib/firstAid.js). */
+/** The names kept for a ground with no signal: a first-aider's screen (lib/firstAid.js), and the sides of a match this phone was to score (scorer/keptSides.js). */
 function forgetNames() {
+  void forgetKeptSides();
   try { for (const k of Object.keys(localStorage)) if (k.startsWith("scrbrd:first-aid:")) localStorage.removeItem(k); } catch { /* no store */ }
 }
 

@@ -23,6 +23,10 @@ import { join } from "node:path";
 import pg from "pg";
 import { ownerUrl, refuseUnlessLocal } from "./db-url.mjs";
 import { stage } from "./walk-demonstration.mjs";
+import { padOpensOn } from "./walk-fixture.mjs";
+
+// The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
+await padOpensOn("77777777-0000-0000-0000-000000000002");
 
 refuseUnlessLocal("smoke-browser-last-ball");
 const SHOTS = process.env.LAST_BALL_SHOTS || null;
@@ -174,7 +178,7 @@ try {
       const isBtn = (/** @type {Element} */ b) => /Start Scoring|Open Live Scorer|Resume Scoring/i.test(b.textContent || "");
       for (const b of [...document.querySelectorAll("button")].filter(isBtn)) {
         let card = /** @type {Element} */ (b);
-        while (card.parentElement && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
+        while (card.parentElement && card.getAttribute("role") !== "listitem" && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
         if (/Michaelhouse/i.test(card.textContent || "")) { b.click(); return true; }
       }
       return false;

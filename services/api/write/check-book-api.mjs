@@ -35,6 +35,7 @@ import { fromRow, voidedIds, KIND } from "@scrbrd/scoring";
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { checkBatch, columnsFor, vocabularyRefusal, valueRefusal, FINGERPRINT_OF, EVENT_COLUMNS, matchFoldContext, heldColumns } from "./events-api.mjs";
 import { slotted, facts, deliveryWords } from "./second-account.mjs";
+import { refuseWhileShut, padNotOpenBody, withOpening } from "./pad-opens.mjs";
 /** @import { Pool, IdHandler, IdRequest, RouteDeps, DressedError } from "../api-types.mjs" */
 
 const BPO = 6;
@@ -69,6 +70,7 @@ export async function appendCheckEvents(pool, secret, bearer, matchId, events) {
       const e = /** @type {DressedError} */ (new Error("device_mismatch")); e.status = 403; e.detail = { index: Math.max(other, 0) };
       throw e;
     }
+    await refuseWhileShut(client, matchId);   // db/253, as the pen's own batch
     const { rows: why } = await client.query(`select check_book_send_refusal($1, $2) as why`, [matchId, device]);
     if (why[0]?.why) {
       const e = /** @type {DressedError} */ (new Error(why[0].why)); e.status = 409; throw e;
@@ -287,6 +289,8 @@ export function checkBookRoutes({ pool, secret }) {
     try {
       res.json(await runAsPrincipal(pool, secret, req.headers?.authorization, (c, p) => fn(req, c, p)));
     } catch (/** @type {any} */ e) {
+      const early = padNotOpenBody(e);
+      if (early) { res.status(409).json(early); return; }
       const status = e.code === "42501" ? 403 : e.code === "22P02" ? 404 : (e.status || 500);
       res.status(status).json({ error: e.code === "42501" ? (e.message === "match_not_today" ? "match_not_today" : "not_permitted")
         : e.code === "22P02" ? "not_found" : (e.message || "error") });
@@ -306,8 +310,9 @@ export function checkBookRoutes({ pool, secret }) {
     open: handle(async (req, client, principal) => {
       if (principal.scope === "pad") throw err("not_permitted", 403);
       const { rows } = await client.query(`select * from check_book_open($1, $2)`, [req.params.id, principal.deviceId ?? null]);
-      const r = rows[0] ?? {};
-      return { ok: r.ok === true, ...(r.ok ? {} : { reason: r.reason ?? "no_result" }), side: r.side ?? null };
+      const r = await withOpening(client, req.params.id, rows[0] ?? {});
+      return { ok: r.ok === true, ...(r.ok ? {} : { reason: r.reason ?? "no_result" }), side: r.side ?? null,
+        ...(r.opensAt ? { opensAt: r.opensAt, opensInMs: r.opensInMs } : {}) };
     }),
     // POST /matches/:id/check-book/close → {ok, reason?}
     close: handle(async (req, client) => {

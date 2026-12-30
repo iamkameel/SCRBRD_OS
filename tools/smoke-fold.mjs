@@ -35,6 +35,10 @@ import {
   retire, RETIRE_REASON, NB_RUNS,
   noPlacement, placementEvidence, evidenceLabel, PLACEMENT_FIELD, PLACEMENT_NULL, CAPTURE_PROFILE,
 } from "@scrbrd/scoring";
+import { padOpensOn } from "./walk-fixture.mjs";
+
+// The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
+await padOpensOn("77777777-0000-0000-0000-000000000002");
 
 const PORT = port(8796);
 const BASE = `http://127.0.0.1:${PORT}`;

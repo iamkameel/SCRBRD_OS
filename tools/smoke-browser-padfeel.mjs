@@ -71,6 +71,10 @@ import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { openDetails } from "./walk-tabs.mjs";
+import { padOpensOn } from "./walk-fixture.mjs";
+
+// The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
+await padOpensOn("77777777-0000-0000-0000-000000000002");
 
 const WEB_PORT = port(5363);
 const API_PORT = port(8863);
@@ -266,7 +270,7 @@ const openAsScorer = async (opponent) => {
     const isBtn = (b) => /Start Scoring|Open Live Scorer|Resume Scoring/i.test(b.textContent || "");
     for (const b of [...document.querySelectorAll("button")].filter(isBtn)) {
       let card = b;
-      while (card.parentElement && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
+      while (card.parentElement && card.getAttribute("role") !== "listitem" && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
       if ((card.textContent || "").includes(opp)) { b.click(); return true; }
     }
     return false;
@@ -877,7 +881,7 @@ try {
   {
     // Two more 1XI fixtures, unscored and with no toss: the coach asks Pro mode for each.
     const fixture = async (opp) => (await dbq(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
-                            select school_id, team_code, $2, least(now() + interval '3 hours', (sa_today() + time '23:58') at time zone 'Africa/Johannesburg'), sport, format, overs, 'scheduled'
+                            select school_id, team_code, $2, least(now() + interval '25 minutes', (sa_today() + time '23:58') at time zone 'Africa/Johannesburg'), sport, format, overs, 'scheduled'
                               from match where id = $1 returning id`, [MATCH, opp]))[0].id;
     const OPP = "Pro Mode Invitational XI", OPP2 = "Pro Mode Late XI";
     const PRO = await fixture(OPP), PRO2 = await fixture(OPP2);
@@ -937,7 +941,7 @@ try {
       const isBtn = (b) => /Start Scoring|Open Live Scorer|Resume Scoring/i.test(b.textContent || "");
       for (const b of [...document.querySelectorAll("button")].filter(isBtn)) {
         let card = b;
-        while (card.parentElement && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
+        while (card.parentElement && card.getAttribute("role") !== "listitem" && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
         if ((card.textContent || "").includes(o)) { b.click(); return true; }
       }
       return false;

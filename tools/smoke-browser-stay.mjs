@@ -21,6 +21,10 @@ import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
 import { retireMatches } from "./retire-match.mjs";
+import { padOpensOn } from "./walk-fixture.mjs";
+
+// The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
+await padOpensOn("77777777-0000-0000-0000-000000000002");
 
 refuseUnlessLocal("smoke-browser-stay");
 const HIL = "11111111-1111-1111-1111-111111111111", GROUND = "ffffffff-0000-0000-0000-000000000001";
@@ -289,8 +293,8 @@ try {
   group("Staying signed in, no signal: back to the match he is scoring");
   {
     // A fixture of his side's own, today, as smoke-browser-scorer-home's group D takes it.
-    const match = (await q(`insert into match (school_id, team_code, opponent, ground_id, starts_at, format, overs, status)
-      values ($1, '1XI', 'Stay Walk No Signal XI', $2, least(now() + interval '2 hours', (sa_today() + time '23:58') at time zone 'Africa/Johannesburg'), 'T20', 20, 'scheduled') returning id`, [HIL, GROUND]))[0].id;
+    const match = (await q(`insert into match (school_id, team_code, opponent, starts_at, format, overs, status)
+      values ($1, '1XI', 'Stay Walk No Signal XI', least(now() + interval '20 minutes', (sa_today() + time '23:58') at time zone 'Africa/Johannesburg'), 'T20', 20, 'scheduled') returning id`, [HIL]))[0].id;
     made.push(match);
     const ctx = await device();
     let page = await tab(ctx);

@@ -54,6 +54,10 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { padOpensOn } from "./walk-fixture.mjs";
+
+// The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
+await padOpensOn("77777777-0000-0000-0000-000000000002");
 
 const WEB_PORT = port(5307);
 const API_PORT = port(8807);
@@ -240,7 +244,7 @@ const openFixture = async () => {
     const isBtn = (b) => /Start Scoring|Open Live Scorer|Resume Scoring/i.test(b.textContent || "");
     for (const b of [...document.querySelectorAll("button")].filter(isBtn)) {
       let card = b;
-      while (card.parentElement && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
+      while (card.parentElement && card.getAttribute("role") !== "listitem" && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
       if (/Michaelhouse/i.test(card.textContent || "")) { b.click(); return true; }
     }
     return false;
@@ -314,7 +318,7 @@ try {
   ok("the pad of the live fixture reopens with no signal (SCRBRD-078)", await until(async () => (await tid("toss-sheet").count()) === 1
      || /\bDOT\b|Revise/.test(await text()), 8000), (await text()).slice(0, 200));
   ok("the toss is asked again: this device never had an answer", (await tid("toss-sheet").count()) === 1);
-  await tap("toss-anyway"); await tap("toss-won-home");
+  await tap("toss-won-home");
   await tap("toss-decision-bat");
   await tap("toss-confirm");
   await afterReads(page, 800);

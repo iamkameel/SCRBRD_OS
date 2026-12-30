@@ -98,6 +98,7 @@ import { importRoutes } from "./io/import-api.mjs";
 import { eventRoutes, amendmentRoutes, quarantineRoutes, correctionRoutes, squadRoutes, tossRoutes, conditionsRoutes, officialRoutes, availabilityRoutes, transportRoutes } from "./write/events-api.mjs";
 import { secondAccountRoutes } from "./write/second-account.mjs";
 import { checkBookRoutes, checkBookBatch, appendCheckEvents } from "./write/check-book-api.mjs";
+import { padNotOpenBody } from "./write/pad-opens.mjs";
 import { scoutingRoutes, featureRoutes, drsRoutes, broadcastRoutes, sponsorRoutes, moduleAdminRoutes } from "./write/scouting-api.mjs";
 import { assessmentRoutes, accessRequestRoutes, developmentNoteRoutes, guardianLinkRoutes, developmentCorrectionRoutes } from "./write/assessment-api.mjs";
 import { guardianEndingRoutes } from "./write/guardian-ending-api.mjs";
@@ -613,6 +614,8 @@ const appendEventsOrCheck = async (req, res) => {
   try {
     res.json(await appendCheckEvents(pool, SECRET, req.headers?.authorization, req.params.id, req.body.events));
   } catch (/** @type {any} */ e) {
+    const early = padNotOpenBody(e);
+    if (early) return res.status(409).json(early);
     if (e.code === "42501") return res.status(403).json({ error: "not_permitted" });
     res.status(e.status || 500).json({ error: e.status ? e.message : (e.code || "error") });
   }

@@ -110,6 +110,10 @@ import { baseCard, TYPED as BOOK_TYPED } from "../packages/scoring/test/scoreboo
 import { RESULT_LOGS, RESULT_SIDES, RESULT_NAMES, RESULT_STARTS_AT } from "../packages/scoring/test/result-logs.mjs";
 // SCRBRD-130 R1: the logs rain is proved on (rain.test.mjs folds the same).
 import { RAIN_LOGS, RAIN_SIDES, RAIN_NAMES, RAIN_STARTS_AT } from "../packages/scoring/test/rain-logs.mjs";
+import { padOpensOn } from "./walk-fixture.mjs";
+
+// The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
+await padOpensOn("77777777-0000-0000-0000-000000000002");
 
 const PORT = port(8875);
 const BASE = `http://127.0.0.1:${PORT}`;

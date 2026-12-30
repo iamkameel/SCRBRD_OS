@@ -159,6 +159,8 @@ export async function tap(what, nth = 0) {
 export const choose = async (id, o) => { await tid(now.page, id).selectOption(o); now.taps++; };
 export const type = async (id, v) => { await tid(now.page, id).fill(v); now.taps++; };
 /** Home, the way the dock's first button goes; what others did meanwhile is read again. */
+/** The day comes round to the scorer's part: his pad opens 30 minutes before the match, never earlier (db/253). */
+export const padTime = () => q(`update match set starts_at = least(starts_at, now() + interval '20 minutes') where id = $1`, [M]);
 export const home = async (page) => { if (await tid(page, "exit-scorer").count()) { await tid(page, "exit-scorer").click(); await afterReads(page, 800); } const d = page.locator('[data-testid="mnav"] [data-testid^="mnav-"]:visible'); await d.nth(1).click(); await afterReads(page, 250); await d.first().click(); await afterReads(page, 500); };
 /** On the screen, waited for; its words when it is not. */
 export async function shows(n, re) { const { page } = now; const got = await until(async () => re.test(await text(page))); ok(`${now.who}: ${n}`, got, got ? "" : (await text(page)).slice(0, 800)); return got; }

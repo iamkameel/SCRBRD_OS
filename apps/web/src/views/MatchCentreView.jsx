@@ -432,7 +432,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
                     const decided = decidedOn(m, fold);
                     // One whose day has gone by is opened first, never scored from the list by accident (Kameel, 26 Dec).
                     const scoring = (isLive||m.status==="upcoming")&&kindOf(m,nowMs)!=="completed"&&!decided&&scoresHere(m)
-                      ? { label: isLive ? "Resume scoring" : "Start scoring", testid: `mc-score-${m.id}`, onClick: () => onOpenScorer&&onOpenScorer(m) } : null;
+                      ? { label: isLive ? "Resume scoring" : "Start scoring", testid: `mc-score-${m.id}`, pad: m, onClick: () => onOpenScorer&&onOpenScorer(m) } : null;
                     return (
                       <div key={m.id} role="listitem" style={{padding:`0 ${T.space.lg}`}}>
                         <MatchCard size="row" match={m} innings={said?.innings ?? null} resultSaid={said?.text ?? null} scores={scores}

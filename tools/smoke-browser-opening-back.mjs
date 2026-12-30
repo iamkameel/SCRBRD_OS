@@ -24,7 +24,10 @@ import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
 import { pilotOff, pilotOn, recordOn, startPilot } from "./pilot-walk.mjs";
-import { msIn } from "./walk-fixture.mjs";
+import { msIn, padOpensOn } from "./walk-fixture.mjs";
+
+// The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
+await padOpensOn("77777777-0000-0000-0000-000000000002", "77777777-0000-0000-0000-000000000003");
 
 const WEB_PORT = port(5298);
 const API_PORT = port(8798);
@@ -110,7 +113,7 @@ async function openFixture(opponent, p = page) {
     const isBtn = (b) => /Start Scoring|Open Live Scorer|Resume Scoring/i.test(b.textContent || "");
     for (const b of [...document.querySelectorAll("button")].filter(isBtn)) {
       let card = b;
-      while (card.parentElement && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
+      while (card.parentElement && card.getAttribute("role") !== "listitem" && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
       if (new RegExp(name, "i").test(card.textContent || "")) { b.click(); return true; }
     }
     return false;

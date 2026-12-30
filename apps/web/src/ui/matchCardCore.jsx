@@ -64,7 +64,7 @@ const SIZE = {
 const small = () => ({ ...T.role.label, textTransform: "none", letterSpacing: 0, fontWeight: 500, color: T.content.secondary });
 
 /** A 44px pill: the card's action. @param {{a: any, primary: boolean}} p */
-function ActionButton({ a, primary }) {
+export function ActionButton({ a, primary }) {
   if (!a) return null;
   if (!a.onClick) return a; // a node handed in whole
   return (

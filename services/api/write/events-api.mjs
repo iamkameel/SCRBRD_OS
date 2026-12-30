@@ -35,6 +35,7 @@ import { standingRows } from "./rejudge.mjs";
 // fold; the release route here asks it where a held ball would go. Neither
 // uses the other at import time.
 import { readAccounts, rowOf, releaseRefusal } from "./second-account.mjs";
+import { refuseWhileShut, padNotOpenBody } from "./pad-opens.mjs";
 /** @import { Pool, Db, ApiRequest, ApiResponse, Handler, IdHandler, IdRequest, RouteDeps, DressedError } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs): pg's
 // carry a SQLSTATE `code` (and `table`, `constraint`, `detail`), this
@@ -341,6 +342,9 @@ export async function appendEvents(pool, secret, bearer, matchId, events, sentAt
   const behind = typeof sentAt === "number" && Number.isFinite(sentAt) && events.some((ev) => ev.payload?.kind === "retire") ? Math.round(Date.now() - sentAt) : null;
   return runAsPrincipal(pool, secret, bearer, async (client, principal) => {
     if (behind !== null) await client.query("select set_config('app.sender_behind_ms', $1, true)", [String(behind)]);
+    // db/253: a pad whose clock runs fast sends before the match opens. The whole batch is turned away, so nothing is
+    // refused ball by ball or set aside: the phone keeps it and sends it when the pad opens.
+    await refuseWhileShut(client, matchId);
     return appendBatch(client, principal, FIXTURE_STORE, matchId, events);
   });
 }
@@ -814,6 +818,8 @@ export function eventRoutes({ pool, secret }) {
         const out = await appendEvents(pool, secret, who(req), req.params.id, req.body?.events || [], req.body?.sentAt);
         res.json(out);
       } catch (/** @type {any} */ e) {
+        const early = padNotOpenBody(e);
+        if (early) return res.status(409).json(early);
         // 42501: the database refused the caller (no scoring.edit here). Every
         // other route in this file answers that 403 not_permitted; this one
         // answered 500 and logged it as unexpected.
@@ -1780,6 +1786,7 @@ export function tossRoutes({ pool, secret }) {
         if (decision !== "bat" && decision !== "bowl") throw err("decision_must_be_bat_or_bowl");
 
         const out = await runAsPrincipal(pool, secret, who(req), async (client, principal) => {
+          await refuseWhileShut(client, req.params.id);   // db/253: no toss before the pad opens
           // Under the pad's resume credential (SCRBRD-078; db/126, Kameel
           // 30 Oct 2026): the toss queued on a pad with no signal is sent
           // after the thirty-minute sign-in may have run out. The credential
@@ -1827,6 +1834,8 @@ export function tossRoutes({ pool, secret }) {
         });
         res.json(out);
       } catch (/** @type {any} */ e) {
+        const early = padNotOpenBody(e);
+        if (early) return res.status(409).json(early);
         // 23514 is the freeze trigger — play has started. Its message says so
         // and names the amendment route, which is the only way through.
         if (e.code === "23514") return res.status(409).json({ error: "toss_locked", detail: e.message });

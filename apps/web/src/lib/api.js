@@ -24,6 +24,7 @@
  */
 
 import { NEEDED, noteStep, stepForget, stepFrom, stepOf, stepRefusedAct } from "./secondStep.js";
+import { heardClock } from "./serverClock.js";
 import { carriedOn, endingOf, forgetKey, heard, ranOut, signInEnded, signalNow, standAgain, standOn, unheard } from "./standing.js";
 
 // `window.__SCRBRD_API_BASE__` lets a test point a BUILT bundle at a server on
@@ -276,6 +277,7 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
       ...(keepalive ? { keepalive: true } : {}),
     }).catch((e) => { if (sent) noAnswer(method !== "GET" && !kept); throw e; });
     if (sent) heard();
+    heardClock(res.headers);
     const data = await res.json().catch(() => null);
     // What the second sign-in step kept shut, kept beside the answer (secondStep.js).
     const step = stepFrom(res.headers);
