@@ -78,8 +78,8 @@ try {
   group("The case this exists to prevent");
   const tooOld = await select("2011-03-14", "U13A");
   ok("a fourteen-year-old is refused a U13 match", tooOld.accepted === false);
-  ok("...and the message names the player, the age and the limit",
-     /is 14 on 1 January and cannot play U13A: the limit is 13/.test(tooOld.error ?? ""));
+  ok("...and the message names the player and the side, and no age (db/260: whoever picks him may be another side's coach)",
+     / is too old to play U13A in 2026$/.test(tooOld.error ?? ""), tooOld.error);
 
   // The rule starts with the 2027 season (db/240): a sheet before it is judged,
   // and refused, as it was.
@@ -88,11 +88,11 @@ try {
     const B = "2012-06-14";   // 14 on 1 January 2027: U15 all that year
     const on = async (/** @type {string} */ team, /** @type {number} */ month) => (await select(B, team, 2027, month));
     const t1 = await on("U14A", 2), t4 = await on("U14A", 10);
-    ok("Term 1 of 2027: refused for U14, in the design's words", / was 14 on 31 December 2026, so he is U15 and cannot play U14A$/.test(t1.error ?? ""), t1.error);
+    ok("Term 1 of 2027: refused for U14, by his group and no age", / is U15 for 2027 and cannot play U14A$/.test(t1.error ?? ""), t1.error);
     ok("Term 4, after his birthday: the same answer", t4.accepted === false && t4.error === t1.error, t4.error);
     ok("U15 takes him in both", (await on("U15A", 2)).accepted === true && (await on("U15A", 10)).accepted === true);
     ok("in 2026 he played U14, and U13 all that year", (await select(B, "U14A", 2026, 10)).accepted === true && (await select("2012-03-15", "U13A", 2026, 10)).accepted === true);
-    ok("born on 1 January 2012 he is U15 with his year, in the same words: his birthday is not in them", / was 14 on 31 December 2026, so he is U15 and cannot play U14A$/.test((await select("2012-01-01", "U14A", 2027, 2)).error ?? "")
+    ok("born on 1 January 2012 he is U15 with his year, in the same words: his birthday is not in them", / is U15 for 2027 and cannot play U14A$/.test((await select("2012-01-01", "U14A", 2027, 2)).error ?? "")
       && (await select("2012-01-01", "U15A", 2027, 2)).accepted === true);
     ok("born on 29 February, the same as the boy born the next day", (await select("2012-02-29", "U15A", 2027, 2)).accepted === true && (await select("2012-02-29", "U14A", 2027, 2)).accepted === false);
   }
@@ -159,7 +159,7 @@ try {
   {
     const old = await select("2012-02-29", "U15A", 2028);
     ok("15 on 1 January 2028, he is U16 and may not play U15",
-       old.accepted === false && /was 15 on 31 December 2027, so he is U16 and cannot play U15A/.test(old.error ?? ""));
+       old.accepted === false && / is U16 for 2028 and cannot play U15A$/.test(old.error ?? ""));
   }
 
   group("An unknown age is not a pass");
