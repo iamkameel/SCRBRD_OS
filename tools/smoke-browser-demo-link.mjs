@@ -30,6 +30,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { join, extname } from "node:path";
 import { appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { padOpensOn } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5417);
 const API_PORT = port(8937);
@@ -245,6 +246,7 @@ try {
   asleep = false; web.closeAllConnections();
 
   group("F. A signed-in scorer opens it by accident");
+  await padOpensOn("77777777-0000-0000-0000-000000000002");   // a pad opens 30 minutes before its match (db/253), and the seed's are days ahead
   const f = await phone();
   await f.page.goto(`${ORIGIN}/app`, { waitUntil: "networkidle" });
   await f.page.locator("button", { hasText: /Scorer/ }).first().click({ timeout: 6000 });
@@ -261,7 +263,6 @@ try {
       if (/Michaelhouse/i.test(card.textContent || "")) { b.click(); return; }
     }
   });
-  await f.tid("toss-anyway").click({ timeout: 15000 });   // the fixture is not today: said yes to first
   await f.tid("toss-won-home").click({ timeout: 15000 });
   await f.tid("toss-decision-bat").click();
   await f.tid("toss-confirm").click();
