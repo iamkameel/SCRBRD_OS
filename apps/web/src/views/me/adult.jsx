@@ -89,7 +89,7 @@ function Duties({ role, me, onOpenMatch }) {
   return (
     <>
       {waiting(read) ? <Shape what="your matches" tall={96}/> : done.length > 0
-        ? <Figures testid="my-duties-figures" label="Matches you have worked" of={[...(scored ? [["Scored", scored]] : []), ...(stood ? [["Umpired", stood]] : []), ...(other ? [["Other duties", other]] : []), ["Grounds", rec.grounds.length]]}/>
+        ? <Figures testid="my-duties-figures" label="Matches you have worked" of={[...(scored ? [["Scored", scored]] : []), ...(stood ? [["Umpired", stood]] : []), ...(other ? [["Other duties", other]] : []), ...(rec.grounds.length ? [["Grounds", rec.grounds.length]] : [])]}/>
         : <Card testid="my-duties-new"><NoneOr read={read} what="your matches" none="Your first finished match is counted here, with its season and its ground." onRetry={again} testid="my-duties-none"/></Card>}
       <Card label="Next for you" testid="my-duties-next">
         {waiting(next) ? <Shape what="your next duties" tall={48} rows={2}/> : coming.length

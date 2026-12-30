@@ -172,11 +172,15 @@ for (const [s, year] of SEASONS.entries()) for (let i = 0; i < PER[s]; i++, n++)
   // They pass it two times in five, and fall short the rest.
   const goal = n % 5 < 2 ? hilton + 25 : Math.max(theirs, Math.floor((hilton + 24) / 2));
   while (theirs < goal) { const v = Math.min(6, goal - theirs); theirs += v; faced++; await ev(2, "ball", { type: "run", value: v }); }
+  // Short of it, they bat their overs out, so the match has a result.
+  if (theirs < hilton + 25) while (faced < 120) { faced++; await ev(2, "ball", { type: "run", value: 0 }); }
   await ev(2, "innings_end", { payload: { reason: theirs >= hilton + 25 ? "target_reached" : "overs_complete", confirmed: { runs: theirs, wickets: down, balls: faced } } });
   // The scorer who kept it and the umpire who stood.
   for (const [duty, who] of [["scorer", "scorer@example.invalid"], ["umpire", "e.ndlovu@example.invalid"]]) if (n % 2 === 0 || duty === "scorer")
-    await q(`insert into match_official (match_id, school_id, duty, person_name, person_id, assignment_id)
-             select $1, $2, $3, u.name, u.id, a.id from app_user u join role_assignment a on a.person_id = u.id and a.active where u.email = $4 and a.role = $5 limit 1`, [id, HIL, duty, who, duty === "scorer" ? "scorer" : "official"]);
+    await q(`with him as (select id, name from app_user where email = $4),
+                  a as (insert into role_assignment (person_id, role, school_id, fixture_id) select id, $5, $2, $1 from him returning id, person_id)
+             insert into match_official (match_id, school_id, duty, person_name, person_id, assignment_id) select $1, $2, $3, him.name, him.id, a.id from him, a`,
+            [id, HIL, duty, who, duty === "scorer" ? "scorer" : "official"]);
 }
 
 try {
