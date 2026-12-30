@@ -33,7 +33,7 @@ import { useMedia } from "../../ui/useMedia.js";
 // Each figure column's width; the name takes the rest.
 const BAT_W = { "R": "36px", "B": "32px", "4s": "30px", "6s": "28px", "SR": "62px" };
 const BOWL_W = { O: "36px", M: "28px", R: "36px", W: "28px", Econ: "62px" };
-const BOWL_W_PHONE = { O: "34px", M: "18px", R: "26px", W: "18px", Econ: "44px" };
+const BOWL_W_PHONE = { O: "34px", M: "18px", R: "26px", W: "20px", Econ: "50px" };
 // Where a figure is a button to its balls (Q9, signed in), its column is 44px, the tap floor.
 const TAP_W = "44px";
 

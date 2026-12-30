@@ -4,7 +4,8 @@ import { ChartFrame, EmptyFrame, litColor } from "../../ui/charts/kit.jsx";
 import { ChartTable } from "../../ui/ChartTable.jsx";
 import { extrasOf, oversOf, teamOf } from "../../lib/matchCentre.js";
 import { isSuperOver, superOverTitle, superOversOf } from "../../lib/superOver.js";
-import { fallOf, nth, outsideStands, standsOf } from "../../lib/stands.js";
+import { fallOf, nthOf, outsideStands, standsOf } from "../../lib/stands.js";
+import { Sourced, ballsLine } from "../../ui/sourced.jsx";
 import { InningsToggle } from "./inningsToggle.jsx";
 import { Quiet } from "./bits.jsx";
 
@@ -55,7 +56,7 @@ function StandLine({ r, most, lit, testid }) {
   const note = r.open ? "still together" : r.unbroken ? "unbroken" : r.retired ? `ended when ${r.retired} retired` : null;
   return (
     <li data-testid={testid} data-runs={r.runs} data-lit={lit || undefined} style={{ padding: `${T.space.sm} 0`, borderTop: `1px solid ${T.chart.rule}` }}>
-      <p style={{ ...small(), margin: `0 0 ${T.space.xs}`, textAlign: "center" }}>{nth(r.wicket)} wicket{note && <>, <span style={{ color: T.content.primary, fontWeight: 600 }}>{note}</span></>}</p>
+      <p style={{ ...small(), margin: `0 0 ${T.space.xs}`, textAlign: "center" }}>{nthOf(r.wicket)} wicket{note && <>, <span style={{ color: T.content.primary, fontWeight: 600 }}>{note}</span></>}</p>
       <div style={{ minHeight: "56px", display: "grid", gridTemplateColumns: "minmax(0,1fr) auto minmax(0,1fr)", alignItems: "stretch" }}>
         <Half who={r.one} most={most} strong={lit}/>
         <span style={{ display: "grid", alignContent: "center", justifyItems: "center", minWidth: "64px", padding: "4px 6px" }}>
@@ -99,10 +100,10 @@ export function StandsCard({ inn, title = "Partnerships", testid = "mc-stands", 
   const big = rows.reduce((a, r) => (r.runs > a.runs ? r : a));
   const most = Math.max(1, ...rows.flatMap((r) => [r.one.runs, r.two.runs]));
   const say = big.runs > 0
-    ? `${big.one.name} and ${big.two.name} ${big.open ? "have added" : "added"} ${big.runs} off ${count(big.balls, "ball", "balls")} for the ${nth(big.wicket)} wicket${rows.length > 1 ? ", the most of the innings" : ""}.`
+    ? `${big.one.name} and ${big.two.name} ${big.open ? "have added" : "added"} ${big.runs} off ${count(big.balls, "ball", "balls")} for the ${nthOf(big.wicket)} wicket${rows.length > 1 ? ", the most of the innings" : ""}.`
     : "No stand has added a run yet.";
   const table = [{ caption: "Partnerships, in the order they were made", columns: ["Wicket", "First batter", "Runs", "Other batter", "Runs", "Extras", "Together", "Balls"], text: [1, 3],
-    rows: rows.map((r) => [`${nth(r.wicket)}${r.unbroken ? " (unbroken)" : r.retired ? " (retired)" : ""}`, r.one.name, r.one.runs, r.two.name, r.two.runs, r.extras, r.runs, r.balls]) }];
+    rows: rows.map((r) => [`${nthOf(r.wicket)}${r.unbroken ? " (unbroken)" : r.retired ? " (retired)" : ""}`, r.one.name, r.one.runs, r.two.name, r.two.runs, r.extras, r.runs, r.balls]) }];
   return (
     <ChartFrame title={title} figure={big.runs} unit={big.runs === 1 ? "run" : "runs"} say={say} data-testid={testid}>
       <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
@@ -122,7 +123,9 @@ export function StandsTab({ match, innings, inningsSel, setInningsSel }) {
   return (
     <section data-testid="mc-partnerships" aria-label="Partnerships" style={{ display: "grid", gap: T.space.lg }}>
       <InningsToggle match={match} innings={innings} inningsSel={sel} setInningsSel={setInningsSel}/>
-      <StandsCard key={sel} inn={inn}/>
+      {inn.summarised ? <StandsCard key={sel} inn={inn}/> : (
+        <Sourced line={ballsLine(`${teamOf(match, inn).full} innings`, inn.balls ?? 0)} testid="source-line-stands"><StandsCard key={sel} inn={inn}/></Sourced>
+      )}
       {superOversOf(innings).flatMap((p) => p.at.map((i) => (
         <StandsCard key={i} inn={innings[i]} title={`${superOverTitle(p.n)}: ${teamOf(match, innings[i]).full}`} testid="mc-stands-super" rowTestid="mc-partnership-super"/>
       )))}
@@ -163,7 +166,7 @@ export function FallStrip({ inn }) {
               if (!p) return <li key={i} aria-hidden="true">{dot}</li>;
               return (
                 <li key={i} data-testid="mc-fow-place">
-                  <button type="button" className="pressBtn os-state" aria-pressed={on} aria-label={`${nth(p.n)} wicket: ${said(p)}`} onClick={() => setAt(on ? null : p.n)}
+                  <button type="button" className="pressBtn os-state" aria-pressed={on} aria-label={`${nthOf(p.n)} wicket: ${said(p)}`} onClick={() => setAt(on ? null : p.n)}
                     style={{ display: "grid", justifyItems: "center", gap: "3px", width: "100%", minHeight: `${T.floor.target}px`, padding: 0, margin: 0, border: 0, background: "transparent", color: "inherit", cursor: "pointer" }}>
                     {dot}
                     <span style={{ ...fig, fontFamily: T.type.body, fontSize: "16px", lineHeight: 1.2, fontWeight: 600, color: T.content.primary }}>{score(p)}</span>

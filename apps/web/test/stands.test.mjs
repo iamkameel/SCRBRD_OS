@@ -8,7 +8,7 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { deriveInnings, deriveMatch } from "@scrbrd/scoring";
-import { fallOf, nth, outsideStands, standsOf, topScores } from "../src/lib/stands.js";
+import { fallOf, nthOf, outsideStands, standsOf, topScores } from "../src/lib/stands.js";
 import { extrasOf } from "../src/lib/matchCentre.js";
 import { FallStrip, StandsCard, StandsTab } from "../src/views/matchcentre/stands.jsx";
 import { TopScoresList, titleFor } from "../src/views/topscores.jsx";
@@ -134,7 +134,7 @@ const adds = (/** @type {any} */ inn) => {
   const half = { ...book, fow: [{ runs: null, wickets: 1, batsman: "A Boy 1", overs: null }] };
   ok("a score or an over it left out reads as not recorded", html(h(FallStrip, { inn: half })).includes("1st wicket: score not recorded, over not recorded"));
 }
-ok("1st, 2nd, 3rd, 4th, 10th, 11th", [1, 2, 3, 4, 10, 11].map(nth).join() === "1st,2nd,3rd,4th,10th,11th");
+ok("1st, 2nd, 3rd, 4th, 10th, 11th", [1, 2, 3, 4, 10, 11].map(nthOf).join() === "1st,2nd,3rd,4th,10th,11th");
 { // a super over has its own card, apart
   const mk = (/** @type {number} */ i, more = {}) => [start({ innings: i, ...more }), pair({ innings: i, striker: "a1", nonStriker: "a2" }), ev({ innings: i, kind: "bowler", bowler: "b1" }), b(4, { innings: i })];
   const innings = deriveMatch([...mk(0), ...mk(1), ...mk(2, { superOver: 1 }), ...mk(3, { superOver: 1 })]).innings;

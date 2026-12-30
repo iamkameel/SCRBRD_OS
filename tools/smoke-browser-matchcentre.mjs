@@ -1883,10 +1883,10 @@ try {
       role: h.getAttribute("role"), cells: [...h.children].map((c) => c.getAttribute("role")), bg: getComputedStyle(h).backgroundColor,
       names: [...h.children].slice(1).map((c) => c.getAttribute("aria-label")) })));
     const heads = await headsOf();
-    // Slice 24b: under 600 the batting keeps R and B beside the name, the bowling O, R and W; the rest open in the row.
-    ok("the batting and the bowling each have a header row: role=row, role=columnheader cells, folded on a phone (Batting R B; Bowling O R W)", heads.length === 2
+    // Slice 24b: under 600 the batting keeps R and B beside the name, the rest open in the row; the bowling keeps all five (28 Dec 2026).
+    ok("the batting and the bowling each have a header row: role=row, role=columnheader cells, folded on a phone (Batting R B; Bowling O M R W Econ)", heads.length === 2
        && heads.every((h) => h.role === "row" && h.cells.every((c) => c === "columnheader"))
-       && heads[0].names.join() === "Runs,Balls faced" && heads[1].names.join() === "Overs,Runs conceded,Wickets", JSON.stringify(heads));
+       && heads[0].names.join() === "Runs,Balls faced" && heads[1].names.join() === "Overs,Maidens,Runs conceded,Wickets,Economy rate", JSON.stringify(heads));
     ok("...each opaque, so no row shows through it", heads.every((h) => h.bg !== "rgba(0, 0, 0, 0)"), JSON.stringify(heads));
     // Scroll the batting table's head out of view, its rows still on screen.
     const into = (/** @type {number} */ by) => P6.evaluate(async (by) => {

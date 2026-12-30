@@ -28,7 +28,7 @@ const group = (t) => console.log("\n" + t);
 const SRC = new URL("../src/", import.meta.url);
 /** The chart components, as their callers write them. */
 const CHARTS = ["Worm", "RateTrack", "WormChart", "ManhattanChart", "RunRateChart", "BatsmanChart", "BowlerChart",
-  "ShotWheel", "ShotHeatMap", "ShotSpider", "WagonAnalysisPanel", "TeamWheel", "PartnershipChart"];
+  "ShotWheel", "ShotHeatMap", "ShotSpider", "WagonAnalysisPanel", "TeamWheel", "StandsCard"];
 /** The files, and the least number of charts each draws (so a file whose charts are renamed cannot pass empty). */
 const FILES = {
   "views/matchcentre/tabs.jsx": 9,
