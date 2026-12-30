@@ -91,19 +91,18 @@ async function cleanupSyntheticOver() {
 }
 
 // The exact defect this file exists to catch: every method credited to the
-// bowler, run_out included. Same shape as db/26's real view, one line cut.
-const BROKEN_WICKET_VIEW = `
-  CREATE OR REPLACE VIEW player_wicket_breakdown WITH (security_invoker = true) AS
-  SELECT b.bowler_id AS player_id, b.dismissal, count(*) AS wickets
+// bowler, run_out included. The view the read takes its rows from (db/255),
+// its bowling half counted off the log with the guard cut.
+const BROKEN_VIEW = `
+  CREATE OR REPLACE VIEW kept_dismissal WITH (security_invoker = true) AS
+  SELECT b.bowler_id AS player_id, 'bowling'::text AS side, b.dismissal, count(*) AS count
     FROM ball_event_live b
    WHERE b.kind = 'ball' AND b.ball_type = 'W' AND b.bowler_id IS NOT NULL
    GROUP BY b.bowler_id, b.dismissal;`;
 // Read straight off the shipped file rather than retyping it a second time,
-// so "restore" cannot itself drift from what db/26 actually says.
-const REAL_VIEW_SQL = readFileSync(
-  new URL("../db/26_dismissal_breakdown.sql", import.meta.url), "utf8")
-  .split(/(?=CREATE OR REPLACE VIEW player_wicket_breakdown)/)[1]
-  .split(/(?=-- CAUGHT AND BOWLED)/)[0];
+// so "restore" cannot itself drift from what db/255 actually says.
+const SHIPPED = readFileSync(new URL("../db/255_careers_kept.sql", import.meta.url), "utf8");
+const REAL_VIEW_SQL = SHIPPED.split(/(?=CREATE OR REPLACE VIEW kept_dismissal )/)[1].split(/(?<=;)\n/)[0];
 
 try {
   for (let i = 0; i < 60; i++) {
@@ -145,7 +144,7 @@ try {
      Number(strikerCareer?.dismissals) === strikerRows.reduce((s, r) => s + Number(r.count), 0));
 
   group("FALSIFY: credit every method to the bowler, run_out included");
-  await pool.query(BROKEN_WICKET_VIEW);
+  await pool.query(BROKEN_VIEW);
   const brokenRows = (await breakdown(coach)).filter((r) => r.side === "bowling" && r.player_id === BOWLER);
   ok("under the broken view, the run out DOES show up as the bowler's wicket",
      brokenRows.some((r) => r.dismissal === "run_out"));
@@ -153,8 +152,8 @@ try {
      brokenRows.reduce((s, r) => s + Number(r.count), 0) === 5);
 
   group("Restore, from the file that ships");
-  ok("db/26 actually defines player_wicket_breakdown with the guard in place",
-     /dismissal_is_bowlers\(b\.dismissal\)/.test(REAL_VIEW_SQL));
+  ok("db/255 actually credits a bowler with the guard in place, and that is what the view reads",
+     /b\.falls AND dismissal_is_bowlers\(b\.dismissal\)/.test(SHIPPED) && /unnest\(l\.wicket_how\)/.test(REAL_VIEW_SQL));
   await pool.query(REAL_VIEW_SQL);
   const restoredRows = (await breakdown(coach)).filter((r) => r.side === "bowling" && r.player_id === BOWLER);
   ok("restored: run_out is gone again", !restoredRows.some((r) => r.dismissal === "run_out"));

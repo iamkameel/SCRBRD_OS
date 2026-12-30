@@ -653,6 +653,7 @@ const SUITES = [
   ["push-api", "services/api/notify/push-api.test.mjs"],
   // db/178 (PLATFORM_CONTROLS slice 1): the lapse notices' hourly sweep.
   ["lapse-sweep", "services/api/notify/lapse-sweep.test.mjs"],
+  ["career-keeper", "services/api/read/career-keeper.test.mjs"],
   ["result-ack-sweep", "services/api/notify/result-ack-sweep.test.mjs"],
   ["availability-sweep", "services/api/notify/availability-sweep.test.mjs"],
   ["asks-sweep", "services/api/notify/asks-sweep.test.mjs"],

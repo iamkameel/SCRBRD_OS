@@ -7,14 +7,15 @@
  * about to reset:
  *
  *   node tools/migrate.mjs --reset --seed
- *   node tools/bench-career.mjs                     the read, at the seed's volume
+ *   node tools/bench-career.mjs                     the reads, at the seed's volume
  *   node tools/bench-career.mjs --load              + 60 players, 20 matches of ~250 balls
  *   node tools/bench-career.mjs --load --players 60 --matches 20 --balls 250
  *   node tools/bench-career.mjs --check             the read against its reference, as eight readers
  *   node tools/bench-career.mjs --dump before.json  every figure db/49 touches, as eight readers
  *
- * THE READ is READ_QUERIES.career itself (services/api/read/read-api.mjs),
- * run as the application role with app.user_id set, as the API runs it — by
+ * THE READS are READ_QUERIES' own (services/api/read/read-api.mjs): the career,
+ * the seasons and the rest for everybody the reader reads, then for the one
+ * boy with most innings, each run as the application role with app.user_id set, as the API runs it — by
  * default as the director of sport (sarah@example.invalid), who reads every
  * Hilton team. It prints EXPLAIN (ANALYZE, BUFFERS)'s execution time and
  * shared-buffer hits, and the wall-clock median of a few plain runs.
@@ -97,13 +98,13 @@ const load = () => loadBench(owner, { players: N_PLAYERS, matches: N_MATCHES, ba
 // ── The read ─────────────────────────────────────────────────────
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
-async function bench(text, label) {
-  const [{ "QUERY PLAN": [plan] }] = await asReader(AS, `explain (analyze, buffers, format json) ${text}`);
+async function bench(text, params, label) {
+  const [{ "QUERY PLAN": [plan] }] = await asReader(AS, `explain (analyze, buffers, format json) ${text}`, params);
   const wall = [];
   let rows = 0;
   for (let i = 0; i < RUNS; i++) {
     const t = performance.now();
-    rows = (await asReader(AS, text)).length;
+    rows = (await asReader(AS, text, params)).length;
     wall.push(performance.now() - t);
   }
   console.log(`${label}: ${rows} rows · execution ${plan["Execution Time"].toFixed(1)} ms · ` +
@@ -149,6 +150,8 @@ const LIFETIME_REFERENCE = {
   player_bowling_career: `select p.id as player_id, c.* from player p cross join lateral player_bowling_since(p.id, null) c where c.matches > 0`,
   player_dismissals: `select p.id as player_id, player_dismissals_since(p.id, null) as dismissals from player p where player_dismissals_since(p.id, null) > 0`,
 };
+/** The career read's own parameters, for everybody. */
+const EVERYBODY = READ_QUERIES.career.params?.({}) ?? [];
 const canon = (rows) => rows.map((r) => JSON.stringify(r)).sort();
 
 async function check() {
@@ -157,7 +160,7 @@ async function check() {
     `select count(*)::int n from (select player_id, ended_at from player_innings group by 1, 2 having count(*) > 1) t`)).rows[0].n;
   console.log(`ties in player_innings.ended_at (same player, same instant), owner's view: ${ties}`);
   for (const [name, who] of Object.entries(READERS)) {
-    const got = canon(await asReader(who, READ_QUERIES.career.text));
+    const got = canon(await asReader(who, READ_QUERIES.career.text, EVERYBODY));
     const want = canon(await asReader(who, REFERENCE));
     const miss = want.filter((r) => !got.includes(r)), extra = got.filter((r) => !want.includes(r));
     const lines = [`career ${got.length}/${want.length} rows`];
@@ -193,7 +196,7 @@ async function dump(file) {
   const out = {};
   for (const [name, who] of Object.entries(READERS)) {
     out[name] = {};
-    for (const [what, text] of Object.entries(DUMPED)) out[name][what] = canon(await asReader(who, text));
+    for (const [what, text] of Object.entries(DUMPED)) out[name][what] = canon(await asReader(who, text, what === "career_read" ? EVERYBODY : []));
   }
   writeFileSync(file, JSON.stringify(out, null, 1) + "\n");
   const n = Object.values(out).reduce((a, r) => a + Object.values(r).reduce((b, x) => b + x.length, 0), 0);
@@ -206,7 +209,16 @@ try {
   await volume();
   if (flag("--check")) exit = (await check()) ? 0 : 1;
   else if (opt("--dump")) await dump(opt("--dump"));
-  else await bench(READ_QUERIES.career.text, `career as ${AS}`);
+  else {
+    const [boy] = await owner.query(`select player_id from kept_innings where bat group by 1 order by count(*) desc, 1 limit 1`).then((r) => r.rows);
+    for (const [who, q] of /** @type {[string, Record<string, string>][]} */ ([["everybody", {}], ...(boy ? [["one boy", { playerId: boy.player_id }]] : [])])) {
+      for (const read of ["career", "career_by_season", "dismissal_breakdown", "innings_by_season", "personal_bests"]) {
+        if (who === "everybody" && ["innings_by_season", "personal_bests"].includes(read)) continue;   // one boy a read
+        if (who === "one boy" && read === "dismissal_breakdown") continue;                               // takes no boy
+        await bench(READ_QUERIES[read].text, READ_QUERIES[read].params?.(q) ?? [], `${read}, ${who}`);
+      }
+    }
+  }
 } catch (e) {
   console.error(e);
   exit = 2;

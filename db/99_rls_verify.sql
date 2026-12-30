@@ -31895,6 +31895,149 @@ CREATE OR REPLACE FUNCTION _v248_sees() RETURNS text AS $$
 $$ LANGUAGE sql;
 -- └── db/248 (section 227) helpers ─────────────────────────────────────────
 
+-- ┌── db/255 (section 234) helpers ─────────────────────────────────────────
+-- Careers kept. People are §190's kind, tags starting ck, at two schools of their own (v212-ck, v212-ckv).
+-- What is kept against what it was kept from: every row of the kept views and of the player_* views they answer
+-- for, as this reader reads them, both ways. The player_* views fold every ball and are not touched by db/255.
+CREATE OR REPLACE FUNCTION _v255_differs() RETURNS text AS $$
+DECLARE q record; t text; n bigint; o text := '';
+BEGIN
+  FOR q IN SELECT * FROM (VALUES
+    ('innings batted',
+     'SELECT player_id, match_id, innings, ended_at, runs, balls_faced, coalesce("out", false) AS o FROM player_innings',
+     'SELECT player_id, match_id, innings, ended_at, runs, balls_faced, "out" FROM kept_innings WHERE bat'),
+    ('innings bowled',
+     'SELECT player_id, match_id, innings, wickets, runs_conceded FROM bowler_innings_figures',
+     'SELECT player_id, match_id, innings, wickets, runs_conceded FROM kept_innings WHERE bowled'),
+    ('hat-tricks',
+     'SELECT player_id, match_id, innings, completed_at_seq FROM bowler_hat_trick',
+     'SELECT player_id, match_id, innings, hat_trick_seq FROM kept_innings WHERE hat_trick_seq IS NOT NULL'),
+    ('from a scorebook',
+     $q$SELECT i.player_id, i.match_id, i.innings, EXISTS (SELECT 1 FROM ball_event_career e WHERE e.match_id = i.match_id AND e.innings = i.innings AND e.kind = 'innings_summary') FROM player_innings i$q$,
+     'SELECT player_id, match_id, innings, booked FROM kept_innings WHERE bat'),
+    ('careers', $q$
+     SELECT p.id, coalesce(b.matches, 0), coalesce(b.runs, 0), CASE WHEN b.player_id IS NULL THEN 0 ELSE b.balls_faced END, CASE WHEN b.player_id IS NULL THEN 0 ELSE b.fours END,
+            CASE WHEN b.player_id IS NULL THEN 0 ELSE b.sixes END, coalesce(d.dismissals, 0), coalesce(w.matches, 0), coalesce(w.runs_conceded, 0), coalesce(w.legal_balls, 0),
+            CASE WHEN w.player_id IS NULL THEN 0 ELSE w.wides END, CASE WHEN w.player_id IS NULL THEN 0 ELSE w.no_balls END, coalesce(w.wickets, 0),
+            coalesce(u.a, 0), coalesce(u.b, 0), coalesce(u.c, 0), coalesce(u.d, 0), coalesce(k.n, 0), coalesce(f.form, '{}')
+       FROM player p LEFT JOIN player_batting_career b ON b.player_id = p.id LEFT JOIN player_dismissals d ON d.player_id = p.id LEFT JOIN player_bowling_career w ON w.player_id = p.id
+       LEFT JOIN (SELECT z.player_id, sum(z.innings_without_balls) a, sum(z.runs_without_balls) b, sum(z.innings_without_boundaries) c, sum(z.bowling_without_extras) d FROM player_unrecorded_figures z GROUP BY 1) u ON u.player_id = p.id
+       LEFT JOIN (SELECT s.player_id, count(*) n FROM summary_batting_line s GROUP BY 1) k ON k.player_id = p.id
+       LEFT JOIN (SELECT r.player_id, array_agg(r.runs ORDER BY r.ended_at DESC, r.match_id DESC, r.innings DESC, r.runs) AS form
+                    FROM (SELECT i.*, row_number() OVER (PARTITION BY i.player_id ORDER BY i.ended_at DESC, i.match_id DESC, i.innings DESC, i.runs) n FROM player_innings i) r WHERE r.n <= 8 GROUP BY 1) f ON f.player_id = p.id$q$, $q$
+     SELECT p.id, coalesce(c.bat_matches, 0), coalesce(c.runs, 0), CASE WHEN c.player_id IS NULL THEN 0 ELSE c.balls_faced END, CASE WHEN c.player_id IS NULL THEN 0 ELSE c.fours END,
+            CASE WHEN c.player_id IS NULL THEN 0 ELSE c.sixes END, coalesce(c.dismissals, 0), coalesce(c.bowl_matches, 0), coalesce(c.runs_conceded, 0), coalesce(c.balls_bowled, 0),
+            CASE WHEN c.player_id IS NULL THEN 0 ELSE c.wides END, CASE WHEN c.player_id IS NULL THEN 0 ELSE c.no_balls END, coalesce(c.wickets, 0),
+            coalesce(c.innings_without_balls, 0), coalesce(c.runs_without_balls, 0), coalesce(c.innings_without_boundaries, 0), coalesce(c.bowling_without_extras, 0), coalesce(c.book_innings, 0), coalesce(c.form, '{}')
+       FROM player p LEFT JOIN kept_career c ON c.player_id = p.id$q$),
+    ('seasons', $q$
+     SELECT player_id, season, coalesce(b.matches, 0), coalesce(b.runs, 0), CASE WHEN b.runs IS NULL THEN 0 ELSE b.balls_faced END, CASE WHEN b.runs IS NULL THEN 0 ELSE b.fours END,
+            CASE WHEN b.runs IS NULL THEN 0 ELSE b.sixes END, coalesce(d.dismissals, 0), coalesce(w.matches, 0), coalesce(w.runs_conceded, 0), coalesce(w.legal_balls, 0),
+            CASE WHEN w.wickets IS NULL THEN 0 ELSE w.wides END, CASE WHEN w.wickets IS NULL THEN 0 ELSE w.no_balls END, coalesce(w.wickets, 0),
+            coalesce(u.innings_without_balls, 0), coalesce(u.runs_without_balls, 0), coalesce(u.innings_without_boundaries, 0), coalesce(u.bowling_without_extras, 0), coalesce(k.n, 0),
+            coalesce(f.catches, 0), coalesce(f.run_outs, 0), coalesce(f.keeping_catches, 0), coalesce(f.stumpings, 0), coalesce(f.innings_kept, 0)
+       FROM player_batting_by_season b FULL JOIN player_dismissals_by_season d USING (player_id, season) FULL JOIN player_bowling_by_season w USING (player_id, season)
+       FULL JOIN player_fielding_by_season f USING (player_id, season) LEFT JOIN player_unrecorded_figures u USING (player_id, season)
+       LEFT JOIN (SELECT s.player_id, school_season_of(s.played_at) AS season, count(*) n FROM summary_batting_line s GROUP BY 1, 2) k USING (player_id, season)$q$, $q$
+     SELECT c.player_id, c.season, c.bat_matches, c.runs, c.balls_faced, c.fours, c.sixes, c.dismissals, c.bowl_matches, c.runs_conceded, c.balls_bowled, c.wides, c.no_balls, c.wickets,
+            c.innings_without_balls, c.runs_without_balls, c.innings_without_boundaries, c.bowling_without_extras, c.book_innings, c.catches, c.run_outs, c.keeping_catches, c.stumpings, c.innings_kept
+       FROM kept_career_season c JOIN player p ON p.id = c.player_id$q$),
+    ('matches fielded', $q$
+     SELECT a.player_id, a.match_id, count(*) FILTER (WHERE a.src = 'credit' AND a.act = 'catch'), count(*) FILTER (WHERE a.src = 'credit' AND a.act = 'run_out'),
+            count(*) FILTER (WHERE a.src = 'keeping' AND a.act = 'caught'), count(*) FILTER (WHERE a.src = 'keeping' AND a.act = 'stumped'), bool_or(a.src = 'kept') FROM player_fielding_act a GROUP BY 1, 2$q$,
+     'SELECT k.player_id, k.match_id, k.catches, k.run_outs, k.keeping_catches, k.stumpings, k.kept_wicket FROM kept_fielding k JOIN player p ON p.id = k.player_id'),
+    ('ways out',
+     $q$SELECT player_id, 'batting', dismissal, dismissals FROM player_dismissal_breakdown WHERE player_id IS NOT NULL UNION ALL SELECT player_id, 'bowling', dismissal, wickets FROM player_wicket_breakdown$q$,
+     'SELECT player_id, side, dismissal, count FROM kept_dismissal'),
+    ('milestones', 'SELECT player_id, kind, value, match_id, innings, opponent, played_on FROM player_milestone',
+     'SELECT player_id, kind, value, match_id, innings, opponent, played_on FROM kept_milestone')) x(what, was, now) LOOP
+    EXECUTE format('WITH a AS MATERIALIZED (%s), b AS MATERIALIZED (%s),
+                         l AS (SELECT * FROM a EXCEPT ALL SELECT * FROM b), g AS (SELECT * FROM b EXCEPT ALL SELECT * FROM a)
+                    SELECT (SELECT count(*) FROM a), concat_ws('' '', (SELECT ''lost '' || l::text FROM l LIMIT 1), (SELECT ''gained '' || g::text FROM g LIMIT 1))', q.was, q.now) INTO n, t;
+    IF t <> '' THEN o := o || format('%s: %s; ', q.what, t); END IF;
+    PERFORM set_config('v255.' || replace(replace(q.what, ' ', '_'), '-', '_'), (coalesce(nullif(current_setting('v255.' || replace(replace(q.what, ' ', '_'), '-', '_'), true), ''), '0')::bigint + n)::text, true);
+  END LOOP;
+  RETURN o;
+END $$ LANGUAGE plpgsql;
+/** A boy of the section's, by the last word of his name. */
+CREATE OR REPLACE FUNCTION _v255_boy(p_name text) RETURNS uuid AS $$ SELECT _v212_sql(format('SELECT id FROM player WHERE full_name = %L', 'V255 ' || p_name))::uuid $$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v255_match(p_opponent text, p_at timestamptz, p_status text) RETURNS uuid AS $$
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (_v212_school('ck'), 'U15A', _v212_school('ckv'), 'U15A', p_opponent, p_at, 'cricket', 'T20', 20, p_status) RETURNING id
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** One event after the last, as the pad's ingestion writes it; his number. `p_target` voids. */
+CREATE OR REPLACE FUNCTION _v255_event(p_match uuid, p_innings integer, p_kind text, p_type text DEFAULT NULL, p_value integer DEFAULT NULL, p_bat uuid DEFAULT NULL, p_bowl uuid DEFAULT NULL,
+                                       p_how text DEFAULT NULL, p_payload jsonb DEFAULT '{}', p_other uuid DEFAULT NULL) RETURNS integer AS $$
+  INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, striker_id, non_striker_id, bowler_id, dismissal, payload)
+  SELECT m.id, m.school_id, n.seq, 1, p_innings, _v212_id('ckscorer'), 'v255', 'v255:' || m.id || ':' || n.seq, n.seq, m.starts_at + n.seq * interval '30 seconds', p_kind, p_type, p_value, p_bat, p_other, p_bowl, p_how, p_payload
+    FROM match m CROSS JOIN LATERAL (SELECT coalesce(max(e.seq), 0) + 1 AS seq FROM ball_event e WHERE e.match_id = m.id) n WHERE m.id = p_match
+  RETURNING seq
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** The match that has everything the figures turn on; its ball for the amendment. */
+CREATE OR REPLACE FUNCTION _v255_log(m uuid, a uuid, b uuid, c uuid, w uuid, k uuid) RETURNS integer AS $$
+DECLARE n integer; keep integer;
+BEGIN
+  PERFORM _v255_event(m, 0, 'innings_start', p_payload => jsonb_build_object('squad', jsonb_build_array(a, b, c), 'bowlingSquad', jsonb_build_array(jsonb_build_object('id', w, 'name', 'V255 Whale'), jsonb_build_object('id', k, 'name', 'V255 Kudu'))));
+  PERFORM _v255_event(m, 0, 'keeper', p_payload => jsonb_build_object('keeper', k));
+  PERFORM _v255_event(m, 0, 'ball', 'run', 4, a, w, NULL, '{"boundary":4}', b);
+  PERFORM _v255_event(m, 0, 'ball', 'Nb', 2, a, w, NULL, '{"nbRuns":"byes"}', b);
+  PERFORM _v255_event(m, 0, 'ball', 'Wd', 1, a, w, NULL, '{}', b);                                          -- carries the free hit
+  PERFORM _v255_event(m, 0, 'ball', 'W', 0, a, w, 'lbw', '{}', b);                                          -- the free hit saves him
+  PERFORM _v255_event(m, 0, 'ball', 'W', 1, a, w, 'run_out', jsonb_build_object('dismissed', b, 'fielders', jsonb_build_array(w, k)), b);  -- the other end's wicket
+  keep := _v255_event(m, 0, 'ball', 'run', 3, a, w, NULL, '{}', c);
+  n := _v255_event(m, 0, 'ball', 'run', 6, a, w, NULL, '{"boundary":6}', c);
+  PERFORM _v255_event(m, 0, 'void', p_payload => jsonb_build_object('target', 'v255:' || m || ':' || n));   -- undone
+  PERFORM _v255_event(m, 0, 'over_call', p_bowl => w, p_payload => '{"call":"over"}');
+  PERFORM _v255_event(m, 0, 'ball', 'W', 0, a, w, 'caught', jsonb_build_object('fielder', k, 'fielders', jsonb_build_array(k)), c);
+  PERFORM _v255_event(m, 0, 'ball', 'W', 0, c, w, 'stumped', jsonb_build_object('fielder', k, 'fielders', jsonb_build_array(k)), b);
+  PERFORM _v255_event(m, 0, 'ball', 'W', 0, b, w, 'bowled', '{}', c);                                       -- three running
+  PERFORM _v255_event(m, 0, 'penalty', p_value => 5, p_payload => '{"toBattingTeam":true}');
+  PERFORM _v255_event(m, 0, 'retire', 'W', p_payload => jsonb_build_object('batter', c, 'reason', 'out'));
+  PERFORM _v255_event(m, 1, 'innings_start', p_payload => '{"superOver":1}');
+  PERFORM _v255_event(m, 1, 'ball', 'run', 6, a, w, NULL, '{"boundary":6}', b);                             -- a super over's: nobody's career
+  RETURN keep;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** An innings typed from the paper book: nobody wrote down his balls or fours, nor the bowler's wides. */
+CREATE OR REPLACE FUNCTION _v255_book(m uuid, a uuid, w uuid) RETURNS void AS $$
+DECLARE imp uuid := gen_random_uuid();
+BEGIN
+  PERFORM set_config('scrbrd.scorebook_commit', imp::text, true);
+  INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, payload)
+  SELECT x.id, x.school_id, 1, 1, 0, _v212_id('ckscorer'), 'scorebook:' || imp, 'v255:' || m || ':book', 1, x.starts_at, 'innings_summary',
+         jsonb_build_object('card', jsonb_build_object('v', 1, 'innings', 0, 'battingSide', 'home',
+             'batting', jsonb_build_array(jsonb_build_object('ref', a, 'order', 1, 'runs', 57, 'balls', NULL, 'howOut', 'caught', 'bowlerRef', w)), 'didNotBat', '[]'::jsonb,
+             'bowling', jsonb_build_array(jsonb_build_object('ref', w, 'overs', '4', 'runs', 31, 'wickets', 5, 'wides', NULL, 'noBalls', NULL)), 'fallOfWickets', '[]'::jsonb, 'unreconciled', NULL,
+             'extras', jsonb_build_object('byes', NULL, 'legByes', NULL, 'wides', NULL, 'noBalls', NULL, 'penalty', NULL), 'total', 120, 'wickets', 6, 'overs', '20', 'endReason', 'overs_complete'),
+           'typed', '{}'::jsonb, 'source', jsonb_build_object('kind', 'scorebook', 'import', imp)) FROM match x WHERE x.id = m;
+  PERFORM set_config('scrbrd.scorebook_commit', '', true);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** Who fielded in a match, as this reader reads it: catches, run outs, catches and stumpings behind the stumps. */
+CREATE OR REPLACE FUNCTION _v255_field(p_match uuid) RETURNS text AS $$
+  SELECT string_agg(split_part(p.full_name, ' ', 2) || ' ' || concat_ws('/', f.catches, f.run_outs, f.keeping_catches, f.stumpings) || CASE WHEN f.kept_wicket THEN ' kept' ELSE '' END, ', ' ORDER BY p.full_name)
+    FROM kept_fielding f JOIN player p ON p.id = f.player_id WHERE f.match_id = p_match
+$$ LANGUAGE sql STABLE;
+CREATE OR REPLACE FUNCTION _v255_state(p_match uuid) RETURNS text AS $$
+  SELECT CASE WHEN c.mixed THEN 'mixed' WHEN c.stale THEN 'stale' ELSE 'kept' END || ' ' || (SELECT count(*) FROM career_kept k WHERE k.match_id = p_match)
+    FROM career_match c WHERE c.match_id = p_match
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v255_keep() RETURNS integer AS $$ SELECT career_keep(100000) $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** His line as this reader reads it: matches, runs, balls, out, wickets, conceded. */
+CREATE OR REPLACE FUNCTION _v255_line(p_boy uuid) RETURNS text AS $$
+  SELECT concat_ws('/', c.bat_matches, c.runs, coalesce(c.balls_faced::text, '?'), c.dismissals, c.wickets, c.runs_conceded)
+    FROM kept_career c WHERE c.player_id = p_boy
+$$ LANGUAGE sql STABLE;
+-- What a career figure is worked out by: change one and every match is worked out again (section 234, (rules)).
+CREATE OR REPLACE FUNCTION _v255_rules() RETURNS text AS $$
+  SELECT md5(string_agg(x.name || '=' || md5(ball_log_norm(x.body)), ' ' ORDER BY x.name)) FROM (
+    SELECT p.proname::text AS name, p.prosrc AS body FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
+       AND p.proname IN ('career_fold', 'ball_is_fair', 'ball_counts_in_over', 'ball_gives_free_hit', 'ball_is_wicket', 'ball_wicket_stands_after', 'dismissal_stands_on_free_hit', 'match_free_hits_apply', 'play_free_hit',
+                         'free_hits_apply', 'ball_dismissed_batter', 'ball_retired_batter', 'ball_retirement_dismissal', 'retirement_resumed', 'ball_runs_off_bat', 'ball_runs_to_bowler', 'ball_boundary', 'ball_type_as_folded',
+                         'dismissal_is_bowlers', 'over_places', 'over_end_places', 'to_over_end', 'balls_since_the_umpires_word', 'ball_fielders_fit', 'keeper_at', 'keeper_is_fielder', 'innings_super_over',
+                         'scorebook_is_count', 'scorebook_balls', 'match_verified', 'match_result_compute', 'innings_result_state')
+    UNION ALL SELECT v, pg_get_viewdef(v::regclass) FROM unnest(ARRAY['ball_event_live', 'summary_batting_line', 'summary_bowling_line']) v) x
+$$ LANGUAGE sql STABLE;
+-- └── db/255 (section 234) helpers ─────────────────────────────────────────
+
 -- ┌── db/251 (section 230) helpers ─────────────────────────────────────────
 /** Everything a person may do at a school: each capability, for each of two sides, for nobody in particular and for each boy named. */
 CREATE OR REPLACE FUNCTION _v251_can(p_tag text, p_school uuid, p_boys uuid[]) RETURNS text AS $$
@@ -32414,12 +32557,16 @@ BEGIN
   -- policy's conditions once a match, behind a security barrier, while its
   -- pins hold (the policies' texts and its own, and the live fingerprint);
   -- otherwise it reads exactly the reader's own SELECT. §126 holds it to
-  -- that, row for row against db/121's view run under row security. Any
-  -- other view as its owner is still red.
+  -- that, row for row against db/121's view run under row security.
+  -- AND TWO MORE (db/255), the figures kept from that log: match_log_open asks
+  -- ball_event_live's question of the match and is nobody's to read, and
+  -- career_line gives a kept line, behind a security barrier, where it says
+  -- yes and the pins hold; otherwise it works the match out from the reader's
+  -- own balls. §234 holds both to that. Any other view as its owner is still red.
   PERFORM _assert(
     (SELECT bool_and(coalesce('security_invoker=true' = ANY (reloptions), false))
        FROM pg_class WHERE relkind = 'v' AND relnamespace = 'public'::regnamespace
-        AND oid <> 'ball_event_live'::regclass),
+        AND oid NOT IN ('ball_event_live'::regclass, 'match_log_open'::regclass, 'career_line'::regclass)),
     'a view in public runs as its owner and bypasses row-level security');
   PERFORM _assert(
     coalesce((SELECT reloptions @> ARRAY['security_barrier=true'] FROM pg_class WHERE oid = 'ball_event_live'::regclass), false)
@@ -78150,7 +78297,7 @@ $m130$;
       '§229 (never): the door gives something more: ' || w);
     PERFORM _v212_in('lkother');
     SELECT row_to_json(l)::text INTO w FROM coach_lookup(boy) l;
-    PERFORM _assert(w !~* 'V250 (a quiet|ankle|late|the wrong)|assess|lkown|withdrawn|19', '§229 (never): a note, a reason, a coach or a score taken back is in it: ' || w);
+    PERFORM _assert(w !~* 'V250 (a quiet|ankle|late|the wrong)|assess|lkown|withdrawn|"score": *19', '§229 (never): a note, a reason, a coach or a score taken back is in it: ' || w);
     FOREACH k IN ARRAY ARRAY['player_skill', 'development_note', 'development_target', 'injury', 'injury_masked', 'disciplinary_record', 'load_entry', 'training_attendance'] LOOP
       EXECUTE format('SELECT count(*) FROM %I WHERE player_id = %L', k, boy) INTO n;
       PERFORM _assert(n = 0, format('§229 (never): he looked him up, and now reads %s of %s', n, k));
@@ -78583,6 +78730,171 @@ $m130$;
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/251 (section 230) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§234 Careers kept: the same figures, to the same readers (db/255)');
+  -- ┌── db/255 (section 234) ─────────────────────────────────────────
+  -- A career is read from what each match was worked out to, once. The player_* views fold every ball still, and
+  -- are the reference: every row, every column, both ways (_v255_differs()).
+  --   (same)     for each kind of reader, worked out fresh and then kept, on a log with a free hit that saves, no-ball
+  --              byes, a run out at the other end, an undone six, the umpire's over, a hat-trick, a keeper's catch and
+  --              stumping, penalty runs, a retirement, a super over, a scorebook's innings with figures nobody wrote
+  --              down, and on every log the sections above leave.
+  --   (stale)    a ball, a void, an amendment's re-judging (of the batter, and of who took the wicket), a catch undone, the playing conditions, a status, a start and a school each
+  --              mark that match and no other, and the next read has it.
+  --   (moved)    a boy who changed school, and two records joined.
+  --   (who)      a reader of no ball of his reads no figure of his, kept or fresh; nothing kept is anybody's to read.
+  --   (aside)    a log with a ball at another school, a pad's credential, and policies that are not the pinned ones:
+  --              nothing kept answers, and the figures are still the reference's.
+  --   (lost)     a mark that cannot be made loses no ball, and is found; one log that cannot be worked out keeps no other waiting.
+  --   (rules)    what a figure is worked out by is what the kept rows were worked out by.
+  DECLARE
+    sch uuid; far uuid; a uuid; b uuid; c uuid; w uuid; k uuid; m uuid; m2 uuid; m3 uuid; am uuid; t text; v text; r record; n integer; ball integer; x text; fl text;
+    readers uuid[];
+  BEGIN
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V255 Home', 'v212-ck'), (gen_random_uuid(), 'V255 Away', 'v212-ckv')$q$);
+    sch := _v212_school('ck'); far := _v212_school('ckv');
+    PERFORM _v212_do(format($q$INSERT INTO player (school_id, team_code, full_name, playing_role, born, created_at)
+      SELECT CASE WHEN n IN ('Whale', 'Kudu') THEN %2$L::uuid ELSE %1$L::uuid END, 'U15A', 'V255 ' || n, 'allrounder', sa_today() - 5300, now() - interval '3 years' FROM unnest(ARRAY['Aloe', 'Baobab', 'Cycad', 'Whale', 'Kudu']) n$q$, sch, far));
+    a := _v255_boy('Aloe'); b := _v255_boy('Baobab'); c := _v255_boy('Cycad'); w := _v255_boy('Whale'); k := _v255_boy('Kudu');
+    PERFORM _v235_staff('ckscorer', 'scorer', sch, NULL), _v235_staff('ckown', 'coach', sch, 'U15A'), _v235_staff('ckother', 'coach', sch, '1XI'), _v235_staff('ckaway', 'coach', far, 'U15A'), _v235_staff('ckdos', 'directorofsport', sch, NULL),
+            _v235_staff('ckoff', 'schooladmin', sch, NULL), _v235_staff('ckmum', 'guardian', sch, NULL), _v235_staff('ckone', 'scorer', sch, NULL);
+    PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at) SELECT r.id, %L, ''parent'', ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now() FROM role_assignment r WHERE r.person_id = %L', a, _v212_id('ckoff'), _v212_id('ckmum')));
+    m := _v212_sql(format('SELECT _v255_match(''V255 Whale'', now() - interval ''20 days'', ''complete'')'))::uuid;
+    m2 := _v212_sql(format('SELECT _v255_match(''V255 Book'', now() - interval ''400 days'', ''complete'')'))::uuid;
+    m3 := _v212_sql(format('SELECT _v255_match(''V255 Live'', now() - interval ''1 hour'', ''live'')'))::uuid;
+    PERFORM _v212_do(format('UPDATE role_assignment SET fixture_id = %L WHERE person_id = %L', m, _v212_id('ckone')));
+    ball := _v212_sql(format('SELECT _v255_log(%L, %L, %L, %L, %L, %L)', m, a, b, c, w, k))::integer;
+    PERFORM _v212_sql(format('SELECT _v255_book(%L, %L, %L)::text', m2, a, w)), _v212_sql(format('SELECT _v255_event(%L, 0, ''ball'', ''run'', 2, %L, %L)', m3, a, w));
+    -- One of each kind with a hand in these matches, six kinds of the file's own (§162's), and nobody.
+    SELECT array_agg(p) INTO readers FROM (SELECT _v212_id(z) AS p FROM unnest(ARRAY['ckown', 'ckother', 'ckaway', 'ckdos', 'ckmum', 'ckone']) z UNION SELECT q.person FROM _v186_people(_v186_spectator()) q) y;
+
+    -- (same)
+    PERFORM _assert(_v255_state(m) = 'stale 0' AND _v255_state(m2) = 'stale 0' AND _v255_state(m3) = 'stale 0', '§234 (same): a log is not marked when it is written');
+    FOREACH x IN ARRAY ARRAY['fresh', 'kept'] LOOP
+      IF x = 'kept' THEN
+        PERFORM _v255_keep();
+        PERFORM _assert(_v255_state(m) = 'kept 5' AND _v255_state(m2) ~ '^kept 3$' AND _v255_state(m3) = 'kept 2', format('§234 (same): kept %s, %s, %s', _v255_state(m), _v255_state(m2), _v255_state(m3)));
+      END IF;
+      t := _v212_sql('SELECT _v255_differs()');
+      PERFORM _assert(t = '', format('§234 (same): %s, the whole log: %s', x, t));
+      FOR r IN SELECT unnest(readers) AS p LOOP
+        PERFORM _as(r.p); t := _v255_differs();
+        PERFORM _assert(t = '', format('§234 (same): %s, as %s: %s', x, r.p, t));
+      END LOOP;
+      PERFORM set_config('app.user_id', '', true);
+      PERFORM _assert(_v255_differs() = '' AND NOT EXISTS (SELECT 1 FROM kept_innings), format('§234 (same): %s, nobody signed in reads a figure', x));
+      PERFORM _as(_v212_id('ckown'));
+      v := coalesce(_v255_line(a), '-') || ' | ' || coalesce(_v255_line(b), '-') || ' | ' || coalesce(_v255_line(c), '-') || ' | ' || coalesce(_v255_line(w), '-');
+      PERFORM _assert(v = '3/67/7/2/0/0 | 1/0/1/2/0/0 | 1/0/1/2/0/0 | 0/0/0/0/8/44', format('§234 (same): %s, his figures: %s', x, v));
+    END LOOP;
+    PERFORM _assert((SELECT count(*) FROM kept_milestone y WHERE y.player_id IN (a, w)) = 3 AND (SELECT string_agg(z.side || ' ' || z.dismissal || ' ' || z.count, ', ' ORDER BY z.side, z.dismissal) FROM kept_dismissal z WHERE z.player_id IN (a, c)) = 'batting caught 2, batting retired_out 1, batting stumped 1'
+                    AND (SELECT y.innings_without_balls || ' ' || y.runs_without_balls || ' ' || y.innings_without_boundaries || ' ' || y.book_innings FROM kept_career y WHERE y.player_id = a) = '1 57 1 1'
+                    AND (SELECT y.bowling_without_extras FROM kept_career y WHERE y.player_id = w) = 1 AND (SELECT string_agg(y.keeping_catches || ' ' || y.stumpings || ' ' || y.innings_kept, ',') FROM kept_career_season y WHERE y.player_id = k) = '1 1 1',
+      '§234 (cover): the log does not have what the figures turn on');
+
+    -- (stale) one thing at a time; the match it is about, and no other
+    x := NULL; fl := NULL;
+    FOR r IN SELECT * FROM (VALUES
+        ('a ball', m3, format('SELECT _v255_event(%L, 0, ''ball'', ''run'', 4, %L, %L, NULL, ''{"boundary":4}'')', m3, a, w)),
+        ('a void', m3, format('SELECT _v255_event(%L, 0, ''void'', p_payload => ''{"target":"v255:%s:1"}'')', m3, m3)),
+        ('an amendment', m, format('INSERT INTO scoring_amendment (id, match_id, school_id, target_key, reason, requested_by, state, decided_by, decided_at, applied_key) VALUES (gen_random_uuid(), %1$L, %2$L, ''v255:%1$s:%3$s'', ''V255 it was the other batter'', %4$L, ''approved'', %5$L, now(), ''v255:%1$s:%3$s''); INSERT INTO ball_event_rejudged (match_id, seq, striker_id, amendment_id) SELECT %1$L, %3$s, %6$L, id FROM scoring_amendment WHERE match_id = %1$L', m, sch, ball, _v212_id('ckscorer'), _v212_id('ckoff'), c)),
+        ('an amendment put back', m, format('DELETE FROM ball_event_rejudged WHERE match_id = %L', m)),
+        ('the playing conditions', m, format('INSERT INTO match_conditions (match_id, doc, sources, doc_hash) SELECT %1$L, jsonb_set(q.doc, ''{play,format.free_hit}'', ''false''), ''{"verify": 234}'', '''' FROM match_conditions_compute(%1$L) q', m)),
+        ('a stumping corrected to a catch in the field', m, format('INSERT INTO ball_event_rejudged (match_id, seq, amendment_id, standing) SELECT %1$L, e.seq, s.id, to_jsonb(e) || jsonb_build_object(''dismissal'', ''caught'', ''payload'', jsonb_build_object(''fielder'', %2$L, ''fielders'', jsonb_build_array(%2$L))) FROM ball_event e, scoring_amendment s WHERE e.match_id = %1$L AND e.dismissal = ''stumped'' AND s.match_id = %1$L', m, w)),
+        ('a catch undone', m, format('SELECT _v255_event(m.id, 0, ''void'', p_payload => jsonb_build_object(''target'', (SELECT e.idempotency_key FROM ball_event e WHERE e.match_id = m.id AND e.dismissal = ''caught''))) FROM match m WHERE m.id = %L', m)),
+        ('a status', m3, format('UPDATE match SET status = ''abandoned'' WHERE id = %L', m3)),
+        ('a start', m3, format('UPDATE match SET starts_at = starts_at - interval ''2 hours'' WHERE id = %L', m3))) z(what, about, does) LOOP
+      PERFORM set_config('app.user_id', '', true);
+      v := _v212_sql('SELECT string_agg(match_id || '' '' || stale, '','' ORDER BY match_id) FROM career_match WHERE stale AND NOT mixed');
+      PERFORM _assert(v IS NULL, format('§234 (stale): before %s, still stale: %s', r.what, v));
+      IF r.does LIKE 'SELECT%' THEN PERFORM _v212_sql(r.does); ELSE PERFORM _v212_do(r.does); END IF;
+      v := _v212_sql('SELECT string_agg(match_id::text, '','' ORDER BY match_id) FROM career_match WHERE stale AND NOT mixed');
+      PERFORM _assert(v = r.about::text, format('§234 (stale): %s marks %s, not %s', r.what, v, r.about));
+      PERFORM _as(_v212_id('ckown')); t := _v255_differs();
+      PERFORM _assert(t = '', format('§234 (stale): after %s, before it is kept: %s', r.what, t));
+      PERFORM _v255_keep();
+      x := concat_ws(', ', x, _v255_line(a));
+      PERFORM _as(_v212_id('ckaway'));   -- the fielding side's coach
+      fl := concat_ws(' | ', fl, nullif(_v255_field(m), split_part(fl, ' | ', -1)));
+    END LOOP;
+    t := _v255_differs();
+    PERFORM _assert(t = '', '§234 (stale): after them all, kept: ' || t);
+    PERFORM _assert(x = '3/71/8/2/0/0, 3/69/7/2/0/0, 3/66/6/2/0/0, 3/69/7/2/0/0, 3/69/7/3/0/0, 3/69/7/3/0/0, 3/69/6/2/0/0, 3/69/6/2/0/0, 3/69/6/2/0/0', format('§234 (stale): what he read after each: %s', x));
+
+    PERFORM _assert(fl = 'Kudu 1/1/1/1 kept, Whale 0/1/0/0 | Kudu 1/1/1/0 kept, Whale 1/1/0/0 | Kudu 0/1/0/0 kept, Whale 1/1/0/0', '§234 (stale): who fielded, after each that changed it: ' || fl);
+
+    -- (moved) a boy at another school now: his figures follow him to whoever reads those matches; and two records joined
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v212_do(format('UPDATE player SET school_id = %L WHERE id = %L', far, b));
+    PERFORM _v212_do(format('INSERT INTO player_join (school_id, kept_id, joined_id, state, asked_by, kept_form, kept_form_name, kept_form_on, joined_form_name, joined_form_on, decided_by, joined_at) VALUES (%L, %L, %L, ''joined'', %L, ''admission'', ''V255 form'', sa_today(), ''V255 other'', sa_today(), %L, now())', sch, a, c, _v212_id('ckoff'), _v212_id('ckdos')));
+    FOR r IN SELECT _v212_id(z) AS p FROM unnest(ARRAY['ckown', 'ckaway', 'ckmum']) z LOOP
+      PERFORM _as(r.p); t := _v255_differs();
+      PERFORM _assert(t = '', format('§234 (moved): as %s: %s', r.p, t));
+    END LOOP;
+
+    -- (who)
+    PERFORM _as(_v212_id('ckother'));
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM career_line l WHERE l.match_id IN (m, m2, m3)) AND NOT EXISTS (SELECT 1 FROM career_fold(m)) AND NOT EXISTS (SELECT 1 FROM kept_milestone y WHERE y.match_id IN (m, m2, m3)), '§234 (who): the coach of another side reads a line of it');
+    PERFORM _as(_v212_id('ckone'));
+    PERFORM _assert(EXISTS (SELECT 1 FROM career_line l WHERE l.match_id = m) AND NOT EXISTS (SELECT 1 FROM career_line l WHERE l.match_id IN (m2, m3)), '§234 (who): the scorer of one match reads that match alone');
+    SELECT string_agg(z.n || ' ' || g.p, ', ') INTO t FROM unnest(ARRAY['career_kept', 'career_match', 'match_log_open']) z(n) CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) g(p) WHERE has_table_privilege('scrbrd_app', z.n, g.p);
+    PERFORM _assert(t IS NULL, '§234 (who): the application may, of what is kept: ' || t);
+    PERFORM _assert((SELECT bool_and(q.relrowsecurity) FROM pg_class q WHERE q.oid IN ('career_kept'::regclass, 'career_match'::regclass)) AND NOT EXISTS (SELECT 1 FROM pg_policy q WHERE q.polrelid IN ('career_kept'::regclass, 'career_match'::regclass))
+                    AND (SELECT q.reloptions @> ARRAY['security_barrier=true'] FROM pg_class q WHERE q.oid = 'career_line'::regclass)
+                    AND (SELECT bool_and(NOT has_function_privilege('scrbrd_app', q.oid, 'EXECUTE')) FROM pg_proc q WHERE q.pronamespace = 'public'::regnamespace AND q.proname IN ('career_mark', 'career_keep_match', 'career_keep_all', 'career_verified'))
+                    AND (SELECT NOT q.prosecdef FROM pg_proc q WHERE q.oid = 'career_fold(uuid)'::regprocedure), '§234 (who): a door to what is kept');
+    PERFORM _assert(_v212_sql('SELECT career_asks_the_log_question()') = 'true', '§234 (who): match_log_open does not ask what ball_event_live asks: change it with the policies, as ball_event_live is');
+
+    -- (aside)
+    PERFORM _as(_v212_id('ckown'));
+    PERFORM _assert(career_kept_answers(), '§234 (aside): nothing kept answers, so none of the above was read from it');
+    PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.pad_match', m::text, true); t := _v255_differs(); v := (NOT career_kept_answers())::text;
+    PERFORM set_config('app.scope', '', true); PERFORM set_config('app.pad_match', '', true);
+    PERFORM _assert(t = '' AND v = 'true', format('§234 (aside): a pad''s credential: %s %s', v, t));
+    BEGIN
+      PERFORM _v212_do('UPDATE ball_log_pin SET fingerprint = ''v255''');
+      PERFORM _assert(NOT career_kept_answers(), '§234 (aside): kept figures answer under policies nobody pinned');
+      t := _v255_differs();
+      RAISE EXCEPTION 'undo' USING ERRCODE = 'V2550';
+    EXCEPTION WHEN SQLSTATE 'V2550' THEN NULL;
+    END;
+    PERFORM _assert(t = '' AND career_kept_answers(), '§234 (aside): not pinned: ' || t);
+    PERFORM _v212_do(format('INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, striker_id, bowler_id, payload) VALUES (%1$L, %2$L, 90, 1, 0, %3$L, ''v255'', ''v255:%1$s:90'', 90, now(), ''ball'', ''run'', 1, %4$L, %5$L, ''{}'')', m3, far, _v212_id('ckscorer'), a, w));
+    PERFORM _v255_keep();
+    PERFORM _assert(_v255_state(m3) = 'mixed 0', '§234 (aside): a log with a ball at another school is kept: ' || _v255_state(m3));
+    FOR r IN SELECT _v212_id(z) AS p FROM unnest(ARRAY['ckown', 'ckaway', 'ckother']) z LOOP
+      PERFORM _as(r.p); t := _v255_differs();
+      PERFORM _assert(t = '', format('§234 (aside): a ball at another school, as %s: %s', r.p, t));
+    END LOOP;
+
+    -- (lost)
+    PERFORM set_config('app.user_id', '', true);
+    BEGIN
+      PERFORM _v212_do('CREATE OR REPLACE FUNCTION public.career_mark(p_matches uuid[]) RETURNS void AS ''BEGIN RAISE EXCEPTION ''''V255 no mark''''; END'' LANGUAGE plpgsql');
+      n := _v212_sql(format('SELECT _v255_event(%L, 0, ''ball'', ''run'', 1, %L, %L)', m, a, w))::integer;
+      v := _v255_state(m); t := n || ' ' || _v212_sql(format('SELECT count(*) FROM ball_event WHERE match_id = %L AND seq = %s', m, n));
+      RAISE EXCEPTION 'undo' USING ERRCODE = 'V2550';
+    EXCEPTION WHEN SQLSTATE 'V2550' THEN NULL;
+    END;
+    PERFORM _assert(v ~ '^kept' AND t ~ ' 1$', format('§234 (lost): a mark that fails: the match is %s and the ball %s', v, t));
+    PERFORM _v212_do(format('UPDATE career_match SET through_seq = through_seq - 1 WHERE match_id = %L', m)); PERFORM _v212_do(format('DELETE FROM career_match WHERE match_id = %L', m2));
+    v := _v212_sql('SELECT career_keep_missed()'); v := v || ' ' || _v255_state(m) || ', ' || coalesce(_v255_state(m2), 'none');
+    PERFORM _assert(v ~ '^2 stale \d+, stale 0$', '§234 (lost): a log that moved on, and one never worked out, are not both found: ' || v);
+    BEGIN
+      PERFORM _v212_do(format('ALTER FUNCTION career_fold(uuid) RENAME TO career_fold_v255; CREATE FUNCTION public.career_fold(p uuid) RETURNS SETOF career_kept AS $f$ BEGIN IF p = %L THEN RAISE EXCEPTION ''V255 cannot''; END IF; RETURN QUERY SELECT * FROM career_fold_v255(p); END $f$ LANGUAGE plpgsql', least(m, m2)));
+      n := _v255_keep(); v := _v255_state(least(m, m2)) || ', ' || _v255_state(greatest(m, m2));
+      RAISE EXCEPTION 'undo' USING ERRCODE = 'V2550';
+    EXCEPTION WHEN SQLSTATE 'V2550' THEN NULL;
+    END;
+    PERFORM _assert(n = 1 AND v ~ '^stale \d+, kept \d+$', format('§234 (lost): one that cannot be worked out: %s kept, %s', n, v));
+    PERFORM _v255_keep();
+
+    -- (rules)
+    PERFORM _assert(_v255_rules() = '2fc53e27193735dcdc305d4e4c3961c9', '§234 (rules): what a career figure is worked out by has changed. See that career_fold() still says what the player_* views say ((same), above), end that migration with SELECT career_keep_all(); and write its new number here: ' || _v255_rules());
+  END;
+  PERFORM set_config('app.user_id', '', true);
+  -- └── db/255 (section 234) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
