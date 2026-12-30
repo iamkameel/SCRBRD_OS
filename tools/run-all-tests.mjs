@@ -472,7 +472,7 @@ const SUITES = [
   // innings_by_season: the rolling five, the 6-innings and 30-ball floors,
   // not-outs, did not bat, scorebook innings, the table and spoken summary.
   ["my-work", "apps/web/test/my-work.test.mjs"],
-  ["career-page", "apps/web/test/career-page.test.mjs"],
+  ["career-page", "apps/web/test/career-page.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["season-trend", "apps/web/test/season-trend.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The three solo-test screens, over routes that already existed: the office
   // verifying a parent's link and recording the family's agreement, booking a

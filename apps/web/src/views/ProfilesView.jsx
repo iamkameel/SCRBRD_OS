@@ -13,7 +13,7 @@ import { OverallRadar } from "../ui/overallRadar.jsx";
 import { ShotHeatMap, ShotSpider, ShotWheel } from "../scorer/charts.jsx";
 import { WagonAnalysisPanel } from "../scorer/wagonAnalysisPanel.jsx";
 import { isCovered } from "../lib/secondStep.js";
-import { CoveredField, CoveredWhere } from "../ui/covered.jsx";
+import { CoveredField } from "../ui/covered.jsx";
 import { useLive, useNotes, usePlayersWithCareerState, useRows, useSkills } from "../lib/live.js";
 import { readStateFor } from "../lib/readState.js";
 import { holdsForPlayer, onlyLooksUp, ownRecordsOf } from "../lib/held.js";
@@ -178,7 +178,6 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
             Read per boy under player.profile.read; empty means nothing, or
             nothing the reader may see, and either way no card. */}
         <RecognitionCard playerId={p.id} role={role}/>
-        <PassportCard playerId={p.id} role={role}/>
         {/* Where his record may travel, and whether scouts see him: Settings' Passport, moved whole to the boy it
             is about (EXPERIENCE_PASS §1.4, §1.6). Read only once asked for. */}
         <PassportConsentPart key={p.id} player={p} role={role}/>
@@ -399,7 +398,8 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                   many; this says where, which is the question a coach asks
                   next and the one the stored placements have been able to
                   answer since the scorer started capturing them. */}
-              <CareerWagonWheel player={p} role={role}/>
+              {/* Signed in, his wheel is on his career, above: once is enough. */}
+              {!signedIn()&&<CareerWagonWheel player={p} role={role}/>}
             </div>
           )}
 
@@ -824,38 +824,6 @@ function RecognitionCard({ playerId, role }) {
             );
           })}
         </div>
-      </Card>
-    </div>
-  );
-}
-
-// His cricket record with its provenance on every line: where it was
-// recorded, by whom, and how sure the record is. Read through passport(),
-// which is the family's, his own school's, and a school the family named.
-const CONFIDENCE_TONE = themed(() => ({ derived: D.emerald, verified: D.emerald, asserted: D.amber, seeded: D.textMuted }));
-function PassportCard({ playerId, role }) {
-  const [nonce, setNonce] = useState(0);
-  const read = useLive("passport", role, nonce, { playerId });
-  const rows = read.rows;
-  if (!rows.length && !isCovered(read)) return null;
-  return (
-    <div style={{padding:"0 24px"}}>
-      <Card sx={{padding:"14px",marginTop:"16px"}} data-testid="passport-card">
-        <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textPrimary,marginBottom:"8px"}}>Passport</div>
-        <CoveredWhere from={read} compact onRetry={()=>setNonce((n)=>n+1)} testId="passport-covered"/>
-        {rows.map((r,i)=>(
-          <div key={`${r.family}-${r.label}-${i}`} data-testid={`passport-${r.family}`}
-            style={{display:"flex",alignItems:"baseline",gap:"10px",padding:"6px 0",borderTop:i?`1px solid ${D.border}`:"none",flexWrap:"wrap"}}>
-            <div style={{flex:1,minWidth:"160px"}}>
-              <span style={{fontFamily:D.body,fontSize:"12px",fontWeight:600,color:D.textPrimary}}>{r.label}</span>
-              <span style={{fontFamily:D.body,fontSize:"12px",color:D.textPrimary,marginLeft:"8px"}}>{r.value}</span>
-            </div>
-            <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{[r.on, r.source, r.recordedBy].filter(Boolean).join(" · ")}</span>
-            <span style={{fontFamily:D.mono,fontSize:"12px",textTransform:"uppercase",padding:"2px 8px",borderRadius:D.pill,
-                          background:(CONFIDENCE_TONE[r.confidence]??D.textMuted)+"14",border:`1px solid ${(CONFIDENCE_TONE[r.confidence]??D.textMuted)}33`,
-                          color:textOn(CONFIDENCE_TONE[r.confidence]??D.textMuted)}}>{r.confidence}</span>
-          </div>
-        ))}
       </Card>
     </div>
   );
