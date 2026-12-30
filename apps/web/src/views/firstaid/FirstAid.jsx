@@ -147,11 +147,17 @@ function FirstAidScreen({ who, duty, onClose }) {
 
   useEffect(() => { void load(); void sendHurtSoon(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
   // What waited has gone, or been refused: what the server holds is read again.
+  // One that has gone stays on the screen until that is read: for that moment a knock to the head must still be there
+  // to ask "He went back on?" of.
   const were = useRef(kept);
+  const landed = useRef(/** @type {any[]} */ ([]));
   useEffect(() => onHurtKept(() => {
     const now = hurtKept(who);
-    if (were.current.some((e) => e.tried && !now.some((x) => x.key === e.key && !x.refused))) void load();
-    were.current = now; setKept(now);
+    const gone = were.current.filter((e) => e.tried && !now.some((x) => x.key === e.key));
+    const read = gone.length > 0 || were.current.some((e) => e.tried && now.some((x) => x.key === e.key && x.refused));
+    were.current = now;
+    landed.current = [...landed.current, ...gone]; setKept([...landed.current, ...now]);
+    if (read) void load().finally(() => { landed.current = landed.current.filter((e) => !gone.includes(e)); setKept([...landed.current, ...hurtKept(who)]); });
   }), [who, load]);
   // His hours end with the phone in his hand and no signal to say so.
   useEffect(() => {

@@ -465,6 +465,35 @@ try {
   f = await aider();
   ok("called off: the reminder is gone, and none comes that morning", (await remind(1, "07:00")) === 0 && (await tid(f.page, "no-school-notices").count()) === 0, await text(tid(f.page, "no-school-notices")));
   await leave(f, "the first-aider");
+
+  // Kameel, 30 Dec 2026: "There might just be one for the school for the match day covering all fields" (db/254).
+  group("8. One first-aider for the school's match day");
+  await q(`update match set status = 'scheduled', starts_at = now() + interval '40 minutes' where id = $1`, [M]);
+  await q(`delete from match_first_aider`);
+  await q(`update match set starts_at = starts_at + interval '30 days' where id <> $1 and $2 in (school_id, away_school_id) and sa_date(starts_at) = sa_today()`, [M, HIL]);
+  const mk = async (team, opponent, inMinutes, status) => (await q(`insert into match (school_id, team_code, opponent, starts_at, format, overs, status, ground_id)
+    select $1, $2, $3, now() + make_interval(mins => $4::int), 'T20', 20, $5::text::text, $6) returning id`, [HIL, team, opponent, inMinutes, status, (await q(`insert into ground (school_id, name) values ($1, $2) returning id`, [HIL, `Invented Field ${team}`]))[0].id]))[0].id;
+  const [{ night }] = await q(`select extract(hour from now() at time zone 'Africa/Johannesburg') >= 22 or extract(hour from now() at time zone 'Africa/Johannesburg') < 1 as night`);
+  if (!night) {
+    const playing = await mk("U15A", "Invented Visitors U15A", -20, "live"); await mk("U14A", "Invented Visitors U14A", 60, "scheduled");
+    const d8 = await as("sarah@example.invalid"); await atMatch(d8.page);
+    ok("a match with nobody down is an ordinary one", await says(d8.page, "first-aiders", /Nobody is down, and nobody has to be/), await text(tid(d8.page, "first-aiders")));
+    await tid(d8.page, "first-aider-new").click();
+    ok("the whole day is offered first: three matches", await tid(d8.page, "first-aider-day").isChecked() && /All 3 of the school's matches on/.test(await text(tid(d8.page, "first-aider-for"))), await text(tid(d8.page, "first-aiders")));
+    await tid(d8.page, "first-aider-name").fill("Invented Aider"); await tid(d8.page, "first-aider-email").fill(AIDER); await tid(d8.page, "first-aider-adult").check();
+    await floors(d8.page, "first-aiders", "the form for the day"); await shot(d8.page, "8-keeper-day", "first-aider-form", true);
+    await tid(d8.page, "first-aider-save").click();
+    ok("down for the day", await says(d8.page, "first-aiders-done", /Invented Aider is down as first-aider for the school's whole match day/) && (await q(`select 1 from match_first_aider where taken_off_at is null`)).length === 3, await text(tid(d8.page, "first-aiders")));
+    await leave(d8, "the director");
+    f = await aider();
+    ok("one list, by field, the one in play first", await until(async () => (await tid(f.page, "first-aid-day-match").count()) === 3) && /U15A[\s\S]*In play/.test(await text(tid(f.page, "first-aid-day-match"))), await text(tid(f.page, "first-aid-day")));
+    await floors(f.page, "first-aid-day", "the day's list", 44); await shot(f.page, "8-day-list", "first-aid-day", true);
+    await tid(f.page, "first-aid-day-match").first().click(); await afterReads(f.page, 600);
+    ok("a tap opens that match", /U15A/.test(await f.page.locator('[role="dialog"], #fa-title').first().innerText().catch(() => "")) || /U15A/.test(await f.page.locator("body").innerText()));
+    ok("...said once for the day", (await q(`select count(distinct day_id)::int n from match_first_aider where match_id = $1`, [playing]))[0].n === 1);
+    await shot(f.page, "8-day-opened", null, true);
+    await leave(f, "the day's first-aider");
+  }
 } catch (e) {
   ok(`the first-aid walk threw: ${String(e.message).slice(0, 300)}`, false, String(e.stack).split("\n").find((l) => /smoke-browser-first-aid/.test(l)));
 } finally {

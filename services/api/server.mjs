@@ -2028,6 +2028,7 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [firstAid.mine,             { resource: "first_aid_mine" }],
   [firstAid.sheet,            { resource: "first_aid_sheet",     subject: "match" }],
   [firstAid.school,           { resource: "first_aiders",        subject: "match" }],
+  [firstAid.here,             { resource: "first_aider_here",    subject: "match" }],
   [firstAid.page,             { resource: "first_aid_page",      subject: "school" }],
   [results.toConfirm,         { resource: "results_to_confirm" }],
   // The cards' results and scorecard lines: a row per card that carries anything, its match the subject, so each
