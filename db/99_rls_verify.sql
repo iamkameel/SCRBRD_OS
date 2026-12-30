@@ -18556,12 +18556,12 @@ BEGIN
     -- (The gate itself reads the boy's yes, not the account: db/169's rule.)
     PERFORM _assert(_v168_claim(K) LIKE 'recognised|%' AND _v173_pupil_roles(K) = 1 AND _v173_self_stamp(BOY) = 'pending',
                     format('§148 (account): her yes moved a held claim''s account: %s, stamp %s', _v168_claim(K), _v173_self_stamp(BOY)));
-    -- S4: she reads nothing waiting; the office reads it as before.
+    -- S4: she reads nothing waiting; nor does the office: that yes was in advance, and to no request (db/252).
     SELECT * INTO r FROM pupil_signin_state(BOY);
     PERFORM _assert(r.in_force AND NOT r.held, format('§148 (account): his family reads a held claim waiting: %s', row_to_json(r)));
     PERFORM _as(REG);
     SELECT * INTO r FROM pupil_signin_state(BOY);
-    PERFORM _assert(r.held, format('§148 (account): the office no longer reads the account waiting: %s', row_to_json(r)));
+    PERFORM _assert(r.in_force AND NOT r.held, format('§148 (account): a yes to no request reads as an account waiting on the office: %s', row_to_json(r)));
 
   ELSIF p_case = 'ownchild' THEN
     -- (ownchild) Kameel, 26 Nov 2026 (the re-dating design's Q8): an office
@@ -68707,8 +68707,8 @@ $m130$;
                                             OR has_function_privilege(r.oid, 'role_assignment_ends_plainly(uuid,uuid,text)', 'EXECUTE'))),
       '§173 (body): the helpers'' rights are not db/197''s');
     PERFORM _assert((SELECT string_agg(f.fn || '=' || md5(_v209_undo(_v251_undo(p.prosrc))), ',' ORDER BY f.fn) FROM unnest(ARRAY['access_request_decide(uuid,boolean,text,integer)', 'app_may_grant_at(text,uuid)', 'app_may_grant_at_for(uuid,text,uuid)', 'duty_link(uuid)', 'enrol_person(text,text,text,uuid,text,uuid,text)', 'guardian_link_revoke(uuid,text,text)', 'login_code_issue(text,text,integer)', 'role_assignment_end(uuid,text)', 'role_request_grant_as(uuid,uuid,text,uuid,text)']) f(fn) JOIN pg_proc p ON p.oid = f.fn::regprocedure)
-                    = 'access_request_decide(uuid,boolean,text,integer)=943c9c467f7d5ce01aef8654115dc4d6,app_may_grant_at(text,uuid)=b55135bf0622eb9d1b35721677bad5ea,app_may_grant_at_for(uuid,text,uuid)=44d3a7b9367c86c7c6004a01924e8c08,duty_link(uuid)=dd9e059b1a14c96daacb43342561c1d9,enrol_person(text,text,text,uuid,text,uuid,text)=4237296011d96db67445de3e7c7fa09a,guardian_link_revoke(uuid,text,text)=7887c185c7e2f69f63ec0f560439b07b,login_code_issue(text,text,integer)=aba51e4a65d7a0ae2477889345aa76fb,role_assignment_end(uuid,text)=fbacbd1c1eec645dca7328a57d2f68c1,role_request_grant_as(uuid,uuid,text,uuid,text)=aea0a79b2752b2f8edc475dc99c61a29',
-      '§173 (body): the nine doors db/197 edits are not its bodies (two, db/198''s; a request''s grant, db/206''s and db/248''s)');
+                    = 'access_request_decide(uuid,boolean,text,integer)=943c9c467f7d5ce01aef8654115dc4d6,app_may_grant_at(text,uuid)=b55135bf0622eb9d1b35721677bad5ea,app_may_grant_at_for(uuid,text,uuid)=44d3a7b9367c86c7c6004a01924e8c08,duty_link(uuid)=dd9e059b1a14c96daacb43342561c1d9,enrol_person(text,text,text,uuid,text,uuid,text)=3f232ea9efc4c54d6b0c178b0dc861e4,guardian_link_revoke(uuid,text,text)=7887c185c7e2f69f63ec0f560439b07b,login_code_issue(text,text,integer)=aba51e4a65d7a0ae2477889345aa76fb,role_assignment_end(uuid,text)=fbacbd1c1eec645dca7328a57d2f68c1,role_request_grant_as(uuid,uuid,text,uuid,text)=c951a0a24921939bf6a25819c18e2914',
+      '§173 (body): the nine doors db/197 edits are not its bodies (two, db/198''s; a request''s grant, db/206''s, db/248''s and db/252''s; an enrolment, db/252''s)');
 
     -- (self) Kameel, 16 Dec 2026: nobody grants himself a role at a school.
     -- The office: its own guardian link to D4, its own selfaccess as A; the
@@ -69245,7 +69245,7 @@ $m130$;
                        FROM unnest(ARRAY['enrol_person(text,text,text,uuid,text,uuid,text)', 'login_code_issue(text,text,integer)',
                                          'role_assignment_ends_code_sessions()', 'pending_claim_confirm(uuid)',
                                          'login_code_redeem(text,text)']) f(fn) JOIN pg_proc p ON p.oid = f.fn::regprocedure)
-                    = 'enrol_person(text,text,text,uuid,text,uuid,text)=4237296011d96db67445de3e7c7fa09a,'
+                    = 'enrol_person(text,text,text,uuid,text,uuid,text)=3f232ea9efc4c54d6b0c178b0dc861e4,'
                       'login_code_issue(text,text,integer)=aba51e4a65d7a0ae2477889345aa76fb,'
                       'login_code_redeem(text,text)=72ea97178384ccd8d41b6de2f7dfadf5,'
                       'pending_claim_confirm(uuid)=b7ca749a4dbd9a6860bda25f391c6a04,'
