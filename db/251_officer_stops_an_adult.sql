@@ -783,6 +783,9 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 -- Two bodies of db/238 did work that grew with the square of a school. ask_identity() asked whether a boy's own sign-in is
 -- open of every account there is, for every boy: 300 boys were 100,000 questions, every hour. asks_told_at() read all that is
 -- open again for every notice that stands. Each is found once now, by its index. Who is asked, of what and when is as it was.
+-- Its two looks into ask_item are planned at each asking (EXECUTE): a plan kept from when the table was small reads all of it
+-- for each person, for as long as the connection lives.
+CREATE INDEX IF NOT EXISTS app_user_player ON app_user (player_id) WHERE player_id IS NOT NULL;
 DO $once$
 DECLARE e record; v_src text; v_acl text; i integer;
 BEGIN
@@ -799,12 +802,27 @@ BEGIN
      ARRAY[$a$  v_open ask_row[]; r record;$a$,
            $a$  v_open := ARRAY(SELECT o FROM ask_open(p_at, NULL) o);
 $a$,
+           $a$  FOR r IN
+    SELECT o.kind, o.person_id, o.school_id, s.name AS school,$a$,
+           $a$FROM unnest(v_open) o JOIN school s ON s.id = o.school_id$a$,
+           $a$AND sa_date(p_at) - sa_date(a.at) < ask_gap(o.kind))
+       AND ((v_hour >= 6 AND v_hour < 21) OR o.kind = 'lift' OR (o.kind = 'hurt' AND bool_or(sa_date(o.armed) = sa_date(p_at))))
+     ORDER BY o.kind, s.name, o.person_id
+$a$,
            $a$NOT EXISTS (SELECT 1 FROM ask_item i JOIN unnest(v_open) o ON o.kind = i.kind AND o.item_id = i.item_id AND o.person_id = i.person_id AND o.armed = i.armed WHERE i.ask_id = a.id)$a$],
      ARRAY[$b$  v_open ask_row[]; v_standing uuid[]; r record;$b$,
            $b$  v_open := ARRAY(SELECT o FROM ask_open(p_at, NULL) o);
   -- The askings with something in them still open. OFFSET 0: one look in ask_item_asked for each, however it is counted.
-  v_standing := ARRAY(SELECT DISTINCT x.ask_id FROM unnest(v_open) o CROSS JOIN LATERAL (SELECT i.ask_id FROM ask_item i
-                       WHERE i.kind = o.kind AND i.item_id = o.item_id AND i.person_id = o.person_id AND i.armed = o.armed OFFSET 0) x);
+  EXECUTE $q$SELECT ARRAY(SELECT DISTINCT x.ask_id FROM unnest($1) o CROSS JOIN LATERAL (SELECT i.ask_id FROM ask_item i
+                       WHERE i.kind = o.kind AND i.item_id = o.item_id AND i.person_id = o.person_id AND i.armed = o.armed OFFSET 0) x)$q$ INTO v_standing USING v_open;
+$b$,
+           $b$  FOR r IN EXECUTE $q$
+    SELECT o.kind, o.person_id, o.school_id, s.name AS school,$b$,
+           $b$FROM unnest($1) o JOIN school s ON s.id = o.school_id$b$,
+           $b$AND sa_date($2) - sa_date(a.at) < ask_gap(o.kind))
+       AND (($3 >= 6 AND $3 < 21) OR o.kind = 'lift' OR (o.kind = 'hurt' AND bool_or(sa_date(o.armed) = sa_date($2))))
+     ORDER BY o.kind, s.name, o.person_id
+  $q$ USING v_open, p_at, v_hour
 $b$,
            $b$NOT EXISTS (SELECT 1 FROM unnest(v_standing) s(ask_id) WHERE s.ask_id = a.id)$b$])) v(fn, a, b) LOOP
     SELECT replace(pg_get_functiondef(p.oid), E'\r', ''), p.proacl::text INTO v_src, v_acl FROM pg_proc p WHERE p.oid = e.fn::regprocedure;
