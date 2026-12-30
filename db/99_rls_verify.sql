@@ -78192,6 +78192,15 @@ $m130$;
     PERFORM _assert(_v251_try(format('INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES (%L, %L, ''umpire'', ''V251'', %L)', maway, oth, _v212_id('dsman'))) LIKE 'refused: %', '§230 (match): the other school put him on it');
     PERFORM _v212_in('dsman');
     PERFORM _assert(app_can('scoring.start', oth, 'U15A', NULL, maway) AND (SELECT x.reason FROM scoring_claim(maway, 'v212-device') x) = 'no_capability' AND NOT scoring_pen_can('scoring.edit', maway), '§230 (match): the pen at the other school');
+    -- Nor handed to him, a second book, the toss, a review, or a report on a player.
+    PERFORM _assert((SELECT x.reason FROM scoring_claim_handover(maway, 'v212-device', '000000') x) = 'no_capability' AND (SELECT x.reason FROM scoring_verify_takeover(maway, 'v212-device', 0, 0, 0) x) = 'no_capability' AND check_book_side_of(maway) IS NULL, '§230 (match): the pen was handed to him, or a second book opened');
+    FOREACH k IN ARRAY ARRAY['dsman', 'dsscorb'] LOOP
+      PERFORM _v212_in(k); t := 'refused';
+      BEGIN INSERT INTO match_toss (match_id, school_id, won_by, decision) VALUES (maway, oth, 'home', 'bat'); RAISE EXCEPTION 'v251 taken back' USING ERRCODE = 'P0251';
+      EXCEPTION WHEN insufficient_privilege THEN NULL; WHEN SQLSTATE 'P0251' THEN t := 'done'; END;
+      PERFORM _assert(t = CASE k WHEN 'dsman' THEN 'refused' ELSE 'done' END, format('§230 (match): the toss, by %s: %s', k, t));
+    END LOOP;
+    PERFORM _assert((SELECT count(*) FROM pg_policies p WHERE p.tablename IN ('match_toss', 'drs_review', 'disciplinary_record') AND p.policyname LIKE '%_not_stopped%' AND p.permissive = 'RESTRICTIVE' AND coalesce(p.qual, p.with_check) = '(NOT i_am_stopped_at(match_id))') = 6, '§230 (match): a review or a report from it is his to write');
     BEGIN PERFORM safeguarding_stops(_v212_id('dsman'), sch, NULL); PERFORM _assert(false, '§230 (words): anybody may ask who is stopped'); EXCEPTION WHEN insufficient_privilege THEN NULL; END;
     -- He may ask; whoever answers is told no more than that it can't be done now.
     PERFORM _v212_in('dsman'); INSERT INTO role_request (person_id, role, school_id, team_code) VALUES (app_user_id(), 'teammanager', sch, 'U15A') RETURNING id INTO q;

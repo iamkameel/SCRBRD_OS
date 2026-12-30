@@ -345,6 +345,17 @@ CREATE POLICY notification_work_stopped ON notification FOR SELECT TO scrbrd_app
 -- No ball from him for a match his school plays in, wherever he holds the pen.
 DROP POLICY IF EXISTS ball_event_not_stopped ON ball_event;
 CREATE POLICY ball_event_not_stopped ON ball_event AS RESTRICTIVE FOR INSERT TO scrbrd_app WITH CHECK (NOT i_am_stopped_at(match_id));
+-- Nor the toss, a review or a report on a player from it, whichever school's scorer or umpire he is there as.
+DO $match$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['match_toss', 'drs_review', 'disciplinary_record'] LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON %I', t || '_not_stopped', t);
+    EXECUTE format('CREATE POLICY %I ON %I AS RESTRICTIVE FOR INSERT TO scrbrd_app WITH CHECK (NOT i_am_stopped_at(match_id))', t || '_not_stopped', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON %I', t || '_not_stopped_change', t);
+    EXECUTE format('CREATE POLICY %I ON %I AS RESTRICTIVE FOR UPDATE TO scrbrd_app USING (NOT i_am_stopped_at(match_id))', t || '_not_stopped_change', t);
+  END LOOP;
+END $match$;
 
 -- ── 4. Every body that asks whether an assignment is paused ───────
 -- "… AND NOT EXISTS (SELECT 1 FROM duty_suspension s WHERE s.assignment_id = a.id AND s.lifted_at IS NULL)"
@@ -456,6 +467,9 @@ BEGIN
   v_team := player_team(p_player);'),
     -- The pen, the pad that opens by itself and the away side's pen, for a match his school plays in at either end.
     ('scoring_claim(uuid,text)', 'IF NOT coalesce(app_can(''scoring.start'', match_school(p_match), match_team(p_match), NULL, p_match), false)', 'IF NOT coalesce(app_can(''scoring.start'', match_school(p_match), match_team(p_match), NULL, p_match) AND NOT i_am_stopped_at(p_match), false)'),
+    ('scoring_claim_handover(uuid,text,text)', 'IF NOT app_can(''scoring.start'', match_school(p_match), match_team(p_match), NULL, p_match) THEN', 'IF i_am_stopped_at(p_match) OR NOT app_can(''scoring.start'', match_school(p_match), match_team(p_match), NULL, p_match) THEN'),
+    ('scoring_verify_takeover(uuid,text,integer,integer,integer)', 'IF NOT app_can(''scoring.start'', match_school(p_match), match_team(p_match), NULL, p_match)', 'IF i_am_stopped_at(p_match) OR NOT app_can(''scoring.start'', match_school(p_match), match_team(p_match), NULL, p_match)'),
+    ('check_book_side_of(uuid)', 'WHEN app_user_id() IS NULL OR app_pad_scoped() THEN NULL', 'WHEN app_user_id() IS NULL OR app_pad_scoped() OR i_am_stopped_at(p_match) THEN NULL'),
     ('scoring_pen_can(text,uuid)', '  SELECT ', '  SELECT NOT i_am_stopped_at(p_match) AND '),
     ('scoring_away_pen_mine(uuid)', 'SELECT app_user_id() IS NOT NULL', 'SELECT app_user_id() IS NOT NULL AND NOT i_am_stopped_at(p_match)'),
     ('scoring_away_pen_may(uuid)', 'SELECT app_user_id() IS NOT NULL AND NOT app_pad_scoped()', 'SELECT app_user_id() IS NOT NULL AND NOT app_pad_scoped() AND NOT i_am_stopped_at(p_match)'),
