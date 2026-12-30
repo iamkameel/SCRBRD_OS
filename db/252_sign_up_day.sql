@@ -21,7 +21,8 @@
 --   shows (my_pupil_words()). Whoever says yes gives those two words: his parent on
 --   Family, his coach, and the office, which may say instead that he is there in
 --   person. Three tries each for one request, then the office. The words go when it
---   is answered. pupil_claim_send() compares his name and date of birth with the
+--   is answered. Who gave them wrongly three times at the office does not say of the same
+--   request that he is there in person. pupil_claim_send() compares his name and date of birth with the
 --   list, and keeps only which one record both match (match_id). The date is
 --   dropped, as before. His year is one of a list (pupil_year()). Four sends a day.
 --
@@ -30,17 +31,25 @@
 --   request, says that she expects it, and opens nothing by itself. The school's yes
 --   and a parent's open his page in either order, and every path ends at
 --   pupil_signin_after_yes(), which asks two things whoever recognised him: is there
---   a yes to this request, and is no other account waiting as the same boy. Where the
---   office turns the other one away, or its 30 days are up, it asks again by itself.
---   What only the office can finish is asked of it daily.
+--   a yes to this request, and is no other account waiting as the same boy (a name alone,
+--   from no poster, holds nobody up whose two words his parent and the school have given).
+--   Where the office turns the other one away, or its 30 days are up, it asks again by
+--   itself. What only the office can finish is asked of it daily.
 --
--- 4 · WHEN HIS PAGE OPENS every linked parent who has agreed the terms is told, with
+-- 4 · AN ACCOUNT ADDED BY HAND for a boy under eighteen (pupil_added) opens nothing by an
+--   earlier yes: it waits for a parent's yes to that account, shown its address and who
+--   added it; or, where he has no parent on SCRBRD, for the signed form and a second
+--   person at the school. The same second person where one person at the office both said
+--   that he was there and recorded the form (pupil_second_said, pages_second()).
+--
+-- 5 · WHEN HIS PAGE OPENS, however it was opened, every linked parent who has agreed the terms is told, with
 --   no child's name, and for 30 days reads which account it opened for, masked. Any of
---   them may say "Not him": it shuts at once, and the office and the safeguarding
---   officers are told. That address waits seven days, and the next request that
---   matches the boy goes to the office first.
+--   them may say "Not him": it shuts at once, and the office, the safeguarding
+--   officers and his other parents are told. That address waits seven days, and the next
+--   request that matches the boy goes to the office first. Said again by the same adult of
+--   the same boy inside 90 days, it asks the office and shuts nothing.
 --
--- 5 · THE COACH'S YES. The coach of the side whose poster he came through may confirm
+-- 6 · THE COACH'S YES. The coach of the side whose poster he came through may confirm
 --   him, with his two words, only where the record he picks is the one both the name and
 --   the date match, is on his side now, and has no other claim or account. He is told
 --   'office_answers' for every other case, and the office is told of each one he
@@ -48,22 +57,25 @@
 --   day tell the office. When he stops coaching the side, whoever he confirmed whose
 --   page has not opened goes back to the office.
 --
--- 6 · A SECOND PERSON (Kameel, 30 Dec 2026: "Yes, a second person"). A parent's link
+-- 7 · A SECOND PERSON FOR A PARENT WHO WORKS HERE (Kameel, 30 Dec 2026: "Yes, a second person"). A parent's link
 --   made by hand for an adult who holds, or held this season, a staff or volunteer role
 --   at the school waits, and he reads nothing by it, until the safeguarding officer
 --   confirms it, or the principal where there is none or she made it. Never whoever
---   made it. No wait where his address already stands beside that child on the school's
---   own family list. SCRBRD asks for it by itself. When an officer suspends an adult,
---   the parent links he holds by hand are listed to her.
+--   made it. No wait where somebody else put his address beside that child on the
+--   school's own family list, on an earlier day. The same where the role comes second: a
+--   link he already read by waits from then. SCRBRD asks for
+--   it by itself. When an officer suspends an adult, the parent links he holds by hand are
+--   listed to her; the suspension touches none of them, and she may pause one, or let it
+--   stand (guardian_link_word keeps who and when).
 --
--- 7 · A SCHOOL ASKED FOR. A request to add a school is asked about daily, of the
+-- 8 · A SCHOOL ASKED FOR. A request to add a school is asked about daily, of the
 --   platform's owner. It has no school yet, so ask_notice.school_id may be null.
 --
 -- A CHANGE TO THE LIST (a name, a date of birth, a school) forgets what a waiting
 -- request was matched to. Eighteen before a parent said yes: the office starts him again.
 --
 -- TO PASTE: after db/251, as the schema owner, as one run, BEFORE the API. Safe to
--- paste twice. Its proof is db/99 §231.
+-- paste twice. Its proof is db/99 §235.
 
 SET lock_timeout = '10s';
 
@@ -109,11 +121,46 @@ CREATE TABLE IF NOT EXISTS pupil_claim_go (
   school_id uuid NOT NULL REFERENCES school(id) ON DELETE CASCADE,
   person_id uuid REFERENCES app_user(id) ON DELETE SET NULL,
   as_who    text NOT NULL CHECK (as_who IN ('parent', 'coach', 'office')),
-  what      text NOT NULL CHECK (what IN ('yes', 'words', 'record')),
+  what      text NOT NULL CHECK (what IN ('yes', 'words', 'record', 'not_him')),
   at        timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS pupil_claim_go_request_idx ON pupil_claim_go (request);
 CREATE INDEX IF NOT EXISTS pupil_claim_go_person_idx ON pupil_claim_go (person_id, at) WHERE as_who = 'coach';
+
+-- An account the school made a boy's own by hand, under eighteen: it opens nothing until a yes to it, given after it.
+CREATE TABLE IF NOT EXISTS pupil_added (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     uuid NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+  player_id   uuid NOT NULL REFERENCES player(id) ON DELETE CASCADE,
+  school_id   uuid NOT NULL REFERENCES school(id) ON DELETE CASCADE,
+  added_by    uuid REFERENCES app_user(id) ON DELETE SET NULL,
+  added_at    timestamptz NOT NULL DEFAULT now(),
+  settled_at  timestamptz,
+  settled_how text CHECK (settled_how IN ('parent', 'second', 'office', 'refused', 'not_him')),
+  CONSTRAINT pupil_added_settled CHECK ((settled_at IS NULL) = (settled_how IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS pupil_added_one_waits ON pupil_added (user_id, player_id) WHERE settled_at IS NULL;
+CREATE INDEX IF NOT EXISTS pupil_added_player_idx ON pupil_added (player_id);
+
+-- A second person at the school, of one page: yes or no, once.
+CREATE TABLE IF NOT EXISTS pupil_second_said (
+  request   uuid PRIMARY KEY,
+  school_id uuid NOT NULL REFERENCES school(id) ON DELETE CASCADE,
+  person_id uuid REFERENCES app_user(id) ON DELETE SET NULL,
+  yes       boolean NOT NULL,
+  at        timestamptz NOT NULL DEFAULT now()
+);
+
+-- What was said of a parent's link: a second person's yes, or an officer's word while she has suspended him. Added to, never changed.
+CREATE TABLE IF NOT EXISTS guardian_link_word (
+  id        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  link_id   uuid NOT NULL,
+  school_id uuid NOT NULL REFERENCES school(id) ON DELETE CASCADE,
+  person_id uuid REFERENCES app_user(id) ON DELETE SET NULL,
+  what      text NOT NULL CHECK (what IN ('second', 'stand', 'pause')),
+  at        timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX IF NOT EXISTS guardian_link_word_idx ON guardian_link_word (link_id, at);
 
 -- An address's sends of today, and a family's "Not him" of the last seven days: a hash, and gone after eight days.
 CREATE TABLE IF NOT EXISTS pupil_claim_wait (
@@ -346,11 +393,23 @@ DROP TRIGGER IF EXISTS pupil_claim_coach_gone ON role_assignment;
 CREATE TRIGGER pupil_claim_coach_gone AFTER UPDATE OF active, valid_until, expires_at, team_code ON role_assignment
   FOR EACH ROW WHEN (OLD.role = 'coach') EXECUTE FUNCTION pupil_claim_coach_gone();
 
-CREATE OR REPLACE FUNCTION pupil_claim_rival(p_claim uuid, p_player uuid)
+CREATE OR REPLACE FUNCTION pupil_claim_rival(p_claim uuid, p_player uuid, p_loose boolean)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  -- Another account waiting as the same boy: matched to him, or matched to nobody and typing his name. A person sorts them out.
+  -- Another account waiting as the same boy: matched to him, or typing his name and matched to nobody. p_loose: only one that
+  -- matches nobody and came through no poster, which is a name anybody could type.
   SELECT EXISTS (SELECT 1 FROM pupil_claim c JOIN player p ON p.id = p_player JOIN pupil_claim o ON o.school_id = p.school_id AND o.id <> c.id AND o.state = 'with_office'
-                  WHERE c.id = p_claim AND (o.match_id = p.id OR (o.match_id IS NULL AND name_as_typed(o.typed_name) IN (name_as_typed(p.full_name), name_as_typed(c.typed_name)))))
+                  LEFT JOIN team_invite i ON i.id = o.invite_id AND i.purpose = 'poster'
+                  WHERE c.id = p_claim AND p_loose = (o.match_id IS NULL AND i.id IS NULL)
+                    AND (o.match_id = p.id OR (o.match_id IS NULL AND name_as_typed(o.typed_name) IN (name_as_typed(p.full_name), name_as_typed(c.typed_name)))))
+$$;
+
+CREATE OR REPLACE FUNCTION pupil_claim_two_ask(p_claim uuid, p_player uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  -- A person sorts two of them out. A name alone holds nobody up once his parent and the school have both given his own two words.
+  SELECT pupil_claim_rival(p_claim, p_player, false)
+      OR (pupil_claim_rival(p_claim, p_player, true) AND NOT EXISTS (
+            SELECT 1 FROM pupil_claim c JOIN pupil_signin_consent y ON y.request = c.request AND y.player_id = c.player_id AND y.answer = 'yes' AND y.how = 'guardian'
+             WHERE c.id = p_claim AND c.known_how IN ('coach', 'office') AND NOT c.in_person AND pupil_signin_yes_stands(y.id)))
 $$;
 
 CREATE OR REPLACE FUNCTION pupil_claim_yes_counts(p_claim uuid)
@@ -365,11 +424,176 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalo
                   WHERE c.id = p_claim AND pupil_claim_yes_counts(c.id) AND NOT pupil_claim_held(c.user_id) AND NOT pupil_account_opened(c.user_id))
 $$;
 
+-- ── 4 · An account added by hand, and a second person ──────────────
+CREATE OR REPLACE FUNCTION pupil_claim_address(p_user uuid)
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  -- Three letters of it, fewer where it has few, and where it is kept.
+  SELECT left(split_part(x.a, '@', 1), greatest(1, least(3, length(split_part(x.a, '@', 1)) - 2))) || '...@' || split_part(x.a, '@', 2)
+    FROM (SELECT coalesce((SELECT i.email_at_link FROM auth_identity i WHERE i.user_id = p_user AND i.revoked_at IS NULL AND i.email_at_link IS NOT NULL ORDER BY i.linked_at, i.id LIMIT 1),
+                          (SELECT u.email FROM app_user u WHERE u.id = p_user)) AS a) x
+$$;
+
+CREATE OR REPLACE FUNCTION pupil_added_by_hand()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE v_user uuid; v_school uuid;
+BEGIN
+  -- The office made this account a boy's own, and he is under eighteen: it waits for a yes to it. One recognised through his own
+  -- request has had its yeses, and the server itself waits for nobody.
+  SELECT a.person_id, a.school_id INTO v_user, v_school FROM role_assignment a WHERE a.id = NEW.assignment_id AND a.active;
+  IF app_user_id() IS NULL OR v_user IS NULL OR adult_by(NEW.player_id, sa_today())
+     OR EXISTS (SELECT 1 FROM pupil_claim c WHERE c.user_id = v_user AND c.player_id = NEW.player_id AND c.state = 'recognised') THEN RETURN NULL; END IF;
+  INSERT INTO pupil_added (user_id, player_id, school_id, added_by) VALUES (v_user, NEW.player_id, v_school, app_user_id())
+    ON CONFLICT (user_id, player_id) WHERE settled_at IS NULL DO NOTHING;
+  RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS pupil_added_by_hand ON assignment_subject;
+CREATE TRIGGER pupil_added_by_hand AFTER INSERT ON assignment_subject
+  FOR EACH ROW WHEN (NEW.relationship = 'self' AND NEW.verification_state = 'verified') EXECUTE FUNCTION pupil_added_by_hand();
+
+CREATE OR REPLACE FUNCTION pupil_added_his(p_added uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  -- Still that boy's account: neither turned away, nor its role ended.
+  SELECT EXISTS (SELECT 1 FROM pupil_added w JOIN role_assignment a ON a.person_id = w.user_id AND a.active JOIN assignment_subject g ON g.assignment_id = a.id AND g.player_id = w.player_id
+                  WHERE w.id = p_added AND coalesce(w.settled_how, '') NOT IN ('refused', 'not_him') AND g.relationship = 'self' AND g.verification_state = 'verified'
+                    AND (g.valid_until IS NULL OR g.valid_until > sa_today()))
+$$;
+
+CREATE OR REPLACE FUNCTION pupil_form_for(p_player uuid)
+RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  -- Which account a signed form recorded now is for: the one recognised as him, or added for him and waiting. NULL: none yet.
+  SELECT coalesce((SELECT c.request FROM pupil_claim c WHERE c.player_id = p_player AND c.state = 'recognised'),
+                  (SELECT w.id FROM pupil_added w WHERE w.player_id = p_player AND w.settled_at IS NULL AND pupil_added_his(w.id) ORDER BY w.added_at DESC, w.id LIMIT 1))
+$$;
+
+CREATE OR REPLACE FUNCTION pupil_parent_here(p_player uuid, p_user uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  -- A parent on SCRBRD who can be asked: linked to him, and the terms agreed.
+  SELECT EXISTS (SELECT 1 FROM unnest(player_leave_guardians(p_player)) u CROSS JOIN LATERAL ask_parents(u) a
+                  WHERE u IS DISTINCT FROM p_user AND a.player_id = p_player AND a.agreed AND NOT pupil_signin_child_account(u))
+$$;
+
+CREATE OR REPLACE FUNCTION pupil_seconds_wait(p_request uuid)
+RETURNS TABLE (request uuid, school_id uuid, player_id uuid, user_id uuid, first_by uuid, in_person boolean, signed_by text, signed_on date, asked_at timestamptz, not_these uuid[])
+LANGUAGE sql STABLE ROWS 5 SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  -- What a second person at the school confirms before a page opens. One person said that he was there and recorded the signed
+  -- form; or added his account, with no parent on SCRBRD to ask, and recorded the form. A parent's own yes needs nobody else.
+  WITH w AS (
+    SELECT c.request, c.school_id, c.player_id, c.user_id, c.known_by AS first_by, true AS in_person FROM pupil_claim c
+     WHERE c.state = 'recognised' AND c.in_person AND (p_request IS NULL OR c.request = p_request) AND NOT pupil_claim_held(c.user_id)
+    UNION ALL
+    SELECT d.id, d.school_id, d.player_id, d.user_id, d.added_by, false FROM pupil_added d
+     WHERE d.settled_at IS NULL AND (p_request IS NULL OR d.id = p_request) AND pupil_added_his(d.id) AND NOT pupil_parent_here(d.player_id, d.user_id)),
+  f AS (SELECT DISTINCT ON (y.request) y.request, y.form_signed_by, y.form_signed_on, y.given_at FROM pupil_signin_consent y JOIN w ON w.request = y.request AND w.player_id = y.player_id
+         WHERE y.answer = 'yes' AND y.how = 'office' AND pupil_signin_yes_stands(y.id) ORDER BY y.request, y.seq DESC)
+  SELECT w.request, w.school_id, w.player_id, w.user_id, w.first_by, w.in_person, f.form_signed_by, f.form_signed_on, f.given_at,
+         ARRAY[w.first_by, w.user_id] || ARRAY(SELECT DISTINCT x.person_id FROM role_assignment x WHERE x.school_id = w.school_id AND x.active AND x.role IN ('principal', 'dso', 'schooladmin') AND guardian_link_family_ever(w.player_id, x.person_id))
+    FROM w JOIN f ON f.request = w.request
+   WHERE NOT adult_by(w.player_id, sa_today()) AND NOT EXISTS (SELECT 1 FROM pupil_second_said s WHERE s.request = w.request)
+     -- The form recorded by somebody else, or a parent's own yes: that was the second.
+     AND NOT EXISTS (SELECT 1 FROM pupil_signin_consent y WHERE y.request = w.request AND y.player_id = w.player_id AND y.answer = 'yes'
+                        AND (y.how = 'guardian' OR y.given_by IS DISTINCT FROM w.first_by) AND pupil_signin_yes_stands(y.id))
+$$;
+
+CREATE OR REPLACE FUNCTION pupil_second_needed(p_request uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM pupil_seconds_wait(p_request))
+$$;
+
+CREATE OR REPLACE FUNCTION pupil_added_waits(p_added uuid)
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  -- What an account added by hand still waits for: a parent's yes to it; the signed form, where he has no parent on SCRBRD; or a
+  -- second person at the school. Eighteen since: the office's own hand. NULL: nothing.
+  SELECT CASE WHEN adult_by(w.player_id, sa_today()) THEN 'office'
+              WHEN EXISTS (SELECT 1 FROM pupil_signin_consent y WHERE y.request = w.id AND y.player_id = w.player_id AND y.answer = 'yes' AND y.how = 'guardian' AND pupil_signin_yes_stands(y.id)) THEN NULL
+              WHEN pupil_parent_here(w.player_id, w.user_id) THEN 'parent'
+              WHEN NOT EXISTS (SELECT 1 FROM pupil_signin_consent y WHERE y.request = w.id AND y.player_id = w.player_id AND y.answer = 'yes' AND y.how = 'office' AND pupil_signin_yes_stands(y.id)) THEN 'form'
+              WHEN pupil_second_needed(w.id) THEN 'second' END
+    FROM pupil_added w WHERE w.id = p_added AND w.settled_at IS NULL
+$$;
+
+CREATE OR REPLACE FUNCTION pupil_added_asked(p_person uuid)
+RETURNS TABLE (added_id uuid, person_id uuid) LANGUAGE sql STABLE ROWS 5 SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  WITH w AS MATERIALIZED (SELECT x.* FROM pupil_added x WHERE x.settled_at IS NULL)
+  SELECT w.id, g.person_id FROM w JOIN ask_parents(p_person) g ON g.player_id = w.player_id AND g.agreed AND g.person_id <> w.user_id
+   WHERE (p_person IS NULL OR g.person_id = p_person) AND pupil_added_his(w.id) AND lift_cuts_ok(w.school_id) AND NOT adult_by(w.player_id, sa_today()) AND NOT pupil_signin_child_account(g.person_id)
+     AND NOT EXISTS (SELECT 1 FROM player_departure d WHERE d.player_id = w.player_id AND d.returned_on IS NULL AND d.left_on <= sa_today())
+$$;
+
+CREATE OR REPLACE FUNCTION pupil_account_waits(p_player uuid)
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  -- The same, for the office and his family, of the account added for him.
+  SELECT pupil_added_waits(w.id) FROM pupil_added w JOIN player p ON p.id = w.player_id
+   WHERE w.player_id = p_player AND w.settled_at IS NULL AND pupil_added_his(w.id) AND app_user_id() IS NOT NULL AND NOT app_pad_scoped()
+     AND (coalesce(pupil_claim_office(p.school_id), false) OR EXISTS (SELECT 1 FROM pupil_added_asked(app_user_id()) a WHERE a.added_id = w.id))
+   ORDER BY w.added_at DESC LIMIT 1
+$$;
+
+CREATE OR REPLACE FUNCTION pupil_added_family_yes(p_added uuid)
+RETURNS TABLE (ok boolean, reason text, tries integer, is_open boolean, held text) LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE v_me uuid := app_user_id(); w pupil_added%ROWTYPE; l record; v_id uuid; v_held text;
+BEGIN
+  SELECT * INTO w FROM pupil_added x WHERE x.id = p_added;
+  PERFORM pg_advisory_xact_lock(hashtextextended('pupil_signin:' || w.player_id::text, 164));
+  SELECT * INTO l FROM pupil_signin_my_link(w.player_id);
+  IF l.link_id IS NULL OR NOT EXISTS (SELECT 1 FROM pupil_added_asked(v_me) a WHERE a.added_id = p_added) THEN
+    RETURN QUERY SELECT false, 'not_permitted'::text, NULL::integer, false, NULL::text; RETURN;
+  END IF;
+  IF NOT l.agreed THEN RETURN QUERY SELECT false, 'terms_not_agreed'::text, NULL::integer, false, NULL::text; RETURN; END IF;
+  INSERT INTO pupil_signin_consent (player_id, answer, how, given_by, given_by_name, link_id, terms_version, request)
+  VALUES (w.player_id, 'yes', 'guardian', v_me, (SELECT left(u.name, 200) FROM app_user u WHERE u.id = v_me), l.link_id, l.terms_version, w.id)
+  RETURNING id INTO v_id;
+  PERFORM pupil_claim_log('pupil_signin.yes', w.school_id, ARRAY[v_id]);
+  v_held := pupil_signin_after_yes(w.player_id, l.terms_version);
+  RETURN QUERY SELECT true, NULL::text, NULL::integer, pupil_account_opened(w.user_id), nullif(v_held, 'not_in_force');
+END $$;
+
+CREATE OR REPLACE FUNCTION pages_second()
+RETURNS TABLE (request uuid, school_id uuid, player_name text, team_code text, address text, first_name text, in_person boolean, signed_by text, signed_on date, asked_on date)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  -- What waits for the caller: the office, the principal or the safeguarding officer of his school, and never whoever did the first half, or family of his.
+  SELECT q.request, q.school_id, player_name_apart(p.id), p.team_code, pupil_claim_address(q.user_id), actor_words(q.first_by), q.in_person, q.signed_by, q.signed_on, sa_date(q.asked_at)
+    FROM pupil_seconds_wait(NULL) q JOIN player p ON p.id = q.player_id
+   WHERE app_user_id() IS NOT NULL AND NOT app_pad_scoped() AND app_user_id() <> ALL (q.not_these)
+     AND person_live_at(app_user_id(), q.school_id, ARRAY['principal', 'dso', 'schooladmin']) AND coalesce(guardian_links_reader(q.school_id), false)
+   ORDER BY q.asked_at, q.request
+$$;
+
+CREATE OR REPLACE FUNCTION page_second_say(p_request uuid, p_yes boolean)
+RETURNS TABLE (ok boolean, reason text) LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE v_me uuid := app_user_id(); q record; v_boy uuid;
+BEGIN
+  IF v_me IS NULL OR app_pad_scoped() THEN RETURN QUERY SELECT false, 'not_signed_in'::text; RETURN; END IF;
+  SELECT x.player_id INTO v_boy FROM pupil_seconds_wait(p_request) x;
+  IF v_boy IS NOT NULL THEN PERFORM pg_advisory_xact_lock(hashtextextended('pupil_signin:' || v_boy::text, 164)); END IF;
+  SELECT * INTO q FROM pupil_seconds_wait(p_request) x;
+  IF p_yes IS NULL OR q.request IS NULL OR NOT EXISTS (SELECT 1 FROM pages_second() m WHERE m.request = p_request) THEN
+    RETURN QUERY SELECT false, 'not_permitted'::text; RETURN;
+  END IF;
+  INSERT INTO pupil_second_said (request, school_id, person_id, yes) VALUES (q.request, q.school_id, v_me, p_yes);
+  PERFORM pupil_claim_log(CASE WHEN p_yes THEN 'pupil_signin.second_yes' ELSE 'pupil_signin.second_no' END, q.school_id, ARRAY[q.player_id, q.request]);
+  IF p_yes THEN PERFORM pupil_signin_after_yes(q.player_id, NULL);
+  ELSE
+    -- A request goes back to the office as a new one; an account added by hand is his no longer.
+    UPDATE pupil_claim SET state = 'with_office', player_id = NULL, known_how = NULL, known_by = NULL, known_at = NULL, decided_at = NULL, decided_by = NULL, in_person = false, request = gen_random_uuid()
+     WHERE request = q.request AND state = 'recognised';
+    IF NOT FOUND THEN
+      PERFORM pupil_account_taken_back(q.user_id, q.player_id, q.school_id);
+      UPDATE pupil_added SET settled_at = now(), settled_how = 'refused' WHERE id = q.request;
+    END IF;
+    PERFORM family_register_notice(q.school_id, 'A pupil''s own page was not confirmed',
+      format('%s did not confirm that an account is %s''s own, today. It has not opened. Speak to them, and see him and his phone, before it is tried again.', actor_words(v_me), family_register_child_words(q.player_id)));
+  END IF;
+  RETURN QUERY SELECT true, NULL::text;
+END $$;
+
+-- What is left, and of whom it is asked.
 CREATE OR REPLACE FUNCTION pupil_claim_words_out(p_claim uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  -- Recognised, no yes yet, and a parent has used her three tries: he needs new words, which the office gives.
+  -- Recognised, no yes yet, and every parent who could answer has used the three tries: he needs new words, which the office gives.
   SELECT EXISTS (SELECT 1 FROM pupil_claim c WHERE c.id = p_claim AND c.state = 'recognised' AND NOT pupil_claim_her_yes(c.id, NULL)
-                    AND EXISTS (SELECT 1 FROM pupil_claim_go g WHERE g.request = c.request AND g.as_who = 'parent' AND g.what = 'words' GROUP BY g.person_id HAVING count(*) >= 3))
+                    AND EXISTS (SELECT 1 FROM pupil_claim_go g WHERE g.request = c.request AND g.as_who = 'parent' AND g.what = 'words' GROUP BY g.person_id HAVING count(*) >= 3)
+                    AND NOT EXISTS (SELECT 1 FROM unnest(player_leave_guardians(c.player_id)) u CROSS JOIN LATERAL ask_parents(u) a
+                                     WHERE a.player_id = c.player_id AND a.agreed AND pupil_claim_tries(c.request, 'parent', u) > 0))
 $$;
 
 CREATE OR REPLACE FUNCTION pupil_claim_office_next(p_claim uuid)
@@ -377,7 +601,7 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalo
   -- What waits for the office, and is asked of it daily.
   SELECT EXISTS (SELECT 1 FROM pupil_claim c JOIN app_user u ON u.id = c.user_id AND u.active
                   WHERE c.id = p_claim AND (c.state = 'with_office' OR (c.state = 'recognised' AND NOT pupil_claim_held(c.user_id) AND NOT pupil_account_opened(c.user_id)
-                    AND (NOT pupil_claim_school_said(c.id) OR pupil_claim_yes_counts(c.id) OR pupil_claim_words_out(c.id)))))
+                    AND (NOT pupil_claim_school_said(c.id) OR (pupil_claim_yes_counts(c.id) AND NOT pupil_second_needed(c.request)) OR pupil_claim_words_out(c.id)))))
 $$;
 
 CREATE OR REPLACE FUNCTION pupil_claims_settle(p_school uuid)
@@ -417,13 +641,20 @@ RETURNS TABLE (claim_id uuid, person_id uuid, player_id uuid, school_id uuid, ar
 $$;
 
 CREATE OR REPLACE FUNCTION pupil_signins_mine()
-RETURNS TABLE (claim_id uuid, player_id uuid, player_name text, typed_name text, typed_year text, sent_on date, school_said boolean, you_said boolean, tries integer, turned_away_on date)
+RETURNS TABLE (claim_id uuid, player_id uuid, player_name text, typed_name text, typed_year text, sent_on date, school_said boolean, school_how text, you_said boolean, tries integer, turned_away_on date,
+               address text, added_by text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  SELECT a.claim_id, a.player_id, p.full_name, c.typed_name, c.typed_year, sa_date(c.last_claim_at), pupil_claim_school_said(c.id), pupil_claim_her_yes(c.id, app_user_id()),
-         pupil_claim_tries(c.request, 'parent', app_user_id()), pupil_office_first(a.player_id)
+  SELECT a.claim_id, a.player_id, p.full_name, c.typed_name, c.typed_year, sa_date(c.last_claim_at), pupil_claim_school_said(c.id),
+         CASE WHEN pupil_claim_school_said(c.id) THEN CASE WHEN c.in_person THEN 'in_person' ELSE c.known_how END END, pupil_claim_her_yes(c.id, app_user_id()),
+         pupil_claim_tries(c.request, 'parent', app_user_id()), pupil_office_first(a.player_id), NULL::text, NULL::text
     FROM pupil_signins_asked(app_user_id()) a JOIN pupil_claim c ON c.id = a.claim_id JOIN player p ON p.id = a.player_id
    WHERE app_user_id() IS NOT NULL AND NOT app_pad_scoped()
-   ORDER BY c.last_claim_at, c.id
+  UNION ALL
+  -- An account the school added by hand: which one, and who added it. There are no words to ask for: the yes is to that address.
+  SELECT w.id, w.player_id, p.full_name, NULL, NULL, sa_date(w.added_at), true, 'added', false, NULL, pupil_office_first(w.player_id), pupil_claim_address(w.user_id), actor_words(w.added_by)
+    FROM pupil_added_asked(app_user_id()) a JOIN pupil_added w ON w.id = a.added_id JOIN player p ON p.id = w.player_id
+   WHERE app_user_id() IS NOT NULL AND NOT app_pad_scoped()
+   ORDER BY 6, 1
 $$;
 
 CREATE OR REPLACE FUNCTION pupil_claim_family_yes(p_claim uuid, p_words text)
@@ -431,6 +662,8 @@ RETURNS TABLE (ok boolean, reason text, tries integer, is_open boolean, held tex
 DECLARE v_me uuid := app_user_id(); v_user uuid; v_boy uuid; c pupil_claim%ROWTYPE; l record; v_id uuid; v_held text; v_left integer;
 BEGIN
   IF v_me IS NULL OR app_pad_scoped() THEN RETURN QUERY SELECT false, 'not_signed_in'::text, NULL::integer, false, NULL::text; RETURN; END IF;
+  -- An account the school added by hand: her yes is to its address, and there are no words.
+  IF EXISTS (SELECT 1 FROM pupil_added w WHERE w.id = p_claim) THEN RETURN QUERY SELECT * FROM pupil_added_family_yes(p_claim); RETURN; END IF;
   SELECT x.user_id, coalesce(x.player_id, x.match_id) INTO v_user, v_boy FROM pupil_claim x WHERE x.id = p_claim;
   IF v_boy IS NOT NULL THEN PERFORM pg_advisory_xact_lock(hashtextextended('pupil_signin:' || v_boy::text, 164)); END IF;
   IF v_user IS NOT NULL THEN PERFORM pg_advisory_xact_lock(hashtextextended('pupil_claim:' || v_user::text, 163)); END IF;
@@ -459,111 +692,124 @@ BEGIN
   RETURN QUERY SELECT true, NULL::text, NULL::integer, pupil_account_opened(c.user_id), nullif(v_held, 'not_in_force');
 END $$;
 
--- ── 4 · When his page opens ────────────────────────────────────────
-CREATE OR REPLACE FUNCTION pupil_claim_address(p_user uuid)
-RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  SELECT sign_in_part(coalesce((SELECT i.email_at_link FROM auth_identity i WHERE i.user_id = p_user AND i.revoked_at IS NULL AND i.email_at_link IS NOT NULL ORDER BY i.linked_at, i.id LIMIT 1),
-                               (SELECT u.email FROM app_user u WHERE u.id = p_user)))
-$$;
-
+-- ── 5 · When his page opens ────────────────────────────────────────
 CREATE OR REPLACE FUNCTION pupil_page_opened_told()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-DECLARE v_user uuid; v_school uuid;
 BEGIN
-  -- His request opened; or the office enrolled him, with no request, and his own record opened to that account.
-  IF TG_TABLE_NAME = 'pupil_claim' THEN v_user := NEW.user_id; v_school := NEW.school_id;
-  ELSE
-    SELECT a.person_id, a.school_id INTO v_user, v_school FROM role_assignment a WHERE a.id = NEW.assignment_id AND a.active;
-    IF app_user_id() IS NULL OR v_user IS NULL OR EXISTS (SELECT 1 FROM pupil_claim c WHERE c.user_id = v_user) THEN RETURN NULL; END IF;
-  END IF;
   IF adult_by(NEW.player_id, sa_today()) THEN RETURN NULL; END IF;
   -- Every parent linked to him who has agreed the terms, the one who said yes among them. Neither his name nor the whole address.
   INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body, required_capability, is_public, subject_kind, subject_id, recipient_id, subject_person_id)
-  SELECT v_school, NULL, 'school', 'system', 'medium', 'Your child''s own page has opened',
-         'It opened today for the account ' || pupil_claim_address(v_user) || '. If that is not your child, open Family and tap "Not him": it shuts at once.',
+  SELECT NEW.school_id, NULL, 'school', 'system', 'medium', 'Your child''s own page has opened',
+         'It opened today at ' || to_char(now() AT TIME ZONE 'Africa/Johannesburg', 'HH24:MI') || ' for the account ' || pupil_claim_address(NEW.user_id)
+           || '. Ask him whether his page opened today. If it did not, open Family and tap "Not him": it shuts at once.',
          'news.read', false, 'system', NEW.id, g, NEW.player_id
     FROM unnest(player_leave_guardians(NEW.player_id)) g
-   WHERE g <> v_user AND NOT person_is_pupil(g) AND EXISTS (SELECT 1 FROM ask_parents(g) a WHERE a.player_id = NEW.player_id AND a.agreed);
+   WHERE g <> NEW.user_id AND NOT person_is_pupil(g) AND EXISTS (SELECT 1 FROM ask_parents(g) a WHERE a.player_id = NEW.player_id AND a.agreed);
+  IF TG_TABLE_NAME = 'pupil_added' THEN
+    -- He is told as anybody who asked is (db/248): the page the school added for him was shut until now.
+    PERFORM answer_notice_write(NEW.user_id, NEW.school_id, (SELECT r.id FROM role_request r WHERE r.person_id = NEW.user_id AND r.state = 'granted' AND r.role IN ('player', 'selfaccess') ORDER BY r.decided_at DESC, r.id LIMIT 1), 'pupil_open');
+  ELSIF pupil_claim_rival(NEW.id, NEW.player_id, true) THEN
+    PERFORM family_register_notice(NEW.school_id, 'Another account typed a pupil''s name',
+      format('%s''s own page opened today for the account whose two words his parent and the school both gave. Another account has typed his name, with no matching birthday and not from your poster. Look at it under Pupil claims, and decline it if it is not a pupil of yours.', family_register_child_words(NEW.player_id)));
+  END IF;
   RETURN NULL;
 END $$;
-
 DROP TRIGGER IF EXISTS pupil_page_opened_told ON pupil_claim;
 CREATE TRIGGER pupil_page_opened_told AFTER UPDATE OF state ON pupil_claim
   FOR EACH ROW WHEN (NEW.state = 'open' AND OLD.state <> 'open' AND NEW.player_id IS NOT NULL) EXECUTE FUNCTION pupil_page_opened_told();
-DROP TRIGGER IF EXISTS pupil_page_opened_told ON assignment_subject;
-CREATE TRIGGER pupil_page_opened_told AFTER INSERT ON assignment_subject
-  FOR EACH ROW WHEN (NEW.relationship = 'self' AND NEW.verification_state = 'verified' AND NEW.consent_state = 'granted') EXECUTE FUNCTION pupil_page_opened_told();
-DROP TRIGGER IF EXISTS pupil_page_opened_told_later ON assignment_subject;
-CREATE TRIGGER pupil_page_opened_told_later AFTER UPDATE OF consent_state ON assignment_subject
-  FOR EACH ROW WHEN (NEW.relationship = 'self' AND NEW.verification_state = 'verified' AND NEW.consent_state = 'granted' AND OLD.consent_state <> 'granted') EXECUTE FUNCTION pupil_page_opened_told();
+DROP TRIGGER IF EXISTS pupil_page_opened_told ON pupil_added;
+CREATE TRIGGER pupil_page_opened_told AFTER UPDATE OF settled_at ON pupil_added
+  FOR EACH ROW WHEN (OLD.settled_at IS NULL AND NEW.settled_how IN ('parent', 'second')) EXECUTE FUNCTION pupil_page_opened_told();
 
 CREATE OR REPLACE FUNCTION pupil_pages_opened(p_person uuid)
 RETURNS TABLE (id uuid, user_id uuid, player_id uuid, school_id uuid, opened_at timestamptz) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  -- Her own child's page, opened in the last 30 days: by his request, or by the office with no request, where she was told of it.
+  -- Her own child's page, opened in the last 30 days: by his request, or for an account the school added by hand.
   WITH a AS MATERIALIZED (SELECT DISTINCT x.player_id FROM ask_parents(p_person) x WHERE p_person IS NOT NULL AND x.agreed AND NOT adult_by(x.player_id, sa_today()))
   SELECT o.* FROM (
-    SELECT c.id, c.user_id, c.player_id, c.school_id, c.opened_at FROM a JOIN pupil_claim c ON c.player_id = a.player_id AND c.state = 'open'
+    SELECT w.id, w.user_id, w.player_id, w.school_id, w.settled_at AS opened_at FROM a JOIN pupil_added w ON w.player_id = a.player_id AND w.settled_how IN ('parent', 'second') AND pupil_added_his(w.id)
     UNION ALL
-    SELECT g.id, r.person_id, g.player_id, r.school_id, t.published_at FROM a JOIN assignment_subject g ON g.player_id = a.player_id AND g.relationship = 'self' AND g.verification_state = 'verified'
-      JOIN role_assignment r ON r.id = g.assignment_id AND r.active
-      JOIN LATERAL (SELECT max(n.published_at) AS published_at FROM notification n WHERE n.recipient_id = p_person AND n.subject_id = g.id AND n.title = 'Your child''s own page has opened') t ON t.published_at IS NOT NULL
-     WHERE NOT EXISTS (SELECT 1 FROM pupil_claim c WHERE c.user_id = r.person_id)) o
+    SELECT c.id, c.user_id, c.player_id, c.school_id, c.opened_at FROM a JOIN pupil_claim c ON c.player_id = a.player_id AND c.state = 'open'
+     WHERE NOT EXISTS (SELECT 1 FROM pupil_added w WHERE w.user_id = c.user_id AND w.player_id = c.player_id AND w.added_at > c.opened_at)) o
    WHERE sa_date(o.opened_at) > sa_today() - 30 AND o.user_id <> p_person AND lift_cuts_ok(o.school_id) AND pupil_signin_is_pupils(o.user_id) AND NOT pupil_signin_child_account(p_person)
 $$;
 
 CREATE OR REPLACE FUNCTION pupil_signins_opened()
-RETURNS TABLE (claim_id uuid, player_id uuid, player_name text, address text, opened_on date, until date) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  -- Which account it opened for, masked.
-  SELECT o.id, p.id, p.full_name, pupil_claim_address(o.user_id), sa_date(o.opened_at), sa_date(o.opened_at) + 30
+RETURNS TABLE (claim_id uuid, player_id uuid, player_name text, address text, opened_on date, opened_time text, until date) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  -- Which account it opened for, masked, and when.
+  SELECT o.id, p.id, p.full_name, pupil_claim_address(o.user_id), sa_date(o.opened_at), to_char(o.opened_at AT TIME ZONE 'Africa/Johannesburg', 'HH24:MI'), sa_date(o.opened_at) + 30
     FROM pupil_pages_opened(app_user_id()) o JOIN player p ON p.id = o.player_id
    WHERE NOT app_pad_scoped()
    ORDER BY o.opened_at DESC, o.id
 $$;
 
+CREATE OR REPLACE FUNCTION pupil_account_taken_back(p_user uuid, p_player uuid, p_school uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+BEGIN
+  -- As the office takes one back (db/169): his links to the boy on that account, then its pupil roles there.
+  UPDATE assignment_subject g SET verification_state = 'revoked', valid_until = greatest(sa_today(), g.valid_from)
+    FROM role_assignment a
+   WHERE a.id = g.assignment_id AND a.person_id = p_user AND a.school_id = p_school AND g.relationship = 'self' AND g.player_id = p_player AND g.verification_state IN ('pending', 'verified');
+  UPDATE role_assignment a SET active = false WHERE a.person_id = p_user AND a.school_id = p_school AND a.active AND a.role IN ('player', 'selfaccess');
+  UPDATE app_user SET player_id = NULL WHERE id = p_user AND player_id = p_player;
+END $$;
+
 CREATE OR REPLACE FUNCTION pupil_claim_family_not_him(p_claim uuid)
 RETURNS TABLE (ok boolean, reason text) LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-DECLARE v_me uuid := app_user_id(); v_user uuid; v_boy uuid; v_school uuid; v_since timestamptz; c pupil_claim%ROWTYPE; o record; v_id uuid; v_open boolean;
+DECLARE v_me uuid := app_user_id(); v_user uuid; v_boy uuid; v_school uuid; v_request uuid; v_since timestamptz; o record; v_id uuid; v_open boolean; v_who text; v_day text := to_char(sa_today(), 'FMDD FMMonth YYYY');
 BEGIN
   IF v_me IS NULL OR app_pad_scoped() THEN RETURN QUERY SELECT false, 'not_signed_in'::text; RETURN; END IF;
-  SELECT x.user_id, coalesce(x.player_id, x.match_id) INTO v_user, v_boy FROM pupil_claim x WHERE x.id = p_claim;
-  IF NOT FOUND THEN SELECT x.user_id, x.player_id INTO v_user, v_boy FROM pupil_pages_opened(v_me) x WHERE x.id = p_claim; END IF;
+  -- His request, or the account the school added for him.
+  SELECT x.user_id, x.boy INTO v_user, v_boy FROM (SELECT c.user_id, coalesce(c.player_id, c.match_id) AS boy FROM pupil_claim c WHERE c.id = p_claim UNION ALL SELECT w.user_id, w.player_id FROM pupil_added w WHERE w.id = p_claim) x;
   IF v_boy IS NOT NULL THEN PERFORM pg_advisory_xact_lock(hashtextextended('pupil_signin:' || v_boy::text, 164)); END IF;
   IF v_user IS NOT NULL THEN PERFORM pg_advisory_xact_lock(hashtextextended('pupil_claim:' || v_user::text, 163)); END IF;
-  SELECT * INTO c FROM pupil_claim x WHERE x.id = p_claim FOR UPDATE;
+  SELECT x.school_id, x.request, x.since INTO v_school, v_request, v_since FROM (SELECT c.school_id, c.request, c.last_claim_at AS since FROM pupil_claim c WHERE c.id = p_claim UNION ALL SELECT w.school_id, w.id, w.added_at FROM pupil_added w WHERE w.id = p_claim) x;
   SELECT * INTO o FROM pupil_pages_opened(v_me) x WHERE x.id = p_claim;
   v_open := FOUND;
   -- One answer for whatever is not hers to answer, a request that is not there among them.
-  IF NOT v_open AND NOT EXISTS (SELECT 1 FROM pupil_signins_asked(v_me) a WHERE a.claim_id = p_claim AND a.player_id = v_boy) THEN
+  IF NOT v_open AND NOT EXISTS (SELECT 1 FROM pupil_signins_asked(v_me) a WHERE a.claim_id = p_claim AND a.player_id = v_boy) AND NOT EXISTS (SELECT 1 FROM pupil_added_asked(v_me) a WHERE a.added_id = p_claim) THEN
     RETURN QUERY SELECT false, 'not_permitted'::text; RETURN;
   END IF;
-  v_school := CASE WHEN v_open THEN o.school_id ELSE c.school_id END;
-  v_since := coalesce(c.last_claim_at, o.opened_at);
+  v_who := coalesce((SELECT nullif(btrim(u.name), '') FROM app_user u WHERE u.id = v_me), 'A parent or guardian');
+  -- Said by the same adult about the same boy inside 90 days: a person at the school looks at this one, and nothing shuts.
+  IF EXISTS (SELECT 1 FROM pupil_signin_consent n WHERE n.player_id = v_boy AND n.answer = 'no' AND n.how = 'not_him' AND n.given_by = v_me AND n.given_at > now() - interval '90 days') THEN
+    IF NOT EXISTS (SELECT 1 FROM pupil_claim_go g WHERE g.request = v_request AND g.person_id = v_me AND g.what = 'not_him') THEN
+      INSERT INTO pupil_claim_go (request, school_id, person_id, as_who, what) VALUES (v_request, v_school, v_me, 'parent', 'not_him');
+      PERFORM family_register_notice(v_school, 'A parent says again that an account is not his',
+        format('%s says that the account %s for %s is not his, and has said so of another within 90 days. Nothing was shut. Ring the family, see him and his phone, and take the account back if it is not his.',
+               v_who, CASE WHEN v_open THEN 'open' ELSE 'waiting' END, family_register_child_words(v_boy)));
+      PERFORM declined_claim_notice(v_school, 'A parent says again that an account is not his',
+        v_who || ' said on ' || v_day || ' that an account is not their child''s, for the second time within 90 days. Nothing was shut, and the office has been asked to look. If anything about it concerns you, raise a concern.');
+    END IF;
+    RETURN QUERY SELECT true, 'office_asked'::text; RETURN;
+  END IF;
+  IF v_open OR EXISTS (SELECT 1 FROM pupil_added w WHERE w.id = p_claim) THEN PERFORM pupil_account_taken_back(v_user, v_boy, v_school); END IF;
   IF v_open THEN
-    -- As the office takes one back (db/169): his links to the boy on that account, then its pupil roles there.
-    UPDATE assignment_subject g SET verification_state = 'revoked', valid_until = greatest(sa_today(), g.valid_from)
-      FROM role_assignment a
-     WHERE a.id = g.assignment_id AND a.person_id = v_user AND a.school_id = v_school AND g.relationship = 'self' AND g.player_id = v_boy AND g.verification_state IN ('pending', 'verified');
-    UPDATE role_assignment a SET active = false WHERE a.person_id = v_user AND a.school_id = v_school AND a.active AND a.role IN ('player', 'selfaccess');
-    UPDATE app_user SET player_id = NULL WHERE id = v_user AND player_id = v_boy;
     PERFORM family_register_notice(v_school, 'A pupil''s page was shut by his family',
-      format('A parent or guardian of %s says the account that opened his own page is not his. It was shut at once. Ring the family today, and see him and his phone before you let an account in for him again.', family_register_child_words(v_boy)));
+      format('%s says the account that opened %s''s own page is not his. It was shut at once. Ring the family today, and see him and his phone before you let an account in for him again.', v_who, family_register_child_words(v_boy)));
+    -- His other parents hear of it, and not who said it: the school can say.
+    INSERT INTO notification (school_id, team_code, scope_level, kind, urgency, title, body, required_capability, is_public, subject_kind, subject_id, recipient_id, subject_person_id)
+    SELECT v_school, NULL, 'school', 'system', 'medium', 'Your child''s own page was shut',
+           'It was shut by a parent or guardian today, for the account ' || pupil_claim_address(v_user) || '. If you did not expect that, ring the school office: it knows, and is looking at it.', 'news.read', false, 'system', p_claim, g, v_boy
+      FROM unnest(player_leave_guardians(v_boy)) g
+     WHERE g NOT IN (v_user, v_me) AND NOT person_is_pupil(g) AND EXISTS (SELECT 1 FROM ask_parents(g) a WHERE a.player_id = v_boy AND a.agreed);
   END IF;
   -- Every yes to this request goes with it; one given before he asked still says only that she expects him.
   INSERT INTO pupil_signin_consent (player_id, answer, how, given_by, given_by_name, since)
-  VALUES (v_boy, 'no', 'not_him', v_me, (SELECT left(u.name, 200) FROM app_user u WHERE u.id = v_me), v_since)
+  VALUES (v_boy, 'no', 'not_him', v_me, left(v_who, 200), v_since)
   RETURNING id INTO v_id;
-  UPDATE pupil_claim SET state = 'declined', decided_at = now(), decided_by = v_me WHERE id = c.id;
+  UPDATE pupil_claim SET state = 'declined', decided_at = now(), decided_by = v_me WHERE id = p_claim;
+  UPDATE pupil_added SET settled_at = coalesce(settled_at, now()), settled_how = 'not_him' WHERE id = p_claim;
   PERFORM pupil_claim_wait_put(v_user, 'not_him');
   PERFORM declined_claim_notice(v_school, CASE WHEN v_open THEN 'A pupil''s own page was shut by his family' ELSE 'A pupil account was turned away' END,
-    'An account saying it belongs to a pupil at your school was found not to be his, and was ' || CASE WHEN v_open THEN 'shut' ELSE 'turned away' END || ' by his family on '
-      || to_char(sa_today(), 'FMDD FMMonth YYYY') || CASE WHEN v_open THEN '. His own page had opened to it on ' || to_char(sa_date(o.opened_at), 'FMDD FMMonth YYYY') ELSE '. Nothing had opened to it' END
+    'An account saying it belongs to a pupil at your school was found not to be his, and was ' || CASE WHEN v_open THEN 'shut' ELSE 'turned away' END || ' by ' || v_who || ', a parent or guardian, on ' || v_day
+      || CASE WHEN v_open THEN '. His own page had opened to it on ' || to_char(sa_date(o.opened_at), 'FMDD FMMonth YYYY') ELSE '. Nothing had opened to it' END
       || '. The office can tell you which account it was. If anything about it concerns you, raise a concern.');
   PERFORM pupil_claim_log('pupil_claim.not_him', v_school, ARRAY[p_claim, v_id]);
   PERFORM pupil_claims_settle(v_school);
   RETURN QUERY SELECT true, NULL::text;
 END $$;
 
--- ── 5 · The school's yes ───────────────────────────────────────────
+-- ── 6 · The school's yes ───────────────────────────────────────────
 CREATE OR REPLACE FUNCTION pupil_claims_for_coach(p_invite uuid)
 RETURNS TABLE (claim_id uuid, typed_name text, typed_year text, sent_at timestamptz, tries integer) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   -- Who came through the side's poster on its day. The side's own link is the parents' and the office's.
@@ -610,7 +856,7 @@ BEGIN
   IF c.match_id IS DISTINCT FROM p.id OR p.born IS NULL
      OR pupil_claim_one_record(c.school_id, c.typed_name, p.born) IS DISTINCT FROM p.id
      OR family_child_has_account(p.id, c.user_id) OR pupil_account_opened(c.user_id) OR pupil_claim_held(c.user_id)
-     OR pupil_claim_rival(c.id, p.id) OR pupil_office_first(p.id) IS NOT NULL
+     OR pupil_claim_rival(c.id, p.id, false) OR pupil_office_first(p.id) IS NOT NULL
      OR NOT EXISTS (SELECT 1 FROM app_user u WHERE u.id = c.user_id AND u.active)
      OR family_link_live(p.id, v_me) OR player_born_own_child(p.id)
      OR majority_on(p.born) <= sa_today() THEN
@@ -639,6 +885,7 @@ BEGIN
   SELECT * INTO c FROM pupil_claim x WHERE x.id = p_claim FOR UPDATE;
   IF NOT FOUND OR NOT pupil_claim_office(c.school_id) THEN RETURN QUERY SELECT false, 'not_permitted'::text; RETURN; END IF;
   IF c.state NOT IN ('with_office', 'recognised') OR pupil_account_opened(c.user_id) THEN RETURN QUERY SELECT false, 'already_answered'::text; RETURN; END IF;
+  IF pupil_claim_tries(c.request, 'office', app_user_id()) = 0 THEN RETURN QUERY SELECT false, 'words_used_up'::text; RETURN; END IF;
   -- A new request: his parents are asked again, with three tries each.
   UPDATE pupil_claim SET request = gen_random_uuid() WHERE id = c.id;
   PERFORM pupil_claim_log('pupil_claim.new_words', c.school_id, ARRAY[c.id]);
@@ -684,8 +931,9 @@ BEGIN
   IF v_born IS NOT NULL AND majority_on(v_born) <= sa_today() THEN
     RETURN QUERY SELECT false, 'player_is_an_adult'::text; RETURN;
   END IF;
+  -- Three wrong goes at his words end that person's part in this request, "He is here with me" among it.
+  IF pupil_claim_tries(c.request, 'office', app_user_id()) = 0 THEN RETURN QUERY SELECT false, 'words_used_up'::text; RETURN; END IF;
   IF NOT coalesce(p_in_person, false) THEN
-    IF pupil_claim_tries(c.request, 'office', app_user_id()) = 0 THEN RETURN QUERY SELECT false, 'words_used_up'::text; RETURN; END IF;
     IF NOT pupil_words_same(c.code_words, p_words) THEN
       IF btrim(coalesce(p_words, '')) = '' THEN RETURN QUERY SELECT false, 'words_required'::text; RETURN; END IF;
       PERFORM pupil_claim_went(c.id, 'office', 'words');
@@ -702,20 +950,56 @@ BEGIN
   RETURN QUERY SELECT true, NULL::text;
 END $$;
 
--- ── 6 · A second person for a parent who works here ────────────────
-CREATE OR REPLACE FUNCTION guardian_needs_second(p_person uuid, p_player uuid)
+-- ── 7 · A second person for a parent who works here ────────────────
+CREATE OR REPLACE FUNCTION guardian_needs_second(p_person uuid, p_player uuid, p_by uuid, p_day date, p_assignment uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  -- He holds, or held this season, a staff or volunteer role at the boy's school, and the school's own list does not have his address beside the boy.
+  -- He holds, or held this season, a staff or volunteer role at the boy's school, and the school's own list did not have his
+  -- address beside the boy: put there by somebody else than whoever makes the link (p_by), on a day before it (p_day).
   SELECT EXISTS (SELECT 1 FROM player p CROSS JOIN LATERAL season_for(sa_today(), 'school') s
      WHERE p.id = p_player AND (
        EXISTS (SELECT 1 FROM role_assignment a WHERE a.person_id = p_person AND a.school_id = p.school_id AND a.role NOT IN ('guardian', 'player', 'selfaccess', 'spectator', 'enquiry')
                   AND ((a.active AND coalesce(a.valid_until, 'infinity') > s.starts_on AND coalesce(sa_date(a.expires_at), 'infinity') >= s.starts_on) OR (NOT a.active AND coalesce(sa_date(a.revoked_at), a.valid_until) >= s.starts_on)))
        OR EXISTS (SELECT 1 FROM school_official o WHERE o.person_id = p_person AND o.school_id = p.school_id AND (o.retired_at IS NULL OR sa_date(o.retired_at) >= s.starts_on))
        OR EXISTS (SELECT 1 FROM match_first_aider f WHERE f.person_id = p_person AND f.school_id = p.school_id AND f.for_day >= s.starts_on))
-       AND NOT EXISTS (SELECT 1 FROM family_register r WHERE r.school_id = p.school_id AND r.player_id = p.id AND r.kind = 'guardian' AND r.withdrawn_at IS NULL AND r.redacted_at IS NULL
-                          AND r.email IN (SELECT lower(btrim(u.email)) FROM app_user u WHERE u.id = p_person
-                                          UNION SELECT lower(x.email_at_link) FROM auth_identity x WHERE x.user_id = p_person AND x.provider = 'google.com' AND x.revoked_at IS NULL)))
+       AND NOT EXISTS (SELECT 1 FROM family_register r WHERE r.school_id = p.school_id AND r.player_id = p.id AND r.kind = 'guardian' AND r.withdrawn_at IS NULL
+                          AND r.uploaded_by <> p_by AND r.uploaded_by <> p_person AND sa_date(r.uploaded_at) < p_day
+                          AND (r.granted_assignment = p_assignment
+                            OR (r.redacted_at IS NULL AND r.email IN (SELECT lower(btrim(u.email)) FROM app_user u WHERE u.id = p_person
+                                          UNION SELECT lower(x.email_at_link) FROM auth_identity x WHERE x.user_id = p_person AND x.provider = 'google.com' AND x.revoked_at IS NULL)))))
 $$;
+
+CREATE OR REPLACE FUNCTION guardian_link_needs_second(p_link uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  -- The same of a link that is there: until a second person, or the officer who suspended him, has said that it stands. A link his
+  -- own claim made from the list was made by nobody's hand.
+  SELECT EXISTS (SELECT 1 FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id AND a.role = 'guardian'
+                  WHERE g.id = p_link AND guardian_needs_second(a.person_id, g.player_id, CASE WHEN family_register_made(a.id, g.player_id) THEN a.person_id ELSE coalesce(g.created_by, a.created_by, a.person_id) END,
+                                                                sa_date(g.created_at), a.id)
+                    AND coalesce((SELECT w.what FROM guardian_link_word w WHERE w.link_id = g.id ORDER BY w.at DESC, w.id DESC LIMIT 1), 'none') NOT IN ('second', 'stand'))
+$$;
+
+CREATE OR REPLACE FUNCTION guardian_link_waits_again()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+BEGIN
+  -- Whichever comes second, the role or the link, the pair waits, a role for one match among them. Once somebody has said that
+  -- the link stands, no later role asks again. The server itself makes nobody wait.
+  IF app_user_id() IS NULL OR NEW.person_id IS NULL THEN RETURN NULL; END IF;
+  UPDATE assignment_subject g SET verification_state = 'pending'
+    FROM role_assignment a, player p
+   WHERE a.id = g.assignment_id AND a.person_id = NEW.person_id AND a.role = 'guardian' AND a.active AND p.id = g.player_id AND p.school_id = NEW.school_id
+     AND g.verification_state = 'verified' AND (g.valid_until IS NULL OR g.valid_until > sa_today()) AND guardian_link_needs_second(g.id);
+  RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS guardian_link_waits_again ON role_assignment;
+CREATE TRIGGER guardian_link_waits_again AFTER INSERT OR UPDATE OF active, role, person_id, school_id ON role_assignment
+  FOR EACH ROW WHEN (NEW.active AND NEW.school_id IS NOT NULL AND NEW.role NOT IN ('guardian', 'player', 'selfaccess', 'spectator', 'enquiry'))
+  EXECUTE FUNCTION guardian_link_waits_again();
+DROP TRIGGER IF EXISTS guardian_link_waits_again ON school_official;
+CREATE TRIGGER guardian_link_waits_again AFTER INSERT OR UPDATE OF person_id, retired_at ON school_official
+  FOR EACH ROW WHEN (NEW.person_id IS NOT NULL AND NEW.retired_at IS NULL) EXECUTE FUNCTION guardian_link_waits_again();
+DROP TRIGGER IF EXISTS guardian_link_waits_again ON match_first_aider;
+CREATE TRIGGER guardian_link_waits_again AFTER INSERT OR UPDATE OF person_id ON match_first_aider
+  FOR EACH ROW WHEN (NEW.person_id IS NOT NULL) EXECUTE FUNCTION guardian_link_waits_again();
 
 CREATE OR REPLACE FUNCTION guardian_link_seconds(p_link uuid)
 RETURNS TABLE (person_id uuid, role text) LANGUAGE sql STABLE ROWS 2 SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -724,14 +1008,18 @@ RETURNS TABLE (person_id uuid, role text) LANGUAGE sql STABLE ROWS 2 SECURITY DE
   SELECT f.person_id, f.role
     FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id AND a.role = 'guardian' AND a.active JOIN player p ON p.id = g.player_id
    CROSS JOIN LATERAL ask_first(p.school_id, ARRAY['dso', 'principal'], ARRAY[coalesce(g.created_by, a.created_by), a.person_id]
+     -- nor whoever gave him the role that came after it
+     || ARRAY(SELECT DISTINCT x.created_by FROM role_assignment x WHERE x.person_id = a.person_id AND x.school_id = p.school_id AND x.role NOT IN ('guardian', 'player', 'selfaccess', 'spectator', 'enquiry') AND x.created_at > g.created_at AND x.created_by IS NOT NULL)
      || ARRAY(SELECT DISTINCT x.person_id FROM role_assignment x WHERE x.school_id = p.school_id AND x.role IN ('dso', 'principal') AND x.active AND guardian_link_family_ever(g.player_id, x.person_id))) f
-   WHERE g.id = p_link AND g.verification_state = 'pending' AND (g.valid_until IS NULL OR g.valid_until > sa_today()) AND guardian_needs_second(a.person_id, g.player_id)
+   WHERE g.id = p_link AND g.verification_state = 'pending' AND (g.valid_until IS NULL OR g.valid_until > sa_today()) AND guardian_link_needs_second(g.id)
+     -- One he is suspended from is with the officer who suspended him.
+     AND NOT safeguarding_stops(a.person_id, p.school_id, NULL)
 $$;
 
 CREATE OR REPLACE FUNCTION guardian_link_waits(p_assignment uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   SELECT EXISTS (SELECT 1 FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id AND a.role = 'guardian'
-                  WHERE a.id = p_assignment AND g.verification_state = 'pending' AND guardian_needs_second(a.person_id, g.player_id))
+                  WHERE a.id = p_assignment AND g.verification_state = 'pending' AND guardian_link_needs_second(g.id))
 $$;
 
 CREATE OR REPLACE FUNCTION guardian_links_second()
@@ -761,6 +1049,7 @@ BEGIN
   v_school := player_school(g.player_id);
   IF p_yes THEN
     IF safeguarding_stops(v_who, v_school, NULL) THEN RETURN QUERY SELECT false, stop_said(v_school, 'not_permitted'); RETURN; END IF;
+    INSERT INTO guardian_link_word (link_id, school_id, person_id, what) VALUES (g.id, v_school, v_me, 'second');
     UPDATE assignment_subject SET verification_state = 'verified', verified_by = v_me, verified_at = now(), verified_note = 'Confirmed by a second person' WHERE id = g.id;
   ELSE
     UPDATE assignment_subject SET verification_state = 'rejected', valid_until = greatest(sa_today(), valid_from) WHERE id = g.id;
@@ -778,20 +1067,65 @@ END $$;
 
 CREATE OR REPLACE FUNCTION guardian_links_by_hand(p_person uuid, p_school uuid)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  -- The parent links he holds at the school that a person made, for the officer who suspended him. She reads the school's boys by name already.
+  -- The parent links he holds at the school that a person made, for the officer who suspended him, and what she said of each. She
+  -- reads the school's boys by name already.
   SELECT coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'name', player_name_apart(p.id), 'side', p.team_code, 'since', sa_date(coalesce(g.verified_at, g.created_at)),
-                            'by', actor_words(coalesce(g.created_by, a.created_by, g.verified_by)), 'waits', g.verification_state = 'pending') ORDER BY p.full_name, g.id), '[]')
+                            'by', actor_words(coalesce(g.created_by, a.created_by, g.verified_by)), 'yours', coalesce(g.created_by, a.created_by) = app_user_id(), 'waits', g.verification_state = 'pending',
+                            'said', w.what, 'saidBy', CASE WHEN w.id IS NOT NULL THEN actor_words(w.person_id) END, 'saidOn', sa_date(w.at)) ORDER BY p.full_name, g.id), '[]')
     FROM role_assignment a JOIN assignment_subject g ON g.assignment_id = a.id JOIN player p ON p.id = g.player_id AND p.school_id = p_school
+    LEFT JOIN LATERAL (SELECT x.* FROM guardian_link_word x WHERE x.link_id = g.id AND x.what IN ('pause', 'stand') ORDER BY x.at DESC, x.id DESC LIMIT 1) w ON true
    WHERE a.person_id = p_person AND a.role = 'guardian' AND a.active AND g.verification_state IN ('pending', 'verified') AND (g.valid_until IS NULL OR g.valid_until > sa_today())
      AND NOT family_register_made(a.id, g.player_id)
 $$;
 
--- ── 7 · What SCRBRD asks ───────────────────────────────────────────
+CREATE OR REPLACE FUNCTION stop_links(p_stop uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  -- The same list beside a suspension on her own page, for whoever may lift it.
+  SELECT CASE WHEN coalesce(stop_may_lift(z.id), false) THEN guardian_links_by_hand(z.person_id, z.school_id) ELSE '[]'::jsonb END FROM safeguarding_suspension z WHERE z.id = p_stop AND z.lifted_at IS NULL
+$$;
+
+CREATE OR REPLACE FUNCTION guardian_link_officer_say(p_link uuid, p_stands boolean)
+RETURNS TABLE (ok boolean, reason text) LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE v_me uuid := app_user_id(); g assignment_subject%ROWTYPE; v_who uuid; v_school uuid; v_by uuid; v_at timestamptz := clock_timestamp();
+BEGIN
+  IF v_me IS NULL OR app_pad_scoped() THEN RETURN QUERY SELECT false, 'not_signed_in'::text; RETURN; END IF;
+  SELECT * INTO g FROM assignment_subject x WHERE x.id = p_link FOR UPDATE;
+  SELECT a.person_id, a.created_by INTO v_who, v_by FROM role_assignment a WHERE a.id = g.assignment_id AND a.role = 'guardian' AND a.active;
+  v_school := player_school(g.player_id);
+  -- Whoever may lift his suspension, while it stands, and only a link somebody made by hand.
+  IF p_stands IS NULL OR v_who IS NULL OR g.verification_state NOT IN ('pending', 'verified') OR (g.valid_until IS NOT NULL AND g.valid_until <= sa_today()) OR family_register_made(g.assignment_id, g.player_id)
+     OR NOT EXISTS (SELECT 1 FROM safeguarding_suspension z WHERE z.person_id = v_who AND z.school_id = v_school AND z.lifted_at IS NULL AND stop_may_lift(z.id)) THEN
+    RETURN QUERY SELECT false, 'not_permitted'::text; RETURN;
+  END IF;
+  -- One she made herself stands on somebody else's word.
+  IF p_stands AND coalesce(g.created_by, v_by) = v_me THEN RETURN QUERY SELECT false, 'guardian_link_yours'::text; RETURN; END IF;
+  INSERT INTO guardian_link_word (link_id, school_id, person_id, what, at) VALUES (g.id, v_school, v_me, CASE WHEN p_stands THEN 'stand' ELSE 'pause' END, v_at);
+  IF p_stands AND g.verification_state = 'pending' THEN
+    UPDATE assignment_subject SET verification_state = 'verified', verified_by = v_me, verified_at = now(), verified_note = 'The safeguarding officer let it stand' WHERE id = g.id;
+  ELSIF NOT p_stands AND g.verification_state = 'verified' THEN
+    UPDATE assignment_subject SET verification_state = 'pending' WHERE id = g.id;
+  END IF;
+  PERFORM pupil_claim_log(CASE WHEN p_stands THEN 'guardian_link.officer_stands' ELSE 'guardian_link.officer_paused' END, v_school, ARRAY[g.player_id, g.id]);
+  RETURN QUERY SELECT true, NULL::text;
+END $$;
+
+-- ── 8 · What SCRBRD asks ───────────────────────────────────────────
 CREATE OR REPLACE FUNCTION ask_signin_him()
 RETURNS SETOF ask_row LANGUAGE sql STABLE ROWS 20 SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   SELECT 'signin_him', a.claim_id, a.person_id, a.school_id, a.player_id, a.armed, NULL::date, 'parent', NULL::integer
     FROM pupil_signins_asked(NULL) a JOIN school s ON s.id = a.school_id AND s.archived_at IS NULL JOIN pupil_claim c ON c.id = a.claim_id
    WHERE NOT pupil_claim_her_yes(a.claim_id, a.person_id) AND pupil_claim_tries(c.request, 'parent', a.person_id) > 0
+  UNION ALL
+  SELECT 'signin_him', w.id, a.person_id, w.school_id, w.player_id, w.added_at, NULL::date, 'parent', NULL::integer
+    FROM pupil_added_asked(NULL) a JOIN pupil_added w ON w.id = a.added_id JOIN school s ON s.id = w.school_id AND s.archived_at IS NULL
+$$;
+
+CREATE OR REPLACE FUNCTION ask_page_second(p_me uuid)
+RETURNS SETOF ask_row LANGUAGE sql STABLE ROWS 5 SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT 'page_second', q.request, f.person_id, q.school_id, NULL::uuid, q.asked_at, NULL::date, f.role, NULL::integer
+    FROM pupil_seconds_wait(NULL) q JOIN school s ON s.id = q.school_id AND s.archived_at IS NULL
+   CROSS JOIN LATERAL ask_first(q.school_id, ARRAY['principal', 'dso', 'schooladmin'], q.not_these) f
+   WHERE p_me IS NULL OR q.school_id IN (SELECT ask_schools(p_me))
 $$;
 
 CREATE OR REPLACE FUNCTION ask_link_second(p_me uuid)
@@ -810,7 +1144,7 @@ RETURNS SETOF ask_row LANGUAGE sql STABLE ROWS 5 SECURITY DEFINER SET search_pat
    WHERE q.state = 'open' AND q.requested_at > now() - interval '180 days'
 $$;
 
--- ── 8 · Existing bodies, each by its own exact text ───────────────
+-- ── 9 · Existing bodies, each by its own exact text ───────────────
 DO $edits$
 DECLARE e record; v_src text; v_acl text; v_def boolean;
 BEGIN
@@ -857,8 +1191,9 @@ $b$),
      $b$   WHERE i.school_id = p_school AND i.purpose = 'families' AND app_user_id()$b$),
     ('pupil_claim_send(uuid,text,text,date)', 'b562ebde580002fc7efb345117ef5d85',
      $a$  IF request_cooldown_open(v_me) THEN$a$,
-     $b$  -- db/252: and seven days after a family said "Not him".
-  IF request_cooldown_open(v_me) OR pupil_claim_waits(v_me, 'not_him') THEN$b$),
+     $b$  -- db/252: answered already, before anything else is; and for seven days after a family said "Not him", in the same words.
+  IF pupil_claim_waits(v_me, 'not_him') OR EXISTS (SELECT 1 FROM pupil_claim x WHERE x.user_id = v_me AND x.state = 'declined') THEN RETURN QUERY SELECT false, 'already_answered'::text; RETURN; END IF;
+  IF request_cooldown_open(v_me) THEN$b$),
     ('pupil_claim_send(uuid,text,text,date)', NULL,
      $a$  SELECT * INTO c FROM pupil_claim x WHERE x.user_id = v_me FOR UPDATE;
 $a$,
@@ -894,8 +1229,8 @@ $b$),
      $a$  IF NOT FOUND THEN RETURN false; END IF;
 $a$,
      $b$  IF NOT FOUND THEN RETURN false; END IF;
-  -- db/252: a yes to one request stands while that request does.
-  IF y.request IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pupil_claim q WHERE q.request = y.request AND q.state <> 'declined') THEN RETURN false; END IF;
+  -- db/252: a yes to one request, or to one account added by hand, stands while that does.
+  IF y.request IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pupil_claim q WHERE q.request = y.request AND q.state <> 'declined') AND NOT coalesce(pupil_added_his(y.request), false) THEN RETURN false; END IF;
 $b$),
     ('pupil_signin_office_set(uuid,boolean,text,date)', 'b0317a0a87695c3f56e58b035f88ec6c',
      $a$y.form_signed_on IS NOT DISTINCT FROM p_signed_on
@@ -903,13 +1238,16 @@ $b$),
       INSERT INTO pupil_signin_consent (player_id, answer, how, given_by, given_by_name, school_id, form_on_file, form_signed_by, form_signed_on)
       VALUES (p_player, 'yes', 'office', v_me, (SELECT left(u.name, 200) FROM app_user u WHERE u.id = v_me), v_school, true, v_by, p_signed_on)$a$,
      $b$y.form_signed_on IS NOT DISTINCT FROM p_signed_on
-                      AND y.request IS NOT DISTINCT FROM (SELECT q.request FROM pupil_claim q WHERE q.player_id = p_player AND q.state = 'recognised')
+                      AND y.request IS NOT DISTINCT FROM pupil_form_for(p_player)
                       AND pupil_signin_yes_stands(y.id)) THEN
-      -- db/252: with an account recognised as him, the form is recorded for that request.
+      -- db/252: with an account recognised as him, or added for him by hand, the form is recorded for that one.
       INSERT INTO pupil_signin_consent (player_id, answer, how, given_by, given_by_name, school_id, form_on_file, form_signed_by, form_signed_on, request)
       VALUES (p_player, 'yes', 'office', v_me, (SELECT left(u.name, 200) FROM app_user u WHERE u.id = v_me), v_school, true, v_by, p_signed_on,
-              (SELECT q.request FROM pupil_claim q WHERE q.player_id = p_player AND q.state = 'recognised'))$b$),
+              pupil_form_for(p_player))$b$),
     ('pupil_signin_after_yes(uuid,text)', '537028e3b7bfe15a1bae63be73c2edfc',
+     $a$v_decider uuid;$a$,
+     $b$v_decider uuid; w pupil_added%ROWTYPE; v_waits text;$b$),
+    ('pupil_signin_after_yes(uuid,text)', NULL,
      $a$    RETURN NULL;
   END IF;
   UPDATE assignment_subject g
@@ -923,7 +1261,18 @@ $a$,
     PERFORM pg_advisory_xact_lock(hashtextextended('pupil_claim:' || c.user_id::text, 163));
     IF pupil_claim_back(c.id) THEN RETURN 'recogniser_lapsed'; END IF;
     IF NOT pupil_claim_her_yes(c.id, NULL) THEN RETURN 'his_words'; END IF;
-    IF pupil_claim_rival(c.id, p_player) THEN RETURN 'two_ask'; END IF;
+    IF pupil_claim_two_ask(c.id, p_player) THEN RETURN 'two_ask'; END IF;
+    IF pupil_second_needed(c.request) THEN RETURN 'second_person'; END IF;
+  END IF;
+  -- One the school added by hand opens on a yes to it, given after it (pupil_added_waits()).
+  SELECT * INTO w FROM pupil_added x WHERE x.player_id = p_player AND x.settled_at IS NULL AND pupil_added_his(x.id) ORDER BY x.added_at DESC, x.id LIMIT 1;
+  IF FOUND THEN
+    v_waits := pupil_added_waits(w.id);
+    IF v_waits = 'office' AND coalesce(pupil_claim_office(w.school_id), false) AND NOT player_born_own_child(p_player) THEN v_waits := NULL;
+    ELSIF v_waits IS NOT NULL THEN RETURN CASE v_waits WHEN 'second' THEN 'second_person' ELSE 'added_' || v_waits END; END IF;
+    UPDATE pupil_added SET settled_at = now(), settled_how = CASE WHEN adult_by(p_player, sa_today()) THEN 'office'
+        WHEN EXISTS (SELECT 1 FROM pupil_signin_consent y WHERE y.request = w.id AND y.answer = 'yes' AND y.how = 'guardian' AND pupil_signin_yes_stands(y.id)) THEN 'parent' ELSE 'second' END
+     WHERE id = w.id;
   END IF;
   UPDATE assignment_subject g
 $b$),
@@ -944,14 +1293,14 @@ $b$),
     ('pupil_claims(uuid)', '5804cbb765d8bc28ae6405b5926c57be',
      $a$                   AND pupil_signin_in_force(c.player_id) THEN 'yes_waits'
 $a$,
-     $b$                   AND pupil_claim_yes_counts(c.id) THEN CASE WHEN pupil_claim_rival(c.id, c.player_id) THEN 'two_ask' ELSE 'yes_waits' END
+     $b$                   AND pupil_claim_yes_counts(c.id) THEN CASE WHEN pupil_claim_two_ask(c.id, c.player_id) THEN 'two_ask' WHEN pupil_second_needed(c.request) THEN 'second_person' ELSE 'yes_waits' END
               -- db/252: the school's yes no longer stands, or his parent used her three tries at his two words.
               WHEN c.state = 'recognised' AND NOT pupil_claim_school_said(c.id) THEN 'with_office'
               WHEN c.state = 'recognised' AND NOT pupil_claim_held(c.user_id) AND pupil_claim_words_out(c.id) THEN 'words_out'
 $b$),
     ('pupil_accounts_waiting(uuid)', 'd2f8da79f0b609b72cd6e81bef1d176d',
      $a$       AND pupil_signin_in_force(c.player_id)) END$a$,
-     $b$       AND pupil_claim_yes_counts(c.id)) END$b$),
+     $b$       AND pupil_claim_yes_counts(c.id) AND NOT pupil_second_needed(c.request)) END$b$),
     ('pupil_claim_answer_told()', '6f651c456699c7ef03eead0fcdd33ce4',
      $a$pupil_signin_in_force(NEW.player_id)$a$,
      $b$pupil_claim_her_yes(NEW.id, NULL)$b$),
@@ -976,9 +1325,9 @@ $b$),
      $a$ELSE 'enquiry' END, 'verified', p_decider, now(), 'pending', p_decider,$a$,
      $b$ELSE 'enquiry' END,
             -- db/252: one who works at the school waits for a second person.
-            CASE WHEN r.role = 'guardian' AND guardian_needs_second(r.person_id, v_player) THEN 'pending' ELSE 'verified' END,
-            CASE WHEN NOT (r.role = 'guardian' AND guardian_needs_second(r.person_id, v_player)) THEN p_decider END,
-            CASE WHEN NOT (r.role = 'guardian' AND guardian_needs_second(r.person_id, v_player)) THEN now() END, 'pending', p_decider,$b$),
+            CASE WHEN r.role = 'guardian' AND guardian_needs_second(r.person_id, v_player, coalesce(app_user_id(), p_decider), sa_today(), NULL) THEN 'pending' ELSE 'verified' END,
+            CASE WHEN NOT (r.role = 'guardian' AND guardian_needs_second(r.person_id, v_player, coalesce(app_user_id(), p_decider), sa_today(), NULL)) THEN p_decider END,
+            CASE WHEN NOT (r.role = 'guardian' AND guardian_needs_second(r.person_id, v_player, coalesce(app_user_id(), p_decider), sa_today(), NULL)) THEN now() END, 'pending', p_decider,$b$),
     ('enrol_person(text,text,text,uuid,text,uuid,text)', '4237296011d96db67445de3e7c7fa09a',
      $a$  RETURN QUERY SELECT true, NULL::text, v_user, v_asg;$a$,
      $b$  RETURN QUERY SELECT true, CASE WHEN guardian_link_waits(v_asg) THEN 'second_person' END, v_user, v_asg;   -- db/252$b$),
@@ -986,11 +1335,16 @@ $b$),
      $a$  UPDATE assignment_subject g
      SET verification_state = 'verified',$a$,
      $b$  -- db/252: one who works at the school is confirmed by the safeguarding officer, or the principal where there is none.
-  IF guardian_needs_second(p_guardian, p_player) AND NOT EXISTS (SELECT 1 FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id AND a.person_id = p_guardian AND a.role = 'guardian'
-        CROSS JOIN LATERAL guardian_link_seconds(g.id) q WHERE g.player_id = p_player AND g.verification_state = 'pending' AND q.person_id = app_user_id() AND q.role IN ('dso', 'principal')) THEN
+  -- One he is suspended from is with the officer who suspended him.
+  IF safeguarding_stops(p_guardian, v_school, NULL) OR EXISTS (SELECT 1 FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id AND a.person_id = p_guardian AND a.role = 'guardian'
+        WHERE g.player_id = p_player AND g.verification_state = 'pending' AND guardian_link_needs_second(g.id)
+          AND NOT EXISTS (SELECT 1 FROM guardian_link_seconds(g.id) q WHERE q.person_id = app_user_id() AND q.role IN ('dso', 'principal'))) THEN
     RETURN QUERY SELECT false, 'second_person_needed'; RETURN;
   END IF;
 
+  INSERT INTO guardian_link_word (link_id, school_id, person_id, what)
+  SELECT g.id, v_school, app_user_id(), 'second' FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id AND a.person_id = p_guardian AND a.role = 'guardian'
+   WHERE g.player_id = p_player AND g.verification_state = 'pending' AND guardian_link_needs_second(g.id);
   UPDATE assignment_subject g
      SET verification_state = 'verified',$b$),
     ('team_invite_confirm(uuid,uuid)', '1c0ac31bf79ca525f4ac9eae7acb9580',
@@ -1002,6 +1356,26 @@ $a$,
      $b$  -- db/252: she works at the school: the safeguarding officer is asked, and nobody is told that she is linked.
   IF guardian_link_waits(v_asg) THEN RETURN QUERY SELECT true, 'second_person'::text, v_asg; RETURN; END IF;
   SELECT u.name INTO v_who FROM app_user u WHERE u.id = r.person_id;
+$b$),
+    ('pupil_signin_stamp(uuid)', '4a118e38f5480404b3f46d55c44d98cf',
+     $a$CASE WHEN pupil_signin_in_force(p_player) THEN$a$,
+     $b$CASE WHEN pupil_signin_in_force(p_player)
+                -- db/252: eighteen, or recognised through his own request. An account added by hand waits for a yes to it.
+                AND (adult_by(p_player, sa_today()) OR EXISTS (SELECT 1 FROM pupil_claim c WHERE c.player_id = p_player AND c.state = 'recognised')) THEN$b$),
+    ('pupil_signin_open(uuid)', '590a130087e0c0ec9ddbc2f8b7831e8a',
+     $a$  IF v_any THEN RETURN true; END IF;$a$,
+     $b$  -- db/252: added by hand, and nobody has said yes to it yet.
+  IF v_any THEN RETURN NOT EXISTS (SELECT 1 FROM pupil_added w WHERE w.user_id = p_account AND w.settled_at IS NULL); END IF;$b$),
+    ('role_request_answer_told()', 'f012e4b6235185d335b293594aabd782',
+     $a$WHERE c.user_id = NEW.person_id)$a$,
+     $b$WHERE c.user_id = NEW.person_id AND c.state IN ('with_office', 'recognised', 'open'))$b$),
+    ('safeguarding_stop_refuses()', 'b5069f001a4ff4fa5d703aa88e24e7ae',
+     $a$    SELECT a.person_id, a.school_id INTO v_person, v_school FROM role_assignment a WHERE a.id = NEW.assignment_id;
+$a$,
+     $b$    -- db/252: his own child's link, paused, or let stand by the officer who suspended him: her word is written first.
+    IF TG_OP = 'UPDATE' AND (NEW.assignment_id, NEW.player_id) IS NOT DISTINCT FROM (OLD.assignment_id, OLD.player_id)
+       AND (NEW.verification_state = 'pending' OR EXISTS (SELECT 1 FROM guardian_link_word w WHERE w.link_id = NEW.id AND w.person_id = app_user_id() AND w.what = 'stand' AND w.at >= now())) THEN RETURN NEW; END IF;
+    SELECT a.person_id, a.school_id INTO v_person, v_school FROM role_assignment a WHERE a.id = NEW.assignment_id;
 $b$),
     ('school_answered_notice()', 'abf9e3e61e2f5ae743a279c3d59fd0c4',
      $a$  PERFORM school_answered_notice_write($a$,
@@ -1019,14 +1393,14 @@ $b$),
      $b$pupil_claim_office_next(c.id))$b$),
     ('ask_open(timestamptz,uuid)', '96b5beecf4e14b208f701bad50a4a65e',
      $a$UNION ALL SELECT * FROM ask_side_coach() WHERE p_me IS NULL$a$,
-     $b$UNION ALL SELECT * FROM ask_signin_him() WHERE p_me IS NULL UNION ALL SELECT * FROM ask_add_school() WHERE p_me IS NULL UNION ALL SELECT * FROM ask_link_second(p_me)
+     $b$UNION ALL SELECT * FROM ask_signin_him() WHERE p_me IS NULL UNION ALL SELECT * FROM ask_add_school() WHERE p_me IS NULL UNION ALL SELECT * FROM ask_link_second(p_me) UNION ALL SELECT * FROM ask_page_second(p_me)
           UNION ALL SELECT * FROM ask_side_coach() WHERE p_me IS NULL$b$),
     ('ask_stage(text,timestamptz,date,timestamptz)', '5924153b2c1786cd8298dc0e135f6edf',
      $a$    WHEN p_kind = 'waiting' THEN greatest(0, d)
 $a$,
      $b$    WHEN p_kind IN ('waiting', 'add_school') THEN greatest(0, d)
     WHEN p_kind = 'signin_him' THEN 1 + greatest(0, d) / 7
-    WHEN p_kind = 'link_second' THEN 1 + greatest(0, d) / 3
+    WHEN p_kind IN ('link_second', 'page_second') THEN 1 + greatest(0, d) / 3
 $b$),
     ('asks_told_at(timestamptz,boolean)', '6e90723b43b71e0986f6bec87d32feed',
      $a$s.name AS school,$a$,
@@ -1042,10 +1416,13 @@ $b$),
      $b$a.school_id IS NOT DISTINCT FROM r.school_id LOOP$b$),
     ('ask_words(text,text,integer,date,timestamptz,text)', '6601373e2ec07ad9a8dea19001f4fbaa',
      $a$    ('born', 'A date of birth is waiting$a$,
-     $b$    ('signin_him', 'Is this your child signing in?', CASE WHEN one THEN 'Somebody has' ELSE p_n || ' accounts have' END || ' signed in at ' || p_school || ' using your child''s name. Open Family and say whether it is him: you will need the two words on his phone. Nothing opens until you and the school have both said yes.'),
+     $b$    ('signin_him', 'Is this your child signing in?', CASE WHEN one THEN 'An account is' ELSE p_n || ' accounts are' END || ' waiting at ' || p_school || ' in your child''s name. Open Family and say whether it is him. If it asks for two words, they are on his own phone. Nothing opens until you and the school have both said yes.'),
     ('link_second', CASE WHEN one THEN 'A parent link is waiting for you' ELSE 'Parent links are waiting for you' END,
       CASE WHEN one THEN 'Somebody who works at ' ELSE p_n || ' people who work at ' END || p_school || CASE WHEN one THEN ' was put down' ELSE ' were put down' END || ' as a parent, and SCRBRD waits for a second person. '
         || CASE WHEN p_why = 'superadmin' THEN 'Nobody there can confirm it: name a safeguarding officer or a principal on People.' ELSE 'Open Today and say yes or no.' END),
+    ('page_second', CASE WHEN one THEN 'A pupil''s own page is waiting for you' ELSE 'Pupils'' own pages are waiting for you' END,
+      CASE WHEN one THEN 'One page' ELSE p_n || ' pages' END || ' at ' || p_school || CASE WHEN one THEN ' waits' ELSE ' wait' END || ' for a second person: one person did both halves of it. '
+        || CASE WHEN p_why = 'superadmin' THEN 'Nobody else there can confirm it: name a principal, a safeguarding officer or a second person for the office on People.' ELSE 'Open Today and say yes or no.' END),
     ('add_school', CASE WHEN one THEN 'A school is waiting to be added' ELSE 'Schools are waiting to be added' END, CASE WHEN one THEN 'One person has' ELSE p_n || ' people have' END || ' asked for a school to be added to SCRBRD, and nobody has answered. Decide on Requests.'),
     ('born', 'A date of birth is waiting$b$)) v(fn, was, a, b) LOOP
     SELECT p.prosrc, p.proacl::text, p.prosecdef INTO v_src, v_acl, v_def FROM pg_proc p WHERE p.oid = e.fn::regprocedure;
@@ -1060,26 +1437,37 @@ $b$),
   END LOOP;
 END $edits$;
 
--- ── 9 · Who may call what ──────────────────────────────────────────
+-- What was added by hand before this and is still shut waits in the same way: his parents are asked of that account.
+INSERT INTO pupil_added (user_id, player_id, school_id, added_by)
+SELECT DISTINCT ON (a.person_id, g.player_id) a.person_id, g.player_id, a.school_id, coalesce(g.created_by, a.created_by)
+  FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id AND a.active JOIN app_user u ON u.id = a.person_id AND u.active
+ WHERE g.relationship = 'self' AND g.verification_state = 'verified' AND g.consent_state = 'pending' AND (g.valid_until IS NULL OR g.valid_until > sa_today()) AND NOT adult_by(g.player_id, sa_today())
+   AND NOT pupil_signin_in_force(g.player_id) AND NOT EXISTS (SELECT 1 FROM pupil_added w WHERE w.user_id = a.person_id AND w.player_id = g.player_id)
+   AND NOT EXISTS (SELECT 1 FROM pupil_claim c WHERE c.user_id = a.person_id AND c.state IN ('with_office', 'recognised'))
+ ORDER BY a.person_id, g.player_id, g.created_at DESC
+ON CONFLICT (user_id, player_id) WHERE settled_at IS NULL DO NOTHING;
+
+-- ── 10 · Who may call what ──────────────────────────────────────────
 DO $grants$
 DECLARE
   f text; r text; p record;
   app constant text[] := ARRAY['team_poster_make(uuid,text,date)', 'team_posters(uuid)', 'team_poster_day(text)', 'my_pupil_words()', 'pupil_signins_mine()', 'pupil_signins_opened()',
     'pupil_claim_family_yes(uuid,text)', 'pupil_claim_family_not_him(uuid)', 'pupil_claims_for_coach(uuid)', 'pupil_claim_coach_confirm(uuid,uuid,text)', 'pupil_claim_recognise(uuid,uuid,text,boolean)',
-    'pupil_claim_new_words(uuid)', 'guardian_links_second()', 'guardian_link_second_say(uuid,boolean)'];
+    'pupil_claim_new_words(uuid)', 'guardian_links_second()', 'guardian_link_second_say(uuid,boolean)', 'guardian_link_officer_say(uuid,boolean)', 'stop_links(uuid)', 'pages_second()', 'page_second_say(uuid,boolean)', 'pupil_account_waits(uuid)'];
   own constant text[] := ARRAY['team_invite_answers(uuid)', 'name_as_typed(text)', 'pupil_claim_one_record(uuid,text,date)', 'pupil_claim_forgets_match()', 'pupil_year(text)', 'pupil_words()',
     'pupil_words_same(text,text)', 'pupil_claim_whole()', 'pupil_claim_tries(uuid,text,uuid)', 'pupil_claim_went(uuid,text,text)', 'pupil_claim_addresses(uuid)', 'pupil_claim_waits(uuid,text)',
-    'pupil_claim_wait_put(uuid,text)', 'pupil_claim_her_yes(uuid,uuid)', 'pupil_claim_school_said(uuid)', 'pupil_claim_back(uuid)', 'pupil_claim_coach_gone()', 'pupil_claim_rival(uuid,uuid)',
+    'pupil_claim_wait_put(uuid,text)', 'pupil_claim_her_yes(uuid,uuid)', 'pupil_claim_school_said(uuid)', 'pupil_claim_back(uuid)', 'pupil_claim_coach_gone()', 'pupil_claim_rival(uuid,uuid,boolean)', 'pupil_claim_two_ask(uuid,uuid)', 'pupil_form_for(uuid)', 'pupil_added_by_hand()', 'pupil_added_his(uuid)', 'pupil_parent_here(uuid,uuid)', 'pupil_seconds_wait(uuid)', 'pupil_second_needed(uuid)',
+    'pupil_added_waits(uuid)', 'pupil_added_asked(uuid)', 'pupil_added_family_yes(uuid)', 'pupil_account_taken_back(uuid,uuid,uuid)', 'guardian_link_needs_second(uuid)', 'guardian_link_waits_again()', 'ask_page_second(uuid)',
     'pupil_claim_yes_counts(uuid)', 'pupil_claim_school_next(uuid)', 'pupil_claim_words_out(uuid)', 'pupil_claim_office_next(uuid)', 'pupil_claims_settle(uuid)', 'pupil_office_first(uuid)',
-    'pupil_signins_asked(uuid)', 'pupil_page_opened_told()', 'pupil_pages_opened(uuid)', 'pupil_claim_address(uuid)', 'guardian_needs_second(uuid,uuid)', 'guardian_link_seconds(uuid)', 'guardian_link_waits(uuid)',
+    'pupil_signins_asked(uuid)', 'pupil_page_opened_told()', 'pupil_pages_opened(uuid)', 'pupil_claim_address(uuid)', 'guardian_needs_second(uuid,uuid,uuid,date,uuid)', 'guardian_link_seconds(uuid)', 'guardian_link_waits(uuid)',
     'guardian_links_by_hand(uuid,uuid)', 'ask_signin_him()', 'ask_link_second(uuid)', 'ask_add_school()'];
 BEGIN
   FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
     CONTINUE WHEN r <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
     FOREACH f IN ARRAY app || own LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %s', f, r); END LOOP;
-    FOREACH f IN ARRAY ARRAY['pupil_claim_go', 'pupil_claim_wait'] LOOP EXECUTE format('REVOKE ALL ON TABLE %I FROM %s', f, r); END LOOP;
+    FOREACH f IN ARRAY ARRAY['pupil_claim_go', 'pupil_claim_wait', 'pupil_added', 'pupil_second_said', 'guardian_link_word'] LOOP EXECUTE format('REVOKE ALL ON TABLE %I FROM %s', f, r); END LOOP;
   END LOOP;
-  FOREACH f IN ARRAY ARRAY['pupil_claim_go', 'pupil_claim_wait'] LOOP EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', f); END LOOP;
+  FOREACH f IN ARRAY ARRAY['pupil_claim_go', 'pupil_claim_wait', 'pupil_added', 'pupil_second_said', 'guardian_link_word'] LOOP EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', f); END LOOP;
   FOREACH f IN ARRAY app LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO scrbrd_app', f); END LOOP;
   FOREACH f IN ARRAY app || own LOOP
     SELECT * INTO p FROM pg_proc x WHERE x.oid = f::regprocedure;

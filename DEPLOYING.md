@@ -6404,7 +6404,7 @@ asking for a school to be added is asked about daily, of the owner.
   one of the list, or is left off.
 - **Safe to paste twice.** It stops, changing nothing, if a body it edits is not the one it was written against.
 - **Adds two closed tables** (`pupil_claim_go`, `pupil_claim_wait`: no policy, no privilege) **and changes no capability, role
-  or policy.** Its proof is db/99 §231.
+  or policy.** Its proof is db/99 §235.
 <!-- ── end db/252 ── -->
 
 ### 5 · Cloud Run, the first time
