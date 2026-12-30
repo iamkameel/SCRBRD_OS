@@ -56558,7 +56558,7 @@ $v49$;
     -- players:begin
     select pm.id, pm.school_id, s.name as school_name, pm.full_name, pm.team_code, pm.squad_no, pm.playing_role,
                   pm.batting_style, pm.bowling_arm, pm.bowling_style, pm.fitness,
-                  pm.born, pm.hometown, pm.height, pm.weight,
+                  pm.born, ag.age_group, pm.hometown, pm.height, pm.weight,
                   pm.address, pm.guardian,
                   case when n.kind is null then pm.id_number when n.shown is not null then n.shown || '0000000' end as id_number,
                   coalesce(n.kind, case when pm.id_number is not null then 'sa_id' end) as id_kind,
@@ -56567,17 +56567,18 @@ $v49$;
              from player_masked pm
              join school s on s.id = pm.school_id
              left join identity_number_lines() n on n.player_id = pm.id
+             left join player_age_groups() ag on ag.player_id = pm.id
             order by pm.full_name
     -- players:end
     LOOP
       IF r.id = ANY (MATES) THEN
         n := n + 1;
         IF r.fitness IS NOT NULL OR r.born IS NOT NULL OR r.hometown IS NOT NULL OR r.height IS NOT NULL OR r.weight IS NOT NULL
-           OR r.address IS NOT NULL OR r.guardian IS NOT NULL OR r.id_number IS NOT NULL THEN
+           OR r.address IS NOT NULL OR r.guardian IS NOT NULL OR r.id_number IS NOT NULL OR r.age_group IS NOT NULL THEN
           got := concat_ws(', ', got, r.full_name);
         END IF;
       ELSIF r.id = B1 THEN
-        own := r.fitness IS NOT NULL AND r.born IS NOT NULL AND r.hometown IS NOT NULL AND r.height IS NOT NULL
+        own := r.fitness IS NOT NULL AND r.born IS NOT NULL AND r.age_group IS NOT NULL AND r.hometown IS NOT NULL AND r.height IS NOT NULL
                AND r.weight IS NOT NULL AND r.address IS NOT NULL AND r.guardian IS NOT NULL AND r.id_number IS NULL;
       END IF;
     END LOOP;
