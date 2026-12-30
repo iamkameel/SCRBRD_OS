@@ -520,7 +520,8 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
 
   return (
     <div className="os-page">
-      <SectionHeader title="Profiles" sub="Players · Coaches · Officials · Staff · Schools — their journeys, records and honours" color={D.violet}/>
+      {/* On a phone a boy's own page opens on his name; the list keeps the heading. */}
+      {!(narrow&&cat==="players"&&selPlayer)&&<SectionHeader title="Profiles" sub="Players · Coaches · Officials · Staff · Schools — their journeys, records and honours" color={D.violet}/>}
       {/* Slice 24c: on a phone, his page (or the can't-see screen) is the whole screen; the list waits behind
           "All players". At a desk the list stays beside it. */}
       {narrow&&cat==="players"&&(selPlayer||addressRefused)&&(
@@ -566,7 +567,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                             </div>
                             <div style={{minWidth:0}}>
                               <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:selId===p.id?600:400,color:D.textPrimary,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{p.name}</div>
-                              <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{p.role}{p.cap?` · ${p.cap.toUpperCase()}`:""}</div>
+                              <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{roleWord(p.role) ?? p.role}{p.cap?` · ${p.cap.toUpperCase()}`:""}</div>
                             </div>
                           </div>
                         </button>
