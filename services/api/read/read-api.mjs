@@ -2169,6 +2169,8 @@ export const READ_QUERIES = {
                   v.capacity, v.kind,
                   now_drives.id as driver_id,
                   coalesce(du.name, case when now_drives.id is not null then trip_driver_name(t.id) end) as driver_name,
+                  -- His number, to whoever runs transport, while the bus is on the road (db/251).
+                  trip_driver_phone(t.id) as driver_phone,
                   t.depart_at, t.return_at, t.pickup, t.seats_taken, t.notes,
                   t.departed_at, t.arrived_at, t.cancelled_at,
                   t.arranged_at,

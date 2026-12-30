@@ -511,6 +511,8 @@ function asTrip(r) {
            vehicleId: r.vehicle_id, reg: r.registration,
            vehicleDescription: r.vehicle_description, capacity: r.capacity, kind: r.kind,
            driverId: r.driver_id, driverName: r.driver_name,
+           // Sent to whoever runs transport while the bus is on the road; null to every other reader.
+           driverPhone: r.driver_phone ?? null,
            departAt: r.depart_at, returnAt: r.return_at,
            pickup: r.pickup, seatsTaken: r.seats_taken, notes: r.notes,
            departedAt: r.departed_at, arrivedAt: r.arrived_at,

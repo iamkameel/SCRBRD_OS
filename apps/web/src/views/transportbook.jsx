@@ -331,6 +331,40 @@ export function ChangeTrip({ trip, vehicles, onChanged }) {
   );
 }
 
+/** The bus is in, said by whoever runs transport: its driver marks it on his own phone, and can't always. Asked once. */
+export function BusIsIn({ trip, onChanged }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState(null);
+  const save = async () => {
+    if (busy) return;
+    setBusy(true); setOutcome(null);
+    try {
+      await api(`/api/trips/${trip.id}/mark`, { method: "POST", body: { event: "arrived" } });
+      setOutcome({ kind: "ok", text: "Marked. The bus is in." });
+      onChanged();
+    } catch (e) { setOutcome(transportWords(e)); }
+    finally { setBusy(false); setAsking(false); }
+  };
+  if (trip.state !== "under_way") return said(outcome, "in");
+  return (
+    <div data-testid={`trip-in-${trip.id}`} style={{ marginTop: "10px" }}>
+      {!asking
+        ? <DBtn quiet onClick={() => { setAsking(true); setOutcome(null); }} testid="trip-in-open">Mark the bus as in</DBtn>
+        : (
+          <div role="group" aria-label="Is the bus in?" data-testid="trip-in-confirm">
+            <p style={{ ...dNote(), color: D.textPrimary }}>Has the bus arrived, with everybody off it? Once it is marked, this can't be taken back.</p>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              <DBtn onClick={save} disabled={busy} testid="trip-in-yes">{busy ? "Saving…" : "Yes, it is in"}</DBtn>
+              <DBtn quiet onClick={() => setAsking(false)} disabled={busy} testid="trip-in-back">Back</DBtn>
+            </div>
+          </div>
+        )}
+      {said(outcome, "in")}
+    </div>
+  );
+}
+
 /** A booked bus called off, or put back on, until it has left. Asked once: who is told is said first. */
 export function CallOffTrip({ trip, onChanged }) {
   const off = trip.state !== "cancelled";

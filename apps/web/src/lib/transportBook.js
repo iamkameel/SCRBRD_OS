@@ -311,6 +311,7 @@ export function transportWords(e) {
     off_invalid: "Say whether the bus is off or on. Nothing was changed.",
     not_departed: "The bus hasn't left yet, so its times are changed on the booking. Nothing was changed.",
     already_back: "That trip is over, so its return time stays as it is. Nothing was changed.",
+    already_arrived: "This bus is already marked as in. Nothing was changed.",
     not_this_driver: "Only that bus's driver, or whoever books it, may do this. Nothing was changed.",
     return_has_passed: "That time has passed. Give a time still to come. Nothing was changed.",
     return_before_leaving: "The return time is before the departure. Nothing was changed.",

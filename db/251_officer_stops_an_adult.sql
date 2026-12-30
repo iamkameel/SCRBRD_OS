@@ -175,6 +175,24 @@ CREATE OR REPLACE FUNCTION trip_driver_now(p_trip uuid) RETURNS uuid AS $$
          AND app_can('transport.manage', t.school_id, match_team(t.match_id), NULL, t.match_id)))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+/**
+ * The number the school holds for a trip's driver: the one on its staff list or its list of umpires and scorers under
+ * his account's address, or on its staff list as a driver of his name, where there is one of that name.
+ */
+CREATE OR REPLACE FUNCTION trip_driver_number(p_trip uuid) RETURNS text AS $$
+  SELECT n.phone FROM trip t JOIN app_user u ON u.id = t.driver_id CROSS JOIN LATERAL (
+      SELECT btrim(f.phone) AS phone, 1 AS way FROM staff f WHERE f.school_id = t.school_id AND lower(btrim(f.email)) = lower(u.email)
+      UNION ALL SELECT btrim(o.phone), 2 FROM school_official o WHERE o.school_id = t.school_id AND o.person_id = u.id AND o.retired_at IS NULL
+      UNION ALL SELECT min(btrim(f.phone)), 3 FROM staff f WHERE f.school_id = t.school_id AND f.duty = 'driver' AND lower(btrim(f.name)) = lower(btrim(u.name)) HAVING count(*) = 1) n
+   WHERE t.id = p_trip AND n.phone <> '' ORDER BY n.way, n.phone LIMIT 1
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** The same, to whoever runs transport, while his bus is on the road: every bus, so that a number says nothing of who drives it. */
+CREATE OR REPLACE FUNCTION trip_driver_phone(p_trip uuid) RETURNS text AS $$
+  SELECT trip_driver_number(t.id) FROM trip t WHERE t.id = p_trip AND t.departed_at IS NOT NULL AND t.arrived_at IS NULL AND t.cancelled_at IS NULL
+     AND app_user_id() IS NOT NULL AND t.driver_id IS DISTINCT FROM app_user_id() AND NOT app_pad_scoped()
+     AND app_can('transport.manage', t.school_id, match_team(t.match_id), NULL, t.match_id)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 /** Who is above a school in this: the province's officers and CSA's, live. */
 CREATE OR REPLACE FUNCTION stop_officers_above(p_school uuid) RETURNS uuid[] AS $$
   SELECT coalesce(array_agg(DISTINCT a.person_id), '{}') FROM role_assignment a JOIN app_user u ON u.id = a.person_id AND u.active
@@ -390,6 +408,9 @@ BEGIN
   IF safeguarding_stops(p_person, p_school, NULL) THEN RETURN ''work_stopped''; END IF;'),
     ('first_aider_barred(uuid,uuid)', 'SELECT person_is_pupil(p_person)', 'SELECT stopped_at_match(p_person, p_match)
       OR person_is_pupil(p_person)'),
+    -- Whoever looks each few minutes for a first-aider who no longer stands names him; of this, nobody.
+    ('first_aid_watch_for(uuid,uuid)', 'WHEN l.for_day <> sa_date(m.starts_at) THEN', 'WHEN stopped_at_match(l.person_id, l.match_id) THEN ''A first-aider is no longer down.''
+      WHEN l.for_day <> sa_date(m.starts_at) THEN'),
     -- A link to a child, a side or a school is not made for him without a person looking.
     ('team_invite_confirm(uuid,uuid)', 'OR person_is_pupil(r.person_id)', 'OR safeguarding_stops(r.person_id, r.school_id, NULL) OR person_is_pupil(r.person_id)'),
     ('school_request_accept(uuid,uuid,text,text,boolean,text,text,text,uuid[],uuid)', 'OR EXISTS (SELECT 1 FROM duty_suspension x', 'OR safeguarding_stops(a.person_id, a.school_id, a.role) OR EXISTS (SELECT 1 FROM duty_suspension x'),
@@ -483,19 +504,20 @@ BEGIN
         || ' Name somebody on Officials.', 'high');
   END LOOP;
 
-  FOR r IN SELECT m.id, m.team_code, t.departed_at IS NOT NULL AS gone FROM trip t JOIN match m ON m.id = t.match_id
+  FOR r IN SELECT m.id, m.team_code, t.departed_at IS NOT NULL AS gone, trip_driver_number(t.id) IS NOT NULL AS numbered FROM trip t JOIN match m ON m.id = t.match_id
             WHERE t.driver_id = p_person AND t.school_id = p_school AND t.cancelled_at IS NULL AND t.arrived_at IS NULL
               AND m.status IN ('scheduled', 'live') AND sa_date(coalesce(t.depart_at, m.starts_at)) BETWEEN sa_today() - 1 AND sa_today() + 14
             ORDER BY m.starts_at, m.id LOOP
     v_to := ARRAY(SELECT f.person_id FROM ask_first(p_school, ARRAY['transportcoordinator', 'sportsadmin', 'schooladmin'], NULL) f);
     IF r.gone THEN v_to := v_to || first_aid_staff(p_school, r.team_code, r.id, ARRAY['coach', 'teammanager']); END IF;
     PERFORM first_aid_send(v_to, p_school, r.id, NULL, 'A driver is needed',
-      first_aid_match_words(r.id, p_school) || CASE WHEN r.gone THEN ': the bus has left and needs another driver. Transport has the number: phone the bus now, and mark it arrived when it is in.'
+      first_aid_match_words(r.id, p_school) || CASE WHEN r.gone THEN ': the bus has left and needs another driver. ' || CASE WHEN r.numbered THEN 'Its driver''s number is on Transport: phone the bus now' ELSE 'SCRBRD holds no number for its driver: phone whoever is on the bus now' END || ', and mark it arrived when it is in.'
                                                     ELSE ': nobody is down to drive the bus now. Name a driver on Transport.' END, 'high');
   END LOOP;
 
-  -- db/239 has its own words for a first-aider gone.
-  FOR r IN SELECT l.id FROM match_first_aider l JOIN match m ON m.id = l.match_id WHERE l.person_id = p_person AND p_school IN (m.school_id, m.away_school_id) AND l.taken_off_at IS NULL AND l.for_day >= sa_today() - 5 ORDER BY l.for_day, l.id LOOP
+  -- db/239 has its own words for a first-aider gone. Marked as told, so that nobody is told again by the watch.
+  FOR r IN SELECT l.id FROM match_first_aider l JOIN match m ON m.id = l.match_id WHERE l.person_id = p_person AND p_school IN (m.school_id, m.away_school_id) AND l.taken_off_at IS NULL AND l.gone_told_at IS NULL AND l.for_day >= sa_today() - 5 ORDER BY l.for_day, l.id LOOP
+    UPDATE match_first_aider x SET gone_told_at = now() WHERE x.id = r.id;
     PERFORM first_aider_gone(r.id, 'A first-aider is no longer down.');
   END LOOP;
 
@@ -739,9 +761,9 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 DO $grants$
 DECLARE
   f text; r text; p record;
-  app constant text[] := ARRAY['i_am_stopped(uuid)', 'i_am_stopped_at(uuid)', 'duty_stands(uuid)', 'stop_told_is_mine(uuid)', 'safeguarding_stops_under()', 'assignment_stopped(uuid)', 'my_work_stops()', 'suspension_status(uuid,uuid)', 'trip_driver_now(uuid)',
+  app constant text[] := ARRAY['i_am_stopped(uuid)', 'i_am_stopped_at(uuid)', 'duty_stands(uuid)', 'stop_told_is_mine(uuid)', 'safeguarding_stops_under()', 'assignment_stopped(uuid)', 'my_work_stops()', 'suspension_status(uuid,uuid)', 'trip_driver_now(uuid)', 'trip_driver_phone(uuid)',
     'stop_notice_is_mine(uuid)', 'stop_shuts_notice(uuid,uuid,text,uuid)', 'safeguarding_suspend(uuid,uuid,uuid)', 'safeguarding_suspension_lift(uuid,text)', 'safeguarding_stop_card(uuid)', 'safeguarding_stops_open()'];
-  own constant text[] := ARRAY['safeguarding_stops(uuid,uuid,text)', 'stopped_at_match(uuid,uuid)', 'stop_said(uuid,text)', 'stop_waits(uuid,uuid)', 'stop_officers_above(uuid)', 'stop_owners()', 'stop_lifters(uuid)', 'stop_may_lift(uuid)', 'ask_stop_stands()',
+  own constant text[] := ARRAY['safeguarding_stops(uuid,uuid,text)', 'stopped_at_match(uuid,uuid)', 'stop_said(uuid,text)', 'stop_waits(uuid,uuid)', 'trip_driver_number(uuid)', 'stop_officers_above(uuid)', 'stop_owners()', 'stop_lifters(uuid)', 'stop_may_lift(uuid)', 'ask_stop_stands()',
     'stop_tell(uuid,text,text,boolean,uuid[])', 'school_has_keeper(uuid)', 'stop_setter_ended()', 'safeguarding_suspension_kept()', 'safeguarding_stop_refuses()', 'stopped_as(uuid,uuid,text[])', 'safeguarding_gaps_told(uuid,uuid)',
     'safeguarding_not_an_adult(uuid)', 'safeguarding_stop_person(uuid,uuid)'];
 BEGIN

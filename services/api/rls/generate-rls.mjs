@@ -168,18 +168,12 @@ const SUSPENSION = "\n       AND NOT EXISTS (SELECT 1 FROM duty_suspension s"
   + "\n                        WHERE s.assignment_id = a.id AND s.lifted_at IS NULL)";
 
 /*
- * NOT EMITTED HERE, AND THE NEXT GENERATED FILE MUST CARRY IT: the pad scope.
- *
- * db/50_pad_resume.sql (hand-written, SCRBRD-078 option B) recreates db/35's
- * three functions verbatim with one guard in front of each — app_can() true
- * under pad scope only for fixture.read and scoring.edit on the credential's
- * fixture, app_holds() and app_may_grant() false — so the functions RUNNING
- * today are db/50's, not the last file this generator wrote. None of db/01,
- * db/23 or db/35 changes. But the day a new decision-function file is
- * generated (a third liveness line, say), it replaces db/50's definitions,
- * and it must include those guards or the resume credential stops being
- * narrowed at the decision function. db/99 §28 (doors, holds) goes red if it
- * does not.
+ * NOT IN decisionFunction()'s OWN TEXT: what has been added by hand since
+ * db/35 (the pad scope, a pupil's sign-in, a child who has left, the terms,
+ * the second step, the safeguarding officer's stop). RUNNING_SINCE_35 below
+ * holds each of those lines, and decisionsNow() writes the three functions
+ * with all of them. A new file that re-creates a decision function writes
+ * decisionsNow(), never decisionFunction().
  */
 // db/16 pinned every SECURITY DEFINER function's search_path with ALTER
 // FUNCTION — and CREATE OR REPLACE discards that, so a re-emitted function
@@ -365,6 +359,109 @@ GRANT EXECUTE ON FUNCTION app_holds(text) TO PUBLIC;
 -- the exact hole ADR 0001 closed (a role the session asserts, evaluated
 -- without a scope). Scoring authority is app_can('scoring.edit', ...) against
 -- the assignments the database looks up, and there is no second way to ask.`;
+}
+
+/**
+ * What the three decision functions have gained by hand since db/35: which
+ * functions, the generated line each addition stands beside, and what stands
+ * there now. Every line is found exactly once, or decisionsNow() throws. db/99 §230 (whole) holds the running bodies to
+ * exactly this, and rls.test.mjs holds the two files to one another.
+ */
+const DECISIONS = ["app_can", "app_holds", "app_may_grant"];
+const PAUSED = "WHERE s.assignment_id = a.id AND s.lifted_at IS NULL)";
+const AGREED = "AND (a.role <> 'guardian' OR g.consent_state = 'granted' OR (g.consent_state = 'withdrawn' AND g.consent_at IS NOT NULL) OR g.relationship IN ('self', 'enquiry'))";
+const NOBODY = ANY.uuid;
+/** @type {{ by: string, in: string[], from: string, to: string }[]} */
+export const RUNNING_SINCE_35 = [
+  { by: "db/50", in: ["app_can"], from: "\n  SELECT EXISTS (\n",
+    to: `\n  SELECT coalesce(NOT app_pad_scoped()
+                  OR (p_capability IN ('fixture.read', 'scoring.edit') AND p_fixture = app_pad_match()), false)
+     AND EXISTS (\n` },
+  { by: "db/50", in: ["app_holds", "app_may_grant"], from: "\n  SELECT EXISTS (\n", to: "\n  SELECT NOT app_pad_scoped() AND EXISTS (\n" },
+  { by: "db/164", in: ["app_can", "app_holds"], from: "     WHERE a.person_id = app_user_id()\n",
+    to: `     WHERE a.person_id = app_user_id()
+       -- db/164: a pupil's own account counts only while his own sign-in is in force.
+       AND pupil_signin_open(a.person_id)\n` },
+  { by: "db/187, db/175", in: ["app_can"], from: "\n                        AND g.verification_state = 'verified'\n                        AND g.valid_from",
+    to: `\n                        AND g.verification_state = 'verified'
+                        -- db/187 {
+                        -- Asked about nobody in particular, a link counts only through a
+                        -- child at the school asked about (his own, player.school_id) who
+                        -- has not left it (no open departure).
+                        AND (p_person IS DISTINCT FROM ${NOBODY}
+                             OR (NOT EXISTS (SELECT 1 FROM player_departure d
+                                              WHERE d.player_id = g.player_id AND d.returned_on IS NULL
+                                                AND d.left_on <= sa_today())
+                                 AND (p_school IS NULL
+                                      OR EXISTS (SELECT 1 FROM player pl WHERE pl.id = g.player_id AND pl.school_id = p_school))))
+                        -- db/187 }
+                        -- db/175: a guardian's link counts once she has agreed the terms.
+                        ${AGREED}
+                        AND g.valid_from` },
+  { by: "db/175", in: ["app_can"], from: "\n                           AND g.verification_state = 'verified'\n                           AND g.valid_from",
+    to: `\n                           AND g.verification_state = 'verified'
+                           ${AGREED}
+                           AND g.valid_from` },
+  // The second step (db/209): of what is left, beside the assignment it is about.
+  { by: "db/209", in: ["app_can"], from: "           END\n  )\n",
+    to: `           END
+       -- db/209 {
+       -- The second step, of what is left.
+       AND (NOT rc.second_step OR NOT EXISTS (SELECT 1 FROM second_step_switch) OR second_step_open(a.id, a.role, a.school_id, a.expires_at, rc.capability))
+       -- db/209 }
+  )
+  -- db/209 {
+  -- What the step alone kept shut is noted, and stays shut.
+  OR (coalesce(current_setting('app.second_step', true), '') IN ('not_set_up', 'waiting', 'stale', 'fresh')
+      AND app_can_held(p_capability, p_school, p_team, p_person, p_fixture) AND second_step_shut(p_capability))
+  -- db/209 }\n` },
+  { by: "db/209", in: ["app_holds"], from: `${PAUSED}\n  )\n`,
+    to: `${PAUSED}
+       -- db/209 {
+       -- The second step, of what is left.
+       HAVING bool_or(NOT rc.second_step OR second_step_open(a.id, a.role, a.school_id, a.expires_at, rc.capability)) OR second_step_shut(min(rc.capability))
+       -- db/209 }
+  )\n` },
+  { by: "db/209", in: ["app_may_grant"], from: "               WHERE rc.role = p_role))\n  )\n",
+    to: `               WHERE rc.role = p_role))
+       -- db/209 {
+       -- The second step, of what is left.
+       HAVING bool_or(second_step_open(a.id, a.role, a.school_id, a.expires_at, 'user.role.assign')) OR second_step_shut(CASE WHEN count(*) > 0 THEN 'user.role.assign' END)
+       -- db/209 }
+  )\n` },
+  // The safeguarding officer's stop (db/251), beside the pause. app_can() is
+  // asked for every row, so it says the question in its own words, read once a
+  // statement; the other two call it.
+  { by: "db/251", in: ["app_can"], from: PAUSED,
+    to: `${PAUSED} AND (a.role IN ('guardian', 'selfaccess', 'player', 'superadmin') OR coalesce(a.school_id, p_school) IS NULL OR coalesce(a.school_id, p_school) <> ALL (ARRAY(SELECT z.school_id FROM safeguarding_suspension z WHERE z.person_id = app_user_id() AND z.lifted_at IS NULL)))` },
+  { by: "db/251", in: ["app_holds", "app_may_grant"], from: PAUSED, to: `${PAUSED} AND NOT safeguarding_stops(a.person_id, a.school_id, a.role)` },
+];
+
+/** One function's body, as the catalog keeps it (pg_proc.prosrc). @param {string} sql @param {string} fn */
+export function bodyOf(sql, fn) {
+  const at = sql.indexOf(`CREATE OR REPLACE FUNCTION ${fn}(`), from = sql.indexOf("AS $$", at) + 5;
+  if (at < 0 || from < 5) throw new Error(`no ${fn}() in that text`);
+  return sql.slice(from, sql.indexOf("$$", from));
+}
+
+/**
+ * app_can(), app_holds() and app_may_grant() as they run now: what a new file
+ * that re-creates any of them writes. The three are for the application alone.
+ */
+export function decisionsNow() {
+  let sql = `${decisionFunction({ timeBoxed: true, suspendable: true })}\n${afresh(mayGrantFunction({ timeBoxed: true, suspendable: true }))}`;
+  for (const fn of DECISIONS) {
+    let body = bodyOf(sql, fn);
+    const was = body;
+    for (const e of RUNNING_SINCE_35) {
+      if (!e.in.includes(fn)) continue;
+      const n = body.split(e.from).length - 1;
+      if (n !== 1) throw new Error(`${e.by}: ${fn}() holds its line ${n} times, not once`);
+      body = body.replace(e.from, () => e.to);
+    }
+    sql = sql.replace(was, () => body);
+  }
+  return sql.replace(/^(GRANT EXECUTE ON FUNCTION app_(?:can|holds|may_grant)\([^)]*\) TO )PUBLIC;$/gm, "$1scrbrd_app;");
 }
 
 /**
