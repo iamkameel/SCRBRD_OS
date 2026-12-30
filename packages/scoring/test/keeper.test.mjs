@@ -23,7 +23,7 @@
 import {
   deriveInnings, MatchFold, lawsRefusal, REFUSAL, REFUSAL_TEXT, likelyCause, deriveCommentary, COMMENTARY_KIND,
   inningsStart, batters, bowler, ball, keeper, voidEvent, inningsSummary, toRow, fromRow, KIND, BALL_TYPE,
-  isKeeperRef, keeperOf,
+  isKeeperRef, keeperOf, fieldingCredits, overCall,
 } from "../src/index.mjs";
 import { baseCard } from "./scorebook-cards.mjs";
 
@@ -160,15 +160,93 @@ group("B. The fold: the keeper at each ball, a change mid-over, his dismissals")
   ok("a voided keeper change: k1 kept on, and the stumping is his", vi.keeper === "k1" && vi.keepers.length === 1 && vi.keepers[0].stumpings === 1, vi.keepers);
 
   // Named again: the same line, not a second.
-  const again = [...opening(), ...at(SEP15, keeper({ keeper: "k2" }), keeper({ keeper: "k1" }), W({ dismissal: "stumped" }))];
+  const again = [...opening(), ...at(SEP15, dot(), keeper({ keeper: "k2" }), dot(), keeper({ keeper: "k1" }), W({ dismissal: "stumped" }))];
   const ag = deriveInnings(again);
   ok("k1, k2, k1 again: two lines, the stumping k1's", ag.keepers.length === 2 && ag.keepers[0].stumpings === 1 && ag.keepers[1].stumpings === 0, ag.keepers);
+  // Named and changed before a ball was bowled: he never kept, so he has no line.
+  const never = deriveInnings([...opening(), ...at(SEP15, keeper({ keeper: "k2" }), keeper({ keeper: "k1" }), W({ dismissal: "stumped" }))]);
+  ok("named and changed before a ball: k2 never kept, so no line of his", never.keepers.length === 1 && never.keepers[0].id === "k1" && never.keepers[0].stumpings === 1, never.keepers);
 
   // An innings from a scorebook knows no keeper.
   const card = baseCard(BAT.map((b) => b.id));
   const sum = deriveInnings([inningsStart({ battingTeam: "Bat XI", bowlingTeam: "Field XI", overs: 20, clientTs: SEP15 }),
     inningsSummary({ card, clientTs: SEP15 })]);
   ok("a summarised innings: no keeper", sum.summarised != null && sum.keeper === null && sum.keepers.length === 0);
+}
+
+// ── B2. The keeper who bowls ───────────────────────────────────
+// Kameel, 30 Dec 2026: nobody keeps and bowls at once.
+group("B2. Nobody keeps and bowls at once");
+{
+  const six = () => Array.from({ length: 6 }, dot);
+  const read = (/** @type {any[]} */ log) => {
+    const inn = deriveInnings(log), mf = /** @type {any} */ (new MatchFold(log).view().innings[0]);
+    ok("...the match's fold and the innings' agree", JSON.stringify([inn.keeper, inn.keepers, inn.glovesGiven]) === JSON.stringify([mf.keeper, mf.keepers, mf.glovesGiven]));
+    return inn;
+  };
+  const kept = (/** @type {any} */ inn) => inn.ballLog.map((/** @type {any} */ b) => b.keeperId ?? "-").join(" ");
+  const lines = (/** @type {any} */ inn) => inn.keepers.map((/** @type {any} */ k) => `${k.id}:${k.catches}/${k.stumpings}`).join(" ");
+  const start = [...opening(), ...at(SEP15, ...six())];   // w1's over, k1 keeping
+
+  // His own bowling is his; the wicket behind it is nobody's until somebody is named.
+  const unsaid = read([...start, ...at(SEP15, bowler({ bowler: "k1" }), dot(), W({ dismissal: "stumped" }), batters({ striker: "b3" }), W({ dismissal: "caught", fielder: "k1" }))]);
+  ok("the keeper named to bowl is the keeper no longer, and nobody is", unsaid.keeper === null && unsaid.bowler === "k1" && keeperOf(unsaid) === null);
+  ok("...no ball of his carries a keeper", kept(unsaid) === "k1 k1 k1 k1 k1 k1 - - -", kept(unsaid));
+  ok("...a stumping and a catch off his bowling are credited to no keeper, and the wickets are his", lines(unsaid) === "k1:0/0" && unsaid.bowlers.find((b) => b.id === "k1")?.wickets === 2, unsaid.keepers);
+  ok("...the card names nobody for the stumping", unsaid.batsmen.find((b) => b.id === "b2")?.dismissal === "st b Kyle Keeper", unsaid.batsmen.map((b) => b.dismissal));
+  ok("...who gave up the gloves, and for which over", JSON.stringify(unsaid.glovesGiven) === JSON.stringify([{ id: "k1", name: "Kyle Keeper", over: 1 }]), unsaid.glovesGiven);
+
+  // An old phone still had him keeping, and named him for the stumping.
+  const oldPhone = [...start, ...at(SEP15, bowler({ bowler: "k1" }), W({ dismissal: "stumped", fielder: "Kyle Keeper", fielders: ["k1"] }))];
+  const op = read(oldPhone);
+  ok("an old phone's stumping by the bowler: the wicket stands, and nobody is credited with the gloves",
+     op.wickets === 1 && lines(op) === "k1:0/0" && fieldingCredits(op.ballLog[6]).length === 0 && op.batsmen.find((b) => b.id === "b2")?.dismissal === "st b Kyle Keeper", [op.keepers, op.batsmen[1].dismissal]);
+  ok("...and the door takes the ball (it is not lost)", refusal(oldPhone.slice(0, -1), W({ dismissal: "stumped", fielder: "Kyle Keeper", fielders: ["k1"], clientTs: SEP15 })) === null);
+  ok("...and his own catch is a catch, not a keeper's", (() => { const c = fieldingCredits(read([...start, ...at(SEP15, bowler({ bowler: "k1" }), W({ dismissal: "caught", fielder: "Kyle Keeper", fielders: ["k1"] }))]).ballLog[6]); return c.length === 1 && c[0].act === "catch" && c[0].keeper === false; })());
+
+  // Somebody takes over: his from the ball after he is named. Then the gloves go back.
+  const spell = [...start, ...at(SEP15,
+    bowler({ bowler: "k1", id: "kb" }), keeper({ keeper: "k2", id: "kk2" }), dot(), W({ dismissal: "stumped", fielder: "k2", fielders: ["k2"] }), batters({ striker: "b3" }), dot(), dot(), dot(), dot(),
+    bowler({ bowler: "w2" }), W({ dismissal: "caught", fielder: "Sam Second" }), batters({ striker: "b4" }), dot(), dot(), dot(), dot(), dot(),
+    bowler({ bowler: "k1" }), ...six(),
+    bowler({ bowler: "w2" }), keeper({ keeper: "k1" }), W({ dismissal: "stumped" }))];
+  const sp = read(spell);
+  ok("each keeper has the balls he kept", kept(sp) === [...Array(6).fill("k1"), ...Array(18).fill("k2"), "k1"].join(" "), kept(sp));
+  ok("...the new keeper one catch and one stumping, the first keeper one stumping when he is back", lines(sp) === "k1:0/1 k2:1/1", lines(sp));
+  ok("...the gloves given up once: he had not taken them back between his overs", sp.glovesGiven.length === 1 && sp.glovesGiven[0].over === 1);
+  ok("...and his bowling is his: two overs and the stumping", (() => { const b = sp.bowlers.find((x) => x.id === "k1"); return b?.balls === 12 && b.wickets === 1; })(), sp.bowlers);
+
+  // The other way: the bowler on is not taken as the keeper in his over.
+  const mid = [...start, ...at(SEP15, bowler({ bowler: "w2" }), dot())];
+  ok("the bowler on, named as keeper in his over: refused", refusal(mid, keeper({ keeper: "w2", clientTs: SEP15 })) === REFUSAL.KEEPER_IS_BOWLING);
+  ok("...before his first ball too", refusal(mid.slice(0, -1), keeper({ keeper: "w2", clientTs: SEP15 })) === REFUSAL.KEEPER_IS_BOWLING);
+  const notTaken = read([...mid, ...at(SEP15, keeper({ keeper: "w2" }), W({ dismissal: "stumped" }))]);
+  ok("...and a log that says so leaves the gloves where they were", notTaken.keeper === "k1" && lines(notTaken) === "k1:0/1" && notTaken.glovesGiven.length === 0, notTaken.keepers);
+  const between = [...mid, ...at(SEP15, dot(), dot(), dot(), dot(), dot())];
+  ok("between overs he is taken", refusal(between, keeper({ keeper: "w2", clientTs: SEP15 })) === null && read([...between, ...at(SEP15, keeper({ keeper: "w2" }))]).keeper === "w2");
+  ok("...and with the umpire's one more ball he is bowling again, so the gloves are not his",
+     read([...between, ...at(SEP15, keeper({ keeper: "w2" }), overCall({ call: "one_more" }))]).keeper === null);
+  ok("a keeper hurt in an over he is not bowling is any other change", refusal(mid, keeper({ keeper: "k2", clientTs: SEP15 })) === null);
+
+  // Taken back: the bowler change gone, he has the gloves again.
+  const undone = read([...start, ...at(SEP15, bowler({ bowler: "k1", id: "x" }), voidEvent({ target: "x" }), bowler({ bowler: "w2" }), W({ dismissal: "stumped" }))]);
+  ok("the bowler change taken back gives the gloves back", undone.keeper === "k1" && lines(undone) === "k1:0/1" && undone.glovesGiven.length === 0, undone.keepers);
+  const both = read([...start, ...at(SEP15, bowler({ bowler: "k1", id: "x1" }), keeper({ keeper: "k2", id: "x2" }), voidEvent({ target: "x2" }), voidEvent({ target: "x1" }), bowler({ bowler: "w2" }), dot())]);
+  ok("...with the answer to who keeps now taken back too", both.keeper === "k1" && both.keepers.length === 1);
+
+  // He opens the bowling: named as keeper first, he never kept a ball.
+  const opens = read([...opening({ keep: null }), ...at(SEP15, keeper({ keeper: "k1" }), bowler({ bowler: "k1" }), keeper({ keeper: "k2" }), dot())]);
+  ok("named as keeper and then to open the bowling: he never kept in this innings", lines(opens) === "k2:0/0", opens.keepers);
+
+  // A typed name is the same person by the same reference.
+  const typed = read([...opening({ keep: "T Typed" }), ...at(SEP15, ...six(), bowler({ bowler: "T Typed" }), dot())]);
+  ok("a typed keeper who bowls gives up the gloves too", typed.keeper === null && typed.glovesGiven[0]?.name === "T Typed");
+
+  const told = deriveCommentary(spell, { nameOf: (r) => FIELD.find((p) => p.id === r)?.name ?? null }).filter((l) => l.kind === COMMENTARY_KIND.KEEPER).map((l) => l.text);
+  ok("the commentary: the gloves from the keeper who bowls, and back", told[1] === "Sam Second takes the gloves from Kyle Keeper." && told[2] === "Kyle Keeper takes the gloves from Sam Second." && told.length === 3, told);
+  const wk = deriveCommentary(oldPhone, { nameOf: (r) => FIELD.find((p) => p.id === r || p.name === r)?.name ?? null }).filter((l) => l.kind === COMMENTARY_KIND.WICKET).map((l) => l.text);
+  ok("...and no line says the bowler stumped him", wk.length === 1 && /stumped/.test(wk[0]) && !/stumped by/.test(wk[0]), wk);
+  ok("REFUSAL_TEXT and its cause say it, with no Law clause number", !/\d/.test(REFUSAL_TEXT.keeper_is_bowling) && likelyCause(REFUSAL.KEEPER_IS_BOWLING, { inn: sp, ev: keeper({ keeper: "k1" }) }) === "Kyle Keeper is bowling this over. Who had the gloves?");
 }
 
 // ── C. The Laws ────────────────────────────────────────────────

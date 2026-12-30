@@ -698,7 +698,9 @@ export function deriveCommentary(events = [], options = {}) {
         // change, never as "the keeper keeps wicket".
         case KIND.KEEPER: {
           if (cur.keeper == null) break;
-          let from = prev.keeper;
+          // The one who gave them up to bowl, where nobody has had them since.
+          /** @type {string | null} */
+          let from = prev.keeper ?? inn.glovesGiven[inn.glovesGiven.length - 1]?.id ?? null;
           if (lastKeeper && lastKeeper.balls === cur.balls) {
             out.splice(lastKeeper.at, 1);
             if (lastAnnounce && lastAnnounce.at > lastKeeper.at) lastAnnounce.at--;
@@ -1031,7 +1033,9 @@ function deliveryLine(ev, entry, c) {
       // The keeper at the ball (SCRBRD-126): a catch credited to him is
       // caught behind, and a stumping with no fielder named is his.
       const byKeeper = isKeeperRef(entry.keeperId, c.keeperName, ev.fielder);
-      const fielderRef = ev.fielder || (mode === DISMISSAL.STUMPED ? entry.keeperId ?? null : null);
+      // Nobody stumps off his own bowling: one that names the bowler names nobody.
+      const named = mode === DISMISSAL.STUMPED && (ev.fielder === entry.bowlerId || (ev.fielder != null && who(ev.fielder, "keeper") === B)) ? null : ev.fielder;
+      const fielderRef = named || (mode === DISMISSAL.STUMPED ? entry.keeperId ?? null : null);
       const F = fielderRef ? who(fielderRef, mode === DISMISSAL.STUMPED || byKeeper ? "keeper" : "fielder") : null;
       const area = areaOf(entry, hand);
       /** @type {string} */

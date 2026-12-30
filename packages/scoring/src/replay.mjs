@@ -125,6 +125,12 @@ const BAT_STATUS = { NOT_OUT: "batting", OUT: "out", RETIRED: "retired" };
  * free hit saved is nobody's.
  * @typedef {{id: string, name: string, catches: number, stumpings: number}} Keeping
  */
+/**
+ * The keeper named to bowl (Kameel, 30 Dec 2026): who gave up the gloves, and
+ * the over he came on in (from 0). Until a `keeper` event names another there
+ * is no keeper on the record, and nobody is credited as one.
+ * @typedef {{id: string, name: string, over: number}} GlovesGiven
+ */
 
 /**
  * The innings state deriveInnings() returns — the shape the views read.
@@ -208,10 +214,13 @@ const BAT_STATUS = { NOT_OUT: "batting", OUT: "out", RETIRED: "retired" };
  * @property {string | null} nonStriker
  * @property {string | null | undefined} bowler
  * @property {string | null} keeper  the fielding side's wicket-keeper now (SCRBRD-126): the
- *   last `keeper` event's, null until one. Not cleared at an over's end
+ *   last `keeper` event's, null until one. Not cleared at an over's end, and
+ *   cleared when he is named to bowl: nobody keeps and bowls at once
  * @property {Keeping[]} keepers     everyone who kept in this innings, in the order each
- *   was first named, with the catches and stumpings each made as keeper. Empty
- *   in a log with no keeper event, and in an innings from a paper scorebook
+ *   was first named, with the catches and stumpings each made as keeper: whoever
+ *   had the gloves for a ball, and whoever has them now. Empty in a log with no
+ *   keeper event, and in an innings from a paper scorebook
+ * @property {GlovesGiven[]} glovesGiven  each time the keeper gave up the gloves to bowl
  * @property {boolean} complete      the laws' answer, or a seal's
  * @property {string | null} endReason one of INNINGS_END_REASON
  * @property {boolean} freeHit
@@ -478,7 +487,7 @@ function inningsFolder(ctx = {}, carried = 0) {
     striker: null, nonStriker: null, bowler: null,
     // The wicket-keeper (SCRBRD-126): state, as the bowler is, set by a
     // `keeper` event and kept until the next one.
-    keeper: null, keepers: [],
+    keeper: null, keepers: [], glovesGiven: [],
     complete: false, endReason: null, freeHit: false,
     // Over and closed are different facts. `complete` is the laws' answer and
     // needs nobody's permission; `sealed` means a scorer read the figures back
@@ -552,6 +561,23 @@ function inningsFolder(ctx = {}, carried = 0) {
   // keeper event.
   /** @type {string | null} */
   let keeperName = null;
+
+  // Who has kept wicket for a ball of this innings. Named and changed before
+  // one was bowled, he never kept: his line goes with the gloves.
+  /** @type {Set<string>} */
+  const hasKept = new Set();
+  const glovesOff = () => {
+    if (inn.keeper != null && !hasKept.has(inn.keeper)) inn.keepers = inn.keepers.filter((k) => k.id !== inn.keeper);
+    inn.keeper = null;
+    keeperName = null;
+  };
+  // Nobody keeps and bowls at once: the keeper who is on to bowl has given up
+  // the gloves, whoever takes them (db/259's keeper_spells() is this in SQL).
+  const keeperBowls = () => {
+    if (inn.keeper == null || inn.keeper !== inn.bowler) return;
+    inn.glovesGiven = [...inn.glovesGiven, { id: inn.keeper, name: keeperName ?? inn.keeper, over: overOf(inn) }];
+    glovesOff();
+  };
 
   /**
    * Put whoever was chosen on strike for the next ball (FACES_NEXT). `s0`
@@ -707,6 +733,7 @@ function inningsFolder(ctx = {}, carried = 0) {
       ...(inn.overReopened ? { over: overOf(inn), ballInOver: fairInOver() } : { over: Math.floor(at / 6), ballInOver: at % 6 }),
       ...(inn.keeper != null ? { keeperId: inn.keeper } : {}),
     };
+    if (inn.keeper != null) hasKept.add(inn.keeper);
     inn.ballLog.push(entry);
     const last = inn.overLog[inn.overLog.length - 1];
     if (!last || last.over !== entry.over) inn.overLog.push({ over: entry.over, balls: [entry] });
@@ -826,6 +853,7 @@ function inningsFolder(ctx = {}, carried = 0) {
         }
         bowlerFor(ev.bowler);
         inn.bowler = ev.bowler;
+        keeperBowls();
         break;
 
       // The wicket-keeper from here on (SCRBRD-126): state, as the bowler
@@ -836,7 +864,11 @@ function inningsFolder(ctx = {}, carried = 0) {
         // His name is the squads' when it is a string, else his reference
         // (db/68's keeper_at() reads both the same way).
         const id = typeof ev.keeper === "string" && ev.keeper !== "" ? ev.keeper : null;
+        // The bowler on cannot take the gloves in his over: not taken, and
+        // whoever has them keeps them (the Laws refuse it at commit).
+        if (id != null && id === inn.bowler) break;
         const nm = nameOf(id);
+        if (id !== inn.keeper) glovesOff();
         inn.keeper = id;
         keeperName = id == null ? null : typeof nm === "string" ? nm : id;
         if (id != null) {
@@ -1038,6 +1070,7 @@ function inningsFolder(ctx = {}, carried = 0) {
           inn.overCalls = [...inn.overCalls, { over: overOf(inn), call: OVER_CALL.ONE_MORE, balls: fairInOver() }];
           rotate();
           inn.bowler = last.balls[last.balls.length - 1]?.bowlerId ?? null;
+          keeperBowls();
         }
         break;
       }
@@ -1184,7 +1217,10 @@ function inningsFolder(ctx = {}, carried = 0) {
             inn.wickets += 1;
             if (outBat) {
               outBat.status = BAT_STATUS.OUT;
-              outBat.dismissal = describeDismissal(ev, nameOf(inn.bowler), mode === DISMISSAL.STUMPED ? keeperName : null);
+              // Nobody stumps off his own bowling: a stumping that names the
+              // bowler (a pad that still had him keeping) names nobody.
+              const said = mode === DISMISSAL.STUMPED && isKeeperRef(inn.bowler, nameOf(inn.bowler), ev.fielder) ? { ...ev, fielder: null } : ev;
+              outBat.dismissal = describeDismissal(said, nameOf(inn.bowler), mode === DISMISSAL.STUMPED ? keeperName : null);
             }
             if (bow && chargedToBowler(mode)) bow.wickets += 1;
             // The keeper's (SCRBRD-126): every stumping while he keeps (Law
@@ -1494,7 +1530,8 @@ const FIELDING_ACT = /** @type {ReadonlyMap<unknown, FieldingAct>} */ (new Map([
  * stumping or a run out that stood. Nothing for a wicket a free hit saved,
  * for any other way out, or for a wicket that names no fielder by reference
  * — a log from before the pad asked, or a scorer who named nobody: unknown,
- * never nought, and never guessed from the scorecard's text. Read from the
+ * never nought, and never guessed from the scorecard's text. Nor for a
+ * stumping that names the man who bowled the ball: he was not keeping. Read from the
  * ball log, so the fold's own rules decide what stood and a void takes the
  * credit away with the ball. One rule: facts.mjs reads it, and db/150's
  * fielding_credit is its mirror in SQL, held equal by smoke-fold-figures.
@@ -1507,6 +1544,7 @@ export function fieldingCredits(entry) {
   const act = FIELDING_ACT.get(mode);
   if (act == null || !fieldersFit(entry.fielders, mode)) return [];
   const keeper = typeof entry.keeperId === "string" ? entry.keeperId : null;
+  if (act === "stumping" && /** @type {unknown[]} */ (entry.fielders)[0] === entry.bowlerId) return [];
   return /** @type {string[]} */ (entry.fielders).map((ref) => ({ ref, act, keeper: keeper != null && ref === keeper }));
 }
 
