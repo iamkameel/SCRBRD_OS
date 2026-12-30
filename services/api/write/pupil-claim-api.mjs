@@ -90,6 +90,8 @@ export const PUPIL_CLAIM_STATUS = Object.freeze({
   // db/252: four sends in a day; and the two words on his phone, not given.
   sent_too_often: 429,
   words_required: 422,
+  terms_not_agreed: 409,
+  no_date_of_birth: 409,
 });
 
 /** What a go at his two words may answer: kept by the database, so it goes back as an answer. A throw would roll it back. */

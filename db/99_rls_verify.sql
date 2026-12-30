@@ -16808,13 +16808,13 @@ BEGIN
     -- account asks for nothing (pupil_claim_waiting).
     K := _v168_account('v164claim'); B := _v168_boy(HIL, 'v164claim', 15);
     PERFORM _as(K);
-    PERFORM pupil_claim_send(HIL, 'Sipho Testcase', 'Grade 9');
+    PERFORM pupil_claim_send(HIL, 'Sipho Claim Case', 'Grade 9');
     PERFORM _as(REG);
     SELECT x.ok, x.reason INTO ok_, why FROM pupil_claim_recognise(_v168_claim_id(K), B, NULL, true) x;
     PERFORM _assert(ok_, format('§142 (claim): not recognised (%s)', why));
     G := _v169_guardian(B, 'claim', true);
     PERFORM _as(G);
-    SELECT x.ok, x.in_force INTO ok_, inf FROM pupil_signin_consent_set(B, true) x;
+    SELECT x.ok, x.in_force INTO ok_, inf FROM _v252_says(K) x;
     PERFORM _assert(ok_ AND inf, '§142 (claim): her yes was refused');
     PERFORM _assert(split_part(_v168_claim(K), '|', 1) = 'open', format('§142 (claim): the claim reads %s', _v168_claim(K)));
     PERFORM _as(K);
@@ -16899,7 +16899,7 @@ BEGIN
     PERFORM _as(DOS);
     PERFORM _assert(app_user_email_seen(K, HIL, v2) = v2, '§142 (address): before any claim the director of sport is not shown the address (control)');
     PERFORM _as(K);
-    SELECT x.ok, x.reason INTO ok_, why FROM pupil_claim_send(HIL, 'Sipho Testcase', 'Grade 9') x;
+    SELECT x.ok, x.reason INTO ok_, why FROM pupil_claim_send(HIL, 'Sipho Address Case', 'Grade 9') x;
     PERFORM _assert(ok_, format('§142 (address): the claim was not sent (%s)', why));
     PERFORM _as(DOS);
     PERFORM _assert(app_user_email_seen(K, HIL, v2) IS NULL, '§142 (address): waiting, the director of sport reads his address');
@@ -17079,12 +17079,12 @@ BEGIN
     -- team_required, his claim waits, and she is offered Allow again; the
     -- office gives him a side and tries again: open.
     K := _v168_account('v164held'); B := _v168_boy(HIL, 'v164held', 15);
-    PERFORM _as(K); PERFORM pupil_claim_send(HIL, 'Sipho Testcase', 'Grade 9');
+    PERFORM _as(K); PERFORM pupil_claim_send(HIL, 'Sipho Held Case', 'Grade 9');
     PERFORM _as(REG); PERFORM pupil_claim_recognise(_v168_claim_id(K), B, NULL, true);
     PERFORM _v169_side(B, NULL);
     G := _v169_guardian(B, 'held', true);
     PERFORM _as(G);
-    SELECT x.ok, x.in_force, x.held INTO ok_, inf, v FROM pupil_signin_consent_set(B, true) x;
+    SELECT x.ok, x.in_force, x.held INTO ok_, inf, v FROM _v252_says(K) x;
     PERFORM _assert(ok_ AND inf AND v = 'team_required', format('§142 (held): her yes answered %s, %s, %s', ok_, inf, v));
     PERFORM _assert(split_part(_v168_claim(K), '|', 1) = 'recognised', format('§142 (held): the claim reads %s', _v168_claim(K)));
     SELECT s.held || '|' || s.can_allow || '|' || s.yours INTO v FROM pupil_signin_state(B) s;
@@ -17153,11 +17153,11 @@ BEGIN
     -- is about the boy, and stands after (N-2).
     G2 := _v169_guardian(B, 'nothim2', true);
     PERFORM _as(G2); PERFORM pupil_signin_consent_set(B, true);
-    PERFORM _as(K); PERFORM pupil_claim_send(HIL, 'Sipho Testcase', 'Grade 9');
+    PERFORM _as(K); PERFORM pupil_claim_send(HIL, 'Sipho Nothim Case', 'Grade 9');
     PERFORM _as(REG); PERFORM pupil_claim_recognise(_v168_claim_id(K), B, NULL, true);
     PERFORM _v169_claim_known(_v168_claim_id(K), 1);   -- recognised after his other guardian's yes
     G := _v169_guardian(B, 'nothim', true);
-    PERFORM _as(G); PERFORM pupil_signin_consent_set(B, true);
+    PERFORM _as(G); PERFORM _v252_says(K);
     PERFORM _v169_yes_at(G, 2);                        -- and hers after that
     PERFORM _as(K);
     PERFORM _assert(app_enrolled() AND cardinality(my_own_boy()) = 1, '§142 (nothim): the wrong account was not opened (the setup)');
@@ -17188,7 +17188,7 @@ BEGIN
     PERFORM _as(K);
     PERFORM _assert(cardinality(my_own_boy()) = 0 AND NOT app_enrolled_at(HIL), '§142 (nothim): her next yes opened the wrong account again');
     K2 := _v168_account('v164nothim2');
-    PERFORM _as(K2); PERFORM pupil_claim_send(HIL, 'Sipho Testcase', 'Grade 9');
+    PERFORM _as(K2); PERFORM pupil_claim_send(HIL, 'Sipho Nothim Two Case', 'Grade 9');
     PERFORM _as(REG);
     SELECT x.ok, x.reason INTO ok_, why FROM pupil_claim_recognise(_v168_claim_id(K2), B, NULL, true) x;
     PERFORM _assert(ok_, format('§142 (nothim): the right account could not be recognised after (%s)', why));
@@ -17280,7 +17280,7 @@ BEGIN
          -- db/239: his screen and leaving it are his own line's, by account. Opened, first_aider_at() asks person_is_pupil()
          -- of him each time (first_aider_barred()); a pupil is never put on. §219 (barred) and (hours) prove both.
          || 'first_aid_sheet(uuid),first_aider_take_off(uuid),'
-         || 'guardian_link_mark_end(uuid),guardian_link_mark_set(uuid),guardian_link_request_note(uuid),guardian_links_unread(uuid),guardian_links_waiting(uuid),guardian_links_week(uuid,date),'
+         || 'guardian_link_mark_end(uuid),guardian_link_mark_set(uuid),guardian_link_request_note(uuid),guardian_link_second_say(uuid,boolean),guardian_links_second(),guardian_links_unread(uuid),guardian_links_waiting(uuid),guardian_links_week(uuid,date),'
          || 'honour_nomination_id(uuid),'
          -- db/226: hurt_off_end() asks injury_write_refusal(), which asks app_can('medical.write'); its other way, for
          -- a school with nobody medical, is for hurt_off_heads() alone, and a closed account is never one (§206 (end)).
@@ -17314,12 +17314,14 @@ BEGIN
           -- db/243: player_join_holds() asks player_born_office(), or player_join_asks_me(), which asks pupil_claim_office() of the principal
           -- and that this one request waits for him; app_user_id() only finds who else may be the second. §223 (reads) proves it.
           || 'player_join_holds(uuid,uuid),'
-         -- db/252: pupil_claim_family_not_him() and pupil_signins_mine() answer a linked guardian who has agreed the terms,
-         -- and refuse a pupil's account by name (pupil_signin_child_account()). §231 (slot) proves it.
-         || 'player_return(uuid,date,text),pupil_claim_family_not_him(uuid),pupil_claim_not_him(uuid),'
+         -- db/252: guardian_links_second() and guardian_link_second_say() are the safeguarding officer's or the principal's
+         -- (guardian_links_signer()), and no pupil's account is asked (ask_first()). pupil_claim_family_yes(), pupil_claim_family_not_him(),
+         -- pupil_signins_mine() and pupil_signins_opened() answer a linked guardian who has agreed the terms,
+         -- and refuse a pupil's account by name (pupil_signin_child_account()). §231 (slot), (opened) and (second) prove it.
+         || 'player_return(uuid,date,text),pupil_claim_family_not_him(uuid),pupil_claim_family_yes(uuid,text),pupil_claim_not_him(uuid),'
          || 'pupil_claim_recognise(uuid,uuid,text,boolean),pupil_claim_send(uuid,text,text,date),pupil_signin_account(uuid),'
          || 'pupil_signin_consent_set(uuid,boolean),pupil_signin_office_set(uuid,boolean,text,date),'
-         || 'pupil_signin_state(uuid),pupil_signins_mine(),recognition_review_stand(uuid),recognition_reviews_open(uuid),'
+         || 'pupil_signin_state(uuid),pupil_signins_mine(),pupil_signins_opened(),recognition_review_stand(uuid),recognition_reviews_open(uuid),'
          || 'safeguarding_concern_open(uuid),safeguarding_family(uuid),'
          || 'safeguarding_share(uuid,uuid,text[],timestamp with time zone,text,uuid),'
          -- db/213: safeguarding_union_phone() is dso_contacts()'s kind: the number his school's union
@@ -18533,7 +18535,7 @@ BEGIN
     PERFORM _as(REG); PERFORM pupil_claim_recognise(_v168_claim_id(K), BOY3, NULL, true);
     PERFORM set_config('app.user_id', '', true);
     SUP := _v169_guardian(BOY3, 'v173open', true);
-    PERFORM _as(SUP); PERFORM pupil_signin_consent_set(BOY3, true);
+    PERFORM _as(SUP); PERFORM _v252_says(K);
     PERFORM _assert(_v168_claim(K) LIKE 'open|%', format('§148 (account): the control''s yes left his claim %s', _v168_claim(K)));
     -- The first boy's account raises a concern: it reads as none, and her yes leaves it shut.
     K := K1;
@@ -20286,7 +20288,7 @@ BEGIN
     PERFORM _assert(NOT _v169_open(K), '§151 (gate): recognised and waiting, the account is open');
     G := _v169_guardian(B, 'v176gateyes', true);
     PERFORM _as(G);
-    SELECT x.ok, x.in_force, x.held INTO ok_, inf, held_ FROM pupil_signin_consent_set(B, true) x;
+    SELECT x.ok, x.in_force, x.held INTO ok_, inf, held_ FROM _v252_says(K) x;
     PERFORM _assert(ok_ AND inf AND held_ IS NULL, format('§151 (gate): her yes: %s %s %s', ok_, inf, held_));
     PERFORM _assert(split_part(_v168_claim(K), '|', 1) = 'open' AND _v169_open(K) AND _v169_boy(K) = B,
                     format('§151 (gate): her yes did not open him: %s, open %s', _v168_claim(K), _v169_open(K)));
@@ -20359,7 +20361,7 @@ BEGIN
     PERFORM _assert(split_part(_v168_claim(K), '|', 4) = 'office', format('§151 (asked): the claim reads %s', _v168_claim(K)));
     G := _v169_guardian(B, 'v176asked', true);
     PERFORM _as(G);
-    SELECT x.ok, x.in_force, x.held INTO ok_, inf, held_ FROM pupil_signin_consent_set(B, true) x;
+    SELECT x.ok, x.in_force, x.held INTO ok_, inf, held_ FROM _v252_says(K) x;
     PERFORM _assert(ok_ AND inf AND held_ IS NULL AND _v169_open(K), format('§151 (asked): her yes: %s %s %s', ok_, inf, held_));
     PERFORM _assert(_v176_record(K) = G || '|' || REG || '|' || REG, format('§151 (asked): the record reads %s', _v176_record(K)));
     -- The audit log: the grant on a yes, its actor the one who asked, and
@@ -20384,7 +20386,7 @@ BEGIN
     PERFORM _v176_end(O2, 'schooladmin');
     G2 := _v169_guardian(B2, 'v176lapsed', true);
     PERFORM _as(G2);
-    SELECT x.ok, x.in_force, x.held INTO ok_, inf, held_ FROM pupil_signin_consent_set(B2, true) x;
+    SELECT x.ok, x.in_force, x.held INTO ok_, inf, held_ FROM _v252_says(K2) x;
     PERFORM _assert(ok_ AND inf AND held_ = 'recogniser_lapsed', format('§151 (asked): with the recogniser gone, her yes: %s %s %s', ok_, inf, held_));
     PERFORM _assert(NOT _v169_open(K2) AND _v176_holds(K2, 'player') = '0/0' AND split_part(_v168_claim(K2), '|', 1) = 'recognised',
                     format('§151 (asked): with the recogniser gone, he was opened: %s, %s', _v176_holds(K2, 'player'), _v168_claim(K2)));
@@ -20415,7 +20417,7 @@ BEGIN
     PERFORM _v176_forget_recogniser(K);
     G3 := _v169_guardian(B, 'v176forgot', true);
     PERFORM _as(G3);
-    SELECT x.ok, x.held INTO ok_, held_ FROM pupil_signin_consent_set(B, true) x;
+    SELECT x.ok, x.held INTO ok_, held_ FROM _v252_says(K) x;
     PERFORM _assert(ok_ AND held_ = 'recogniser_lapsed' AND NOT _v169_open(K) AND _v176_holds(K, 'player') = '0/0',
                     format('§151 (asked): with no recogniser on record, her yes: %s %s, %s', ok_, held_, _v176_holds(K, 'player')));
 
@@ -20601,7 +20603,7 @@ BEGIN
     SELECT x.ok, x.reason INTO ok_, why FROM pupil_claim_recognise(_v168_claim_id(K), B, NULL, true) x;
     PERFORM _assert(ok_, format('§151 (mother): she could not recognise his claim (%s)', why));
     PERFORM _v176_mother(O2, B);
-    SELECT x.ok, x.in_force, x.held INTO ok_, inf, held_ FROM pupil_signin_consent_set(B, true) x;
+    SELECT x.ok, x.in_force, x.held INTO ok_, inf, held_ FROM _v252_says(K) x;
     PERFORM _assert(ok_ AND inf AND held_ = 'own_child' AND NOT _v169_open(K) AND _v176_holds(K, 'player') = '0/0',
                     format('§151 (mother): her own yes, at the office, opened him: %s %s %s, %s', ok_, inf, held_, _v176_holds(K, 'player')));
     PERFORM _assert(_v176_yeses(B) = '1|guardian:' || O2, format('§151 (mother): her yes is not kept as a guardian''s: %s', _v176_yeses(B)));
@@ -20621,7 +20623,7 @@ BEGIN
     PERFORM _as(REG); PERFORM pupil_claim_recognise(_v168_claim_id(K2), B2, NULL, true);
     PERFORM _v176_mother(O2, B2);
     PERFORM _as(O2);
-    SELECT x.ok, x.in_force, x.held INTO ok_, inf, held_ FROM pupil_signin_consent_set(B2, true) x;
+    SELECT x.ok, x.in_force, x.held INTO ok_, inf, held_ FROM _v252_says(K2) x;
     PERFORM _assert(ok_ AND inf AND held_ IS NULL AND _v169_open(K2),
                     format('§151 (mother): recognised by another office person, her yes: %s %s %s', ok_, inf, held_));
     PERFORM _assert(_v176_record(K2) = O2 || '|' || REG || '|' || REG,
@@ -31902,6 +31904,16 @@ CREATE OR REPLACE FUNCTION _v252_claim(p_tag text) RETURNS uuid AS $$ SELECT c.i
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v252_words(p_tag text) RETURNS text AS $$ SELECT c.code_words FROM pupil_claim c WHERE c.user_id = _v252_id(p_tag) $$
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** The reader, a parent of his, says yes to the account recognised as him, with the two words on its page (sections 142, 148, 151). */
+CREATE OR REPLACE FUNCTION _v252_two(p_account uuid) RETURNS TABLE (claim uuid, two text, boy uuid) AS $$ SELECT c.id, c.code_words, c.player_id FROM pupil_claim c WHERE c.user_id = p_account $$
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+CREATE OR REPLACE FUNCTION _v252_says(p_account uuid) RETURNS TABLE (ok boolean, reason text, in_force boolean, held text) AS $$
+DECLARE t record; r record;
+BEGIN
+  SELECT * INTO t FROM _v252_two(p_account);
+  SELECT * INTO r FROM pupil_claim_family_yes(t.claim, t.two);
+  RETURN QUERY SELECT r.ok, r.reason, _v169_in_force(t.boy), r.held;
+END $$ LANGUAGE plpgsql;
 /** He sends who he is, through a link where one is given: the answer and the tag. */
 CREATE OR REPLACE FUNCTION _v252_sends(p_tag text, p_school uuid, p_name text, p_born date, p_token text DEFAULT NULL, p_year text DEFAULT NULL) RETURNS text AS $$
 DECLARE v text;

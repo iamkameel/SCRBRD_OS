@@ -54,7 +54,7 @@ export function SigninAsk({ kids }) {
       setSure(null); setNonce((n) => n + 1);
     } catch (e) {
       const c = /** @type {any} */ (e)?.code;
-      setSaid({ id: r.id, ok: false, words: c === "not_permitted" ? SIGNIN_ASK.gone : OWN_SIGNIN_REFUSALS.fallback });
+      setSaid({ id: r.id, ok: false, words: c === "not_permitted" ? SIGNIN_ASK.gone : OWN_SIGNIN_REFUSALS[c] ?? OWN_SIGNIN_REFUSALS.fallback });
       if (c === "not_permitted") setNonce((n) => n + 1);
     }
     setBusy(false);

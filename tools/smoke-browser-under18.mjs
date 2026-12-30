@@ -251,7 +251,7 @@ try {
     ok("the form: nothing under 12px, nothing under 44px", fl.small.length === 0 && fl.tiny.length === 0, [...fl.small, ...fl.tiny].join(" | "));
     h.bodies.length = 0;
     await tid(P, "join-pupil-name").fill("Sipho Walker");
-    await tid(P, "join-pupil-year").fill("Grade 9");
+    await tid(P, "join-pupil-year").selectOption("Grade 9");
     await tid(P, "join-pupil-send").click();
     await P.waitForSelector('[data-testid="pupil-thanks"]', { timeout: 8000 }).catch(() => {});
     ok("sent: his thanks, and nothing said of whether anybody was found", /Your school and your parent will check\. Nothing opens until they do\./.test(await bodyText(P)) && !/Walker|Grade 9|recognised|found|list/i.test(await bodyText(P)), (await bodyText(P)).slice(0, 300));
