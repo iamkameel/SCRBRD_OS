@@ -2,7 +2,7 @@ import { PICTURES } from "./pageBand.jsx";
 import { CRICKETERS } from "../lib/personPicture.js";
 
 /** The colours behind a picture, and the ink that reads on each. The picture's own, so they do not change with the theme. */
-export const GROUND_COLOUR = { gold: "#f7b733", sky: "#7cc4e8", cream: "#f3ead2", clay: "#c65f3f", night: "#22305e", pitch: "#1f7a4a" };
+export const GROUND_COLOUR = { gold: "#f7b733", sky: "#82bbf3", cream: "#f3ead2", clay: "#c65f3f", night: "#22305e", pitch: "#1f7a4a" };
 const INK_ON = { night: "#ffffff", pitch: "#ffffff" };
 /** The mount round a picture: warm white, as a photograph's border is. */
 export const MOUNT = "#fffdf5";

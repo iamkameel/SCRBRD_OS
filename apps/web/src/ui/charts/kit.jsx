@@ -25,11 +25,11 @@ import { Card } from "../primitives.jsx";
  * cut. Nothing here moves. Every id is useId's, so two charts on a page never
  * share a gradient.
  *
- * @typedef {"bat" | "bowl" | "main"} Kind
+ * @typedef {"bat" | "bowl" | "field" | "main"} Kind
  */
 
 /** @param {Kind} kind */
-const pair = (kind) => (kind === "bat" ? [T.chart.batA, T.chart.batB] : kind === "bowl" ? [T.chart.bowlA, T.chart.bowlB] : [T.chart.mainA, T.chart.mainB]);
+const pair = (kind) => (kind === "bat" ? [T.chart.batA, T.chart.batB] : kind === "bowl" ? [T.chart.bowlA, T.chart.bowlB] : kind === "field" ? [T.chart.fieldA, T.chart.fieldB] : [T.chart.mainA, T.chart.mainB]);
 /** The colour a kind builds to: the point that is now, solid. @param {Kind} kind */
 export const litColor = (kind) => pair(kind)[1];
 

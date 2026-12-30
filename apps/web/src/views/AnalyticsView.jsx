@@ -485,7 +485,7 @@ function Matchups({ role }) {
 //  innings of zeros, which is the difference between "not scored yet" and
 //  "nobody scored".
 // ══════════════════════════════════════════════════════
-const PHASE_TONE = themed(() => ({ powerplay: D.sky, middle: D.violet, death: D.orange }));
+const PHASE_TONE = themed(() => ({ powerplay: D.cyan, middle: D.violet, death: D.orange }));
 
 /**
  * A percentage, or an em dash where the fold withheld one.

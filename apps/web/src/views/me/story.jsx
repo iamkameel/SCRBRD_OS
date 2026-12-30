@@ -92,7 +92,7 @@ function CareerLine({ kind, line, words, against, open }) {
   const y = (/** @type {number} */ t) => base - (t / Math.max(1, most)) * (base - top);
   const pts = line.map((p) => ({ x: x(p.i), y: y(p.total) })), end = pts[pts.length - 1];
   const flags = flagsOf(line, kind).map((f) => ({ ...f, x: x(f.i), w: Math.round(f.words.length * 6.5 + 16) }));
-  const placed = placeFlags(flags, pts), lit = litColor(kind), on = at == null ? null : line[at] ?? null, seasons = seasonsAlong(line);
+  const placed = placeFlags(flags, pts), lit = litColor(kind), [peak, peakInk] = kind === "bowl" ? [T.chart.peak, T.chart.peakInk] : [lit, T.surface.raised], on = at == null ? null : line[at] ?? null, seasons = seasonsAlong(line);
   return (
     <section style={face()} data-testid="story-line" aria-label={words.line}>
       <h3 style={title()}>{words.line}</h3>
@@ -109,13 +109,13 @@ function CareerLine({ kind, line, words, against, open }) {
               <g key={f.words} data-testid="story-flag">
                 <line x1={f.x} x2={f.x} y1={p.top} y2={py} stroke={lit} strokeWidth="1.5"/>
                 {/* A pennant, its tail away from the pole. */}
-                <path d={p.right ? `M${f.x} ${p.top}h${f.w}l-6 10l6 10h-${f.w}z` : `M${f.x} ${p.top}h-${f.w}l6 10l-6 10h${f.w}z`} fill={lit}/>
-                <text x={p.right ? f.x + (f.w - 5) / 2 : f.x - (f.w - 5) / 2} y={mid + 4.5} textAnchor="middle" fontFamily={T.type.body} fontSize={T.floor.read} fontWeight="700" fill={T.surface.raised}>{f.words}</text>
-                <circle cx={f.x} cy={py} r="3.5" fill={T.surface.raised} stroke={lit} strokeWidth="2"/>
+                <path d={p.right ? `M${f.x} ${p.top}h${f.w}l-6 10l6 10h-${f.w}z` : `M${f.x} ${p.top}h-${f.w}l6 10l-6 10h${f.w}z`} fill={peak}/>
+                <text x={p.right ? f.x + (f.w - 5) / 2 : f.x - (f.w - 5) / 2} y={mid + 4.5} textAnchor="middle" fontFamily={T.type.body} fontSize={T.floor.read} fontWeight="700" fill={peakInk}>{f.words}</text>
+                <circle cx={f.x} cy={py} r="3.5" fill={T.surface.raised} stroke={peak} strokeWidth="2"/>
               </g>
             );
           })}
-          <Glow x={end.x} y={end.y} kind={kind}/><circle cx={end.x} cy={end.y} r="5" fill={lit}/>
+          <Glow x={end.x} y={end.y} kind={kind}/><circle cx={end.x} cy={end.y} r="5" fill={peak}/>
           {on && <circle cx={x(on.i)} cy={y(on.total)} r="6" fill={T.chart.target} stroke={T.surface.raised} strokeWidth="2"/>}
         </Drawing>
       </Along>
@@ -173,7 +173,7 @@ function Skyline({ kind, line, words, against, open }) {
   const step = Math.min(26, (w - x0 - between * (seasons.length - 1)) / n), wide = Math.max(1.5, step * 0.72);
   const nth = new Map(seasons.map((s, k) => [s.season, k])), left = (/** @type {{ i: number, season: string }} */ p) => x0 + p.i * step + (nth.get(p.season) ?? 0) * between + (step - wide) / 2;
   const most = Math.max(bat ? 100 : 5, best), y = (/** @type {number} */ v) => base - (v / most) * (base - top);
-  const rich = (/** @type {{ v: number }} */ p) => p.v >= (bat ? 100 : 5), on = at == null ? null : line[at] ?? null;
+  const top1 = line.reduce((m, p) => (p.v > m.v ? p : m), line[0]), rich = (/** @type {{ v: number }} */ p) => p.v >= (bat ? 100 : 5), on = at == null ? null : line[at] ?? null;
   const [deep, b] = bat ? [T.chart.batA, T.chart.batB] : [T.chart.bowlA, T.chart.bowlB], a = `color-mix(in srgb, ${deep} 40%, ${b})`, figure = (/** @type {any} */ p) => (bat ? `${p.v}${p.row.out ? "" : "*"}` : `${p.v}`);
   return (
     <section style={face()} data-testid="story-skyline" aria-label={words.all}>
@@ -188,7 +188,7 @@ function Skyline({ kind, line, words, against, open }) {
           {(bat ? [50, 100] : most <= 5 ? [5] : [5, most]).map((v) => <Level key={v} y={y(v)} x1={x0 - 2} x2={w}>{v}</Level>)}
           <line x1={x0 - 2} x2={w} y1={base} y2={base} stroke={T.chart.rule}/>
           {line.map((p) => {
-            const x = left(p), up = y(p.v), chosen = p === on, fill = chosen ? T.chart.target : `url(#${id}${rich(p) ? "r" : ""})`, edge = chosen ? T.chart.target : b;
+            const x = left(p), up = y(p.v), chosen = p === on || (!bat && !on && p === top1), fill = chosen ? T.chart.target : `url(#${id}${rich(p) ? "r" : ""})`, edge = chosen ? T.chart.target : b;
             if (p.v === 0) return <rect key={p.key} data-testid="story-bar" x={x} y={base - 3} width={wide} height="3" rx="1" fill={chosen ? T.chart.target : a}/>;
             if (!bat || p.row.out) return <rect key={p.key} data-testid="story-bar" x={x} y={up} width={wide} height={base - up} rx={Math.min(1.5, wide / 4)} fill={fill}/>;
             // Not out: full to a little short of his score, then its two sides alone, and nothing closes them.

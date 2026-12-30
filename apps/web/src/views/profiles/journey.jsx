@@ -95,7 +95,7 @@ export default function PlayerJourney({ player, role, accent = D.emerald }) {
           <>
             {seasons.length > 1 && (
               <div style={{ display: "grid", gridTemplateColumns: "var(--g-2,1fr 1fr)", gap: "10px" }}>
-                {seasons.some((s) => s.batted) && <SeasonSpark testId="journey-spark-runs" seasons={seasons} values={seasons.map((s) => s.runsShown)} color={D.sky} label="Runs by season" none="did not bat"/>}
+                {seasons.some((s) => s.batted) && <SeasonSpark testId="journey-spark-runs" seasons={seasons} values={seasons.map((s) => s.runsShown)} color={D.cyan} label="Runs by season" none="did not bat"/>}
                 {seasons.some((s) => s.bowled) && <SeasonSpark testId="journey-spark-wickets" seasons={seasons} values={seasons.map((s) => s.wktsShown)} color={D.violet} label="Wickets by season" none="did not bowl"/>}
               </div>
             )}
@@ -114,7 +114,7 @@ export default function PlayerJourney({ player, role, accent = D.emerald }) {
               sub={[best.topScore.opponent && `v ${best.topScore.opponent}`, best.topScore.on && dayMonthYear(best.topScore.on)].filter(Boolean).join(", ") || null} color={D.amber}/>}
             {best.inningsWickets && <Figure label="Most wickets in an innings" value={best.inningsWickets.value}
               sub={[best.inningsWickets.opponent && `v ${best.inningsWickets.opponent}`, best.inningsWickets.on && dayMonthYear(best.inningsWickets.on)].filter(Boolean).join(", ") || null} color={D.violet}/>}
-            {best.seasonRuns && <Figure label="Best season, runs" value={best.seasonRuns.value} sub={best.seasonRuns.season} color={D.sky}/>}
+            {best.seasonRuns && <Figure label="Best season, runs" value={best.seasonRuns.value} sub={best.seasonRuns.season} color={D.cyan}/>}
             {best.seasonWickets && <Figure label="Best season, wickets" value={best.seasonWickets.value} sub={best.seasonWickets.season} color={D.violet}/>}
             {best.hatTricks > 0 && <Figure label={best.hatTricks === 1 ? "Hat-trick" : "Hat-tricks"} value={best.hatTricks} color={D.rose}/>}
           </FigureGrid>

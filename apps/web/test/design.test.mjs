@@ -77,9 +77,9 @@ ok("the theme names are daylight and floodlit", Object.keys(THEMES).sort().join(
 const TWO_POINT_OH = {
   surface: { canvas: "#05070a", base: "#0a0d13", raised: "#11151d", interactive: "#1a1f29", overlay: "#242a36" },
   content: { primary: "#f4f6f3", secondary: "#a3adbb", tertiary: "#8a94a5" },
-  brand: { lime: "#b9f227", green: "#34e58a", cyan: "#2ee6d6", blue: "#3b6ef5", blueText: "#93b4fd" },
+  brand: { lime: "#b9f227", green: "#34e58a", cyan: "#7db2fe" /* no teal: Kameel, 30 Dec 2026 */, blue: "#3b6ef5", blueText: "#93b4fd" },
   semantic: { positive: "#3ddc84", warning: "#f9b233", critical: "#f4374f", criticalText: "#ff9aa6", info: "#4fc3f7" },
-  sport: { batting: "#f7b733", bowling: "#4fd1e8", fielding: "#b48cf5", intelligence: "#b9f227" },
+  sport: { batting: "#f7b733", bowling: "#7db2ff", fielding: "#ff6db6", intelligence: "#b9f227" },
   line: { subtle: "rgba(255,255,255,0.06)", normal: "rgba(255,255,255,0.10)", strong: "rgba(255,255,255,0.18)" },
   elevation: { none: "none", sm: "0 1px 2px rgba(0,0,0,.45)", md: "0 4px 16px rgba(0,0,0,.45)", lg: "0 12px 40px rgba(0,0,0,.55)", xl: "0 24px 72px rgba(0,0,0,.65)" },
   glass: { film: "rgba(10,13,19,0.72)", blur: "blur(22px) saturate(1.5)", edge: "rgba(255,255,255,0.10)" },
@@ -88,7 +88,7 @@ const drift = Object.entries(TWO_POINT_OH).flatMap(([g, vals]) =>
   Object.entries(vals).filter(([k, v]) => FLOODLIT[g][k] !== v).map(([k, v]) => `${g}.${k} ${FLOODLIT[g][k]} ≠ ${v}`));
 ok("every 2.0 value is in Floodlit, unchanged", drift.length === 0, drift.join(", "));
 ok("...and the 2.0 light and violetText values too",
-   !("cobalt" in FLOODLIT.light) /* cobalt gradient dropped, 28 Dec */ && FLOODLIT.sport.fieldingText === "#cdb4fb");
+   !("cobalt" in FLOODLIT.light) /* cobalt gradient dropped, 28 Dec */ && FLOODLIT.brand.violet === "#b48cf5" && FLOODLIT.brand.violetText === "#cdb4fb");
 
 group("The switch is in place, and complete");
 // Tokens stay hex strings and are rewritten on the same objects (tokens.js

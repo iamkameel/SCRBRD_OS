@@ -9,7 +9,7 @@ import { readState } from "../../lib/readState.js";
 import { OVERLAP } from "./banner.jsx";
 
 /** The board's own two inks: gold for what the bat made, blue for the ball. The board is black in both themes, so they do not switch. */
-const INK = { bat: "#ffd166", bowl: "#8be9f8" };
+const INK = { bat: "#ffd166", bowl: "#8ab8ff" };
 /** Whose board has turned over since the app was opened: it turns once, and never again on the way back to the page. */
 const turned = new Set();
 
