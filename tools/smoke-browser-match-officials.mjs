@@ -192,7 +192,8 @@ try {
   await tid(sa.page, "match-officials-who").selectOption(umar);
   await tid(sa.page, "match-officials-add").click();
   await sa.page.waitForFunction(() => /Umar Stander is down as scorer/.test(document.querySelector('[data-testid="match-officials-done"]')?.textContent ?? ""), null, { timeout: 6000 });
-  ok("the umpire may be the scorer too", /Umpire · Umar Stander[\s\S]*Scorer · Umar Stander/.test(await inner(sa.page, "match-officials-down")), await inner(sa.page, "match-officials-down"));
+  await sa.page.waitForTimeout(500);
+  ok("the umpire may be the scorer too", /Scorer · Umar Stander/.test(await inner(sa.page, "match-officials-down")), await inner(sa.page, "match-officials-down"));
   ok("the sheet does not run off the side, and its buttons are a thumb's size", (await fits(sa.page)) && (await small(sa.page, "match-officials")).length === 0, (await small(sa.page, "match-officials")).join(" "));
   await tid(sa.page, "match-officials").scrollIntoViewIfNeeded();
   await shot(sa.page, "3-sheet-full");
@@ -216,14 +217,33 @@ try {
     const [r] = await q("select outcome from auth_identity_sign_in('google.com', $1, $2, $3)", [uid, email, name]);
     ok(`${name}'s first sign-in opens an account`, r?.outcome === "new_account", JSON.stringify(r));
   }
+  const STARTS = (await q("select starts_at from match where id = $1", [M]))[0].starts_at;
   const ump = await open();
   ok("he signs in", await signInAs(ump.page, "umar.stander@example.invalid"));
   await tid(ump.page, "down-for-match").first().waitFor({ timeout: 8000 }).catch(() => {});
   const today = await inner(ump.page, "down-for");
-  ok("he reads the match, his duty, the day and the time", /2nd XI|2XI/.test(today) && /Umpire\./.test(today) && /09:30/.test(today), today || (await ump.page.locator("body").innerText()).slice(0, 500));
+  ok("he reads the match, his duty, the day and the time", /2nd XI|2XI/.test(today) && /Umpire and scorer\./.test(today) && /09:30/.test(today), today || (await ump.page.locator("body").innerText()).slice(0, 500));
   ok("nothing to confirm before it is played", (await tid(ump.page, "down-for-confirm").count()) === 0);
   ok("his Today does not run off the side", await fits(ump.page));
   await shot(ump.page, "5-umpire-today");
+  ok("one line for the match, not two", (await tid(ump.page, "down-for-match").count()) === 1, today);
+  // Kameel, 30 Dec 2026: "A coach/umpire out in the middle may score a match and umpire simultaneously."
+  await q("update match set starts_at = now() + interval '20 minutes' where id = $1", [M]);
+  const mid = await open();
+  await signInAs(mid.page, "umar.stander@example.invalid");
+  await tid(mid.page, "down-for-pad").click({ timeout: 8000 });
+  await mid.page.waitForTimeout(2500);
+  ok("the pad opens in the umpire's hand", /toss|scoring|who is|bat/i.test(await mid.page.locator("body").innerText()), (await mid.page.locator("body").innerText()).slice(0, 400));
+  ok("...and does not run off the side", await fits(mid.page));
+  await shot(mid.page, "5b-umpire-pad");
+  await mid.page.setViewportSize({ width: 320, height: 640 });
+  await mid.page.waitForTimeout(400);
+  ok("...nor at 320", await fits(mid.page));
+  await shot(mid.page, "5b-umpire-pad-320");
+  // He puts the phone away before a ball; the school's scorer keeps this one's book.
+  await mid.page.close();
+  await q("delete from scoring_session where match_id = $1", [M]);
+  await q("update match set starts_at = $2 where id = $1", [M, STARTS]);
   const vera = await open();
   await signInAs(vera.page, "vera.middleton@example.invalid");
   await tid(vera.page, "down-for-match").first().waitFor({ timeout: 8000 }).catch(() => {});

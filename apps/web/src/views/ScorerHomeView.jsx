@@ -27,6 +27,7 @@ import { MatchCard } from "../ui/matchCard.jsx";
 import { decidedOn, demoScores } from "../lib/matchCard.js";
 import { useLiveFolds, useResultsSaid } from "../lib/liveFolds.js";
 import { Icon } from "../ui/icons.jsx";
+import { DownFor } from "./downFor.jsx";
 import { PageBand } from "../ui/pageBand.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
 import { todayLine } from "../lib/otherPhone.js";
@@ -413,6 +414,8 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
 
       <Bento>
         {/* Now: what this phone is scoring, on the one Board. */}
+        {/* db/254: the umpire who scores lands here, and his umpiring and his yes to the result come first. */}
+        <DownFor role={role} besides="scorer" onNav={onNav} onOpenScorer={onOpenScorer}/>
         <BentoCard level="a" title="Now" data-testid="scorer-resume">
           {phoneRead.state === "loading" || phoneRead.state === "failed"
             ? <ReadState read={phoneRead} onRetry={retry} compact testId="scorer-resume-read"/>
