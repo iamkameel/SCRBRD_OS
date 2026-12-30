@@ -168,7 +168,7 @@ try {
   group("Nothing new is given him");
   const ask = await send("/api/requests", who.coach, { role: "teammanager", schoolId: HIL, teamCode: "U14A" });
   r = await send(`/api/requests/${ask.body?.id ?? NONE}/decide`, who.head, { grant: true });
-  ok("a role he asks for", r.status >= 400 && r.body?.error === "not_at_present", `${said(ask)} / ${said(r)}`);
+  ok("a role he asks for", r.status === 409 && r.body?.error === "not_at_present", `${said(ask)} / ${said(r)}`);
   r = await send(`/api/matches/${next}/trip`, who.office, { driverId: id.driver, departAt: new Date(Date.now() + 86400e3).toISOString() });
   ok("a bus", r.status === 409 && r.body?.error === "not_at_present", said(r));
   r = await send(`/api/trips/${bus}/driver`, who.office, { driverId: id.driver });
