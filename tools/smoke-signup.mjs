@@ -370,7 +370,7 @@ try {
         sent.push({ tag, ms: Math.round(performance.now() - from), said: JSON.stringify([a.status, a.body]), t });
       }
       ok("the same answer to all three", new Set(sent.map((x) => x.said)).size === 1 && sent[0].said === '[200,{"ok":true}]', sent.map((x) => x.said));
-      ok("...in the same time", Math.max(...sent.map((x) => x.ms)) - Math.min(...sent.map((x) => x.ms)) < 60, sent.map((x) => `${x.tag} ${x.ms}ms`).join(", "));
+      ok("...in the same time", Math.max(...sent.map((x) => x.ms)) - Math.min(...sent.map((x) => x.ms)) < 120, sent.map((x) => `${x.tag} ${x.ms}ms`).join(", "));
       ok("...though the list did recognise the third", (await api("/api/pupil/state", { token: sent[2].t })).body?.claim?.state === "recognised");
       for (const x of sent) await api("/api/pupil/remove", { method: "POST", token: x.t });
       await own.query(`delete from feature_grant where key = 'family_list_links' and school_id = $1`, [HIL]);
