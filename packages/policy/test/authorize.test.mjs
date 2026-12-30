@@ -11,7 +11,7 @@
 import {
   authorize, may, covers, isActive, scopeFilter, grantingAssignments, contexts,
 } from "../src/authorize.mjs";
-import { ROLES, ROLE_CAPABILITIES, roleGrants, SCORING_ROLES, SUPERADMIN_RECOGNITION_CARVE, unknownCapabilities, ungrantedCapabilities,
+import { ROLES, ROLE_CAPABILITIES, roleGrants, SCORING_ROLES, SUPERADMIN_CARVE, SUPERADMIN_RECOGNITION_CARVE, unknownCapabilities, ungrantedCapabilities,
          mayGrantRole, GRANTABLE_ROLES, TEAM_SCOPED_ROLES, SUBJECT_SCOPED_ROLES } from "../src/roles.mjs";
 import { ALL_CAPABILITIES, SENSITIVE, isCapability } from "../src/capabilities.mjs";
 
@@ -175,7 +175,7 @@ group("D. Medical access is bounded by scope, not by tier");
   // SAFEGUARDING_DSO §2.2, decided Q9). A key that reads every concern at
   // every school and records nothing is the reader CSA forbids.
   // AND recognition D7 (db/142): the recognition capabilities it lists.
-  const outsideSafeguarding = ALL_CAPABILITIES.filter((c) => !c.startsWith("safeguarding.") && !SUPERADMIN_RECOGNITION_CARVE.includes(c));
+  const outsideSafeguarding = ALL_CAPABILITIES.filter((c) => !c.startsWith("safeguarding.") && !SUPERADMIN_CARVE.includes(c));
   ok("the owner's key holds every capability outside safeguarding.* and the recognition carve-out",
      outsideSafeguarding.every((c) => roleGrants("superadmin", c)));
   ok("...and none of the recognition carve-out (D7), which is real capabilities",

@@ -237,5 +237,6 @@
   "246_public_hit_or_missed.sql",
   "247_ground_routine.sql",
   "248_people_hear_back.sql",
-  "249_pupil_files_himself.sql"
+  "249_pupil_files_himself.sql",
+  "250_coach_looks_up_a_boy.sql"
 ]

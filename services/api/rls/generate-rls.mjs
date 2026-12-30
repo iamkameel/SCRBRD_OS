@@ -601,6 +601,8 @@ export const ADDED_SINCE_01 = {
   "guardian.signin.confirm":     "215_school_lets_a_parent_in.sql",
   // ── BOARDING_HOUSE.md slice 1 (Kameel, 25 Dec 2026): the office alone (db/233) ──
   "boarding.house.manage":       "233_boarding_house.sql",
+  // ── A coach looks up a boy at his school (Kameel, 29 Dec 2026): the coach alone (db/250) ──
+  "player.lookup.read":          "250_coach_looks_up_a_boy.sql",
 };
 const shippedIn01 = (/** @type {string} */ cap) => !(cap in ADDED_SINCE_01);
 

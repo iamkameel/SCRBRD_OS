@@ -948,6 +948,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // read by the coach, the assistant and the director; never the team
   // manager, the boy himself or his parent, by screen or by the read.
   "browser-coaching-points",
+  // db/250: a coach looks up a boy of another side at his school, his figures and his ratings on one page, from the
+  // search and from Squad; and every other reader gets no row, over the API.
+  "browser-coach-lookup",
   // The pilot's whole journey, end to end, the walk a founder's demo is
   // recorded from (RECORD_VIDEO=<dir>): the office schedules a fixture and
   // moves it, a parent answers for his son, the scorer scores on a phone with

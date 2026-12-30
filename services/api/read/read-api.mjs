@@ -1157,6 +1157,27 @@ export const READ_QUERIES = {
   },
 
   /**
+   * A COACH LOOKS UP A BOY AT HIS SCHOOL (Kameel, 29 Dec 2026: "A coach from
+   * the same school can see ratings"; db/250, GA-I26a §3.1). One row, or none:
+   * his name and side, the figures his own side's coach reads, his last eight
+   * innings, and the standing score of each skill with its day. The definer
+   * decides who and whom (player.lookup.read, a coach at the boy's own school)
+   * and writes the log itself; an id it does not answer for is no row,
+   * whatever the reason. One boy a call, never kept by a browser, never a file.
+   */
+  coach_lookup: {
+    text: `select player_id, full_name, team_code,
+                  bat_matches, runs, balls_faced, fours, sixes, dismissals,
+                  bowl_matches, runs_conceded, balls_bowled, wides, no_balls, wickets,
+                  innings_without_balls, runs_without_balls, innings_without_boundaries,
+                  bowling_without_extras, book_innings, last_innings, ratings_on, ratings
+             from coach_lookup($1::uuid)`,
+    params: (q) => [uuidParam(q, "playerId", true)],
+    logsItself: true,
+    noStore: true,
+  },
+
+  /**
    * A boy's targets (GA-I26a §1.2, db/105), open and withdrawn, under
    * player.development.read for his current side: his coach, the assistant,
    * the director, he himself and his parent. Met-or-not is READ, never stored: the

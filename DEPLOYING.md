@@ -6337,6 +6337,26 @@ In this order:
    reads as off.
 <!-- ── end db/249 ── -->
 
+<!-- ── db/250: a coach looks up a boy at his school ── -->
+#### A coach looks up a boy at his school (db/250)
+
+`db/250_coach_looks_up_a_boy.sql` (#612). Pasted on the demo, then production, 30 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both, with its ledger row.
+
+- **Any coach at a boy's school can look him up:** his match figures as his own side's coach reads them, and where each skill
+  stands with its day, on one page (Kameel, 29 Dec 2026). No note, target, injury, load, conduct or contact.
+- One capability more, `player.lookup.read`, held by the coach alone, and one function that asks it, `coach_lookup()`. No
+  table, column or policy changes, and nobody else reads more or less than before.
+- Every look is logged against the boy at his school. The app that is live goes on working.
+- It needs nothing of db/248 or db/249.
+- Its proof is db/99 §229, and the walk `browser-coach-lookup`.
+
+In this order:
+
+1. **Paste it after db/249, as the schema owner, as one transaction.** It can be pasted again.
+2. **The API**, whose `services/api/expected-migrations.json` lists it.
+3. **The web app.** Before the API it would say his figures could not be read; nothing else changes.
+<!-- ── end db/250 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

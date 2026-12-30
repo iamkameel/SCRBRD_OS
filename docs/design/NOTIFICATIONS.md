@@ -4,6 +4,8 @@
 
 **Push to phones, 21 Dec 2026 (Kameel): "Yes".** It reopens S3. Part A, the server that sends, is built (23 Dec 2026, db/202, `services/api/notify/worker.mjs`), and is **off** until `PUSH_DELIVERY=on` is set on a service. Part B, the phone's side (D15's re-register on open and Settings words, D16, and the service worker closing a recalled notice, D19), is built too (23 Dec 2026); delivery stays off until one real phone of each kind has been tried on the demo (`DEPLOYING.md`, "Trying alerts on the demo"). §5.1 and §5.2 say what was built and where each settles what this design left open.
 
+**Status, 30 Dec 2026:** two notices added. A first-aider is reminded the day before a match and that morning (#588, commit 91bafbe5, db/243), and whoever asked is told when they are answered, one notice to them alone (#611, commit 60449cb0, db/248).
+
 **Status, 25 Dec 2026:** email (§5.3, db/214) is merged (#576, commit dbc445e2) and on both databases, and is switched off until a mail account is set; real mail has not been tried.
 
 Design for Kameel's review (Fable, 2026-10-07). Only S0 is built (#90, merged 2026-10-08). Opus

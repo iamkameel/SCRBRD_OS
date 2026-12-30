@@ -42,9 +42,10 @@
  *
  *   node packages/policy/test/separation.test.mjs
  */
-import { ROLES, ROLE_CAPABILITIES, SCORING_ROLES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES, SUPERADMIN_RECOGNITION_CARVE, boundaries, mayGrantRole,
+import { ROLES, ROLE_CAPABILITIES, SCORING_ROLES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES, SUPERADMIN_CARVE, SUPERADMIN_RECOGNITION_CARVE, boundaries, mayGrantRole,
          RESULT_CONFIRM_EXCLUDED_ROLES, RESULT_CONFIRMING_ROLES, roleConfirmsResult, penRefusal } from "../src/roles.mjs";
 import { ALL_CAPABILITIES, LEVEL, SENSITIVE, PLATFORM_ONLY } from "../src/capabilities.mjs";
+import { TABLES } from "../src/tables.mjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -327,7 +328,7 @@ group("SG  Nobody but a DSO reads a safeguarding concern");
   ok("safeguarding.* is held by dso and by no other role — the owner's key included",
      wrong.length === 0, wrong.map((c) => `${c}: ${holders(c).join(",")}`).join(" · "));
   ok("the owner's key holds every capability outside safeguarding.* (and recognition's D7 carve-out)",
-     ALL_CAPABILITIES.filter((c) => !c.startsWith("safeguarding.") && !SUPERADMIN_RECOGNITION_CARVE.includes(c))
+     ALL_CAPABILITIES.filter((c) => !c.startsWith("safeguarding.") && !SUPERADMIN_CARVE.includes(c))
        .every((c) => caps("superadmin").includes(c)));
   const kept = [...ALL_CAPABILITIES.filter((c) => /^(medical|discipline|scoring)\./.test(c)),
                 "user.role.assign", "player.pii.read", "player.emergency.read", "player.age.read",
@@ -691,6 +692,13 @@ group("READERS Q10–Q16  the narrowed reads stay narrow");
   ok("...through discipline.side.read, held by the coach and the owner's key alone",
      holders("discipline.side.read").join() === "superadmin,coach", holders("discipline.side.read").join(" "));
   ok("...a team-scoped role, so his own side is the whole of its reach", TEAM_SCOPED_ROLES.includes("coach"));
+  // db/250 (Kameel, 29 Dec 2026: "A coach from the same school can see ratings"): one narrow door, one role.
+  ok("player.lookup.read is the coach's alone: no assistant, manager, fitness, analyst, director or pupil, and not the owner's key",
+     holders("player.lookup.read").join() === "coach", holders("player.lookup.read").join(" "));
+  ok("...it is logged-tier, and no table, view or menu asks it: it opens coach_lookup() and nothing else",
+     LEVEL["player.lookup.read"] === 1 && !JSON.stringify(TABLES).includes("player.lookup.read"));
+  ok("...and what stays with his own side's coach is still scoped to a side: ratings' history and targets, notes, injuries, load",
+     TEAM_SCOPED_ROLES.includes("coach") && ["player.development.read", "player.note.read", "medical.nature.read", "player.workload.read"].every((c) => c !== "player.lookup.read" && caps("coach").includes(c)));
   ok("Q14  a pupil reads no access log: neither of his bundles holds audit.read (from eighteen, through its own door, when built)",
      !caps("player").includes("audit.read") && !caps("selfaccess").includes("audit.read"));
   // Changed 24 Dec 2026 (db/207). Q15 said a parent reads no disciplinary

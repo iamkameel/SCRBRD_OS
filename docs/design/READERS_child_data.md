@@ -170,6 +170,7 @@ What the log never carries about a boy: age, limit, injury, reason, note (`SCRBR
 | pupil | yes | himself; **and his current side's team-mates** (REACH-D2, Kameel chose "leave them open", 14 Oct); after a move, the old side's no longer | `REACH_parent_pupil.md:373`; `GA-I27_coach_cards.md:121`; `SEASON_ROLLOVER.md:127, 135` |
 | pupil captain | as any pupil | the side's season table on his Captain section; himself v one team-mate; never two team-mates against each other | `SCRBRD-138_captains_view.md:126-129`; `GA-I24-I25_compare_and_combine.md:49, 71` |
 | coach, assistant, manager, director, principal, analyst, media, office | yes | `player.performance.read` in their scope; compare and the workspace only under `analytics.read` (coach, analyst, director, principal, office) | `GA-I24-I25_compare_and_combine.md:55, 69-73` |
+| any other coach at his school | yes | he looks up one boy: the figures the boy's own coach reads, logged | `coach_lookup()`, db/250 (under H) |
 | other school's staff | yes, in the window | `opposition_squad()`'s aggregates, five days, thirty-ball floor, logged; a named bowler v our batter never | `GA-I24-I25_compare_and_combine.md:41-43` |
 | other school's family | never | `player.performance.read` per boy | `SCRBRD-136-137_away_visibility.md:176` |
 | scout | yes, consented boys | `scouting_candidates()`: name, team, career figures | `roles.mjs:491-501` |
@@ -279,7 +280,8 @@ Agreed everywhere. Match overs are not under the health consent; check-ins and a
 | pupil | his own, every row, the trend | **never**, but for a note his coach shared (below) | `GA-I26a_assessment_history.md:199` |
 | parent | her child's, as he reads them (db/207, 24 Dec 2026) | **never**, but for a note his coach shared (below) | `:200` |
 | coach (current side) | reads and writes | reads and writes | `:194` |
-| assistant | reads | reads; writes a plain note, not a point | `:195` |
+| any other coach at his school | looks him up: where each skill stands and the day it was given, nothing before it and no target (below, db/250) | never | `GA-I26a_assessment_history.md` §3.1 |
+| assistant | reads, his own side | reads; writes a plain note, not a point | `:195` |
 | former coach, while both are at the school | read-only, rows dated in his time with the boy | the same | `SEASON_ROLLOVER.md:157-168` |
 | director | reads school-wide | reads | `GA-I26a_assessment_history.md:196` |
 | principal | **no** | reads | `:197` |
@@ -287,6 +289,8 @@ Agreed everywhere. Match overs are not under the health consent; check-ins and a
 | support session | never (RESTRICTIVE) | never | `:206` |
 
 **24 Dec 2026, Kameel · the notes.** "The coach's notes remain the coach's notes. Parents and kids do not see those notes unless the coach marks that this is a note that should be seen by the parent and the kid." A note's author may share its words with the boy and every parent whose link reads him, and take them back (db/208, `development_note_share`; `SHARED_NOTE_AND_TERMS.md`). They read shares only, through `shared_notes()`; `player.note.read` gains nobody.
+
+**29 Dec 2026, Kameel · any coach at his school looks him up.** "A coach from the same school can see ratings." And the line his parents read, approved word for word: "Any coach at his school can look up his match figures and his ratings. Only the coaches of his own side can see their notes on him, or why he is injured." A coach finds a boy of another side by the search or from Squad and reads one page: his name and side, the match figures his own side's coach reads, his last eight innings, and the newest standing score of each skill with its day (`coach_lookup()`, db/250). Not a history, a target, who gave a score, one taken back, a note, an injury or its status, his load, his conduct, his birth date, a number or a contact. Only a `coach` with a live assignment at the school the boy is at today: not an assistant coach, a team manager or a fitness coach, who read what they read before; not a coach under a pause, for one match only, or in a support session; not of a boy who has left, is on no side, or whose record was joined to another. Every look is on the log his school's office reads, and a family asks the office who looked. Writing a rating stays with his own side's coach.
 
 **24 Dec 2026, Kameel · who above the coach.** "coaches notes should be able to be read by any one with a higher authority than the coach at the school." That is the director of sport, on Skills, and the principal, on the boy's page (Coaches' notes, read only). The office, the sports administrator, the team manager, medical staff, the Safeguarding Officer and the owner stay out.
 

@@ -17256,6 +17256,9 @@ BEGIN
     -- pupil is asked only about himself, and only while pupil_signin_open() says so (§218 (whom)).
     -- identity_numbers_plain_count() is a count, and the platform owner's alone (app_is_platform_wide(), second_step_roles()).
     PERFORM _assert(v = 'asks_mine(),auth_identity_sign_in(text,text,text,text),boarder_end(uuid,date),boarder_put_right(uuid,uuid,text,date,date),boarder_set(uuid,uuid,text,date),born_corrected_on(uuid),born_item_settle(uuid,text,text),born_link_reopen(uuid),captain_nominate(uuid,uuid,jsonb),'
+         -- db/250: coach_lookup() answers only where coach_lookup_open() says yes, which asks app_can('player.lookup.read') of the
+         -- caller and refuses a pupil by name; app_user_id() only asks whether Skills is on for him. §229 (no) proves it.
+         || 'coach_lookup(uuid),'
          || 'colours_decide(uuid,text,text),colours_nominate(uuid,text,text),colours_nominations(),'
          -- db/174 (25 Nov): the family list's three join it. Each asks the office's own question
          -- (pupil_claim_office(), app_can() inside it) or, for the claim, refuses a pupil's account
@@ -31416,6 +31419,72 @@ EXCEPTION WHEN insufficient_privilege THEN RETURN 'refused';
 END $$ LANGUAGE plpgsql;
 -- └── db/247 (section 226) helpers ─────────────────────────────────────────
 
+-- ┌── db/250 (section 229) helpers ─────────────────────────────────────────
+-- A coach looks up a boy. People are §190's kind, tags starting lk, at schools of their own (v212-lk, v212-lkv).
+CREATE OR REPLACE FUNCTION _v250_boy(p_name text) RETURNS uuid AS $$ SELECT _v212_sql(format('SELECT id FROM player WHERE full_name = %L', 'V250 ' || p_name))::uuid $$ LANGUAGE sql;
+/** One finished match with its balls: `p_side` at home, or away where `p_away`; the boy bats first and bowls after. */
+CREATE OR REPLACE FUNCTION _v250_match(p_side text, p_away boolean, p_days integer, p_boy uuid, p_mate uuid) RETURNS uuid AS $$
+DECLARE m uuid; n integer := 0; b record; a uuid := _v212_school('lk'); z uuid := _v212_school('lkv');
+BEGIN
+  INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (CASE WHEN p_away THEN z ELSE a END, CASE WHEN p_away THEN '1XI' ELSE p_side END, CASE WHEN p_away THEN a ELSE z END, CASE WHEN p_away THEN p_side ELSE '1XI' END,
+          'V250', now() - make_interval(days => p_days), 'cricket', 'T20', 20, 'complete') RETURNING id INTO m;
+  FOR b IN SELECT * FROM (VALUES
+      (0, 'run', 4, NULL, '{"boundary":4}', true), (0, 'run', 1, NULL, '{}', true), (0, 'Wd', 1, NULL, '{}', true), (0, 'run', 6, NULL, '{"boundary":6}', true), (0, 'Nb', 1, NULL, '{}', true),
+      (0, 'run', 0, NULL, '{}', true), (0, 'W', 0, 'bowled', '{}', true),
+      (1, 'run', 2, NULL, '{}', false), (1, 'Wd', 1, NULL, '{}', false), (1, 'W', 0, 'bowled', '{}', false), (1, 'W', 0, 'run_out', '{}', false)) v(inn, typ, val, how, pay, bats) LOOP
+    n := n + 1;
+    INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, dismissal, striker_id, bowler_id, payload)
+    SELECT m, x.school_id, n, 1, b.inn, _v212_id('lkscorer'), 'v250', 'v250:' || m || ':' || n, n, now() - make_interval(days => p_days), 'ball', b.typ, b.val, b.how,
+           CASE WHEN b.bats THEN p_boy ELSE p_mate END, CASE WHEN b.bats THEN p_mate ELSE p_boy END, b.pay::jsonb FROM match x WHERE x.id = m;
+  END LOOP;
+  RETURN m;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** A match of his side typed from the paper book: 30 not out, and nobody wrote down the balls or the fours. */
+CREATE OR REPLACE FUNCTION _v250_book(p_boy uuid) RETURNS void AS $$
+DECLARE m uuid; imp uuid := gen_random_uuid();
+BEGIN
+  INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
+  VALUES (_v212_school('lk'), 'U15A', 'V250 Book', now() - interval '30 days', 'cricket', 'T20', 20, 'complete') RETURNING id INTO m;
+  PERFORM set_config('scrbrd.scorebook_commit', imp::text, true);
+  INSERT INTO ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, payload)
+  VALUES (m, _v212_school('lk'), 1, 1, 0, _v212_id('lkscorer'), 'scorebook:' || imp, 'v250:' || m || ':book', 1, now() - interval '30 days', 'innings_summary',
+          jsonb_build_object('card', jsonb_build_object('v', 1, 'innings', 0, 'battingSide', 'home', 'batting', jsonb_build_array(jsonb_build_object('ref', p_boy::text, 'runs', 30, 'balls', NULL, 'howOut', 'not_out')),
+                               'didNotBat', '[]'::jsonb, 'bowling', '[]'::jsonb, 'fallOfWickets', '[]'::jsonb, 'unreconciled', NULL,
+                               'extras', jsonb_build_object('byes', NULL, 'legByes', NULL, 'wides', NULL, 'noBalls', NULL, 'penalty', NULL),
+                               'total', 90, 'wickets', 4, 'overs', '20', 'endReason', 'overs_complete'),
+                             'typed', '{}'::jsonb, 'source', jsonb_build_object('kind', 'scorebook', 'import', imp)));
+  PERFORM set_config('scrbrd.scorebook_commit', '', true);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** His figures as one line, through the door, or (`own`) as the reader's own career read adds them up. */
+CREATE OR REPLACE FUNCTION _v250_figures(p_tag text, p_boy uuid, p_own boolean DEFAULT false) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _v212_in(p_tag);
+  IF p_own THEN
+    SELECT concat_ws(' ', bat.matches, bat.runs, coalesce(bat.balls_faced::text, '?'), bat.fours, bat.sixes, d.dismissals, '|', bowl.matches, bowl.runs_conceded, bowl.legal_balls, bowl.wides, bowl.no_balls, bowl.wickets,
+                     '|', u.a, u.b, u.c, u.d) INTO v
+      FROM player p LEFT JOIN player_batting_career bat ON bat.player_id = p.id LEFT JOIN player_dismissals d ON d.player_id = p.id LEFT JOIN player_bowling_career bowl ON bowl.player_id = p.id
+      LEFT JOIN LATERAL (SELECT sum(z.innings_without_balls) a, sum(z.runs_without_balls) b, sum(z.innings_without_boundaries) c, sum(z.bowling_without_extras) d FROM player_unrecorded_figures z WHERE z.player_id = p.id) u ON true
+     WHERE p.id = p_boy;
+  ELSE
+    SELECT concat_ws(' ', l.bat_matches, l.runs, coalesce(l.balls_faced::text, '?'), l.fours, l.sixes, l.dismissals, '|', l.bowl_matches, l.runs_conceded, l.balls_bowled, l.wides, l.no_balls, l.wickets,
+                     '|', l.innings_without_balls, l.runs_without_balls, l.innings_without_boundaries, l.bowling_without_extras) INTO v FROM coach_lookup(p_boy) l;
+  END IF;
+  RETURN coalesce(v, 'nothing');
+END $$ LANGUAGE plpgsql;
+/** Where he stands, skill by skill, as the door says it. */
+CREATE OR REPLACE FUNCTION _v250_ratings(p_tag text, p_boy uuid) RETURNS text AS $$
+  SELECT _v212_in(p_tag);
+  SELECT coalesce((SELECT coalesce((SELECT string_agg(concat_ws(' ', s ->> 'metric', s ->> 'score', sa_today() - (s ->> 'on')::date), ', ' ORDER BY n) FROM jsonb_array_elements(l.ratings) WITH ORDINALITY x(s, n)),
+                                   CASE WHEN l.ratings_on THEN 'none' ELSE 'off' END) FROM coach_lookup(p_boy) l), 'nothing')
+$$ LANGUAGE sql;
+CREATE OR REPLACE FUNCTION _v250_logged(p_tag text) RETURNS text AS $$
+  SELECT coalesce(string_agg(l.resource || ' ' || array_to_string(l.fields, '+') || ' ' || (l.record_ids = ARRAY[_v250_boy('Boy')]) || ' ' || (l.school_id = _v212_school('lk')), ', '), 'nothing')
+    FROM access_log l WHERE l.person_id = _v212_id(p_tag) AND l.resource = 'coach_lookup'
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/250 (section 229) helpers ─────────────────────────────────────────
+
 -- ┌── db/235 (section 215) helpers ─────────────────────────────────────────
 -- The assistant coach, and "retired hurt". People are §190's kind, tags starting q, at schools of their own (v212-q, v212-qv).
 CREATE OR REPLACE FUNCTION _v235_staff(p_tag text, p_role text, p_school uuid, p_team text) RETURNS void AS $$
@@ -33163,13 +33232,13 @@ BEGIN
   -- concern even when the rows are granted back. And recognition.*
   -- (RECOGNITION D7): db/142 carved recognition.match.award, db/145 the rest;
   -- the owner's key decides and records no school's honour (roles.mjs
-  -- SUPERADMIN_RECOGNITION_CARVE).
+  -- SUPERADMIN_RECOGNITION_CARVE). And player.lookup.read (db/250), a school's own coach's.
   PERFORM _assert(
     (SELECT count(*) FROM role_capability WHERE role = 'superadmin')
-      = (SELECT count(*) FROM capability WHERE name NOT LIKE 'safeguarding.%' AND name NOT LIKE 'recognition.%')
+      = (SELECT count(*) FROM capability WHERE name NOT LIKE 'safeguarding.%' AND name NOT LIKE 'recognition.%' AND name <> 'player.lookup.read')
     AND NOT EXISTS (SELECT 1 FROM role_capability WHERE role = 'superadmin'
-                     AND (capability LIKE 'safeguarding.%' OR capability LIKE 'recognition.%')),
-    'the owner''s key does not hold every capability outside safeguarding.* and recognition.*, or holds one inside them');
+                     AND (capability LIKE 'safeguarding.%' OR capability LIKE 'recognition.%' OR capability = 'player.lookup.read')),
+    'the owner''s key does not hold every capability outside safeguarding.*, recognition.* and player.lookup.read, or holds one of those');
 
   PERFORM _as(U_OWNER);
 
@@ -77881,6 +77950,121 @@ $m130$;
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/249 (section 228) ─────────────────────────────────────────
+  -- ┌── db/250 (section 229) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§229 A coach looks up a boy at his school');
+  --   (yes)     a coach of an older side, and one of a younger, read what his own side's coach reads:
+  --             his figures at home, away and off the paper book, never a match of another side; and the
+  --             newest standing score of each skill with its day.
+  --   (no)      nobody else, whoever he is; and no boy who has left, is on no side, or is a joined record.
+  --   (never)   the door's columns are these and no others; and behind it nothing opened.
+  --   (logged)  every answer, against him, at his school; a refusal reads nothing and writes nothing.
+  DECLARE
+    sch uuid; far uuid; boy uuid; mate uuid; gone uuid; shut uuid; bench uuid; their uuid; one uuid; a uuid; m uuid; k text; n integer; v text; w text;
+  BEGIN
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V250 Home', 'v212-lk'), (gen_random_uuid(), 'V250 Away', 'v212-lkv')$q$);
+    sch := _v212_school('lk'); far := _v212_school('lkv');
+    PERFORM _v212_do(format($q$INSERT INTO player (school_id, team_code, full_name, playing_role, born, created_at)
+      VALUES (%1$L, 'U15A', 'V250 Boy', 'allrounder', sa_today() - 5300, now() - interval '1 year'), (%1$L, 'U15A', 'V250 Mate', 'batter', sa_today() - 5300, now()), (%1$L, 'U15A', 'V250 Gone', 'batter', sa_today() - 5300, now()),
+             (%1$L, 'U15A', 'V250 Shut', 'batter', sa_today() - 5300, now()), (%1$L, NULL, 'V250 Bench', 'batter', sa_today() - 5300, now()), (%2$L, 'U15A', 'V250 Their', 'batter', sa_today() - 5300, now()), (%1$L, '1XI', 'V250 Old', 'batter', sa_today() - 7000, now())$q$, sch, far));
+    boy := _v250_boy('Boy'); mate := _v250_boy('Mate'); gone := _v250_boy('Gone'); shut := _v250_boy('Shut'); bench := _v250_boy('Bench'); their := _v250_boy('Their');
+    PERFORM _v235_staff('lkoff', 'schooladmin', sch, NULL), _v235_staff('lkscorer', 'scorer', sch, NULL), _v235_staff('lkown', 'coach', sch, 'U15A'), _v235_staff('lkother', 'coach', sch, '1XI'),
+            _v235_staff('lkyoung', 'coach', sch, 'U14B'), _v235_staff('lkaway', 'coach', far, 'U15A'), _v235_staff('lkasst', 'assistantcoach', sch, '1XI'), _v235_staff('lkman', 'teammanager', sch, '1XI'),
+            _v235_staff('lkfit', 'fitness', sch, NULL), _v235_staff('lkan', 'analyst', sch, NULL), _v235_staff('lkdos', 'directorofsport', sch, NULL), _v235_staff('lkhead', 'principal', sch, NULL),
+            _v235_staff('lksus', 'coach', sch, '1XI'), _v235_staff('lkend', 'coach', sch, '1XI'), _v235_staff('lksoon', 'coach', sch, '1XI'), _v235_staff('lkoffd', 'coach', sch, '1XI'), _v235_staff('lkone', 'coach', sch, 'U15A'),
+            _v235_staff('lknamed', 'coach', sch, '1XI'), _v235_staff('lksup', 'coach', sch, '1XI'), _v235_staff('lkmum', 'guardian', sch, NULL), _v235_staff('lkpupil', 'coach', sch, '1XI'), _v235_staff('lkboy', 'player', sch, 'U15A');
+
+    -- At home, away, off the paper book; and one he played up for the 1XI, which his own coach does not read.
+    one := _v212_sql(format('SELECT _v250_match(''U15A'', false, 20, %L, %L)', boy, mate))::uuid;
+    PERFORM _v212_sql(format('SELECT _v250_match(''U15A'', true, 10, %L, %L)', boy, mate)), _v212_sql(format('SELECT _v250_match(''1XI'', false, 5, %L, %L)', boy, mate)), _v212_sql(format('SELECT _v250_book(%L)::text', boy));
+    PERFORM _v212_do(format($q$INSERT INTO player_skill (player_id, assessed_on, category, metric, score, assessed_by) VALUES
+      (%1$L, sa_today() - 90, 'technical', 'shotRange', 9, %2$L), (%1$L, sa_today() - 40, 'technical', 'shotRange', 12, %2$L),
+      (%1$L, sa_today() - 2, 'technical', 'shotRange', 19, %2$L), (%1$L, sa_today() - 40, 'mental', 'temperament', 4, %2$L)$q$, boy, _v212_id('lkown')));
+    PERFORM _v212_in('lkown');
+    UPDATE player_skill SET withdrawn_at = now(), withdrawn_by = app_user_id(), withdrawn_reason = 'V250 the wrong boy' WHERE player_id = boy AND score = 19;
+    PERFORM _v212_do(format('INSERT INTO development_note (school_id, player_id, author_id, body) VALUES (%L, %L, %L, ''V250 a quiet word'')', sch, boy, _v212_id('lkown')));
+    PERFORM _v212_do(format('INSERT INTO injury (school_id, player_id, injury_type, date_injured, recorded_by) VALUES (%L, %L, ''V250 ankle'', sa_today() - 5, %L)', sch, boy, _v212_id('lkoff')));
+    PERFORM _v212_do(format('INSERT INTO disciplinary_record (school_id, player_id, occurred_on, body, recorded_by) VALUES (%L, %L, sa_today() - 5, ''V250 late twice'', %L)', sch, boy, _v212_id('lkoff')));
+
+    -- Whose assignment does not count.
+    PERFORM _v212_do(format('UPDATE role_assignment SET valid_until = sa_today() WHERE person_id = %L', _v212_id('lkend')));
+    PERFORM _v212_do(format('UPDATE role_assignment SET valid_from = sa_today() + 1 WHERE person_id = %L', _v212_id('lksoon')));
+    PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', _v212_id('lkoffd')));
+    PERFORM _v212_do(format('UPDATE role_assignment SET fixture_id = %L WHERE person_id = %L', one, _v212_id('lkone')));
+    a := _v212_sql(format('SELECT id FROM role_assignment WHERE person_id = %L', _v212_id('lksus')))::uuid;
+    PERFORM _v212_do(format('INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES (%L, %L, ''scorer'', ''V250 Sus'', %L)', one, sch, _v212_id('lksus')));
+    PERFORM _v212_do(format('INSERT INTO duty_suspension (duty_id, assignment_id, school_id, suspended_by, reason) SELECT o.id, %L, %L, %L, ''V250 a conversation first'' FROM match_official o WHERE o.person_id = %L', a, sch, _v212_id('lkoff'), _v212_id('lksus')));
+    a := _v212_sql(format('SELECT id FROM role_assignment WHERE person_id = %L', _v212_id('lksup')))::uuid;
+    PERFORM _v212_do(format('UPDATE role_assignment SET expires_at = now() + interval ''1 hour'' WHERE id = %L', a));
+    PERFORM _v212_do(format('INSERT INTO support_access (actor_id, school_id, role, reason, assignment_id, expires_at) VALUES (%L, %L, ''coach'', ''V250 a support hour'', %L, now() + interval ''1 hour'')', _v212_id('lksup'), sch, a));
+    -- A coach whose assignment names one boy, and a parent of another boy.
+    PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at) SELECT r.id, %L, ''other'', ''verified'', %L, now() FROM role_assignment r WHERE r.person_id = %L', mate, _v212_id('lkoff'), _v212_id('lknamed')));
+    PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at) SELECT r.id, %L, ''parent'', ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now() FROM role_assignment r WHERE r.person_id = %L', mate, _v212_id('lkoff'), _v212_id('lkmum')));
+    -- A pupil of 19, signing in for himself, given a coach's assignment, is a pupil.
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v212_do(format('UPDATE school SET born_confirm_only = false WHERE id = %L', sch));
+    PERFORM _v212_do(format('UPDATE app_user SET player_id = %L WHERE id = %L', _v250_boy('Old'), _v212_id('lkpupil')));
+    -- The platform's own keys, at no school.
+    PERFORM _v212_do('INSERT INTO app_user (school_id, email, name, role, active) VALUES (NULL, ''v212.lkkey@example.invalid'', ''V212 Lkkey'', ''none'', true), (NULL, ''v212.lkplat@example.invalid'', ''V212 Lkplat'', ''none'', true)');
+    PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role) VALUES (%L, ''superadmin''), (%L, ''platformadmin'')', _v212_id('lkkey'), _v212_id('lkplat')));
+
+    -- (yes)
+    v := _v250_figures('lkown', boy, true);
+    PERFORM _assert(v = '3 54 12 2 2 2 | 2 8 6 2 0 2 | 1 30 1 0', '§229 (yes): the fixture''s own figures, as his coach reads them: ' || v);
+    FOREACH k IN ARRAY ARRAY['lkother', 'lkyoung', 'lkown'] LOOP
+      PERFORM _assert(_v250_figures(k, boy) = v, format('§229 (yes): %s reads his figures as his own coach does: %s, not %s', k, _v250_figures(k, boy), v));
+      PERFORM _assert(_v250_ratings(k, boy) = 'temperament 4 40, shotRange 12 40', format('§229 (yes): %s reads where he stands: %s', k, _v250_ratings(k, boy)));
+    END LOOP;
+    SELECT string_agg(concat_ws(' ', i ->> 'runs', coalesce(i ->> 'balls', '?'), i ->> 'out', (sa_today() - (i ->> 'on')::date)), ', ' ORDER BY o) INTO w FROM coach_lookup(boy) l, jsonb_array_elements(l.last_innings) WITH ORDINALITY x(i, o);
+    PERFORM _assert(w = '12 6 true 10, 12 6 true 20, 30 ? false 30', '§229 (yes): his last innings, the newest first: ' || coalesce(w, 'none'));
+    PERFORM _assert(_v250_ratings('lkother', mate) = 'none', '§229 (yes): a boy nobody has rated is said, not a row of noughts');
+
+    -- (no)
+    FOREACH k IN ARRAY ARRAY['lkaway', 'lkasst', 'lkman', 'lkfit', 'lkan', 'lkscorer', 'lkdos', 'lkhead', 'lkoff', 'lksus', 'lkend', 'lksoon', 'lkoffd', 'lkone', 'lknamed', 'lksup', 'lkmum', 'lkpupil', 'lkboy', 'lkkey', 'lkplat'] LOOP
+      PERFORM _assert(_v250_figures(k, boy) = 'nothing' AND _v250_ratings(k, boy) = 'nothing', format('§229 (no): %s looks him up: %s', k, _v250_figures(k, boy)));
+      PERFORM _assert(_v250_logged(k) = 'nothing', format('§229 (logged): %s was refused, and the log says he read: %s', k, _v250_logged(k)));
+    END LOOP;
+    PERFORM _v212_in('lkother'); PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM coach_lookup(boy)), '§229 (no): nobody signed in');
+    PERFORM _v212_do(format('INSERT INTO player_departure (player_id, school_id, left_on, kind, recorded_by) VALUES (%L, %L, sa_today() - 1, ''finished'', %L)', gone, sch, _v212_id('lkoff')));
+    PERFORM _v212_do(format($q$INSERT INTO player_join (school_id, kept_id, joined_id, state, asked_by, kept_form, kept_form_name, kept_form_on, joined_form_name, joined_form_on, decided_by, joined_at)
+      VALUES (%L, %L, %L, 'joined', %L, 'admission', 'V250', sa_today(), 'V250', sa_today(), %L, now())$q$, sch, mate, shut, _v212_id('lkoff'), _v212_id('lkdos')));
+    FOREACH m IN ARRAY ARRAY[gone, shut, bench, their, gen_random_uuid(), NULL] LOOP
+      PERFORM _assert(_v250_figures('lkother', m) = 'nothing', '§229 (no): a boy who left, a joined record, a boy on no side, another school''s, nobody: ' || coalesce(m::text, 'null'));
+    END LOOP;
+    -- The day he moves school, his old school's coaches lose him and the new one's have him.
+    PERFORM _v212_do(format('UPDATE player SET school_id = %L WHERE id = %L', far, mate));
+    PERFORM _assert(_v250_ratings('lkother', mate) = 'nothing' AND _v250_ratings('lkaway', mate) = 'none', '§229 (no): he is looked up at the school he is at today');
+    -- A school with Skills switched off: his figures, and no rating.
+    PERFORM _v212_do(format('INSERT INTO feature_suppression (key, school_id, reason, hidden_by) VALUES (''skills'', %L, ''V250'', %L)', sch, _v212_id('lkoff')));
+    PERFORM _assert(_v250_figures('lkother', boy) = v AND _v250_ratings('lkother', boy) = 'off', '§229 (no): Skills is off, and his ratings: ' || _v250_ratings('lkother', boy));
+    PERFORM _v212_do(format('DELETE FROM feature_suppression WHERE school_id = %L', sch));
+
+    -- (never)
+    SELECT string_agg(x.name, ' ' ORDER BY x.o) INTO w FROM pg_proc p, unnest(p.proargnames, p.proargmodes) WITH ORDINALITY x(name, mode, o) WHERE p.oid = 'coach_lookup(uuid)'::regprocedure AND x.mode = 't';
+    PERFORM _assert(w = 'player_id full_name team_code bat_matches runs balls_faced fours sixes dismissals bowl_matches runs_conceded balls_bowled wides no_balls wickets innings_without_balls runs_without_balls innings_without_boundaries bowling_without_extras book_innings last_innings ratings_on ratings',
+      '§229 (never): the door gives something more: ' || w);
+    PERFORM _v212_in('lkother');
+    SELECT row_to_json(l)::text INTO w FROM coach_lookup(boy) l;
+    PERFORM _assert(w !~* 'V250 (a quiet|ankle|late|the wrong)|assess|lkown|withdrawn|19', '§229 (never): a note, a reason, a coach or a score taken back is in it: ' || w);
+    FOREACH k IN ARRAY ARRAY['player_skill', 'development_note', 'development_target', 'injury', 'injury_masked', 'disciplinary_record', 'load_entry', 'training_attendance'] LOOP
+      EXECUTE format('SELECT count(*) FROM %I WHERE player_id = %L', k, boy) INTO n;
+      PERFORM _assert(n = 0, format('§229 (never): he looked him up, and now reads %s of %s', n, k));
+    END LOOP;
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM side_discipline_records(boy)), '§229 (never): nor his conduct');
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM player_masked p WHERE p.id = boy AND (p.id_number IS NOT NULL OR p.phone IS NOT NULL OR p.email IS NOT NULL OR p.address IS NOT NULL OR p.fitness IS NOT NULL)), '§229 (never): nor his number, contact, home or fitness');
+    BEGIN
+      INSERT INTO player_skill (player_id, category, metric, score) VALUES (boy, 'technical', 'shotRange', 20);
+      PERFORM _assert(false, '§229 (never): a coach of another side rated him');
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN PERFORM coach_lookup_open(boy); PERFORM _assert(false, '§229 (never): the application asks the gate by itself'); EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+
+    -- (logged)
+    PERFORM _assert(_v250_logged('lkyoung') ~ '^coach_lookup figures\+ratings true true(, coach_lookup figures\+ratings true true)*$', '§229 (logged): each answer, against him, at his school: ' || _v250_logged('lkyoung'));
+    PERFORM _v212_in('lkoff');
+    PERFORM _assert(EXISTS (SELECT 1 FROM access_log l WHERE l.person_id = _v212_id('lkyoung') AND l.resource = 'coach_lookup' AND boy = ANY (l.record_ids)), '§229 (logged): the office sees who looked');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/250 (section 229) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';
