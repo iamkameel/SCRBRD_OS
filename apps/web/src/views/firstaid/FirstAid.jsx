@@ -55,11 +55,13 @@ export function FirstAidDoor({ page = false }) {
   const lost = notSaved(kept).length > 0;
   if (!rows.length && !lost) return null;
   const duty = rows.find((r) => r.matchId === open);
+  const alone = rows.filter((r) => !r.dayId);
+  const days = [...new Set(rows.map((r) => r.dayId).filter(Boolean))].map((d) => rows.filter((r) => r.dayId === d));
   const door = (
     <section aria-labelledby="first-aid-h" data-testid="first-aid-door" style={{ display: "grid", gap: T.space.md, marginBottom: T.space.lg, padding: T.space.lg, background: T.surface.raised, border: `2px solid ${T.line.strong}`, borderRadius: T.radius.lg }}>
       <h2 id="first-aid-h" style={{ fontFamily: T.type.body, fontSize: "20px", fontWeight: 700, color: T.content.primary, margin: 0 }}>{rows.length ? "You are the first-aider" : "First aid"}</h2>
       {!duty && <NotSaved who={who} kept={kept}/>}
-      {rows.map((r) => (
+      {alone.map((r) => (
         <div key={r.id} data-testid="first-aid-duty" data-state={r.state} style={{ display: "grid", gap: T.space.sm }}>
           <p style={{ ...p(), fontWeight: 700, overflowWrap: "anywhere" }}>{r.sides}</p>
           {r.state === "ended" ? <p style={p()}>{ENDED}</p>
@@ -70,10 +72,36 @@ export function FirstAidDoor({ page = false }) {
           {r.state === "before" && <Leaving lineId={r.id} onLeft={load} words="I can't do it"/>}
         </div>
       ))}
+      {days.map((d) => <Day key={d[0].dayId} rows={d} onOpen={setOpen} onLeft={load}/>)}
       {duty && <FirstAidScreen who={who} duty={duty} onClose={() => { setOpen(null); void load(); }}/>}
     </section>
   );
   return page ? <div className="os-page">{door}</div> : door;
+}
+
+/**
+ * The school's whole match day (db/254): its matches, each with its field, the one in play nearest now first. A tap is
+ * recorded at the match it was opened from.
+ * @param {{ rows: any[], onOpen: (matchId: string) => void, onLeft: () => void }} props
+ */
+function Day({ rows, onOpen, onLeft }) {
+  const near = (/** @type {any} */ r) => (r.playing ? 0 : 864e5) + Math.abs(Date.parse(r.startsAt) - Date.now());
+  const list = [...rows].sort((a, b) => near(a) - near(b));
+  const on = rows.find((r) => r.state === "open"), next = rows.find((r) => r.state === "before"), told = on ?? next ?? rows[0];
+  return (
+    <div data-testid="first-aid-day" data-state={told.state} style={{ display: "grid", gap: T.space.sm }}>
+      <p style={{ ...p(), fontWeight: 700 }}>Every match of the school&apos;s on {new Date(told.startsAt).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Johannesburg" })}</p>
+      <p style={p()}>{on ? `Open the match the boy is playing in. Your screen is open until ${saClock(on.closesAt)}, and longer while a match is being scored.`
+        : next ? `Your screen opens at ${hourWords(next.opensAt)}. Use the phone you will carry.` : told.state === "certificate" ? CERT : told.state === "ended" ? ENDED.replace("this match", "the day") : NOT_NOW}</p>
+      {list.map((r) => {
+        const line = <><span style={{ display: "block" }}>{r.sides}</span><span style={{ display: "block", fontSize: "15px", fontWeight: 600, color: T.content.secondary }}>{[r.playing ? "In play" : hourWords(r.startsAt), r.ground ?? "ground to be confirmed"].join(" · ")}</span></>;
+        return r.state === "open"
+          ? <button key={r.id} type="button" className="os-state" style={{ ...big(), overflowWrap: "anywhere", ...(r.playing ? { borderColor: T.content.primary } : {}) }} data-testid="first-aid-day-match" data-playing={r.playing} onClick={() => onOpen(r.matchId)}>{line}</button>
+          : <div key={r.id} data-testid="first-aid-day-match" data-state={r.state} style={{ ...big(), border: `1px solid ${T.line.subtle}`, cursor: "default", overflowWrap: "anywhere" }}>{line}{r.state === "off" && on && <span style={{ display: "block", fontSize: "15px", fontWeight: 600 }}>Not yours at this match. If a boy is hurt, tell his coach.</span>}</div>;
+      })}
+      {!on && next && <Leaving lineId={next.id} onLeft={onLeft} words="I can't do it"/>}
+    </div>
+  );
 }
 
 /** "I'm leaving": asked once, and the keeper and the coach are told. @param {{ lineId: string, onLeft: () => void, words?: string }} props */

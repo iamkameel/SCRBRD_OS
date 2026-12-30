@@ -31945,6 +31945,7 @@ CREATE OR REPLACE FUNCTION _v251_say(p_tag text, p_school uuid, p_title text, p_
   VALUES (p_school, 'school', 'system', 'medium', p_title, 'V251 the words', p_needs, false, p_subject, gen_random_uuid(), _v212_id(p_tag)) RETURNING id
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 /** A match, and somebody down for a duty on it, as the owner. */
+CREATE OR REPLACE FUNCTION _v212_rows_notes(p_title text, p_school uuid) RETURNS SETOF notification AS $$ SELECT * FROM notification n WHERE n.title = p_title AND n.school_id = p_school $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v251_match(p_school uuid, p_team text, p_name text, p_in interval, p_status text DEFAULT 'scheduled', p_away uuid DEFAULT NULL) RETURNS uuid AS $$
   INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status, away_school_id, away_team_code)
   VALUES (p_school, p_team, p_name, now() + p_in, 'cricket', 'T20', 20, p_status, p_away, CASE WHEN p_away IS NOT NULL THEN '1XI' END) RETURNING id
@@ -78593,6 +78594,7 @@ $m130$;
   --   (both)    the umpire may be the scorer too: the pen is his, and his yes says "also scored it"
   --   (final)   it ends when the result is official, and is his again while that is open
   --   (stop)    the officer's stop covers him; (ends) register and role end together
+  --   (day)     one first-aider for the school's match day: its matches, its hours, told and taken off once; his name to its coaches
   -- ┌── db/254 (section 233) ─────────────────────────────────────────
   DECLARE
     sch uuid; oth uuid; m1 uuid; m2 uuid; mlive uuid; mdone uuid; boy uuid; own uuid; duty uuid; a uuid; q uuid; ps uuid; c uuid; cc uuid; t text; k text; n int; d record; ids uuid[];
@@ -78686,6 +78688,38 @@ $m130$;
     PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L AND role = ''official'' AND fixture_id IS NULL AND active', _v212_id('uagrant')));
     PERFORM _assert(_v212_sql(format('SELECT (SELECT count(*) FROM match_official WHERE match_id = %L AND NOT withdrawn) || '' '' || (SELECT count(*) FROM school_official WHERE school_id = %L AND person_id = %L AND retired_at IS NULL)', m2, sch, _v212_id('uagrant'))) = '0 0', '§233 (ends): his role ended, he is still down, or still on the list');
     PERFORM _v212_in('uagrant'); PERFORM _assert(NOT EXISTS (SELECT 1 FROM match WHERE id = m1), '§233 (ends): ended, he sees the matches');
+
+    -- (day) one first-aider for the school's match day: every match of it is his, his hours are the day's, he is told and taken off once
+    DECLARE
+      dd date := sa_today() + 9; at1 timestamptz := (dd + time '08:00') AT TIME ZONE 'Africa/Johannesburg'; f1 uuid; f2 uuid; f3 uuid; f4 uuid; fa uuid; h record;
+      lines constant text := 'SELECT string_agg(m.opponent, '' '' ORDER BY m.starts_at) FROM match_first_aider l JOIN match m ON m.id = l.match_id WHERE l.school_id = %L AND l.taken_off_at IS NULL';
+    BEGIN
+      PERFORM _v212_role('uaaid', 'spectator', oth), _v212_role('uacoach2', 'coach', sch), _v212_role('ubcoach', 'coach', oth);
+      f1 := _v251_match(sch, '1XI', 'D1', at1 - now()); f2 := _v251_match(sch, 'U15A', 'D2', at1 + interval '5 hours' - now()); f3 := _v251_match(oth, '1XI', 'D3', at1 + interval '1 hour' - now(), 'scheduled', sch);
+      f4 := _v251_match(sch, '1XI', 'D4', at1 + interval '1 day' - now()); fa := _v251_match(oth, 'U15A', 'D5', at1 - now());
+      PERFORM _assert(_v239_page('uadso', sch, true, p_day => at1) = 'done', '§233 (day): the page');
+      PERFORM _as(_v212_id('uados'));
+      PERFORM _assert((SELECT x.code FROM first_aider_put_on_day(f1, sch, 'V212 Uaaid', 'v212.uaaid@example.invalid', true, 'FA-254', sa_today() - 100, dd + 100, true) x) = 'done', '§233 (day): not put on');
+      PERFORM _assert(_v212_sql(format(lines, sch)) = 'D1 V254 Home 1XI D2', '§233 (day): he is down for ' || coalesce(_v212_sql(format(lines, sch)), 'nothing'));
+      PERFORM _assert((SELECT count(*) = 1 AND bool_and(n.body LIKE '%first-aider for the school''s matches on %') FROM _v212_rows_notes('A first-aider is down', sch) n), '§233 (day): the officer is not told once, of the day');
+      PERFORM _as(_v212_id('ubdos')); PERFORM _assert((SELECT x.code FROM first_aider_put_on_day(f1, sch, 'V212 Uaaid', 'v212.uaaid@example.invalid', true, NULL, NULL, NULL, true) x) = 'not_permitted', '§233 (day): another school puts him on');
+      PERFORM _as(_v212_id('uaaid')); SELECT min(a.opens_at) AS o, max(a.opens_at) AS o2, min(a.closes_at) AS c, max(a.closes_at) AS c2, count(*) AS n INTO h FROM my_first_aid() a;
+      PERFORM _assert(h.n = 3 AND h.o = at1 - interval '2 hours' AND h.o = h.o2 AND h.c = h.c2 AND h.c > at1 + interval '7 hours', format('§233 (day): his hours are %s', h));
+      PERFORM _assert((SELECT count(DISTINCT z.day_id) = 1 AND count(*) = 3 FROM my_first_aid_day() z), '§233 (day): not one day');
+      PERFORM _assert(first_aid_understood((SELECT a.id FROM my_first_aid() a WHERE a.match_id = f2)), '§233 (day): not understood');
+      PERFORM _assert((SELECT bool_and(a.understood) FROM my_first_aid() a), '§233 (day): "I understand" is asked again');
+      -- added, moved away, moved in: the day is what is on it
+      f3 := _v251_match(sch, 'U14A', 'D6', at1 + interval '2 hours' - now()); PERFORM _v212_do(format('UPDATE match SET starts_at = starts_at + interval ''1 day'' WHERE id = %L', f2)); PERFORM _v212_do(format('UPDATE match SET starts_at = starts_at - interval ''1 day'' WHERE id = %L', f4));
+      PERFORM _assert(_v212_sql(format(lines, sch)) = 'D1 D4 V254 Home 1XI D6' OR _v212_sql(format(lines, sch)) = 'D4 D1 V254 Home 1XI D6', '§233 (day): after a move he is down for ' || _v212_sql(format(lines, sch)));
+      PERFORM _assert(_v212_sql(format('SELECT string_agg(m.opponent, '' '') FROM first_aid_reminders_due(%L) r JOIN match_first_aider l ON l.id = r.line_id JOIN match m ON m.id = l.match_id WHERE l.school_id = %L', at1 - interval '1 day' + interval '2 hours', sch)) IN ('D1', 'D4'), '§233 (day): not reminded once');
+      -- who reads his name: the coach of a side that day, whoever puts one on; not the other school's coach, not a match without one
+      PERFORM _as(_v212_id('uacoach')); PERFORM _assert((SELECT string_agg(x.name || x.whole_day, '') FROM first_aiders_here(f1) x) = 'V212 Uaaidtrue' AND NOT EXISTS (SELECT 1 FROM first_aiders_here(f2)) AND first_aiders_sheet(f1) IS NULL, '§233 (day): the coach does not see who it is, or sees more');
+      PERFORM _as(_v212_id('ubcoach')); PERFORM _assert(NOT EXISTS (SELECT 1 FROM first_aiders_here(f1)) AND NOT EXISTS (SELECT 1 FROM first_aiders_here(fa)), '§233 (day): the other school''s coach reads him');
+      -- off once, everywhere, and said once
+      PERFORM _as(_v212_id('uados')); PERFORM _assert(first_aider_take_off(_v239_line(f1, sch)) = 'done' AND _v212_sql(format(lines, sch)) IS NULL, '§233 (day): taken off one, he is down for the others');
+      PERFORM _assert((SELECT count(DISTINCT n.subject_id) <= 1 FROM _v212_rows_notes('No first-aider now', sch) n), '§233 (day): the school is told for each match');
+      PERFORM _v251_match(sch, 'U16A', 'D7', at1 + interval '3 hours' - now()); PERFORM _assert(_v212_sql(format(lines, sch)) IS NULL, '§233 (day): off, a new match is his');
+    END;
 
     -- (whole) nobody but the functions themselves may call these
     SELECT string_agg(f, ' ') INTO t FROM unnest(ARRAY['umpire_acts(uuid,uuid)', 'umpire_role_give(uuid,uuid)', 'umpire_put_on_register(uuid,uuid,uuid)']) f WHERE has_function_privilege('scrbrd_app', f, 'EXECUTE');

@@ -7,14 +7,14 @@ import { emailedWords, reminderWords } from "../../lib/firstAid.js";
 import { NOT_AT_PRESENT } from "../../lib/workStop.js";
 
 /**
- * "First-aider" on a fixture (db/239): an adult put on for this match, two at the most for each school, by the school's director of sport or sports
+ * "First-aider" on a fixture (db/239): an adult put on for this match, or for every match of the school's that day (db/254), two at the most for each school, by the school's director of sport or sports
  * administrator, or taken off. A first-aid certificate the school has seen, covering every day of it, is required, and
  * asked for once. The database decides, and answers this to nobody else; there is one part for each school in the
  * match whose keeper is reading. `ask`: whoever might be a keeper but usually isn't (a principal, only where the school
  * has no second one) is asked about first, and nothing is drawn unless he is.
  */
 const dayWords = (/** @type {string} */ d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Johannesburg" });
-const EMPTY = { name: "", email: "", adult: false, reference: "", issued: "", expires: "", seen: false };
+const EMPTY = { name: "", email: "", adult: false, day: true, reference: "", issued: "", expires: "", seen: false };
 const NEEDS = ["certificate_needed", "certificate_dates", "certificate_short"];
 
 const refused = (/** @type {string | undefined} */ code, /** @type {string} */ name, /** @type {string} */ last) => ({
@@ -59,7 +59,7 @@ export function FirstAiders({ match, ask = false }) {
     setBusy(true); setBad(""); setDone("");
     try {
       const r = await api(`/api/matches/${match.id}/first-aiders`, { method: "POST", body });
-      if (r.ok) { setF(null); setCert(false); setDone(`${body.name.trim()} is down as first-aider. The safeguarding officer has been told.`); }
+      if (r.ok) { setF(null); setCert(false); setDone(`${body.name.trim()} is down as first-aider${body.day ? " for the school's whole match day" : ""}. The safeguarding officer has been told.`); }
       else { setBad(refused(r.error, body.name.trim() || "This person", last)); if (NEEDS.includes(r.error)) { setCert(true); if (!f) setF({ ...EMPTY, ...body }); } }
       await load();
     } catch (/** @type {any} */ e) { setBad(refused(e?.code, body.name.trim(), last)); } finally { setBusy(false); }
@@ -96,6 +96,7 @@ export function FirstAiders({ match, ask = false }) {
             {s.down.map((/** @type {any} */ d) => (
               <div key={d.id} data-testid="first-aider-down" style={{ display: "grid", gap: "8px" }}>
                 <p style={{ ...words, fontWeight: 700 }}>{d.name}</p>
+                {d.allDay && <p data-testid="first-aider-all-day" style={words}>For every match of the school&apos;s on {dayWords(s.day)}.</p>}
                 {d.moved ? <p style={words}>The match has moved to {last} since {d.name} was put on. Ask, and put them on again.</p>
                   : !d.usable ? <p style={words}>{`${d.name} can't be first-aider for this match. Take them off, and choose someone else.`}</p>
                     : !d.certified ? <p style={words}>{`${d.name} has no first-aid certificate on record that is valid on ${last}, so can't open the screen. Take them off, and put them on again with a certificate that is.`}</p>
@@ -104,7 +105,7 @@ export function FirstAiders({ match, ask = false }) {
                 {(match.calledOff || match.status === "postponed") && emailedWords(d) && <p data-testid="first-aider-tell-off" style={{ ...words, fontWeight: 600 }}>The match is off.{emailedWords(d)}</p>}
                 {!s.over && d.usable && !d.moved && d.certified && reminderWords(d) && <p data-testid="first-aider-reminder" style={{ ...words, fontWeight: reminderWords(d)?.alert ? 600 : 400 }}>{reminderWords(d)?.text}</p>}
                 {!s.over && (sure === d.id
-                  ? <div role="group" aria-label="Confirm" style={{ display: "grid", gap: "8px" }}><p style={words}>Take {d.name} off? The coach is told on the day.</p>
+                  ? <div role="group" aria-label="Confirm" style={{ display: "grid", gap: "8px" }}><p style={words}>Take {d.name} off{d.allDay ? " every match that day" : ""}? {d.allDay ? "The coaches are" : "The coach is"} told on the day.</p>
                       <div style={{ display: "flex", gap: "8px" }}><Btn size="sm" variant="ghost" disabled={busy} onClick={() => setSure("")}>Keep</Btn><Btn size="sm" disabled={busy} onClick={() => off(d)} data-testid="first-aider-off-yes">Take off</Btn></div></div>
                   : <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                       {d.moved && <Btn size="sm" disabled={busy} data-testid="first-aider-again" onClick={() => put({ schoolId: s.schoolId, name: d.name, email: d.email, adult: true }, last)}>They can still do it</Btn>}
@@ -117,14 +118,24 @@ export function FirstAiders({ match, ask = false }) {
                 : s.page === "no_dso" ? <p data-testid="first-aiders-page" style={words}>The school has no safeguarding officer on SCRBRD. One must agree before anybody can be put on.</p>
                   : s.page === "refused" ? <p data-testid="first-aiders-page" style={words}>The safeguarding officer has not agreed to first-aiders on SCRBRD, so nobody can be put on. The coach records a boy who is hurt, as now.</p>
                     : f?.schoolId === s.schoolId ? null
-                      : <><p style={words}>Nobody is down. If a boy is hurt, the coach records it, as now.</p>
+                      : <><p style={words}>Nobody is down, and nobody has to be. If a boy is hurt, the coach records it.</p>
                           {s.page === "waiting" && <p data-testid="first-aiders-page" style={words}>The safeguarding officer must agree to one page first.</p>}
                           <div><Btn size="sm" disabled={busy} data-testid="first-aider-new" onClick={() => (s.page === "waiting" ? put({ schoolId: s.schoolId, name: "", email: "" }, last) : (setBad(""), setDone(""), setCert(false), setF({ ...EMPTY, schoolId: s.schoolId })))}>{s.page === "waiting" ? "Ask the officer" : "Put one on"}</Btn></div></>)}
             {f?.schoolId === s.schoolId && (
-              <form noValidate data-testid="first-aider-form" style={{ display: "grid", gap: "8px" }} onSubmit={(e) => { e.preventDefault(); void put(f, last); }}>
+              <form noValidate data-testid="first-aider-form" style={{ display: "grid", gap: "8px" }} onSubmit={(e) => { e.preventDefault(); void put({ ...f, day: f.day && s.dayMatches > 1 }, last); }}>
                 <p style={words}>A teacher, a parent or somebody hired, with a first-aid certificate valid on {last}. They see the names on both sheets, and record what happens to your school&apos;s boys.</p>
                 <Input label="Name" value={f.name} onChange={(/** @type {string} */ v) => setF({ ...f, name: v })} data-testid="first-aider-name"/>
                 <Input label="Email they will sign in with" type="email" value={f.email} onChange={(/** @type {string} */ v) => setF({ ...f, email: v })} data-testid="first-aider-email"/>
+                {s.dayMatches > 1 && (
+                  <fieldset data-testid="first-aider-for" style={{ border: 0, margin: 0, padding: 0 }}>
+                    <legend style={{ ...words, fontWeight: 600, padding: 0 }}>First-aider for</legend>
+                    {[[true, `All ${s.dayMatches} of the school's matches on ${dayWords(s.day)}`], [false, "This match only"]].map(([v, l]) => (
+                      <label key={String(v)} style={{ ...words, display: "flex", gap: "10px", alignItems: "center", minHeight: "44px" }}>
+                        <input type="radio" name="first-aider-for" checked={f.day === v} onChange={() => setF({ ...f, day: v })} data-testid={v ? "first-aider-day" : "first-aider-one"} style={{ width: "20px", height: "20px", flexShrink: 0 }}/>{l}
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
                 {tick("adult", "This is an adult")}
                 {cert && (
                   <fieldset data-testid="first-aider-cert" style={{ border: 0, margin: 0, padding: 0, display: "grid", gap: "8px" }}>

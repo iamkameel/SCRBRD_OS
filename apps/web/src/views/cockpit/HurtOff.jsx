@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
 import { T, inkOn } from "../../design/tokens.js";
 import { useLive } from "../../lib/live.js";
+import { api } from "../../lib/api.js";
 import { profile } from "../../lib/session.js";
 import { saClock } from "../../lib/saTime.js";
 import { holdInView } from "../../lib/holdInView.js";
@@ -117,6 +118,7 @@ export default function HurtOff({ match, role, squad: read0, today, ask = null, 
   return (
     <section ref={box} data-testid="hurt-off" aria-labelledby={`${ids.who}-h`} style={{ scrollMarginTop: "64px", display: "grid", gap: T.space.md, background: T.surface.raised, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.lg, padding: T.space.lg }}>
       <h2 id={`${ids.who}-h`} style={{ ...T.role.label, color: T.content.secondary, margin: 0 }}>Hurt, off the field</h2>
+      <AidHere matchId={match.id}/>
       <p role="status" data-testid="hurt-said" style={{ ...p, display: said ? "block" : "none" }}>{said}</p>
       {read.error && !read.loading && <p style={quiet}>Couldn&apos;t read what is already recorded. You can still record one.</p>}
 
@@ -208,4 +210,17 @@ export default function HurtOff({ match, role, squad: read0, today, ask = null, 
       {ringing && <Suspense fallback={null}><ContactParentSheet matchId={match.id} boys={[ringing]} hurt onClose={() => setRinging(null)}/></Suspense>}
     </section>
   );
+}
+
+/** Who the school's first-aider is at this match (db/254): the name, and nothing at all where there is none. @param {{ matchId: string }} props */
+function AidHere({ matchId }) {
+  const [rows, setRows] = useState(/** @type {any[]} */ ([]));
+  useEffect(() => {
+    let off = false;
+    api(`/api/matches/${matchId}/first-aider-here`).then((r) => { if (!off) setRows(r?.rows ?? []); }).catch(() => { /* no signal: the coach records it either way */ });
+    return () => { off = true; };
+  }, [matchId]);
+  if (!rows.length) return null;
+  return <p data-testid="first-aider-here" style={{ ...T.role.body, color: T.content.primary, margin: 0, overflowWrap: "anywhere" }}>
+    First-aider{rows.length > 1 ? "s" : ""}: <strong>{rows.map((r) => `${r.name}${r.wholeDay ? ", for all the school's matches that day" : ""}`).join("; ")}</strong></p>;
 }

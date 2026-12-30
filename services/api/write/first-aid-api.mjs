@@ -9,7 +9,9 @@
  *   POST /api/first-aiders/:id/take-off      first_aider_take_off()
  *   POST /api/first-aiders/:id/put-right    first_aider_put_right()   the safeguarding officer's: he may be put on again
  *   GET  /api/matches/:id/first-aiders       first_aiders_sheet()      who is down, to whoever puts one on; and how SCRBRD reminds each (db/243)
- *   POST /api/matches/:id/first-aiders       first_aider_put_on()      { schoolId, name, email, adult, reference?, issued?, expires?, seen? }
+ *   POST /api/matches/:id/first-aiders       first_aider_put_on()      { schoolId, name, email, adult, day?, reference?, issued?, expires?, seen? }
+ *                                            day: first_aider_put_on_day(), every match of the school's that day (db/254)
+ *   GET  /api/matches/:id/first-aider-here   first_aiders_here()       who it is, by name, to whoever picks a side of that school's in it
  *   GET  /api/schools/:id/first-aid-page     first_aid_page()          the safeguarding officer's page
  *   POST /api/schools/:id/first-aid-page     first_aid_page_answer()   { season, version, agree, sentence? }
  *
@@ -56,7 +58,9 @@ export function firstAidRoutes({ pool, secret }) {
 
   return {
     mine: handle(async (client) => ({ rows: (await client.query(
-      `select id, match_id as "matchId", school, sides, starts_at as "startsAt", ground, opens_at as "opensAt", closes_at as "closesAt", understood, state from my_first_aid()`)).rows })),
+      `select a.id, a.match_id as "matchId", a.school, a.sides, a.starts_at as "startsAt", a.ground, a.opens_at as "opensAt", a.closes_at as "closesAt", a.understood, a.state,
+              d.day_id as "dayId", coalesce(d.playing, false) as playing from my_first_aid() a left join my_first_aid_day() d on d.id = a.id`)).rows })),
+    here: handle(async (client, req) => ({ rows: (await client.query(`select school_id as "schoolId", name, whole_day as "wholeDay" from first_aiders_here($1)`, [id(req.params.id)])).rows })),
     sheet: doc("select first_aid_sheet($1) as d"),
     say: handle(async (client, req) => {
       const b = req.body || {};
@@ -89,7 +93,7 @@ export function firstAidRoutes({ pool, secret }) {
     }),
     putOn: handle(async (client, req) => {
       const b = req.body || {};
-      const r = (await client.query("select code, line_id from first_aider_put_on($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      const r = (await client.query(`select code, line_id from ${b.day === true ? "first_aider_put_on_day" : "first_aider_put_on"}($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [id(req.params.id), id(b.schoolId), text(b.name), text(b.email), b.adult === true, text(b.reference), day(b.issued), day(b.expires), b.seen === true])).rows[0];
       // Asked in the same transaction as the refusal, so an answer and not an error: the officer's notice stands.
       return r.code === "done" ? { ok: true, id: r.line_id } : { ok: false, error: r.code };
