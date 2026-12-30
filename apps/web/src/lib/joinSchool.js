@@ -233,6 +233,9 @@ export function familyWords(family) {
  */
 export const spectatorAsk = (schoolId) => ({ role: "spectator", schoolId, note: null });
 
+/** The request of his own that put him on a school's umpires' list (db/248), if one did. @param {any[]} rows */
+export const umpiresListOf = (rows) => rows.find((r) => r.mine && r.state === "granted" && r.role === "official") ?? null;
+
 /**
  * What the words on a request in the list say, by its state.
  * @param {string} state

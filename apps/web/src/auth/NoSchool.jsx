@@ -6,7 +6,7 @@ import { useLive } from "../lib/live.js";
 import { profile } from "../lib/session.js";
 import {
   KINDS, RELATIONSHIPS, REQUEST_STATE_WORDS, WORK_ROLES,
-  EXTRA_MAX, CHILD_MAX, YEAR_MAX, BORN_FIELD, buildRequest, familyWords, joinWords, sentWords, spectatorAsk, withdrawWords, withdrew,
+  EXTRA_MAX, CHILD_MAX, YEAR_MAX, BORN_FIELD, buildRequest, familyWords, joinWords, sentWords, spectatorAsk, umpiresListOf, withdrawWords, withdrew,
 } from "../lib/joinSchool.js";
 // "I am a pupil here" (SCRBRD-140 honesty model, Migration A; db/168): the claim form, and the basic view.
 import { CLAIM_FORM, NAME_MAX, YEAR_MAX as CLAIM_YEAR_MAX, buildClaim, claimWords } from "../lib/pupilClaim.js";
@@ -505,7 +505,7 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
   // into this screen's first load, which a slow phone feels before the sign-in screen appears).
   const waiting = rows.filter((r) => r.mine && r.state === "pending" && PERSONA_NAV.family.roles.includes(r.role));
   // A school has him on its umpires' list (db/248): he holds no role until it puts him on a match.
-  const listed = rows.find((r) => r.mine && r.state === "granted" && r.role === "official");
+  const listed = umpiresListOf(rows);
   // Red-team S4: a link the office set up itself (an offline form) and ended, or did not verify, has no
   // request on the list above; with her role gone with it she is here, and her answered notice must point at
   // something. Her own links, in Family's words (lib/familyLinks' rule, my_links), are said here too.
