@@ -40,6 +40,10 @@ import { inningsStart, batters, bowler, ball, voidEvent, BALL_TYPE } from "@scrb
 import { buildPayload } from "../services/api/notify/push-api.mjs";
 import { buildPublicFixture } from "./fixture-public.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
+import { padOpensOn } from "./walk-fixture.mjs";
+
+// The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
+await padOpensOn("77777777-0000-0000-0000-000000000002");
 
 const PORT = port(8836);
 const BASE = `http://127.0.0.1:${PORT}`;

@@ -67,7 +67,7 @@ try {
 
   const newMatch = async (team = "1XI") => (await q(
     `insert into match (school_id, team_code, opponent, starts_at, format, overs, status)
-     values ($1,$2,'Michaelhouse', now() + interval '1 day','T20',20,'scheduled') returning id`,
+     values ($1,$2,'Michaelhouse', now() + interval '20 minutes','T20',20,'scheduled') returning id`,
     [HIL, team]))[0].id;
 
   const m = await newMatch();

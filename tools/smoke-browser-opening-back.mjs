@@ -24,7 +24,10 @@ import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
 import { pilotOff, pilotOn, recordOn, startPilot } from "./pilot-walk.mjs";
-import { msIn } from "./walk-fixture.mjs";
+import { msIn, padOpensOn } from "./walk-fixture.mjs";
+
+// The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
+await padOpensOn("77777777-0000-0000-0000-000000000002", "77777777-0000-0000-0000-000000000003");
 
 const WEB_PORT = port(5298);
 const API_PORT = port(8798);

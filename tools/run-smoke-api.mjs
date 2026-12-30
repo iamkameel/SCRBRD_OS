@@ -581,6 +581,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // Balls send themselves: keyed with no signal, the pad closed, sent from
   // Today when it returns; two matches, a moved pen, a signed-out phone, two tabs.
   "browser-self-send",
+  // The pad opens 30 minutes before the match (db/253): the words, the button by itself, no signal, and a fast phone clock.
+  "browser-pad-opens",
   // Kameel's Today and Matches of 17 Dec: Start scoring opens the fixture, Needs an outcome, To confirm, one of
   // each on Today, Unfinished on this phone with a Discard that asks, the DSO card's links; demo and signed in.
   "browser-scorer-today",
@@ -1029,7 +1031,7 @@ const WEIGHTS = {
   "browser-opening-back": 410, "browser-display": 490, "browser-tv-graphics": 70, "browser-homes": 390, "browser-matchday-kit": 380,
   "browser-office": 330, "browser-check-book": 290, "browser-lifts": 260, "browser-padfeel": 250,
   "browser-scorer-missing": 250, "browser-stay": 240, "browser-push": 230, "browser-queue": 230,
-  "browser-pad-steps": 220, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220,
+  "browser-pad-steps": 220, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220, "browser-pad-opens": 260,
   "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-own-phone": 40, "browser-scorebook": 200, "browser-team-page": 200,
   "browser-whole-match": 200, "browser-saturday-more": 190, "browser-first-run": 180, "browser-league": 180,
   "browser-menu": 180, "browser-saturday-signal": 180, "browser-deck": 170, "browser-scorer-home": 170,

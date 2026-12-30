@@ -12,6 +12,8 @@
  *
  * Returns true when every level took the value asked for.
  */
+import pg from "pg";
+import { ownerUrl } from "./db-url.mjs";
 
 /**
  * @param {import("playwright-core").Page | import("playwright-core").Locator} scope
@@ -79,4 +81,18 @@ export async function scoreOldMatch(page, id) {
     try { await b.waitFor({ timeout: 8000 }); await b.click({ timeout: 4000 }); return true; } catch { return false; }
   };
   return (await tap(`scorer-past-${id}`)) && (await tap("old-match-score"));
+}
+
+/**
+ * The seed's matches are days ahead (db/98), and a pad opens 30 minutes before its match (db/253): a walk that scores
+ * one brings it to within them first, before it opens anything. Today still, late in the evening.
+ *   await padOpensOn("77777777-0000-0000-0000-000000000002");
+ * @param {...string} ids
+ */
+export async function padOpensOn(...ids) {
+  const c = new pg.Client({ connectionString: ownerUrl() });
+  await c.connect();
+  // Two on one ground at one hour is a clash the database refuses: the second has no ground.
+  try { for (const [i, id] of ids.entries()) await c.query(`update match set starts_at = ${sqlIn("20 minutes")}, ground_id = case when $2 then null else ground_id end where id = $1`, [id, i > 0]); }
+  finally { await c.end(); }
 }

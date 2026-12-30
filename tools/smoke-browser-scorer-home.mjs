@@ -154,7 +154,7 @@ try {
              values ($1, $2, 'active', 1, $3, 'dev-another-phone', now() + interval '2 hours')`, [OTHER, HIL, COACH_ID]);
   made.sessions.push(OTHER);
   // Today, later on: the one he scores. Today still, late in the evening: a match of tomorrow's is asked about before its toss (scorer/toss.jsx).
-  const MINE = await fixture("Home Walk Resume XI", "least(now() + interval '2 hours', (sa_today() + time '23:58') at time zone 'Africa/Johannesburg')");
+  const MINE = await fixture("Home Walk Resume XI", "least(now() + interval '20 minutes', (sa_today() + time '23:58') at time zone 'Africa/Johannesburg')");
 
   const S = await open();
   const { page, ctx } = S;

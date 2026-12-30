@@ -100,8 +100,8 @@ try {
     return id;
   };
   // Today still, late in the evening: a match of tomorrow's is asked about before its toss (scorer/toss.jsx).
-  const ONE = await fixture("Self Send First XI", "least(now() + interval '1 hour', (sa_today() + time '23:57') at time zone 'Africa/Johannesburg')");
-  const TWO = await fixture("Self Send Second XI", "least(now() + interval '2 hours', (sa_today() + time '23:58') at time zone 'Africa/Johannesburg')");
+  const ONE = await fixture("Self Send First XI", "least(now() + interval '15 minutes', (sa_today() + time '23:57') at time zone 'Africa/Johannesburg')");
+  const TWO = await fixture("Self Send Second XI", "least(now() + interval '20 minutes', (sa_today() + time '23:58') at time zone 'Africa/Johannesburg')");
 
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await offline(ctx);

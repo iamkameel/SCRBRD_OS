@@ -243,7 +243,7 @@ try {
   }
   const fixture = async (opponent) => (await dbq(
     `insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
-     values ($1, 'U14A', $2, now() + interval '2 days', 'cricket', 'T20', 20, 'scheduled') returning id`, [HIL, opponent]))[0].id;
+     values ($1, 'U14A', $2, now() + interval '20 minutes', 'cricket', 'T20', 20, 'scheduled') returning id`, [HIL, opponent]))[0].id;
   const NAMED = await fixture("Verify Named XI");
   const ROSTER = await fixture("Verify Roster XI");
   const AWAY = await fixture("Verify Away XI");

@@ -23,6 +23,10 @@ import { join } from "node:path";
 import pg from "pg";
 import { ownerUrl, refuseUnlessLocal } from "./db-url.mjs";
 import { stage } from "./walk-demonstration.mjs";
+import { padOpensOn } from "./walk-fixture.mjs";
+
+// The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
+await padOpensOn("77777777-0000-0000-0000-000000000002");
 
 refuseUnlessLocal("smoke-browser-last-ball");
 const SHOTS = process.env.LAST_BALL_SHOTS || null;
