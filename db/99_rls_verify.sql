@@ -33192,13 +33192,13 @@ BEGIN
   -- concern even when the rows are granted back. And recognition.*
   -- (RECOGNITION D7): db/142 carved recognition.match.award, db/145 the rest;
   -- the owner's key decides and records no school's honour (roles.mjs
-  -- SUPERADMIN_RECOGNITION_CARVE).
+  -- SUPERADMIN_RECOGNITION_CARVE). And player.lookup.read (db/250), a school's own coach's.
   PERFORM _assert(
     (SELECT count(*) FROM role_capability WHERE role = 'superadmin')
-      = (SELECT count(*) FROM capability WHERE name NOT LIKE 'safeguarding.%' AND name NOT LIKE 'recognition.%')
+      = (SELECT count(*) FROM capability WHERE name NOT LIKE 'safeguarding.%' AND name NOT LIKE 'recognition.%' AND name <> 'player.lookup.read')
     AND NOT EXISTS (SELECT 1 FROM role_capability WHERE role = 'superadmin'
-                     AND (capability LIKE 'safeguarding.%' OR capability LIKE 'recognition.%')),
-    'the owner''s key does not hold every capability outside safeguarding.* and recognition.*, or holds one inside them');
+                     AND (capability LIKE 'safeguarding.%' OR capability LIKE 'recognition.%' OR capability = 'player.lookup.read')),
+    'the owner''s key does not hold every capability outside safeguarding.*, recognition.* and player.lookup.read, or holds one of those');
 
   PERFORM _as(U_OWNER);
 
@@ -77739,7 +77739,7 @@ $m130$;
     sch := _v212_school('lk'); far := _v212_school('lkv');
     PERFORM _v212_do(format($q$INSERT INTO player (school_id, team_code, full_name, playing_role, born, created_at)
       VALUES (%1$L, 'U15A', 'V250 Boy', 'allrounder', sa_today() - 5300, now() - interval '1 year'), (%1$L, 'U15A', 'V250 Mate', 'batter', sa_today() - 5300, now()), (%1$L, 'U15A', 'V250 Gone', 'batter', sa_today() - 5300, now()),
-             (%1$L, 'U15A', 'V250 Shut', 'batter', sa_today() - 5300, now()), (%1$L, NULL, 'V250 Bench', 'batter', sa_today() - 5300, now()), (%2$L, 'U15A', 'V250 Their', 'batter', sa_today() - 5300, now())$q$, sch, far));
+             (%1$L, 'U15A', 'V250 Shut', 'batter', sa_today() - 5300, now()), (%1$L, NULL, 'V250 Bench', 'batter', sa_today() - 5300, now()), (%2$L, 'U15A', 'V250 Their', 'batter', sa_today() - 5300, now()), (%1$L, '1XI', 'V250 Old', 'batter', sa_today() - 7000, now())$q$, sch, far));
     boy := _v250_boy('Boy'); mate := _v250_boy('Mate'); gone := _v250_boy('Gone'); shut := _v250_boy('Shut'); bench := _v250_boy('Bench'); their := _v250_boy('Their');
     PERFORM _v235_staff('lkoff', 'schooladmin', sch, NULL), _v235_staff('lkscorer', 'scorer', sch, NULL), _v235_staff('lkown', 'coach', sch, 'U15A'), _v235_staff('lkother', 'coach', sch, '1XI'),
             _v235_staff('lkyoung', 'coach', sch, 'U14B'), _v235_staff('lkaway', 'coach', far, 'U15A'), _v235_staff('lkasst', 'assistantcoach', sch, '1XI'), _v235_staff('lkman', 'teammanager', sch, '1XI'),
@@ -77773,8 +77773,10 @@ $m130$;
     -- A coach whose assignment names one boy, and a parent of another boy.
     PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at) SELECT r.id, %L, ''other'', ''verified'', %L, now() FROM role_assignment r WHERE r.person_id = %L', mate, _v212_id('lkoff'), _v212_id('lknamed')));
     PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at) SELECT r.id, %L, ''parent'', ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now() FROM role_assignment r WHERE r.person_id = %L', mate, _v212_id('lkoff'), _v212_id('lkmum')));
-    -- A pupil given a coach's assignment is a pupil.
-    PERFORM _v212_do(format('UPDATE app_user SET player_id = %L WHERE id = %L', mate, _v212_id('lkpupil')));
+    -- A pupil of 19, signing in for himself, given a coach's assignment, is a pupil.
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v212_do(format('UPDATE school SET born_confirm_only = false WHERE id = %L', sch));
+    PERFORM _v212_do(format('UPDATE app_user SET player_id = %L WHERE id = %L', _v250_boy('Old'), _v212_id('lkpupil')));
     -- The platform's own keys, at no school.
     PERFORM _v212_do('INSERT INTO app_user (school_id, email, name, role, active) VALUES (NULL, ''v212.lkkey@example.invalid'', ''V212 Lkkey'', ''none'', true), (NULL, ''v212.lkplat@example.invalid'', ''V212 Lkplat'', ''none'', true)');
     PERFORM _v212_do(format('INSERT INTO role_assignment (person_id, role) VALUES (%L, ''superadmin''), (%L, ''platformadmin'')', _v212_id('lkkey'), _v212_id('lkplat')));

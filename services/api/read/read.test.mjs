@@ -6,7 +6,7 @@
  *      hits the API (with bearer) when it is; failures never silently fall back.
  */
 import { mock } from "node:test";
-import { readResource, READ_QUERIES, RESTRICTED_FIELDS, liveResources, NOT_EXPORTED, exportResource, exportRoute } from "./read-api.mjs";
+import { readResource, readIsNoStore, READ_QUERIES, RESTRICTED_FIELDS, liveResources, NOT_EXPORTED, exportResource, exportRoute } from "./read-api.mjs";
 import { EXPORTABLE, exportDrops } from "@scrbrd/policy/exports";
 import { createDataClient } from "./data-client.mjs";
 import { signToken } from "../auth/auth.mjs";
@@ -620,6 +620,21 @@ group("A. The cockpit's reads (SCRBRD-136/137 phase B §5, §1.4): the lead's fi
   ok("workload's comment names the gate workload() asks, not player.development.read",
      !/development/.test((await import("node:fs")).readFileSync(new URL("./read-api.mjs", import.meta.url), "utf8")
        .match(/\/\*\s*\n\s*\* WORKLOAD:[\s\S]*?\*\//)?.[0] ?? "development"));
+
+  // db/250: a coach looks up a boy at his school. The function's columns and no others; one boy, by his id; the log its
+  // own; kept by nobody and never a file.
+  const lk = READ_QUERIES.coach_lookup, lkParams = /** @type {(q: Record<string, string>) => unknown[]} */ (lk.params);
+  const lkSql = (await import("node:fs")).readFileSync(new URL("../../../db/250_coach_looks_up_a_boy.sql", import.meta.url), "utf8");
+  const lkCols = /returns table \(([\s\S]*?)\) as \$\$/i.exec(lkSql)?.[1].split(",").map((c) => c.trim().split(/\s+/)[0]).join() ?? "";
+  ok("coach_lookup asks the function for every column it gives, and reads no table itself",
+     lkCols.length > 0 && flat(lk.text).replace(/, /g, ",") === `select ${lkCols} from coach_lookup($1::uuid)`, flat(lk.text));
+  ok("...none of them a note, target, assessor, injury, load, conduct, birth date, number, contact or attendance",
+     !/note|target|assess|withdrawn|injur|load|disciplin|born|id_number|phone|email|address|attend|fitness|school/.test(lkCols.replace("fours", "")));
+  ok("...it logs itself, is never stored by a browser, and never leaves as a file",
+     lk.logsItself === true && readIsNoStore("coach_lookup") && !Object.hasOwn(EXPORTABLE, "coach_lookup"));
+  let lkBad = 0;
+  for (const q of [{}, { playerId: "" }, { playerId: "all" }]) try { lkParams(q); } catch (/** @type {any} */ e) { if (e.status === 400) lkBad++; }
+  ok("...one boy a call: without his id, or with a word for one, it is refused", lkBad === 3);
 
   const bd = READ_QUERIES.bowler_day;
   const params = /** @type {(q: Record<string, string>) => unknown[]} */ (bd.params);
