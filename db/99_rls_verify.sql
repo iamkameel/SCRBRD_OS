@@ -30208,7 +30208,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
       passport_consent_writer_ok:e4cd099d23426831f52215cc2e9de900 player_born_own_child:cdae930a04ad9297fa8e5bd96844b39a
       reads_only_as_parent:f7365f8d4192c9ad3b943909f3f4d476 safeguarding_names_me:c4ed483acba6cac294434a790046eb49
       safeguarding_log_names_me:7118e80ee4b35d86444743251715e7f4 guardian_link_ending_notice_is_mine:066419e9b23743cd563dae9b4c8e469c
-      school_answer_subject_is_mine:932fa07c16a147f48d3b4bb423d56898'),
+      school_answer_subject_is_mine:c33526c88d87a7d6fe3ef27d48e89d37'),
     ('itself', 'Her own receipts and consents, or a consent, a claim or a date for her own child or herself.',
      'my_concern_receipts:16ac20924cbd9dc25d4b91cbe8e3e4a2 my_health_consents:409607558c78f5863459a15912441a14
       scouting_consent_set:a353a663e67bb5d393aaebee4f0745ea family_register_claim:7799c3f2388f63f10c9a22406d1f9310
@@ -30231,7 +30231,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('internal', 'Asked by the server about somebody who is not signed in: whether her standing allowed it.',
      'app_may_assign_at_for:61111ccdc3ccd117f303baa15b0c520f app_may_grant_at_for:af454400bd6230ada2944c4f9d802b38
       family_may_link_for:891e9bc83d487fa0c3651b2fd47f8140 register_role_over_ceiling:6ebf15674cd72be450bce1ec6b3cd8b1
-      role_request_grant_as:a901b206b6ec824d859f17878b39952d team_invite_coach_of:5e329b5cf33a73b16ccf3224dfb77d49
+      role_request_grant_as:3ae7b4adadc727e3e25f4d7164d1322c team_invite_coach_of:5e329b5cf33a73b16ccf3224dfb77d49
       team_invite_may_for:c899cd02e54d467620be5f7170d83b40 team_invite_office_for:f74a857aa6720c5fd0d0a3809ba97350
       scorebook_school_grant:499eccf2698ba3230efbf965887d0f4f'),
     ('internal', 'Whether a note''s author still coaches there, and whether a parent can read what he shares: yes or no (db/208).',
@@ -30261,6 +30261,8 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'guardian_link_family_ever:af97b967d8d53b405e4b11b15557620e'),
     ('internal', 'Who looks after a boy who came off hurt, which of his parents hears of it, and the telling (db/226): each is asked by hurt_off_say(), hurt_off_end() or hurt_off_list(), which say who.',
      'hurt_off_carers:3c900ba525b60c018667757e68382944 hurt_off_parents:36431a333a45f7be0de17c3bb0fc3a2d hurt_off_tell:90d029454ac483958d52542eede926f5'),
+    ('internal', 'Who is asked about somebody waiting to be let in (db/238, db/248): it reads which role may grant which, and asks the first who may.',
+     'ask_waiting:d7a0fc7ad462e45d3510e49a48f9f410'),
     ('internal', 'What SCRBRD asks by itself (db/238), and of whom. ask_medical() is the sweep''s alone: its notice says how many at most, and it is kept without the boy. ask_records() names a boy only to the office that keeps his record, and says of his contacts only that there are some and nobody has looked.',
      'ask_family:d65e3d493a8f2e970757ee5b30b69ce9 ask_medical:8f4f488a2c46342c462c7661128c27ab
       ask_parents:9bee645db3903d02f9a1e590407de067 ask_records:3cf763cdb19bfb66ffdd75bed81a180d'),
@@ -68459,8 +68461,8 @@ $m130$;
                                             OR has_function_privilege(r.oid, 'role_assignment_ends_plainly(uuid,uuid,text)', 'EXECUTE'))),
       '§173 (body): the helpers'' rights are not db/197''s');
     PERFORM _assert((SELECT string_agg(f.fn || '=' || md5(_v209_undo(p.prosrc)), ',' ORDER BY f.fn) FROM unnest(ARRAY['access_request_decide(uuid,boolean,text,integer)', 'app_may_grant_at(text,uuid)', 'app_may_grant_at_for(uuid,text,uuid)', 'duty_link(uuid)', 'enrol_person(text,text,text,uuid,text,uuid,text)', 'guardian_link_revoke(uuid,text,text)', 'login_code_issue(text,text,integer)', 'role_assignment_end(uuid,text)', 'role_request_grant_as(uuid,uuid,text,uuid,text)']) f(fn) JOIN pg_proc p ON p.oid = f.fn::regprocedure)
-                    = 'access_request_decide(uuid,boolean,text,integer)=943c9c467f7d5ce01aef8654115dc4d6,app_may_grant_at(text,uuid)=b55135bf0622eb9d1b35721677bad5ea,app_may_grant_at_for(uuid,text,uuid)=44d3a7b9367c86c7c6004a01924e8c08,duty_link(uuid)=dd9e059b1a14c96daacb43342561c1d9,enrol_person(text,text,text,uuid,text,uuid,text)=4237296011d96db67445de3e7c7fa09a,guardian_link_revoke(uuid,text,text)=7887c185c7e2f69f63ec0f560439b07b,login_code_issue(text,text,integer)=aba51e4a65d7a0ae2477889345aa76fb,role_assignment_end(uuid,text)=fbacbd1c1eec645dca7328a57d2f68c1,role_request_grant_as(uuid,uuid,text,uuid,text)=75df0d61c82d2cd836a69de436186771',
-      '§173 (body): the nine doors db/197 edits are not its bodies (two, db/198''s; a request''s grant, db/206''s)');
+                    = 'access_request_decide(uuid,boolean,text,integer)=943c9c467f7d5ce01aef8654115dc4d6,app_may_grant_at(text,uuid)=b55135bf0622eb9d1b35721677bad5ea,app_may_grant_at_for(uuid,text,uuid)=44d3a7b9367c86c7c6004a01924e8c08,duty_link(uuid)=dd9e059b1a14c96daacb43342561c1d9,enrol_person(text,text,text,uuid,text,uuid,text)=4237296011d96db67445de3e7c7fa09a,guardian_link_revoke(uuid,text,text)=7887c185c7e2f69f63ec0f560439b07b,login_code_issue(text,text,integer)=aba51e4a65d7a0ae2477889345aa76fb,role_assignment_end(uuid,text)=fbacbd1c1eec645dca7328a57d2f68c1,role_request_grant_as(uuid,uuid,text,uuid,text)=aea0a79b2752b2f8edc475dc99c61a29',
+      '§173 (body): the nine doors db/197 edits are not its bodies (two, db/198''s; a request''s grant, db/206''s and db/248''s)');
 
     -- (self) Kameel, 16 Dec 2026: nobody grants himself a role at a school.
     -- The office: its own guardian link to D4, its own selfaccess as A; the
