@@ -876,6 +876,16 @@ receipt and the reporter's references, plus the inbox and a concern's page for a
 - **The 24- and 72-hour clocks stop** when the concern closes or a DSO records `ndso_informed`.
 - **A share to a pupil is refused** (`recipient_is_pupil`). SG-9 keeps a private notice to a pupil for the system
   alone, and a share's notice is a DSO's.
+- **How far a stop reaches, and who is told** (db/251; Kameel, 30 Dec 2026, each of the four):
+  - It works at once. Where the person is not the one the concern names, or is the principal, the last office administrator
+    or another officer, the province's officer (the owner, where there is none) is told that it was done and by whom, never why.
+  - He can't be put on a match his school plays in, at either end. The other school is told only that he can't be put on it.
+  - A pupil of eighteen or over who also works with children there is stopped in that work and plays on. Under eighteen, never.
+  - SCRBRD's own staff are shut out of that school too. The owner alone can't be stopped by a school; the card says so and whom to phone.
+  - A bus he has left with keeps his name and his number, to whoever runs transport and to nobody else, until it is marked
+    in; transport can mark it. He is told he is suspended only then, or when its return time passes; the stop doesn't wait.
+    The number is the one the school holds on its staff list, and is shown for every bus on the road, stopped or not.
+  - Nothing new of any role, nor a link to a child, is made for him while it stands. An officer appointed since can't lift it.
 - **`safeguarding.suspend` ships with the role** as this section lists, and is asked by db/251 (§5), which stops an adult
   and lifts it. Where the code has the last word on §5: the roles only about a child of his own or about himself
   (`guardian`, `selfaccess`, `player`) go on counting; `enquiry`, one coach's access to another's pupil, does not; a

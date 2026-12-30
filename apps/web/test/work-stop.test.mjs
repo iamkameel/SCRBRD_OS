@@ -9,7 +9,7 @@
  *   node apps/web/test/work-stop.test.mjs
  */
 import { readFileSync } from "node:fs";
-import { NOT_AT_PRESENT, leftWords, liftRefused, onTheRoadWords, staysWords, stopRefused, stopsWords, toldWords } from "../src/lib/workStop.js";
+import { NOT_AT_PRESENT, aboveWords, busWords, leftWords, liftRefused, onTheRoadWords, ownerWords, staysWords, stopRefused, stopsWords, toldWords } from "../src/lib/workStop.js";
 import { DECIDE_WORDS } from "../src/lib/decideWords.js";
 import { transportWords } from "../src/lib/transportBook.js";
 import { peopleWithRoles, stopLines } from "../src/lib/people.js";
@@ -36,7 +36,11 @@ ok("one of a thing", /^1 school trip still to come needs somebody else/.test(sto
 ok("several", /^2 match or first aid duties, 1 school trip and 3 lifts still to come need somebody else/.test(stopsWords({ ...p, duties: 2, trips: 1, lifts: 3 }, "S")[1]));
 ok("a parent keeps a child's page, and only a parent is told so", /own child/.test(staysWords({ ...p, parent: true }).join()) && !/child/.test(staysWords(p).join()));
 ok("children in the car now", onTheRoadWords(p) === null && /in A Person's car now/.test(onTheRoadWords({ ...p, liftsOnTheRoad: 1 }) ?? ""));
-ok("nobody is told why", /^Nobody is told why\./.test(toldWords("S")));
+ok("a bus he is driving now", busWords(p) === null && /is driving a school bus now.*told only then/.test(busWords({ ...p, busOnTheRoad: 1 }) ?? ""));
+ok("above the school: told where he isn't the one named, or runs the office; not otherwise", aboveWords(p, true, ["W Above"]) === null && /^W Above, .* is told .* not why/.test(aboveWords(p, false, ["W Above"]) ?? "")
+  && /may be told/.test(aboveWords({ ...p, roles: ["Principal"] }, true, ["W Above"]) ?? "") && aboveWords(p, false, []) === null);
+ok("the owner: whom to phone, by name where there is one", /Phone W Above/.test(ownerWords(p, ["W Above"])) && /Guardian's app/.test(ownerWords(p, [])));
+ok("nobody is told why", /^Nobody is told why\./.test(toldWords(p, "S")) && !/suspended/.test(toldWords({ ...p, roles: [] }, "S")));
 
 ok("work refused him: the same words everywhere, and no reason in them", DECIDE_WORDS.not_at_present === NOT_AT_PRESENT && !WHY.test(NOT_AT_PRESENT) && !/suspend/i.test(NOT_AT_PRESENT));
 for (const f of ["enrol", "matchOfficials", "OfficialsView", "support", "firstaid/PutOn"]) ok(`${f} says it`, /not_at_present:\s+NOT_AT_PRESENT/.test(read(`../src/views/${f}.jsx`)));

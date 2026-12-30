@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { T } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
-import { liftRefused, onTheRoadWords, staysWords, stopRefused, stopsWords, toldWords } from "../lib/workStop.js";
+import { aboveWords, busWords, liftRefused, onTheRoadWords, ownerWords, staysWords, stopRefused, stopsWords, toldWords } from "../lib/workStop.js";
 import { Covered } from "../ui/covered.jsx";
 
 /**
@@ -108,12 +108,11 @@ function Stopped({ s, stop, school, still, onLifted }) {
   );
 }
 
-/** Before the press: what stops, what doesn't, who is told. @param {{ s: any, p: Person, school: string }} o */
-function Before({ s, p, school }) {
-  const road = onTheRoadWords(p);
+/** Before the press: what stops, what doesn't, who is told. @param {{ s: any, p: Person, school: string, above: string | null }} o */
+function Before({ s, p, school, above }) {
   return (
     <>
-      {road && <p style={s.strong} data-testid="sg-stop-road">{road}</p>}
+      {[busWords(p), onTheRoadWords(p)].filter(Boolean).map((x) => <p key={x} style={s.strong} data-testid="sg-stop-road">{x}</p>)}
       <div data-testid="sg-stop-what">
         <div style={s.fieldLabel}>What stops</div>
         <ul style={s.list}>{stopsWords(p, school).map((x) => <li key={x} style={{ ...s.body, color: T.content.primary }}>{x}</li>)}</ul>
@@ -122,7 +121,7 @@ function Before({ s, p, school }) {
         <div style={s.fieldLabel}>What doesn't</div>
         <ul style={s.list}>{staysWords(p).map((x) => <li key={x} style={s.body}>{x}</li>)}</ul>
       </div>
-      <p style={s.body} data-testid="sg-stop-told">{toldWords(school)}</p>
+      <p style={s.body} data-testid="sg-stop-told">{toldWords(p, school)}{above ? ` ${above}` : ""}</p>
     </>
   );
 }
@@ -204,9 +203,9 @@ export function StopCard({ s: page, concernId, onDone }) {
             </select>
           </div>
         )}
-        {p ? <div style={s.row}><button type="button" className="pressBtn" style={s.other} data-testid="sg-stop-open" onClick={() => { setSaid(null); setAsking(true); }}>Stop {p.name}…</button></div>
+        {p?.owner ? <p style={s.strong} data-testid="sg-stop-owner">{ownerWords(p, card.above ?? [])}</p> : p ? <div style={s.row}><button type="button" className="pressBtn" style={s.other} data-testid="sg-stop-open" onClick={() => { setSaid(null); setAsking(true); }}>Stop {p.name}…</button></div>
           : !all.length && <p style={s.small}>No other adult works at {card.schoolName} now.</p>}
-        {p && <p style={s.meta}>You see exactly what stops before you decide.</p>}
+        {p && !p.owner && <p style={s.meta}>You see exactly what stops before you decide.</p>}
       </>}
       {card.open && asking && p && (
         <div style={s.panel} data-testid="sg-stop-ask">
@@ -214,7 +213,7 @@ export function StopCard({ s: page, concernId, onDone }) {
             <h3 style={{ ...s.strong, fontSize: "16px", margin: 0 }}>Stop {p.name}?</h3>
             {p.roles.length > 0 && <p style={s.small}>{p.roles.join("; ")}</p>}
           </div>
-          <Before s={s} p={p} school={card.schoolName}/>
+          <Before s={s} p={p} school={card.schoolName} above={aboveWords(p, card.named?.personId === p.personId, card.above ?? [])}/>
           <Said s={s} said={said}/>
           {step && <Covered step={step} onRetry={() => { setStep(null); setSaid({ text: `Thank you. ${p.name} is not stopped yet: now press Stop.`, sure: true }); }} testId="sg-stop-step"/>}
           <div style={s.row}>
@@ -234,18 +233,21 @@ export function StopCard({ s: page, concernId, onDone }) {
 export function StoppedNow({ s: page, nonce }) {
   const s = more(page);
   const [rows, setRows] = useState(/** @type {(Stop & { schoolName: string })[]} */ ([]));
+  // The province's officer: every stop at the schools under her, open and lifted.
+  const [under, setUnder] = useState(/** @type {(Stop & { schoolName: string })[]} */ ([]));
   const [state, setState] = useState(/** @type {"reading" | "read" | "failed"} */ ("reading"));
   const [shut, setShut] = useState(/** @type {any} */ (null));
   const [said, setSaid] = useState(/** @type {{ text: string, sure: boolean } | null} */ (null));
   const read = useCallback(async () => {
     const r = await api("/api/safeguarding/stops");
-    setRows(r?.rows ?? []); setShut(isCovered(r) ? stepOf(r) : null); setState("read");
-    return r?.rows ?? [];
+    const own = r?.rows ?? [], hers = (r?.under ?? []).filter((/** @type {Stop} */ z) => !own.some((/** @type {Stop} */ x) => x.id === z.id));
+    setRows([...own, ...hers.filter((/** @type {Stop} */ z) => !z.liftedAt)]); setUnder(hers.filter((/** @type {Stop} */ z) => z.liftedAt)); setShut(isCovered(r) ? stepOf(r) : null); setState("read");
+    return [...own, ...hers.filter((/** @type {Stop} */ z) => !z.liftedAt)];
   }, []);
   const again = useCallback(() => { read().catch((e) => { const step = stepNeeded(e); setShut(step); setState(step ? "read" : "failed"); }); }, [read]);
   useEffect(() => { again(); }, [again, nonce]);
   // Nobody stopped is no card. One that didn't load is said: somebody may be.
-  if (!said && !shut && (state === "reading" || (state === "read" && !rows.length))) return null;
+  if (!said && !shut && (state === "reading" || (state === "read" && !rows.length && !under.length))) return null;
   return (
     <section style={s.card} aria-labelledby="sg-stopped-h" data-testid="sg-stopped-now">
       <h2 id="sg-stopped-h" style={s.h2}>Stopped from working with children</h2>
@@ -255,8 +257,13 @@ export function StoppedNow({ s: page, nonce }) {
         <p role="alert" style={s.body}>This list didn't load. Anybody you stopped is still stopped.</p>
         <div><button type="button" className="pressBtn" style={s.secondary} onClick={again}>Try again</button></div>
       </>}
+      {state === "read" && !shut && !rows.length && <p style={s.small}>Nobody is stopped now.</p>}
       {rows.map((z) => <Stopped key={z.id} s={s} stop={z} school={z.schoolName} still={async () => (await read()).some((/** @type {Stop} */ x) => x.id === z.id)}
         onLifted={(name) => { setSaid({ text: `The stop is lifted. ${name} can work at ${z.schoolName} again.`, sure: true }); again(); }}/>)}
+      {under.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: T.space.sm }} data-testid="sg-under-lifted">
+        <h3 style={{ ...s.strong, margin: 0 }}>Lifted, at your schools</h3>
+        {under.map((z) => <p key={z.id} style={s.small}>{z.name}, {z.schoolName}: stopped by {z.by} from {when(z.since)} to {when(z.liftedAt)}. Lifted by {z.liftedBy}: {z.note}</p>)}
+      </div>}
     </section>
   );
 }

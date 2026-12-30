@@ -695,6 +695,7 @@ try {
     const bus = await busOf(page); ok("she reads when the bus is back", bus.includes(`Back about ${clock}`), bus);
     const told = await noticesOf(page); ok("...and is told once, the new time and the old", (told.match(/is now back/g) ?? []).length === 1 && told.includes(clock) && /it was /.test(told), told.slice(0, 600));
   });
+  await q(`insert into staff (school_id, name, duty, email, phone) values ($1, 'Walk Bus Man', 'driver', $2, '+27 82 555 0199')`, [HIL, DRV_MAIL]);
   await go(co.page, "notifications"); await go(co.page, "logistics");
   ok("Logistics opens again for the coordinator, with the bus on the road", await wait(co.page, `trip-return-${TRIP}`, 8000), await inner(co.page, "os-main"));
   await tid(co.page, "trip-return-open").click({ timeout: 5000 });
@@ -702,6 +703,16 @@ try {
   await tid(co.page, "trip-return-save").click(); await tid(co.page, "trip-return-yes").click();
   ok("the coordinator moves it too, and can't call off a bus on the road", await wait(co.page, "return-ok") && await tid(co.page, `trip-off-${TRIP}`).count() === 0
      && (await call(`/api/trips/${TRIP}/off`, { method: "POST", token: coordTok, body: { off: true } })).status === 409);
+  // On the road she can ring its driver, and say it is in when he can't.
+  const ring = tid(co.page, `trip-ring-${TRIP}`), ringBox = await ring.boundingBox().catch(() => null);
+  ok("the bus on the road shows its driver's number, to be rung", await ring.getAttribute("href", { timeout: 4000 }).catch(() => "") === "tel:+27825550199" && (ringBox?.height ?? 0) >= 44, JSON.stringify(ringBox));
+  await tid(co.page, "trip-in-open").click();
+  ok("saying it is in is asked once", /with everybody off it\?/.test(await inner(co.page, "trip-in-confirm")));
+  await keepsFloors("Marking a bus in at 390", co.page, `trip-in-${TRIP}`);
+  if (process.env.SHOTS) await co.page.screenshot({ path: `${process.env.SHOTS}/bus-in-390.png`, fullPage: true });
+  await tid(co.page, "trip-in-yes").click();
+  ok("...it is in, and nobody is offered to be rung", await wait(co.page, "in-ok") && await ring.waitFor({ state: "detached", timeout: 8000 }).then(() => true, () => false)
+     && (await q(`select arrived_at from trip where id = $1`, [TRIP]))[0].arrived_at !== null, await inner(co.page, `trip-card-${M2}`));
   await co.page.setViewportSize({ width: 1280, height: 900 });
   ok("Logistics keeps the floors at desktop", (await floors(co.page, "transport-book")).small.length === 0);
 

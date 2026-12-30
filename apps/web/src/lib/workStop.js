@@ -6,7 +6,7 @@
  * a concern. PURE: no React and no request, so each sentence is one the tests hold.
  */
 
-/** @typedef {{ personId: string, name: string, roles: string[], duties: number, trips: number, lifts: number, liftsOnTheRoad: number, parent: boolean, pupil: boolean }} StopPerson */
+/** @typedef {{ personId: string, name: string, roles: string[], duties: number, trips: number, lifts: number, liftsOnTheRoad: number, busOnTheRoad?: number, owner?: boolean, parent: boolean, pupil: boolean }} StopPerson */
 
 /** Said wherever work can't be given to somebody at this school now: a role, a match, a trip. Never why. */
 export const NOT_AT_PRESENT = "This person can't be given work at this school at present.";
@@ -19,7 +19,8 @@ export function stopsWords(p, school) {
   const down = [...several(p.duties, "match or first aid duty", "match or first aid duties"), ...several(p.trips, "school trip", "school trips"), ...several(p.lifts, "lift", "lifts")];
   const n = p.duties + p.trips + p.lifts;
   return [
-    `Everything ${p.name} does with children at ${school}, from the moment you press Stop. SCRBRD closes to them for this school.`,
+    !p.roles.length ? `Lifts for other children, and any work at ${school}, from the moment you press Stop. ${p.name} holds no work there now.`
+      : `Everything ${p.name} does with children at ${school}, from the moment you press Stop. SCRBRD closes to them for this school.`,
     ...(down.length ? [`${listed(down)} still to come ${n === 1 ? "needs" : "need"} somebody else, and the school is asked to find them.`] : []),
   ];
 }
@@ -28,8 +29,24 @@ export const staysWords = (p) => [
   ...(p.parent ? ["Their own child's page, as a parent."] : []),
   "Anything they do at another school.",
 ];
-/** Who is told what. @param {string} school */
-export const toldWords = (school) => `Nobody is told why. They are told that their work at ${school} is suspended and to speak to the DSO. The principal and the office see the word "suspended", and since when.`;
+/** Who is told what. @param {StopPerson} p @param {string} school */
+export const toldWords = (p, school) => (p.roles.length
+  ? `Nobody is told why. They are told that their work at ${school} is suspended and to speak to the DSO. The principal and the office see the word "suspended", and since when.`
+  : `Nobody is told why. They are told that they can't give lifts or take on work at ${school} at present, and to speak to the DSO.`);
+/**
+ * Who above the school hears of it: always where he is not the one the concern names, and where he runs the school's
+ * office or is an officer himself. Null where nobody is told, or there is nobody above. @param {StopPerson} p @param {boolean} named @param {string[]} above
+ */
+export function aboveWords(p, named, above) {
+  if (!above.length) return null;
+  const who = `${listed(above)}, the DSO above the school,`;
+  if (!named) return `${who} is told that ${p.name} was stopped and by whom, not why.`;
+  return p.roles.some((r) => /^(principal|school admin|safeguarding)/i.test(r)) ? `${who} may be told that ${p.name} was stopped and by whom, not why.` : null;
+}
+/** Nobody at a school can stop SCRBRD's owner: whom to phone. @param {StopPerson} p @param {string[]} above */
+export const ownerWords = (p, above) => `${p.name} runs SCRBRD itself, so this can't be done from a school. ${above.length ? `Phone ${listed(above)}, the DSO above the school.` : "Phone Cricket South Africa's safeguarding office, or use The Guardian's app."}`;
+/** Children are in his bus now. @param {StopPerson} p */
+export const busWords = (p) => ((p.busOnTheRoad ?? 0) > 0 ? `${p.name} is driving a school bus now. It isn't left without a driver: whoever runs transport can ring ${p.name} and mark the bus in, and ${p.name} is told only then. If it can't wait, phone transport.` : null);
 /** Children are in the car now. @param {StopPerson} p */
 export const onTheRoadWords = (p) => (p.liftsOnTheRoad > 0 ? `Children are in ${p.name}'s car now. The school is asked to see them in. Phone as well, to be sure they get there.` : null);
 
@@ -43,6 +60,7 @@ export function stopRefused(code, name) {
     ...SIGNED_OUT,
     concern_closed: "This concern is closed, and work is stopped only from an open one.",
     not_yourself: "You can't stop yourself. Ask the provincial DSO.",
+    platform_owner: "They run SCRBRD itself, so this can't be done from a school. Phone the DSO above the school.",
     not_an_adult: "This is a pupil's account. Only an adult's work can be stopped here.",
     no_such_person: "They don't work at this school now.",
     no_such_concern: "This concern is not one you can stop work from.",
