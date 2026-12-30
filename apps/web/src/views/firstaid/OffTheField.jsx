@@ -25,7 +25,8 @@ const small = () => ({ display: "block", fontSize: "15px", fontWeight: 600, colo
 /** @param {{ rows: any[], role: string, onChanged: () => void }} props */
 export function AdultDoor({ rows, role, onChanged }) {
   const [open, setOpen] = useState(/** @type {string | null} */ (null));
-  const at = rows.find((r) => r.matchId === open && r.state === "open"), today = true;
+  const at = rows.find((r) => r.matchId === open && r.state === "open");
+  const today = true;                 // his hours are the match day's
   const duties = [...new Set(rows.map((r) => r.id))].map((id) => rows.filter((r) => r.id === id));
   return (
     <>
@@ -144,7 +145,7 @@ function ChildAid({ rows, onChanged }) {
       <h2 id={id} style={h2()}>{no ? `${name} isn't a first-aider` : `${name} is a first-aider`}</h2>
       {no ? <p style={p()}>{no.mine ? "You said no. Nobody at the school can put them on until you say yes." : "The family said no. Whoever said it can change it."}</p> : (
         <>
-          {down.map((r) => <p key={r.what} style={p()}><strong>{r.what}</strong><span style={{ display: "block" }}>{r.adult ? `${r.adult} is the adult with ${name}, off the field, and goes to any boy who is hurt.` : `The school is finding an adult to be with ${name}. Until it has, ${name} can't do it.`}</span></p>)}
+          {down.map((r) => <p key={r.what} style={p()}><strong>For {r.what}.</strong><span style={{ display: "block" }}>{r.adult ? `${r.adult} is the adult with ${name}, off the field, and goes to any boy who is hurt.` : `The school is finding an adult to be with ${name}. Until it has, ${name} can't do it.`}</span></p>)}
           <p style={p()}>{name} sees the names on the team sheets and taps what happened. Nothing medical about anybody is shown.</p>
         </>
       )}

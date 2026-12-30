@@ -258,6 +258,12 @@ The citation is read by team-mates and is public only when the boy is named (`RE
 
 Agreed except the two rows marked.
 
+*30 Dec 2026 (Kameel; `db/254`, `FIRST_AIDER.md` §0):* that a boy **came off hurt** (`hurt_off`, no diagnosis) is read on
+the day by two more: a **pupil first-aider**, of the boys who are off now or whom he recorded, and never whether their
+parents were told; and the **adult off the field**, of the one side or match they are named for, from two hours before to
+twelve after. Neither reads an `injury` row. A pupil's own **first-aid certificate** (`pupil_first_aid_certificate`) is read
+by whoever puts a first-aider on at his school, by function alone.
+
 ### G · Workload (overs, nets band, breaches) and G2 · Wellness (check-ins, flags, tests, guidelines)
 
 | reader | load (G) | wellness (G2) | condition | source |

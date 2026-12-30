@@ -52,6 +52,25 @@ at the match he opened. His hours run from two hours before the first to two hou
 day, or moved to it, is his. He is reminded, says "I understand" and is taken off once. Each coach of the school's
 sides that day reads his name.
 
+**A pupil may be one** (db/254; Kameel, 30 Dec 2026: "I did it when I was at school after getting my St John's first aid
+certificate"). Put on by the same keeper, from the school's list, with a certificate the school has seen, kept on his
+own record and not as an adult's clearance, and his own sign-in open (the school's yes and a parent's). Under eighteen:
+"Yes, name an adult off the field." That adult is one of the school's own staff, not stopped, and neither umpiring nor
+scoring at any of those matches, asked again every time: with nobody beside him he is not first-aider, and the school is
+told. He is never one at a match he plays in, umpires or scores (the twelfth man may be), and never records himself. He
+reads what an adult first-aider reads, less: only a boy who is off now or whom he recorded, and nothing of who has been
+told. His parents are told, and may say no: he is off every match, and nobody puts him on again that season until the
+parent who said it says yes.
+
+**The adult off the field** (`match_adult`, db/254) is one person named either beside a pupil first-aider, for all his
+day, or to look after a side. Everybody who runs a side is down to umpire or score: SCRBRD asks them, and whoever fills
+the duties, the day before and again that morning, "Who looks after the side?", answered with one tap on a name, or
+"Somebody who isn't on SCRBRD". From two hours before to twelve after, that adult records "hurt, off" and what followed
+for that side, as an assistant coach does, on a screen of their own. They are told of a hurt boy with no name in it, ring
+nobody from it, and close no record.
+
+**The officer's page is version 2** with this, and needs a new yes at every school: she is asked when db/254 is pasted.
+
 **The seven answers** are in §9.
 
 ## 1 · Who may be one, and who says so
@@ -59,7 +78,7 @@ sides that day reads his name.
 | | decision |
 |---|---|
 | **Who** | An adult. Whoever puts him on says so, and that person's name and the time are kept (the `db/222` rule). |
-| **Refused, all in the same words** ("{Name} can't be put on as first-aider for this match.") | a pupil's account; a disabled account; a suspended adult (`safeguarding_suspension`); anyone playing, scoring or umpiring that match; **anyone whose link to a boy on either sheet has ended, is pending or is marked** (a removed parent must not come back through the bag). The keeper is not told which. A parent with a live, verified link may be one. |
+| **Refused, all in the same words** ("{Name} can't be put on as first-aider for this match.") | a pupil's account put on as an adult (db/254 has a way of its own for a pupil); a disabled account; a suspended adult (`safeguarding_suspension`); anyone playing, scoring or umpiring that match; **anyone whose link to a boy on either sheet has ended, is pending or is marked** (a removed parent must not come back through the bag). The keeper is not told which. A parent with a live, verified link may be one. |
 | **Never alone with a boy** | CSA's principle (`CSA_SAFEGUARDING_CHECK.md` p34 rule 6, p35): he treats a boy in sight of another adult. SCRBRD cannot see the boundary, so it says it: on his first screen, on the DSO's page, and to the coach when a boy is recorded ("stay in sight, or send an adult"). |
 | **Who puts him on** | The keeper of `db/222`: the director of sport or the sports administrator **of the school he acts for**, from the same "People at this match" sheet. Not a coach, a league or the platform. **Nobody adds himself** (`db/222` refuses it): a director who will carry the bag is added by the sports administrator, or by the principal where the school has no second keeper (the one case the principal may). |
 | **Which school** | The line names one school, the one that put him on, and he records that school's boys. Each school in the match may put on its own, at most two. |
@@ -332,7 +351,8 @@ Seven questions, each recommended. He changed the third and corrected no other.
 
 ## 10 · The page the DSO reads and agrees to
 
-> **First-aiders on SCRBRD: what you are agreeing to** (version 1)
+> **First-aiders on SCRBRD: what you are agreeing to** (version 1. Version 2, in force since db/254, adds the pupil, the
+> adult beside him and the adult who looks after a side: `apps/web/src/views/firstaid/PageCard.jsx`)
 >
 > The director of sport or sports administrator may name an adult (a teacher, a parent, a hired volunteer)
 > as first-aider for one match. You are told each time, and can take that person off. Nobody
