@@ -157,7 +157,8 @@ export async function openSettingsPart(page, tab, wait = 900) {
  * @param {import("playwright-core").Page} page @param {RegExp | string} label
  */
 export async function destByWord(page, label) {
-  const l = page.locator("nav button", { hasText: label }).first();
+  // A boy's page has links to its own parts, "Skills" among them: those are not the way to a screen.
+  const l = page.locator('nav:not([data-testid="profile-jumps"]) button', { hasText: label }).first();
   if (await l.count()) return l;
   const re = label instanceof RegExp ? label : new RegExp(String(label));
   const hit = OLD_WORDS.find(([w]) => re.test(w));
