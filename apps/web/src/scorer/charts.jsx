@@ -607,8 +607,10 @@ function ShotSpider({inn,playerId=null,title="Reach by direction"}){
         <span style={{marginLeft:"auto",fontFamily:D.mono,fontSize:"12px",color:D.textSecondary}}>{p.n} placed</span>
       </div>
       {p.n===0?<NothingHere mine={mine} ev={ev} declared={declaredOf(inn,mine)}/>:(
-        <div style={{width:"100%",maxWidth:"280px",margin:"0 auto",aspectRatio:"1"}}>
-          <svg viewBox="0 0 300 300" style={{width:"100%",height:"100%",display:"block"}} role="img"
+        <div style={{width:"100%",maxWidth:"460px",margin:"0 auto"}}>
+          {/* The names stand outside the ground in lines of a word or two, sized so they read at 12px on a phone 390 or 320 wide. */}
+          <style>{`.spider-name{font-size:16.4px}@media (max-width:380px){.spider-name{font-size:20.6px}}`}</style>
+          <svg viewBox="-70 -46 440 396" style={{width:"100%",height:"auto",display:"block",overflow:"visible"}} role="img"
             aria-label={`Reach by direction: ${p.n} placed shots, strongest ${p.strongest?.replace(/_/g," ")}`}>
             <circle cx={CX} cy={CY} r={R_BND} fill={T.field.ground} stroke={`${D.amber}30`} strokeWidth="1"/>
             <circle cx={CX} cy={CY} r={R_MID} fill="none" stroke={T.field.rule} strokeWidth="1" strokeDasharray="4 3"/>
@@ -618,14 +620,15 @@ function ShotSpider({inn,playerId=null,title="Reach by direction"}){
             <polygon className="spider-shape" points={pts.map(q=>q.join(",")).join(" ")}
               fill={`${D.indigo}30`} stroke={D.indigo} strokeWidth="1.5" strokeLinejoin="round"/>
             {p.directions.map((d,i)=>{
-              const[x,y]=pts[i];const[lx,ly]=at(d.mid,R_BND+15);
+              const[x,y]=pts[i];const[lx,ly]=at(d.mid,R_BND+15);const side=(lx-CX)/(R_BND+15),down=(ly-CY)/(R_BND+15);
+              const lines=`${d.label}${d.shots?` ${d.shots}`:""}`.replace(/ (\d+)$/,"\u00a0$1").split(" ");
               return(<g key={d.key} data-testid={`spider-axis-${d.key}`} data-shots={d.shots} data-reach={d.reach==null?"":d.reach.toFixed(2)} data-x={lx.toFixed(1)}>
                 {d.shots>0&&<circle cx={x} cy={y} r="3.5" fill={D.indigo} stroke={T.field.ground} strokeWidth="1.5">
                   <title>{`${d.label}: ${d.shots} shot${d.shots===1?"":"s"}, reach ${Math.round(d.reach*100)}% of the rope, ${d.runs} run${d.runs===1?"":"s"}`}</title>
                 </circle>}
-                <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fontSize="7" fontFamily={D.body}
+                <text className="spider-name" y={ly} textAnchor={side>0.2?"start":side<-0.2?"end":"middle"} dominantBaseline="middle" fontFamily={D.body}
                   fill={d.shots?D.textSecondary:D.textMuted} fontWeight={d.key===p.strongest?700:400}>
-                  {d.label}{d.shots?` ${d.shots}`:""}
+                  {lines.map((w,k)=><tspan key={k} x={lx} dy={k?"1.15em":`${(((down-1)/2)*(lines.length-1)*1.15).toFixed(2)}em`}>{k?" ":""}{w}</tspan>)}
                 </text>
               </g>);
             })}

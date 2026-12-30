@@ -180,9 +180,11 @@ group("The screens use it, with no per-view line left beside it");
   ok("League: the ladder's basis sentence is the standings words, not a copy", /basisWords\(rows\[0\]\.basis\)/.test(lg) && !/As the schools entered it: the league's points are not confirmed yet\.["`]/.test(lg));
   ok("League: the ladder keeps its basis test id", /data-testid="ladder-basis"/.test(lg));
   const pr = read("../src/views/ProfilesView.jsx");
-  for (const id of ["career", "batting", "bowling", "wagon"]) ok(`Profiles: ${id} has a line`, new RegExp(`testid="source-line-${id}"`).test(pr));
+  for (const id of ["career", "wagon"]) ok(`Profiles: ${id} has a line`, new RegExp(`testid="source-line-${id}"`).test(pr));
   ok("Profiles: the dismissal cards have one", /testid=\{`\$\{testId\}-source`\}/.test(pr));
-  ok("Profiles: the floors are the package's", /MIN_BALLS_FACED/.test(pr) && /MIN_BALLS_BOWLED/.test(pr));
+  // A boy's batting and bowling, to his staff as to himself, are My profile's: on the board, with what they rest on.
+  ok("...a boy's figures there are My profile's, whose board says the balls they rest on and whose rates keep the floor",
+     /<BoyPage /.test(pr) && /<CareerPage boy=/.test(read("../src/views/profiles/boyPage.jsx")) && /basisWords\(career\)/.test(read("../src/views/me/scoreboard.jsx")) && /rateWords\("avg", career\)/.test(read("../src/views/me/scoreboard.jsx")));
   // GA-I24-I25 S1: the compare screen, a line on each of its three panels.
   const cp = read("../src/views/compare.jsx");
   for (const id of ["compare-batting", "compare-bowling", "compare-matchups"]) ok(`Compare: the ${id.replace("compare-", "")} panel has a line`, new RegExp(`testid="source-line-${id}"`).test(cp));

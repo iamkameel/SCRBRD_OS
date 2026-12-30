@@ -57,7 +57,7 @@ group("Settings, taken apart (§1.6): a person's own Settings is theirs");
      /settings:\s+<SettingsView\s+role=\{role\} onSignOut=\{handleSignOut\} onNav=\{setPage\}\/>/.test(app));
   const profiles = src("../src/views/ProfilesView.jsx");
   ok("the office's Passport is on the player page, behind a tap, so opening a boy reads none of it",
-     /<PassportConsentPart key=\{p\.id\} player=\{p\} role=\{role\}\/>/.test(profiles) && /\{open&&\(/.test(profiles) && /lazy\(\(\) => import\("\.\/SettingsView\.jsx"\)/.test(profiles));
+     /id: "player-passport-consent"[^\n]*body: \(/.test(profiles) && /files\.map\(\(f\) => <File /.test(src("../src/views/profiles/boyPage.jsx")) && /\{open && <div/.test(src("../src/views/me/fold.jsx")) && /lazy\(\(\) => import\("\.\/SettingsView\.jsx"\)/.test(profiles));
   ok("a family keeps it on the child's file", /<PassportTab role=\{role\} only=\{\[child\]\}\/>/.test(src("../src/views/family/childfile.jsx")));
 }
 
