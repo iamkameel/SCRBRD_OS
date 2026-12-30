@@ -78078,6 +78078,7 @@ $m130$;
 
     -- (stop)
     t := _v212_sql(format('SELECT count(*) FROM ball_event WHERE match_id = %L', mlive));
+    PERFORM _v212_do(format('UPDATE trip SET departed_at = now() WHERE id = %L', trip2));
     mark := _v251_mark();
     PERFORM _assert(_v251_stop('dsdso', _v212_id('dsman'), sch, c) = 'ok', '§230 (stop): not stopped');
     PERFORM _assert(_v251_stop('dsdso', _v212_id('dsman'), sch, c) = 'already_stopped', '§230 (stop): stopped twice');
@@ -78093,7 +78094,8 @@ $m130$;
     PERFORM _v212_in('dsman'); PERFORM _assert(NOT EXISTS (SELECT 1 FROM notification x WHERE x.title = 'Your assignments are suspended'), '§230 (bus): his notice did not wait');
     PERFORM _v212_in('dscoach'); PERFORM _assert(trip_driver_now(trip2) IS NULL, '§230 (bus): another than transport reads who drives');
     PERFORM _v212_in('dsbus'); PERFORM _assert(trip_driver_now(trip2) = _v212_id('dsman') AND trip_driver_name(trip2) = 'V212 Dsman' AND trip_driver_now(trip1) IS NULL, '§230 (bus): transport can''t tell who is driving the boys');
-    PERFORM _assert((SELECT x.ok FROM trip_mark(trip2, 'arrived') x) AND trip_driver_now(trip2) IS NULL, '§230 (bus): transport can''t mark it in');
+    PERFORM _assert((SELECT x.ok FROM trip_mark(trip2, 'arrived') x), '§230 (bus): transport can''t mark it in');
+    PERFORM _assert(trip_driver_now(trip2) IS NULL, '§230 (bus): it is in, and still shows him');
     PERFORM _v212_in('dsman');
     PERFORM _assert((SELECT string_agg(w.school_name, ',') FROM my_work_stops() w) = 'V251 Home', '§230 (stop): his own screen');
 
@@ -78217,7 +78219,7 @@ $m130$;
     FOREACH k IN ARRAY ARRAY['dsman', 'dsprin', 'dsoff', 'dsdso'] LOOP
       PERFORM _v212_in(k); BEGIN SELECT count(*) INTO n FROM safeguarding_suspension; PERFORM _assert(false, format('§230 (kept): %s reads the rows', k)); EXCEPTION WHEN insufficient_privilege THEN NULL; END;
     END LOOP;
-    FOREACH k IN ARRAY ARRAY['DELETE FROM safeguarding_suspension', 'TRUNCATE safeguarding_suspension', 'UPDATE safeguarding_suspension SET set_at = set_at - interval ''1 day''', 'UPDATE safeguarding_suspension SET person_id = set_by',
+    FOREACH k IN ARRAY ARRAY['DELETE FROM safeguarding_suspension', 'TRUNCATE safeguarding_suspension CASCADE', 'UPDATE safeguarding_suspension SET set_at = set_at - interval ''1 day''', 'UPDATE safeguarding_suspension SET person_id = set_by',
                              'UPDATE safeguarding_suspension SET lifted_at = now()'] LOOP
       PERFORM _assert(_v251_try(k) LIKE 'refused%', '§230 (kept): ' || k);
     END LOOP;
@@ -78247,10 +78249,10 @@ $m130$;
     PERFORM _v212_role('dsnew', 'dso', sch); PERFORM _assert(_v251_lift('dsnew', _v251_row('dscoach', sch)) = 'no_such_suspension', '§230 (above): an officer appointed since lifted it');
     PERFORM _v212_in('dsuni'); PERFORM _assert((SELECT count(*) FROM safeguarding_stops_under() u WHERE u.name IN ('V212 Dscoach', 'V212 Dsman')) = 2 AND (SELECT u.note FROM safeguarding_stops_under() u WHERE u.name = 'V212 Dsman') = 'V251 the note', '§230 (above): the province''s list');
     FOREACH k IN ARRAY ARRAY['dsdso', 'dsprin', 'dsoff', 'dscoach', 'dsmum'] LOOP PERFORM _v212_in(k); PERFORM _assert(NOT EXISTS (SELECT 1 FROM safeguarding_stops_under()), format('§230 (above): %s reads the province''s list', k)); END LOOP;
-    mark := _v251_mark(); PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L AND role = ''dso''', _v212_id('dsdso')));
+    mark := _v251_mark(); PERFORM app_session_begin(NULL, NULL, NULL, NULL); PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L AND role = ''dso''', _v212_id('dsdso')));
     PERFORM _assert(_v251_told(mark) ~ 'dsdso: An officer''s role has ended' AND _v251_told(mark) ~ 'dsuni: An officer''s role has ended', '§230 (above): her end is told to nobody: ' || _v251_told(mark));
     mark := _v251_mark(); PERFORM _assert(_v251_lift('dsuni', _v251_row('dscoach', sch)) = 'ok' AND _v251_told(mark) ~ 'dsdso: A suspension was lifted', '§230 (above): she who set it isn''t told it was lifted: ' || _v251_told(mark));
-    PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', _v212_id('dsnew'))); PERFORM _v212_role('dsdso', 'dso', sch);
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL); PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', _v212_id('dsnew'))); PERFORM _v212_role('dsdso', 'dso', sch);
     -- (asked) One that stands on a closed concern is asked about, of her who set it.
     PERFORM _assert(_v251_stop('dsdso', _v212_id('dscoach'), sch, c2) = 'ok' AND _v212_sql('SELECT count(*) FROM ask_stop_stands() x WHERE x.person_id = _v212_id(''dsdso'')') = '0', '§230 (asked): asked while the concern is open');
     PERFORM _v212_in('dsdso'); PERFORM 1 FROM safeguarding_close(c2, 'no_action', false, 'V251 nothing was found in it');
@@ -78279,15 +78281,15 @@ $m130$;
       ('about a parent''s own link, which a stop never touches', 'account_address_checks account_address_correct account_only_parent_for ask_family auth_guardian_account availability_ask_again availability_guardians born_after_change born_change_followthrough born_confirm_followthrough born_followups born_link_reopen born_links_to_review born_own_child_ever born_reread dob_gaps family_link_ended_on family_link_live family_register_after_end family_register_claim family_register_due_on family_register_rows guardian_code_sessions_sweep guardian_consent_record guardian_consent_withdraw guardian_link_family_ever guardian_link_made_by guardian_link_marked_told guardian_link_office_finishes guardian_link_revoke guardian_link_stands_besides guardian_link_told guardian_link_verify guardian_links_between guardian_links_close_on_leaving guardian_links_reopen_at_school guardian_signin_boys guardian_signin_withheld guardian_terms_recorded hurt_off_parents injury_writer_is_family lift_acting_for lift_guardians_of lift_link_changed lift_links_settle lift_my_sides lift_seat_asker match_award_guardian_of pending_claim_about player_born_own_child player_guardian_link_counts player_leave_guardians player_leave_other_child player_linked player_join_second_of public_name_giver_is_me public_name_facts_own'),
       ('about a pupil''s own account, which is never stopped', 'audit_names_pupil auth_identity_pupil_consent born_corrected_on family_address_pupil_here family_child_has_account lift_is_pupil lift_self_accounts my_own_boy my_own_signin person_is_pupil person_pupil_of_age player_assignment_carry player_assignment_disagreements player_join_check player_leave player_leave_roles player_own_accounts player_return player_scoring_now potm_is_the_boy pupil_account_opened pupil_claim_not_him pupil_claim_recognise pupil_claim_remove_account pupil_claim_send pupil_side_on pupil_signin_carry_over pupil_signin_child_account pupil_signin_is_pupils pupil_signin_link_no pupil_signin_open safeguarding_not_an_adult'),
       ('the child is his by a link, and app_can() is asked beside it', 'fixture_end_reach health_monitoring_consent_set identity_number_holds my_child_fixtures my_fixture_ends my_sides player_born_correct_preview side_reach_on'),
-      ('the caller is asked by app_can() or its like; the row read is somebody else''s', 'account_disable_refusal account_offboard_preview account_rename account_rename_refusal account_schools app_user_email_seen assignment_suspended auth_office_refusal clearance_of_family clearance_register colours_sides duty_suspend enrol_person  lift_contacts login_code_issue match_award match_award_role_word match_umpire_also official_conflict recognition_review_tell register_upload safeguarding_dso_end safeguarding_family scorebook_import_actors team_invite_make'),
-      ('who it names or tells is asked by person_live_at(), ask_first() or the notice''s own reader', ' availability_answer_told email_address_failed  hurt_off_carers login_code_told pending_claim_declined_notice player_join_seconds  result_official_notices result_query_cleared_notice  '),
+      ('the caller is asked by app_can() or its like; the row read is somebody else''s', 'account_disable_refusal account_offboard_preview account_rename account_rename_refusal account_schools app_user_email_seen assignment_suspended auth_office_refusal clearance_of_family clearance_register colours_sides duty_suspend enrol_person lift_contacts login_code_issue match_award match_award_role_word match_umpire_also official_conflict recognition_review_tell register_upload safeguarding_dso_end safeguarding_family scorebook_import_actors team_invite_make'),
+      ('who it names or tells is asked by person_live_at(), ask_first() or the notice''s own reader', 'availability_answer_told email_address_failed hurt_off_carers login_code_told pending_claim_declined_notice player_join_seconds result_official_notices result_query_cleared_notice'),
       ('what a school has on its books, for the office and the platform', 'audit_log school_official_account school_side_stands school_starts'),
       ('the platform''s own, at no school', 'access_log_platform_reader app_is_platform_wide log_platform_read owner_recovery_issue platform_role_of result_confirm_platform role_request_platform_notice second_step_confirmer second_step_lone_owner second_step_only_owner'),
       ('ends or keeps an assignment, and gives nothing', 'login_code_guardian_withdraw match_official_link_guard match_official_withdraw_revokes role_assignment_ends_code_sessions role_assignment_expiry_backed role_assignment_expiry_check role_assignment_expiry_kept support_access_end'),
       ('a support session narrows its reader: to ask here would open what it shuts', 'app_support_access_id support_access_live'),
       ('his sign-in, his switches and his own answers: he may still open the app', 'auth_identity_sign_in my_feature_enabled school_add_request_ask school_answer_subject_is_mine second_step_log stay_limits'),
       ('its grant is refused in words by role_request_grant_as()', 'register_claim'),
-      ('one read asks, and the other is of the row itself, a platform role or a parent''s link', 'app_acts_for_platform first_aider_barred guardian_signin_refusal lift_driver_family_left recognition_decider_holds result_umpire_lapse_notices role_assignment_end role_platform_notice scouting_consent_set second_step_turn_on'),
+      ('one read asks, and the other is of the row itself, a platform role or a parent''s link', 'app_acts_for_platform first_aider_barred guardian_signin_refusal lift_driver_family_left recognition_decider_holds result_umpire_lapse_notices role_assignment_end role_platform_notice role_request_grant_as scouting_consent_set second_step_turn_on'),
       ('the stop''s own', 'safeguarding_gaps_told safeguarding_stop_person')
     ) x(why, names);
     SELECT string_agg(u, ' ' ORDER BY u) INTO t FROM _v251_unasked() u WHERE u NOT IN (SELECT l.name FROM _v251_list l);
