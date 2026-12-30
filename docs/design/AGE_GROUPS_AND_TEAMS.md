@@ -1,6 +1,6 @@
 # Age groups, a team's rule and a team's name
 
-Decided, 26 December 2026 (§8). Nothing here is built.
+Decided, 26 December 2026 (§8). **Built since:** slice 1, the age rule (#587, commit 7447829c, db/240), and a school's list of the sides it fields, without names (#588, commit 91bafbe5, db/242). Team names and the other slices are not built yet.
 
 Kameel, 26 Dec: "be able to track every age group under 16, under 17, under 18, under 19, and under 21 … we'd be able to create an alias or assign an alias to those teams", because SCRBRD will one day go "beyond schools to club". On the rule: "A child that is 14 years old plays in the under 15 division." And: "when the new season starts … they must be moved to the next division that's appropriate for their age, but they can play in the same division for that particular term."
 
