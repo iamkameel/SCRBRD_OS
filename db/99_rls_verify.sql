@@ -76,6 +76,17 @@ BEGIN
   PERFORM set_config('app.user_id', p_user::text, true);
 END $$ LANGUAGE plpgsql;
 
+/**
+ * A body as it stood before db/251: the question about a stop taken out, however that body asks it (a condition, app_can()'s own
+ * words, or a line that answers before it writes). What a section pins or compares is the rest; §230 (whole) holds the question.
+ */
+CREATE OR REPLACE FUNCTION _v251_undo(t text) RETURNS text AS $$
+  SELECT regexp_replace(regexp_replace(regexp_replace(t,
+    ' AND \((\w+)\.role IN \(''guardian'', ''selfaccess'', ''player''\) OR \1\.school_id IS NULL OR \1\.school_id <> ALL \(ARRAY\(SELECT z\.school_id FROM safeguarding_suspension z WHERE z\.person_id = app_user_id\(\) AND z\.lifted_at IS NULL\)\)\)', '', 'g'),
+    ' AND NOT safeguarding_stops\([^()]*\)', '', 'g'),
+    E'\\n[ ]*IF safeguarding_stops\\([^()]*\\) THEN RETURN[^\\n]*END IF;', '', 'g')
+$$ LANGUAGE sql IMMUTABLE;
+
 CREATE OR REPLACE FUNCTION _assert(cond boolean, msg text) RETURNS void AS $$
 -- IS NOT TRUE, not NOT: a condition that comes out NULL — a comparison against
 -- a value SELECT ... INTO found no row for — is a check that never ran, and
@@ -6669,7 +6680,7 @@ CREATE OR REPLACE FUNCTION _v112_fact(p_what text, p_id uuid DEFAULT NULL) RETUR
     -- out again here, exactly as db/176 writes it, on db/92's clock. Answered
     -- only while db/108's block is in the body, so the md5 says both.
     WHEN 'grant_md5' THEN (SELECT CASE WHEN position(k.b108 IN p.prosrc) > 0 THEN
-          md5(replace(replace(replace(replace(replace(replace(replace(replace(replace(p.prosrc, 'sa_today()', 'current_date'),
+          md5(replace(replace(replace(replace(replace(replace(replace(replace(replace(_v251_undo(p.prosrc), 'sa_today()', 'current_date'),
           -- db/206's reading of eighteen, put back as the raw date's
           'adult_by(v_player, current_date)', 'majority_on(v_born) <= current_date'), 'adult_on(v_player)', 'majority_on(v_born)'),
           'IF r.role IN (''guardian'', ''selfaccess'', ''enquiry'', ''player'') AND v_player IS NULL THEN',
@@ -6712,7 +6723,7 @@ CREATE OR REPLACE FUNCTION _v112_fact(p_what text, p_id uuid DEFAULT NULL) RETUR
                     '  -- db/197 (Kameel, 16 Dec 2026): nobody grants himself a role at a school;' || chr(10) || '  -- somebody else decides. A union''s principal naming himself its selector' || chr(10) || '  -- (db/124 Q7) stands as decided there, and nothing else at a union.' || chr(10) || '  IF r.person_id = p_decider AND NOT (r.role = ''unionselector'' AND institution_is_union(r.school_id)) THEN' || chr(10) || '    RETURN QUERY SELECT false, ''own_request'', NULL::uuid; RETURN;' || chr(10) || '  END IF;' || chr(10) AS p197,
                     '  -- db/248: somebody who asked to umpire, answered by a person: the school''s register, and his own matches alone.' || chr(10) || '  IF r.role = ''official'' AND NOT r.asked_unverified AND p_decider IS NOT DISTINCT FROM app_user_id() THEN' || chr(10) || '    RETURN QUERY SELECT * FROM umpire_request_grant(p_request, p_decider, p_note); RETURN;' || chr(10) || '  END IF;' || chr(10) AS p248) k
       WHERE p.oid = to_regprocedure('role_request_grant_as(uuid,uuid,text,uuid,text)'))
-    WHEN 'child_md5' THEN (SELECT md5(prosrc) FROM pg_proc WHERE oid = to_regprocedure('my_child_fixtures()'))
+    WHEN 'child_md5' THEN (SELECT md5(_v251_undo(prosrc)) FROM pg_proc WHERE oid = to_regprocedure('my_child_fixtures()'))
   END
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -9303,7 +9314,7 @@ BEGIN
   ELSE
     EXECUTE regexp_replace(v_def, '\mcurrent_date\M', 'sa_today()', 'g');
   END IF;
-  RETURN md5(regexp_replace(btrim((SELECT prosrc FROM pg_proc WHERE oid = 'is_family_of(uuid)'::regprocedure)), '\s+', ' ', 'g'));
+  RETURN md5(regexp_replace(btrim((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'is_family_of(uuid)'::regprocedure)), '\s+', ' ', 'g'));
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- The people and links whose days end or begin at N+1 (N: the UTC day the
@@ -9576,7 +9587,7 @@ BEGIN
                                                             'IF NOT EXISTS (SELECT 1 FROM role_assignment a');
     END IF;
   END LOOP;
-  RETURN (SELECT string_agg(md5(prosrc), ' ' ORDER BY oid::regprocedure::text COLLATE "C") FROM pg_proc WHERE proname = 'pupil_side_on');
+  RETURN (SELECT string_agg(md5(_v251_undo(prosrc)), ' ' ORDER BY oid::regprocedure::text COLLATE "C") FROM pg_proc WHERE proname = 'pupil_side_on');
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/129 (section 106) ─────────────────────────────────────────────
 
@@ -13325,7 +13336,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 
 -- A folded body's md5, as db/155's guard reads it.
 CREATE OR REPLACE FUNCTION _v155_md5(p_fn text) RETURNS text AS $$
-  SELECT md5(regexp_replace(btrim(p.prosrc), '\s+', ' ', 'g')) FROM pg_proc p WHERE p.oid = to_regprocedure(p_fn)
+  SELECT md5(regexp_replace(btrim(_v251_undo(p.prosrc)), '\s+', ' ', 'g')) FROM pg_proc p WHERE p.oid = to_regprocedure(p_fn)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- One account and its verified link to a boy, the link begun and verified
@@ -14140,7 +14151,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 
 -- Its folded md5, as db/133 and db/159 fold a body.
 CREATE OR REPLACE FUNCTION _v159_md5(p_fn text) RETURNS text AS $$
-  SELECT md5(regexp_replace(btrim(prosrc), '\s+', ' ', 'g')) FROM pg_proc WHERE oid = to_regprocedure(p_fn)
+  SELECT md5(regexp_replace(btrim(_v251_undo(prosrc)), '\s+', ' ', 'g')) FROM pg_proc WHERE oid = to_regprocedure(p_fn)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- A function's result columns, "name type, …", in order.
@@ -18028,7 +18039,7 @@ DECLARE
   b text := 'BEGIN' || chr(10) || '  RAISE EXCEPTION ''v171: the notice broken on purpose'';' || chr(10) || '  SELECT * INTO m FROM match x WHERE x.id = p_match;';
 BEGIN
   EXECUTE CASE WHEN p_broken THEN replace(d, a, b) ELSE replace(d, b, a) END;
-  RETURN md5((SELECT prosrc FROM pg_proc WHERE oid = 'match_decided_notice(uuid)'::regprocedure));
+  RETURN md5((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'match_decided_notice(uuid)'::regprocedure));
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 -- A match's status moved, and an organiser's decision made and withdrawn, as the owner.
@@ -22556,7 +22567,7 @@ $$ LANGUAGE sql IMMUTABLE;
 
 -- A definition as it stood before db/209: its marked lines taken out.
 CREATE OR REPLACE FUNCTION _v209_undo(t text) RETURNS text AS $$
-  SELECT regexp_replace(t, E'\\n[ ]*-- db/209 [{][^}]*-- db/209 [}]', '', 'g')
+  SELECT regexp_replace(_v251_undo(t), E'\\n[ ]*-- db/209 [{][^}]*-- db/209 [}]', '', 'g')
 $$ LANGUAGE sql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION _v187_fold(t text) RETURNS text AS $$
@@ -24633,13 +24644,13 @@ BEGIN
                       AND NOT has_function_privilege('public', st.fn, 'EXECUTE'),
                       format('§168 (body): %s is not granted as db/188 grants it', st.fn));
     END LOOP;
-    PERFORM _assert(md5(regexp_replace(btrim((SELECT prosrc FROM pg_proc WHERE oid = 'pupil_signin_in_force(uuid)'::regprocedure)), '\s+', ' ', 'g'))
+    PERFORM _assert(md5(regexp_replace(btrim((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'pupil_signin_in_force(uuid)'::regprocedure)), '\s+', ' ', 'g'))
                       = '880755eb2f9d4a4105b9f149e186e7b2'
-                    AND md5(regexp_replace(btrim((SELECT prosrc FROM pg_proc WHERE oid = 'pupil_signin_yes_stands(uuid)'::regprocedure)), '\s+', ' ', 'g'))
+                    AND md5(regexp_replace(btrim((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'pupil_signin_yes_stands(uuid)'::regprocedure)), '\s+', ' ', 'g'))
                       = '0281f9a6141372ef7e5d30e74e4d396c'
-                    AND md5(regexp_replace(btrim((SELECT prosrc FROM pg_proc WHERE oid = 'player_born_record()'::regprocedure)), '\s+', ' ', 'g'))
+                    AND md5(regexp_replace(btrim((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'player_born_record()'::regprocedure)), '\s+', ' ', 'g'))
                       = 'e9d194c98ab1046f0d6c6c832e986b1f'
-                    AND md5(regexp_replace(btrim((SELECT prosrc FROM pg_proc WHERE oid = 'born_links_to_review(uuid,uuid)'::regprocedure)), '\s+', ' ', 'g'))
+                    AND md5(regexp_replace(btrim((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'born_links_to_review(uuid,uuid)'::regprocedure)), '\s+', ' ', 'g'))
                       = 'f20a252c74253f60611ace30e5048df2',
                     '§168 (body): a body is not db/188''s');
   ELSE
@@ -25305,9 +25316,9 @@ BEGIN
                       WHERE t.tgrelid = 'player'::regclass AND t.tgname::text LIKE 'player_born_changes%')
                       = ARRAY['player_born_changes_are_recorded', 'player_born_changes_followed', 'player_born_changes_reread'],   -- the last is db/206's
                     '§169 (body): the follow-through does not fire after the record');
-    PERFORM _assert(md5(regexp_replace(btrim((SELECT prosrc FROM pg_proc WHERE oid = 'born_item_superseded(uuid)'::regprocedure)), '\s+', ' ', 'g'))
+    PERFORM _assert(md5(regexp_replace(btrim((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'born_item_superseded(uuid)'::regprocedure)), '\s+', ' ', 'g'))
                       = '405cfab0af2c445fe2c503767e945eb0'   -- db/206's: db/190's reading, and its own three kinds
-                    AND md5(regexp_replace(btrim((SELECT prosrc FROM pg_proc WHERE oid = 'bowling_directive_for(uuid)'::regprocedure)), '\s+', ' ', 'g'))
+                    AND md5(regexp_replace(btrim((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'bowling_directive_for(uuid)'::regprocedure)), '\s+', ' ', 'g'))
                       = 'cf17439ecff2f8524aa4e9ed24ebccaf',   -- db/202's: db/190's reading, on today
                     '§169 (body): a body is not db/206''s, or db/202''s');
   ELSE
@@ -26457,7 +26468,7 @@ CREATE OR REPLACE FUNCTION _v181_reads_log(p_school uuid) RETURNS bigint AS $$
 $$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 -- A body's folded md5, and whether it spells current_date, past privilege.
 CREATE OR REPLACE FUNCTION _v181_body(p_fn text) RETURNS text AS $$
-  SELECT md5(regexp_replace(btrim(p.prosrc), '\s+', ' ', 'g')) || '|' || (position('current' || '_date' IN lower(p.prosrc)) > 0)::text
+  SELECT md5(regexp_replace(btrim(_v251_undo(p.prosrc)), '\s+', ' ', 'g')) || '|' || (position('current' || '_date' IN lower(_v251_undo(p.prosrc))) > 0)::text
     FROM pg_proc p WHERE p.oid = to_regprocedure(p_fn)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -30161,7 +30172,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('named', 'Recording a new injury never waits for the step: a refusal, then an id. injury_review_record() asks for itself.',
      'injury_write_refusal:def6d8e42501c9853585f0fdbb497b21 injury_record:d460c5ed8f1d07c8713cb4429e478866'),
     ('named', 'Raising a concern never waits for the step: it answers a reference, and opens nothing.',
-     'safeguarding_concern_raise:a58c1b92db6e1feb390331ac21f7fe41 safeguarding_authority_held:abcda61ca1b6f7d5640d2f4f9fd26dc7
+     'safeguarding_concern_raise:4b658fbfff80f1031436b6ae99be10d6 safeguarding_authority_held:abcda61ca1b6f7d5640d2f4f9fd26dc7
       safeguarding_upward_held:d624220b9ebe58beef61022d8b38bb7d'),
     ('named', 'Whether the caller may read the never-public mark: asked held, so the ground screen names a side as it did. It returns what the public page has.',
      'ground_screen_names:f17caa9995ce178e7a56555fcbc9bceb'),
@@ -30170,7 +30181,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('named', 'What is shut to the caller, for the API to say: names of capabilities, from her appointments, and no record.',
      'second_step_kept:2702eb58f73069d0d5a552d4142f1a65'),
     ('named', 'What a safeguarding officer shared with one person by name: no capability guards it, so they ask second_step_passed().',
-     'my_safeguarding_shares:8168ec15c83a48f07b558dd6e35c2a34 safeguarding_share_open:eed52645b829b143b90c6f3f20687e42'),
+     'my_safeguarding_shares:0186a1ae6bf278a0e49aeace161c10d1 safeguarding_share_open:ab8bda9c1f8282241458e67aba3ca27a'),
     ('named', 'What the step hides from the caller: yes or no. No title, name or id.',
      'second_step_hides_notice:9349c72c974d2bb905f3af2a85aae032'),
     ('named', 'Answers yes and no, and the initials rule, for the public pages, which nobody signs in to.',
@@ -30270,7 +30281,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'ask_family:d65e3d493a8f2e970757ee5b30b69ce9 ask_medical:8f4f488a2c46342c462c7661128c27ab
       ask_parents:9bee645db3903d02f9a1e590407de067 ask_records:3cf763cdb19bfb66ffdd75bed81a180d'),
     ('internal', 'Whether an adult may not be first-aider for a match, yes or no, for four doors that say who asks; and the sending of what a tap or the DSO''s page tells (db/239). Neither answers a caller.',
-     'first_aider_barred:d7ac37768c3b4654d33761bafd4f5924 first_aid_send:5e47a47f74cb04832a8ed45e7b4c703f'),
+     'first_aider_barred:c26d2be9fa539bbb69d3418333a77f1a first_aid_send:5e47a47f74cb04832a8ed45e7b4c703f'),
     ('internal', 'Who is linked to a boy, or which account is his own: a lookup inside a function that has its own refusals.',
      'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:2b7bb11ae9173fb6ffd93304b422097e
       family_link_live:6d00dde2035a22775e1acce869bf635c guardian_link_made_by:c8da034e4320a47161fbb9b120409558
@@ -30287,7 +30298,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
 $$ LANGUAGE sql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION _v211_plain(p text) RETURNS text AS $$
-  SELECT regexp_replace(btrim(regexp_replace(regexp_replace(p, '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')), '\s+', ' ', 'g')
+  SELECT regexp_replace(btrim(regexp_replace(regexp_replace(_v251_undo(p), '/\*.*?\*/', '', 'g'), '--[^\n]*', '', 'g')), '\s+', ' ', 'g')
 $$ LANGUAGE sql IMMUTABLE;
 -- A guarded table: one whose own read policy asks for a guarded capability, or a
 -- safeguarding question; and the two read through injury_masked and
@@ -55814,8 +55825,8 @@ $v49$;
     A   timestamptz := (n::timestamp + time '23:30') AT TIME ZONE 'Africa/Johannesburg';
     B   timestamptz := ((n + 1)::timestamp + time '00:30') AT TIME ZONE 'Africa/Johannesburg';
     v_tz  text := current_setting('TimeZone');
-    v_sa  text := (SELECT md5(prosrc) FROM pg_proc WHERE oid = 'sa_today()'::regprocedure);
-    v_fam text := (SELECT md5(regexp_replace(btrim(prosrc), '\s+', ' ', 'g')) FROM pg_proc WHERE oid = 'is_family_of(uuid)'::regprocedure);
+    v_sa  text := (SELECT md5(_v251_undo(prosrc)) FROM pg_proc WHERE oid = 'sa_today()'::regprocedure);
+    v_fam text := (SELECT md5(regexp_replace(btrim(_v251_undo(prosrc)), '\s+', ' ', 'g')) FROM pg_proc WHERE oid = 'is_family_of(uuid)'::regprocedure);
     v_app text; v_own text; v_bad text; v_md5 text;
   BEGIN
     -- (bodies)
@@ -55866,7 +55877,7 @@ $v49$;
     -- (clock)
     PERFORM _v128_clock(NULL);
     PERFORM set_config('TimeZone', v_tz, true);
-    PERFORM _assert((SELECT md5(prosrc) FROM pg_proc WHERE oid = 'sa_today()'::regprocedure) = v_sa
+    PERFORM _assert((SELECT md5(_v251_undo(prosrc)) FROM pg_proc WHERE oid = 'sa_today()'::regprocedure) = v_sa
                     AND sa_today() = (now() AT TIME ZONE 'Africa/Johannesburg')::date
                     AND current_setting('TimeZone') = v_tz,
       '§105 (clock): sa_today() or the session''s TimeZone was not put back');
@@ -56031,8 +56042,8 @@ $v49$;
     END LOOP;
     PERFORM set_config('app.user_id', '', true);
     PERFORM _assert(_v129_break(false) <> v_md5, '§106 (break): pupil_side_on() was not changed');
-    PERFORM _assert(md5(regexp_replace(btrim((SELECT prosrc FROM pg_proc WHERE oid = 'pupil_side_on(text,uuid,text,uuid,uuid)'::regprocedure)), '\s+', ' ', 'g'))
-                    = md5(regexp_replace(btrim(replace((SELECT prosrc FROM pg_proc WHERE oid = 'pupil_side_on(text,uuid,text,uuid,uuid,date)'::regprocedure),
+    PERFORM _assert(md5(regexp_replace(btrim((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'pupil_side_on(text,uuid,text,uuid,uuid)'::regprocedure)), '\s+', ' ', 'g'))
+                    = md5(regexp_replace(btrim(replace((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'pupil_side_on(text,uuid,text,uuid,uuid,date)'::regprocedure),
                                                        'coalesce(p_on, side_day(p_fixture))', 'side_day(p_fixture)')), '\s+', ' ', 'g'))
                     AND position('true OR' IN (SELECT string_agg(prosrc, ' ') FROM pg_proc WHERE proname = 'pupil_side_on')) = 0,
       '§106 (break): pupil_side_on() is not db/129''s again');
@@ -62636,7 +62647,7 @@ $m130$;
     PERFORM _v156_drs_platform(v_was);
 
     -- (body)
-    PERFORM _assert((SELECT md5(regexp_replace(btrim(p.prosrc), '\s+', ' ', 'g')) = '783f25935f09da16aba5786a2b76fd1e'
+    PERFORM _assert((SELECT md5(regexp_replace(btrim(_v251_undo(p.prosrc)), '\s+', ' ', 'g')) = '783f25935f09da16aba5786a2b76fd1e'
                             AND p.prosecdef AND p.provolatile = 's'
                             AND p.proconfig = ARRAY['search_path=pg_catalog, public, pg_temp']
                        FROM pg_proc p WHERE p.oid = to_regprocedure('broadcast_state(uuid)')),
@@ -67000,7 +67011,7 @@ $m130$;
     END;
     PERFORM _assert(t = 'not out', format('§166 (ended): her link ended, she reads %s', t));
     -- (body)
-    PERFORM _assert((SELECT string_agg(md5(regexp_replace(btrim(p.prosrc), '\s+', ' ', 'g')), ',' ORDER BY p.proname)
+    PERFORM _assert((SELECT string_agg(md5(regexp_replace(btrim(_v251_undo(p.prosrc)), '\s+', ' ', 'g')), ',' ORDER BY p.proname)
                        FROM pg_proc p WHERE p.oid IN ('ball_event_payload_seen(uuid,text,text,uuid,jsonb)'::regprocedure,
                                                       'check_book_umpire_is(uuid,uuid)'::regprocedure))
                     = '8ed1415fd136b314c175ca6c69d5f799,0d93ff9a5f2bfe09d9d620b038a6f731',
@@ -68545,7 +68556,7 @@ $m130$;
                                        AND (has_function_privilege(r.oid, 'guardian_link_stands_besides(uuid,uuid)', 'EXECUTE')
                                             OR has_function_privilege(r.oid, 'role_assignment_ends_plainly(uuid,uuid,text)', 'EXECUTE'))),
       '§173 (body): the helpers'' rights are not db/197''s');
-    PERFORM _assert((SELECT string_agg(f.fn || '=' || md5(_v209_undo(p.prosrc)), ',' ORDER BY f.fn) FROM unnest(ARRAY['access_request_decide(uuid,boolean,text,integer)', 'app_may_grant_at(text,uuid)', 'app_may_grant_at_for(uuid,text,uuid)', 'duty_link(uuid)', 'enrol_person(text,text,text,uuid,text,uuid,text)', 'guardian_link_revoke(uuid,text,text)', 'login_code_issue(text,text,integer)', 'role_assignment_end(uuid,text)', 'role_request_grant_as(uuid,uuid,text,uuid,text)']) f(fn) JOIN pg_proc p ON p.oid = f.fn::regprocedure)
+    PERFORM _assert((SELECT string_agg(f.fn || '=' || md5(_v209_undo(_v251_undo(p.prosrc))), ',' ORDER BY f.fn) FROM unnest(ARRAY['access_request_decide(uuid,boolean,text,integer)', 'app_may_grant_at(text,uuid)', 'app_may_grant_at_for(uuid,text,uuid)', 'duty_link(uuid)', 'enrol_person(text,text,text,uuid,text,uuid,text)', 'guardian_link_revoke(uuid,text,text)', 'login_code_issue(text,text,integer)', 'role_assignment_end(uuid,text)', 'role_request_grant_as(uuid,uuid,text,uuid,text)']) f(fn) JOIN pg_proc p ON p.oid = f.fn::regprocedure)
                     = 'access_request_decide(uuid,boolean,text,integer)=943c9c467f7d5ce01aef8654115dc4d6,app_may_grant_at(text,uuid)=b55135bf0622eb9d1b35721677bad5ea,app_may_grant_at_for(uuid,text,uuid)=44d3a7b9367c86c7c6004a01924e8c08,duty_link(uuid)=dd9e059b1a14c96daacb43342561c1d9,enrol_person(text,text,text,uuid,text,uuid,text)=4237296011d96db67445de3e7c7fa09a,guardian_link_revoke(uuid,text,text)=7887c185c7e2f69f63ec0f560439b07b,login_code_issue(text,text,integer)=aba51e4a65d7a0ae2477889345aa76fb,role_assignment_end(uuid,text)=fbacbd1c1eec645dca7328a57d2f68c1,role_request_grant_as(uuid,uuid,text,uuid,text)=aea0a79b2752b2f8edc475dc99c61a29',
       '§173 (body): the nine doors db/197 edits are not its bodies (two, db/198''s; a request''s grant, db/206''s and db/248''s)');
 
@@ -69080,7 +69091,7 @@ $m130$;
 
     -- (body)
     -- db/220 adds one thing to one of them, taken off again here: a session with a phone's key is not passed over.
-    PERFORM _assert((SELECT string_agg(f.fn || '=' || md5(replace(p.prosrc, '(s.expires_at > now() OR s.device_key_id IS NOT NULL)', 's.expires_at > now()')), ',' ORDER BY f.fn)
+    PERFORM _assert((SELECT string_agg(f.fn || '=' || md5(replace(_v251_undo(p.prosrc), '(s.expires_at > now() OR s.device_key_id IS NOT NULL)', 's.expires_at > now()')), ',' ORDER BY f.fn)
                        FROM unnest(ARRAY['enrol_person(text,text,text,uuid,text,uuid,text)', 'login_code_issue(text,text,integer)',
                                          'role_assignment_ends_code_sessions()', 'pending_claim_confirm(uuid)',
                                          'login_code_redeem(text,text)']) f(fn) JOIN pg_proc p ON p.oid = f.fn::regprocedure)
@@ -69248,13 +69259,13 @@ $m130$;
     END;
     -- (restored)
     PERFORM _assert(sa_today() = _v199_on(now())
-                    AND md5((SELECT prosrc FROM pg_proc WHERE oid = 'sa_today()'::regprocedure)) = '14ef0430d181bab6659d8dda5697491e',
+                    AND md5((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'sa_today()'::regprocedure)) = '14ef0430d181bab6659d8dda5697491e',
       '§178 (restored): sa_today() is not the real one after the block');
     -- (body)
-    PERFORM _assert(md5((SELECT prosrc FROM pg_proc WHERE oid = 'check_book_may(uuid)'::regprocedure)) = '369de9caa92a8fb1e90ba339ccda6960'
-                    AND md5((SELECT prosrc FROM pg_proc WHERE oid = 'scoring_sides(uuid)'::regprocedure)) = '16197f5ae979d4edac82d314879c3e15'
-                    AND md5((SELECT prosrc FROM pg_proc WHERE oid = 'public_live_fixtures()'::regprocedure)) = '859ebedf11bae44fbf486429811dcbe2'
-                    AND md5((SELECT prosrc FROM pg_proc WHERE oid = 'scoring_away_pen_may(uuid)'::regprocedure)) = '179e8c7b156f418c0d6c4160d7c80b5c',
+    PERFORM _assert(md5((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'check_book_may(uuid)'::regprocedure)) = '369de9caa92a8fb1e90ba339ccda6960'
+                    AND md5((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'scoring_sides(uuid)'::regprocedure)) = '16197f5ae979d4edac82d314879c3e15'
+                    AND md5((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'public_live_fixtures()'::regprocedure)) = '859ebedf11bae44fbf486429811dcbe2'
+                    AND md5((SELECT _v251_undo(prosrc) FROM pg_proc WHERE oid = 'scoring_away_pen_may(uuid)'::regprocedure)) = '179e8c7b156f418c0d6c4160d7c80b5c',
       '§178 (body): a body is not db/199''s (or the away pen''s is not db/195''s)');
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM pg_proc p
                                  WHERE p.oid IN ('check_book_may(uuid)'::regprocedure, 'scoring_sides(uuid)'::regprocedure,
@@ -70590,7 +70601,7 @@ $m130$;
     PERFORM _assert(_v204_seen(B) = '', format('§183 (mark): marked away from him, the coach reads %s', _v204_seen(B)));
 
     -- (others), read from the bodies. The rule those doors share is db/81's own body, and the disabling's is read by the disabling alone.
-    PERFORM _assert(md5(regexp_replace(btrim((SELECT x.prosrc FROM pg_proc x WHERE x.oid = 'auth_office_refusal(uuid)'::regprocedure)), '\s+', ' ', 'g'))
+    PERFORM _assert(md5(regexp_replace(btrim((SELECT _v251_undo(x.prosrc) FROM pg_proc x WHERE x.oid = 'auth_office_refusal(uuid)'::regprocedure)), '\s+', ' ', 'g'))
                       = 'e0962675e2bb94ee9f4605713674b60f', '§183 (others): auth_office_refusal() is not what it was');
     SELECT string_agg(x.proname, ',' ORDER BY x.proname) INTO got FROM pg_proc x
      WHERE x.pronamespace = 'public'::regnamespace AND x.proname NOT LIKE '\_v%' AND position('account_disable_refusal(' IN x.prosrc) > 0;
