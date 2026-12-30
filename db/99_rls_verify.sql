@@ -30282,7 +30282,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('internal', 'Who looks after a boy who came off hurt, which of his parents hears of it, and the telling (db/226): each is asked by hurt_off_say(), hurt_off_end() or hurt_off_list(), which say who.',
      'hurt_off_carers:3c900ba525b60c018667757e68382944 hurt_off_parents:36431a333a45f7be0de17c3bb0fc3a2d hurt_off_tell:90d029454ac483958d52542eede926f5'),
     ('internal', 'Who is asked about somebody waiting to be let in (db/238, db/248): it reads which role may grant which, and asks the first who may.',
-     'ask_waiting:d7a0fc7ad462e45d3510e49a48f9f410'),
+     'ask_waiting:1e8fe276311d0f5a6569467dc1e486cd'),
     ('internal', 'What SCRBRD asks by itself (db/238), and of whom. ask_medical() is the sweep''s alone: its notice says how many at most, and it is kept without the boy. ask_records() names a boy only to the office that keeps his record, and says of his contacts only that there are some and nobody has looked.',
      'ask_family:d65e3d493a8f2e970757ee5b30b69ce9 ask_medical:8f4f488a2c46342c462c7661128c27ab
       ask_parents:9bee645db3903d02f9a1e590407de067 ask_records:3cf763cdb19bfb66ffdd75bed81a180d'),
@@ -30297,7 +30297,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
       lift_live_link:a56a07876fbcf0f1388513186b608ae8 lift_self_accounts:5cb09cd35828cfb8c2dd4da72e66e4e4
       person_pupil_of_age:c3592f7289e27bfb898ec7be6edc8c93 player_assignment_disagreements:d229bd5302e7cd656fa6e0bb565dd5f9
       player_own_accounts:ccfc9f97449056c93c835e7704e82860 potm_is_the_boy:02ec806e8da84e1762c1d5aadd3e3531
-      public_name_live_link:78a8ba5e49c6099584130dd625a8b595 pupil_signin_after_yes:89ee5c25ac65ad15e054a9673efb26c1
+      public_name_live_link:78a8ba5e49c6099584130dd625a8b595 pupil_signin_after_yes:a402f3a9960ab0d4e1e0f847a6a1454c
       pupil_signin_child_account:00798ea618e82fe239e326a058f6567e pupil_signin_is_pupils:a83da6862e6fa71bfea7b7c9fb23af6c
       pupil_signin_my_link:47f6cee3dbf99f16985def32edbd5ab4 pupil_signin_open:6f27ebfc8b2d601c26d1b2ce5ac0b49f
       pupil_signin_yes_stands:a26141d5bf0b20275ff35d590608e084 recognition_self_players:a4f9c4c349b736e143c3d669111e088b')
@@ -78415,7 +78415,7 @@ $m130$;
       ('about a parent''s own link, which a stop never touches', 'account_address_checks account_address_correct account_only_parent_for ask_family auth_guardian_account availability_ask_again availability_guardians born_after_change born_change_followthrough born_confirm_followthrough born_followups born_link_reopen born_links_to_review born_own_child_ever born_reread dob_gaps family_link_ended_on family_link_live family_register_after_end family_register_claim family_register_due_on family_register_rows guardian_code_sessions_sweep guardian_consent_record guardian_consent_withdraw guardian_link_family_ever guardian_link_made_by guardian_link_marked_told guardian_link_office_finishes guardian_link_revoke guardian_link_stands_besides guardian_link_told guardian_link_verify guardian_links_between guardian_links_close_on_leaving guardian_links_reopen_at_school guardian_signin_boys guardian_signin_withheld guardian_terms_recorded hurt_off_parents injury_writer_is_family lift_acting_for lift_guardians_of lift_link_changed lift_links_settle lift_my_sides lift_seat_asker match_award_guardian_of pending_claim_about player_born_own_child player_guardian_link_counts player_leave_guardians player_leave_other_child player_linked player_join_second_of public_name_giver_is_me public_name_facts_own'),
       ('about a pupil''s own account, which is never stopped', 'audit_names_pupil auth_identity_pupil_consent born_corrected_on family_address_pupil_here family_child_has_account lift_is_pupil lift_self_accounts my_own_boy my_own_signin person_is_pupil person_pupil_of_age player_assignment_carry player_assignment_disagreements player_join_check player_leave player_leave_roles player_own_accounts player_return player_scoring_now potm_is_the_boy pupil_account_opened pupil_claim_not_him pupil_claim_recognise pupil_claim_remove_account pupil_claim_send pupil_side_on pupil_signin_carry_over pupil_signin_child_account pupil_signin_is_pupils pupil_signin_link_no pupil_signin_open safeguarding_not_an_adult'),
       ('the child is his by a link, and app_can() is asked beside it', 'fixture_end_reach health_monitoring_consent_set identity_number_holds my_child_fixtures my_fixture_ends my_sides player_born_correct_preview side_reach_on'),
-      ('the caller is asked by app_can() or its like; the row read is somebody else''s', 'account_disable_refusal account_offboard_preview account_rename account_rename_refusal account_schools app_user_email_seen assignment_suspended auth_office_refusal clearance_of_family clearance_register colours_sides duty_suspend enrol_person guardian_link_establish lift_contacts login_code_issue match_award match_award_role_word match_umpire_also official_conflict recognition_review_tell register_upload safeguarding_dso_end safeguarding_family scorebook_import_actors team_invite_make'),
+      ('the caller is asked by app_can() or its like; the row read is somebody else''s', 'account_disable_refusal account_offboard_preview account_rename account_rename_refusal account_schools app_user_email_seen assignment_suspended auth_office_refusal clearance_of_family clearance_register colours_sides duty_suspend enrol_person guardian_link_establish lift_contacts login_code_issue match_award match_award_role_word match_umpire_also official_conflict recognition_review_tell register_upload safeguarding_dso_end safeguarding_family scorebook_import_actors team_invite_make team_poster_make'),
       ('who it names or tells is asked by person_live_at(), ask_first() or the notice''s own reader', 'ask_schools availability_answer_told email_address_failed guardian_link_mark_told hurt_off_carers login_code_told pending_claim_declined_notice player_join_seconds principal_else_dso_else_owner result_official_notices result_query_cleared_notice school_drivers school_head_told'),
       ('what a school has on its books, for the office and the platform', 'audit_log school_official_account school_side_stands school_starts'),
       ('the platform''s own, at no school', 'access_log_platform_reader app_is_platform_wide log_platform_read owner_recovery_issue platform_role_of result_confirm_platform role_request_platform_notice second_step_confirmer second_step_lone_owner second_step_only_owner'),
@@ -78456,11 +78456,11 @@ $m130$;
   -- │  (slot)   her question, about her own child only; two yeses in either order; "Not him"
   -- │  (coach)  the one record, once, and one answer for every other case
   -- │  (ask)    the parent and the platform's owner, asked by SCRBRD
+  RAISE NOTICE '%', pg_temp._v_section('§231 Sign-up day: the poster, one slot and the coach''s yes (db/252)');
   DECLARE
     SCH uuid := gen_random_uuid(); z jsonb := '{}'; b jsonb := '{}'; k text; r record; got text; n int; TOK text; FAM text; PID uuid; FID uuid; YID uuid; q uuid; a uuid; a2 uuid;
     BORN date := (sa_today() - interval '13 years 100 days')::date;
   BEGIN
-    RAISE NOTICE '%', pg_temp._v_section('§231 Sign-up day: the poster, one slot and the coach''s yes (db/252)');
     PERFORM _v216_do(format('INSERT INTO school (id, code, name) VALUES (%L, ''V252'', ''Verify Poster High'')', SCH));
     FOREACH k IN ARRAY ARRAY['office', 'coach', 'other', 'mum', 'stranger', 'asker', 'thabo', 'friend', 'nodate', 'wrong', 'late', 'own', 'twina', 'twinb', 'nextboy', 'again'] LOOP
       z := z || jsonb_build_object(k, gen_random_uuid());
