@@ -94,6 +94,8 @@ export function leadsWith(role, bat, bowl, { field = null, keep = null } = {}) {
   if (gloves && /keep/i.test(role ?? "")) return "keep";
   return w ? "bowl" : gloves ? "keep" : field ? "field" : keep ? "keep" : (bowl ?? []).some((r) => r.balls > 0) ? "bowl" : "bat";
 }
+/** What his drawing shows him doing: what he is there for, and until he has batted the gloves or the ball his board leads with. @param {string | null | undefined} role @param {"bat" | "bowl" | "field" | "keep"} leads @param {boolean} batted */
+export const drawnAs = (role, leads, batted) => (!batted && (leads === "keep" || leads === "bowl") ? leads : role);
 /**
  * The one figure a board leads with, and its noun.
  * @param {"bat" | "bowl" | "field" | "keep"} leads @param {any} career @param {any} hands  handsOf() for `leads`

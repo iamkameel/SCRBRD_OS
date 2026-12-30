@@ -1,6 +1,6 @@
 /** My profile's drawings (lib/careerStory.js) and its picture (lib/personPicture.js): what is drawn is what the innings say. */
 import { existsSync } from "node:fs";
-import { bestDay, bestHands, doneOf, flagsOf, handsOf, leadFigure, leadsWith, partsOf, placeFlags, runningTotal, seasonsAlong, shotsOf } from "../src/lib/careerStory.js";
+import { bestDay, bestHands, doneOf, drawnAs, flagsOf, handsOf, leadFigure, leadsWith, partsOf, placeFlags, runningTotal, seasonsAlong, shotsOf } from "../src/lib/careerStory.js";
 import { CRICKETERS, goodPicture, keptPicture, pictureByPlay, pictureByScene } from "../src/lib/personPicture.js";
 
 let pass = 0, fail = 0;
@@ -43,6 +43,7 @@ ok("the parts he can turn to: batting and fielding for all, a keeper's gloves fr
 ok("what he was asked to do on a day comes last: a keeper's over, a batter's, anybody's gloves", order("keeper", true, true) === "bat,keep,field,bowl" && order("batter", true) === "bat,field,bowl" && order("batter", false, true) === "bat,field,keep" && order("bowler", true, true) === "bat,bowl,field,keep" && order("batter", true, true) === "bat,field,bowl,keep");
 ok("a keeper's page, and a batter's, opens on the bat once he has batted, whatever he takes with the ball", leadsWith("keeper", bat, bowl) === "bat" && leadsWith("batter", bat, bowl) === "bat" && leadsWith("batter", bat, bowl, { keep: { a: 1, b: 1, kept: 1 } }) === "bat");
 const one = { a: 0, b: 1, kept: 1 }, none = { a: 0, b: 0, kept: 1 };
+ok("until he bats his drawing is a keeper or a bowler, if that is what he has done; then what he is there for", drawnAs("batter", "keep", false) === "keep" && drawnAs(null, "bowl", false) === "bowl" && drawnAs("batter", "field", false) === "batter" && drawnAs("batter", "keep", true) === "batter" && pictureByPlay(drawnAs("batter", "keep", false)).drawing === "keeper");
 ok("until he bats it leads with what he has done: his wickets, his stumping, his catch, the innings he kept, the balls he bowled", leadsWith("batter", [], bowl) === "bowl" && leadsWith("batter", [], [], { keep: one }) === "keep" && leadsWith("keeper", [], bowl, { keep: one }) === "keep"
   && leadsWith("batter", [], [], { field: { a: 1, b: 0, kept: 0 }, keep: none }) === "field" && leadsWith("batter", [], [], { keep: none }) === "keep" && leadsWith("batter", [], [{ wickets: 0, balls: 6 }]) === "bowl" && leadsWith("batter", [], []) === "bat");
 const lead = (/** @type {any} */ l, c = {}, /** @type {any} */ h = null) => { const f = leadFigure(l, { runs: 0, wkts: 0, innings: 0, ballsBowled: 0, ...c }, h); return `${f.n} ${f.noun}`; };
