@@ -879,6 +879,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // on by itself. Nothing scrolls, nothing at the foot moves on any frame, a
   // double tap counts once, and Undo, Escape and Back go back one step.
   "browser-pad-steps",
+  // Kameel, 30 Dec 2026: when the keeper bowls, who has the gloves; back behind the stumps; both boys' figures.
+  "browser-keeper-bowls",
   // Swipes on the pad with real touches: back and on a step, drawing the shot, and the tap straight after each one counted once.
   "browser-pad-swipes",
   // The last ball on the board: seen, opened, walked through the over; its shot and place put right on the pad, signal or none, and read in the Match Centre.
@@ -1037,7 +1039,7 @@ const WEIGHTS = {
   "browser-opening-back": 410, "browser-display": 490, "browser-tv-graphics": 70, "browser-homes": 390, "browser-matchday-kit": 380,
   "browser-office": 330, "browser-check-book": 290, "browser-lifts": 260, "browser-padfeel": 250,
   "browser-scorer-missing": 250, "browser-stay": 240, "browser-push": 230, "browser-queue": 230,
-  "browser-pad-steps": 220, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220,
+  "browser-pad-steps": 220, "browser-keeper-bowls": 200, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220,
   "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-own-phone": 40, "browser-dso-stop": 200, "browser-scorebook": 200, "browser-team-page": 200,
   "browser-whole-match": 200, "browser-saturday-more": 190, "browser-first-run": 180, "browser-league": 180,
   "browser-menu": 180, "browser-saturday-signal": 180, "browser-deck": 170, "browser-scorer-home": 170,
