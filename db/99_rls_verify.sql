@@ -15202,7 +15202,8 @@ BEGIN
   IF p_case = 'nothing' THEN
     -- (nothing) The §60 sweep, run again for each new state: an account with the
     -- office (it sent its claim), recognised and waiting, and declined reads ZERO rows
-    -- from every table and view the application may read, but its own app_user row.
+    -- from every table and view the application may read, but its own app_user row
+    -- and, once declined, the one notice that says so (db/248).
     KID := _v168_account('nothing'); BOY := _v168_boy(HIL, 'nothing', 15);
     PERFORM _as(KID);
     SELECT x.ok, x.reason INTO ok_, why FROM pupil_claim_send(HIL, 'Sipho Testcase', 'Grade 9') x;
@@ -15225,7 +15226,9 @@ BEGIN
     PERFORM pupil_claim_decline(_v168_claim_id(KID));
     PERFORM _as(KID);
     v := _v168_sweep();
-    PERFORM _assert(v = '0|', format('§141 (nothing): declined, it read %s', left(v, 600)));
+    -- db/248: and the one notice that tells him so, in his screen's words, naming nobody.
+    PERFORM _assert(v ~ '^2\|my_notifications 1; ?notification 1;? *$', format('§141 (nothing): declined, it read %s', left(v, 600)));
+    PERFORM _assert((SELECT x.title || '. ' || x.body FROM notification x) = 'The school has answered. Your own page will not open from this claim. If you think that is wrong, ask the school office.', '§141 (nothing): declined, his notice says more');
     -- The control: the same sweep reads rows as the office.
     PERFORM _as(REG);
     PERFORM _assert(split_part(_v168_sweep(), '|', 1)::bigint > 0, '§141 (nothing): the control read nothing as the office');
