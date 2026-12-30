@@ -270,6 +270,8 @@ BEGIN
     ('ask_fixture(timestamptz)', 't.school_id = e.school_id AND t.cancelled_at IS NULL', 't.school_id = e.school_id AND t.cancelled_at IS NULL AND NOT safeguarding_stops(t.driver_id, t.school_id, ''driver'')'),
     ('ask_words(text,text,integer,date,timestamptz,text)', 'and no transport is on record.', 'and no transport is on record, or nobody is down to drive it.'),
     ('match_officials_sheet(uuid)', 'WHERE o.match_id = m.id AND NOT o.withdrawn', 'WHERE o.match_id = m.id AND NOT o.withdrawn AND NOT safeguarding_stops(o.person_id, o.school_id, ''official'')'),
+    ('match_scorers(uuid)', 'o.duty = ''scorer'' AND NOT o.withdrawn', 'o.duty = ''scorer'' AND NOT o.withdrawn AND NOT safeguarding_stops(o.person_id, o.school_id, ''official'')'),
+    ('broadcast_state(uuid)', 'o.match_id = m.id AND NOT o.withdrawn AND o.duty IN (''umpire'',''third_umpire'')', 'o.match_id = m.id AND NOT o.withdrawn AND NOT safeguarding_stops(o.person_id, o.school_id, ''official'') AND o.duty IN (''umpire'',''third_umpire'')'),
     ('match_official_add(uuid,text,text,uuid,text)', 'IF v_person = app_user_id() THEN', 'IF safeguarding_stops(v_person, m.school_id, NULL) THEN RETURN QUERY SELECT false, ''not_at_present'', NULL::uuid, false; RETURN; END IF;
   IF v_person = app_user_id() THEN'),
     ('trip_driver_name(uuid)', 'WHERE t.id = p_trip AND app_user_id() IS NOT NULL', 'WHERE t.id = p_trip AND NOT safeguarding_stops(t.driver_id, t.school_id, ''driver'') AND app_user_id() IS NOT NULL'),

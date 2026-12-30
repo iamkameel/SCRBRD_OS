@@ -204,6 +204,8 @@ try {
     await shows("Saturday has no scorer", /Officials · No scorer on record/);
     await tap("Open the Coach tab");
     ok("director: no word of why, there or on Today", !/suspend|by the DSO/i.test(await all(page)) && !WHY.test(await text(page)));
+    await shows("the coach's day says there is no scorer", /Scorers: none on record yet/);
+    await tap("#mc-more"); await tap("#mc-tab-details");
     await tap("#match-officials-open");
     const listed = await tid(page, "match-officials-sheet").innerText().catch(() => text(page));
     ok("director: nobody is down to score", !/Ruan Botha/.test(listed.split("Who")[0]), listed);

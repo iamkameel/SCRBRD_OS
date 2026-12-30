@@ -78118,6 +78118,7 @@ $m130$;
     PERFORM _assert(_v212_sql(format('SELECT count(*) FROM match_check_book WHERE match_id = %L AND closed_at IS NULL', m2)) = '0', '§230 (gaps): his second book stands open');
     PERFORM _v212_in('dsdir');
     PERFORM _assert(match_officials_sheet(m1)::text !~ 'Dsman' AND NOT EXISTS (SELECT 1 FROM match_official o WHERE o.match_id = m1), '§230 (gaps): the sheet still names him');
+    PERFORM _assert((SELECT s.line FROM match_scorers(m1) s) = 'none_yet', '§230 (gaps): the coach''s day says a scorer is on record: ' || coalesce((SELECT s.line FROM match_scorers(m1) s), 'nothing'));
     PERFORM _assert(_v212_sql(format('SELECT string_agg(to_jsonb(x)::text, '' '') FROM ask_fixture(now()) x WHERE to_jsonb(x)::text ~ %L', m1)) IS NOT NULL, '§230 (gaps): SCRBRD doesn''t ask for somebody');
     PERFORM _v212_in('dsbus'); PERFORM _assert(trip_driver_name(trip1) IS NULL AND trip_driver_now(trip1) IS NULL, '§230 (gaps): the bus still shows him');
 
