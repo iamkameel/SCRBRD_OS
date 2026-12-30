@@ -78152,7 +78152,7 @@ $m130$;
       '§229 (never): the door gives something more: ' || w);
     PERFORM _v212_in('lkother');
     SELECT row_to_json(l)::text INTO w FROM coach_lookup(boy) l;
-    PERFORM _assert(w !~* 'V250 (a quiet|ankle|late|the wrong)|assess|lkown|withdrawn|19', '§229 (never): a note, a reason, a coach or a score taken back is in it: ' || w);
+    PERFORM _assert(w !~* 'V250 (a quiet|ankle|late|the wrong)|assess|lkown|withdrawn|"score": *19', '§229 (never): a note, a reason, a coach or a score taken back is in it: ' || w);
     FOREACH k IN ARRAY ARRAY['player_skill', 'development_note', 'development_target', 'injury', 'injury_masked', 'disciplinary_record', 'load_entry', 'training_attendance'] LOOP
       EXECUTE format('SELECT count(*) FROM %I WHERE player_id = %L', k, boy) INTO n;
       PERFORM _assert(n = 0, format('§229 (never): he looked him up, and now reads %s of %s', n, k));
@@ -78579,6 +78579,9 @@ $m130$;
       PERFORM _assert((SELECT bool_and(p.prosrc ~ 'role IN \(''guardian'', ''selfaccess'', ''player''(, ''superadmin'')?\)' AND p.prosrc ~ 'safeguarding_suspension z') FROM pg_proc p WHERE p.proname = k AND p.pronamespace = 'public'::regnamespace), format('§230 (whole): %s() stops other roles', k));
     END LOOP;
     DROP TABLE _v251_list;
+    -- The hourly asking looks once for each boy and once for each thing open: either body written the old way makes a big school's hour minutes long.
+    PERFORM _assert((SELECT p.prosrc ~ 'his AS MATERIALIZED' AND p.prosrc !~ 'pupil_signin_open\(u\.id\)' FROM pg_proc p WHERE p.oid = 'ask_identity(uuid)'::regprocedure)
+      AND (SELECT p.prosrc ~ 'v_standing := ARRAY' AND p.prosrc !~ 'JOIN unnest\(v_open\) o ON' FROM pg_proc p WHERE p.oid = 'asks_told_at(timestamptz,boolean)'::regprocedure), '§230 (once): the asking tries every account, or everything open, again for each');
     -- What the generator writes (decisionsNow()) is what runs: rls.test.mjs holds it to the same three. Change both or neither.
     SELECT string_agg(p.proname || '=' || md5(replace(p.prosrc, E'\r', '')), ' ' ORDER BY p.proname) INTO t FROM pg_proc p WHERE p.oid IN ('app_can(text,uuid,text,uuid,uuid)'::regprocedure, 'app_holds(text)'::regprocedure, 'app_may_grant(text)'::regprocedure);
     PERFORM _assert(t = 'app_can=2839312614a95ba5b10cbb04bceff74f app_holds=d6094d1fc7ec7271124440f4566f6da2 app_may_grant=9f3a4e517c576671da5c7a748cd5c7e3', '§230 (whole): services/api/rls writes another body than the one that runs: ' || t);

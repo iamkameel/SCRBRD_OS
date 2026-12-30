@@ -86,13 +86,24 @@ export const winsOnCallWords = (kind) => `The ${kind === "Nb" ? "no ball" : "wid
 export function runsWords(kind, n) {
   const pl = (one, many) => `${n} ${n === 1 ? one : many}`;
   switch (kind) {
-    case "Wd": return n === 0 ? "Wide, no runs" : `Wide and ${pl("run", "runs")}`;
-    case "Nb": return n === 0 ? "No ball, no runs" : `No ball and ${pl("run", "runs")}`;
+    case "Wd": return n === 0 ? "Wide: 1 to extras, no run taken" : `Wide and ${pl("run", "runs")}: ${n + 1} to extras`;
+    case "Nb": return n === 0 ? "No ball: 1 to extras, no runs off it" : `No ball and ${pl("run", "runs")}: ${n + 1} in all`;
     case "B": return pl("bye", "byes");
     case "LB": return pl("leg bye", "leg byes");
     default: return String(n);
   }
 }
+
+/**
+ * What a wide's or a no-ball's runs key says: what the score goes up by, and
+ * under it the runs taken. The call is one run on its own, whether or not
+ * they ran (Laws 21.13, 22.6), so its first key is +1 and never "+0", which
+ * read as though the wide gave nothing (Kameel, 30 Dec 2026). Byes and leg
+ * byes have no run of their own: null.
+ * @param {string} kind  @param {number} n  @returns {{adds: string, off: string} | null}
+ */
+export const extraFace = (kind, n) => (kind === "Wd" || kind === "Nb"
+  ? { adds: `+${n + 1}`, off: n === 0 ? "no run" : `${n} run${n === 1 ? "" : "s"}` } : null);
 
 /**
  * The engine call an extra's second tap makes: `{to, args}`, where `to` is
