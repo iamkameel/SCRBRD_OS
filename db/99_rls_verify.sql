@@ -78235,7 +78235,7 @@ $m130$;
     PERFORM _assert(t IS NULL, '§230 (whole): asks whether an assignment is paused, and not whether he is stopped: ' || t);
     -- What a policy gives him because his own name is on the row.
     SELECT string_agg(p.tablename || '.' || p.policyname, ' ' ORDER BY p.tablename, p.policyname) INTO t FROM pg_policies p
-     WHERE p.schemaname = 'public' AND p.permissive = 'PERMISSIVE' AND p.cmd <> 'INSERT' AND p.qual ~ '\w+ = app_user_id\(\)' AND p.qual !~ 'safeguarding_stops' AND p.qual !~ '^\(\((\w+ = app_user_id\(\))\) AND app_can'
+     WHERE p.schemaname = 'public' AND p.permissive = 'PERMISSIVE' AND p.cmd <> 'INSERT' AND p.qual ~ '\w+ = app_user_id\(\)' AND p.qual !~ 'safeguarding_stops|stopped_at_match' AND p.qual !~ '^\(\((\w+ = app_user_id\(\))\) AND app_can'
        AND p.tablename || '.' || p.policyname NOT IN ('access_request.access_request_update', 'adult_clearance.adult_clearance_own_read', 'app_user.app_user_read', 'assignment_subject.assignment_subject_read', 'device_push_token.device_push_token_read', 'device_push_token.device_push_token_update',
          'feature_suppression.feature_suppression_read', 'followed_school.followed_school_delete', 'followed_school.followed_school_read', 'lift_driver_declaration.lift_driver_declaration_read', 'news_post_public.news_post_public_read',
          'notification_delivery.notification_delivery_read', 'notification_delivery.notification_delivery_update', 'notification_pref.notification_pref_read', 'notification_pref.notification_pref_update', 'school_add_request.school_add_request_read', 'scout_accreditation.scout_accreditation_read', 'notification_read.notification_read_read', 'notification_read.notification_read_update',

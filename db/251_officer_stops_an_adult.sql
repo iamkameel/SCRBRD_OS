@@ -102,6 +102,11 @@ CREATE OR REPLACE FUNCTION assignment_stopped(p_assignment uuid) RETURNS boolean
   SELECT EXISTS (SELECT 1 FROM role_assignment a WHERE a.id = p_assignment AND safeguarding_stops(a.person_id, a.school_id, a.role))
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+/** Is he stopped at either of a match's schools? What he sent to its scorebook names no side. */
+CREATE OR REPLACE FUNCTION stopped_at_match(p_person uuid, p_match uuid) RETURNS boolean AS $$
+  SELECT EXISTS (SELECT 1 FROM match m WHERE m.id = p_match AND (safeguarding_stops(p_person, m.school_id, NULL) OR safeguarding_stops(p_person, m.away_school_id, NULL)))
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 /** Where the reader himself is stopped, and since when: his own screens. */
 CREATE OR REPLACE FUNCTION my_work_stops() RETURNS TABLE (school_id uuid, school_name text, since timestamptz) AS $$
   SELECT z.school_id, s.name, z.set_at FROM safeguarding_suspension z JOIN school s ON s.id = z.school_id
@@ -189,22 +194,20 @@ CREATE POLICY notification_not_his_work ON notification AS RESTRICTIVE FOR SELEC
 DO $own$
 DECLARE e record; p record; v_q text; v_w text; v_n text;
 BEGIN
-  FOR e IN SELECT * FROM (VALUES
-    ('news_post', 'news_post_read_own', 'author_id', 'school_id'),
-    ('news_post', 'news_post_update', 'author_id', 'school_id'),
-    ('access_request', 'access_request_read', 'requested_by', 'school_id'),
-    ('scoring_amendment', 'scoring_amendment_read', 'requested_by', 'school_id'),
-    ('ball_event_quarantine', 'quarantine_read_own', 'scorer_user_id', 'school_id'),
-    ('ball_event_quarantine', 'quarantine_read_own', 'scorer_user_id', 'match_away_school(match_id)'),
-    ('match_check_book', 'match_check_book_read', 'keeper_id', 'school_id'),
-    ('match_check_book', 'match_check_book_read', 'keeper_id', 'match_away_school(match_id)'),
-    ('trip', 'trip_driver_own_read', 'driver_id', 'school_id')
-  ) x(tab, pol, col, at) LOOP
+  FOR e IN SELECT x.*, CASE WHEN x.by_match THEN format('stopped_at_match(%s, match_id)', x.col) ELSE format('safeguarding_stops(%s, school_id, NULL)', x.col) END AS stops FROM (VALUES
+    ('news_post', 'news_post_read_own', 'author_id', false),
+    ('news_post', 'news_post_update', 'author_id', false),
+    ('access_request', 'access_request_read', 'requested_by', false),
+    ('scoring_amendment', 'scoring_amendment_read', 'requested_by', false),
+    ('trip', 'trip_driver_own_read', 'driver_id', false),
+    ('ball_event_quarantine', 'quarantine_read_own', 'scorer_user_id', true),
+    ('match_check_book', 'match_check_book_read', 'keeper_id', true)
+  ) x(tab, pol, col, by_match) LOOP
     SELECT pg_get_expr(y.polqual, y.polrelid) AS q, pg_get_expr(y.polwithcheck, y.polrelid) AS w INTO p
       FROM pg_policy y WHERE y.polrelid = to_regclass(e.tab) AND y.polname = e.pol;
     IF NOT FOUND OR strpos(p.q, format('(%s = app_user_id())', e.col)) = 0 THEN RAISE EXCEPTION 'db/251: %.% does not read as it did', e.tab, e.pol; END IF;
-    CONTINUE WHEN strpos(p.q, format('safeguarding_stops(%s, %s,', e.col, e.at)) > 0;   -- a second paste
-    v_n := format('(%1$s = app_user_id() AND NOT safeguarding_stops(%1$s, %2$s, NULL))', e.col, e.at);
+    CONTINUE WHEN strpos(p.q, split_part(e.stops, ',', 1)) > 0;   -- a second paste
+    v_n := format('(%s = app_user_id() AND NOT %s)', e.col, e.stops);
     v_q := replace(p.q, format('(%s = app_user_id())', e.col), v_n);
     v_w := replace(p.w, format('(%s = app_user_id())', e.col), v_n);
     EXECUTE format('ALTER POLICY %I ON %I USING (%s)', e.pol, e.tab, v_q) || CASE WHEN v_w IS NOT NULL THEN format(' WITH CHECK (%s)', v_w) ELSE '' END;
@@ -445,7 +448,9 @@ BEGIN
   INSERT INTO safeguarding_suspension (person_id, school_id, held_at, concern_id, set_by, notice_id)
   VALUES (p_person, p_school, c.tenant_id, c.id, v_me, v_notice) RETURNING id INTO v_id;
   INSERT INTO safeguarding_concern_note (concern_id, tenant_id, kind, body, written_by) VALUES (c.id, c.tenant_id, 'suspended', v_name, v_me);
-  PERFORM safeguarding_gaps_told(p_person, p_school);
+  -- Telling is never what keeps him at work: he is stopped whatever becomes of it, and db/238 asks for whoever is needed.
+  BEGIN PERFORM safeguarding_gaps_told(p_person, p_school);
+  EXCEPTION WHEN OTHERS THEN RAISE WARNING 'db/251: a gap was not told (SQLSTATE %)', SQLSTATE; END;
   RETURN QUERY SELECT true, NULL::text, v_id;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -529,7 +534,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 DO $grants$
 DECLARE
   f text; r text; p record;
-  app constant text[] := ARRAY['safeguarding_stops(uuid,uuid,text)', 'assignment_stopped(uuid)', 'my_work_stops()', 'suspension_status(uuid,uuid)', 'trip_driver_now(uuid)',
+  app constant text[] := ARRAY['safeguarding_stops(uuid,uuid,text)', 'assignment_stopped(uuid)', 'stopped_at_match(uuid,uuid)', 'my_work_stops()', 'suspension_status(uuid,uuid)', 'trip_driver_now(uuid)',
     'stop_notice_is_mine(uuid)', 'stop_shuts_notice(uuid,uuid,text,uuid)', 'safeguarding_suspend(uuid,uuid,uuid)', 'safeguarding_suspension_lift(uuid,text)', 'safeguarding_stop_card(uuid)', 'safeguarding_stops_open()'];
   own constant text[] := ARRAY['safeguarding_suspension_kept()', 'safeguarding_stop_refuses()', 'stopped_as(uuid,uuid,text[])', 'safeguarding_gaps_told(uuid,uuid)',
     'safeguarding_not_an_adult(uuid)', 'safeguarding_stop_person(uuid,uuid)'];
