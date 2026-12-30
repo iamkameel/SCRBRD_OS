@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { teamLabel } from "@scrbrd/policy/teams";
 import { D } from "../design/tokens.js";
 import { endsLine, posterUrl } from "../lib/invites.js";
-import { FlipLogo } from "../ui/flipLogo.jsx";
+import { Logo } from "../ui/logo.jsx";
 import { QrCode } from "../ui/qrCode.jsx";
 import { Btn } from "../ui/primitives.jsx";
 
@@ -33,6 +33,7 @@ const CSS = `
 .bp-page{container-type:inline-size;background:#fff;color:${INK};width:100%;overflow:hidden;display:flex;flex-direction:column;box-sizing:border-box}
 .bp-a4{aspect-ratio:210/297}
 .bp-top{position:relative;background:${NIGHT};background-image:linear-gradient(180deg,#03060d,#0a1a30 72%,#174a2c 72.2%,#0b2f1d);color:#f4f6f3;padding:4.5cqw 6cqw 4.5cqw;border-bottom:1cqw solid ${LIME};-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bp-logo .fb{--fb-w:24cqw!important}
 .bp-school{font:700 4.6cqw/1.15 ${HEAD};margin:3.6cqw 0 0;max-width:80cqw;overflow-wrap:anywhere;text-wrap:balance}
 .bp-side{font:700 4.2cqw/1.2 ${HEAD};color:${LIME};margin:.8cqw 0 0}
 .bp-head{font:800 6.4cqw/1.06 ${HEAD};letter-spacing:-.02em;margin:2.4cqw 0 0;max-width:62cqw}
@@ -46,6 +47,7 @@ const CSS = `
 .bp-steps i{flex:none;width:7cqw;height:7cqw;border-radius:50%;display:grid;place-items:center;font:700 4.2cqw/1 ${BODY};background:${LIME};color:${INK};-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .bp-foot{font:500 4.2cqw/1.3 ${BODY};margin:0;text-align:center}
 .bp-hall{position:fixed;inset:0;z-index:420;background:${NIGHT};background-image:linear-gradient(180deg,#03060d,#0a1a30 89%,${FIELD} 89.2%,#0b2f1d);color:#f4f6f3;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4vw;align-items:center;padding:5vh 5vw;box-sizing:border-box;overflow:auto;outline:none}
+.bp-hall .bp-logo .fb{--fb-w:clamp(110px,13vw,280px)!important}
 .bp-hall .bp-school{font-size:clamp(18px,2.6vw,56px);margin-top:4vh;max-width:none}
 .bp-hall .bp-side{font-size:clamp(16px,1.9vw,40px);margin-top:.4vh}
 .bp-hall .bp-head{font-size:clamp(32px,5vw,104px);margin-top:2vh;max-width:none}
@@ -99,7 +101,7 @@ export function InvitePoster({ schoolName, team, url, endsOn = null, parentStart
       </div>
       <div className="bp-page bp-a4 os-print-area" data-testid="poster-page" style={{ maxWidth: "560px", margin: "0 auto", borderRadius: "10px", boxShadow: "0 8px 30px rgba(0,0,0,.25)" }}>
         <div className="bp-top">
-          <FlipLogo width="24cqw" once/>
+          <div className="bp-logo"><Logo height={28} alt="SCRBRD"/></div>
           <p className="bp-school">{schoolName}</p>
           <p className="bp-side">{side}</p>
           <p className="bp-head">{words.head} <b>{words.lime}</b></p>
@@ -114,7 +116,7 @@ export function InvitePoster({ schoolName, team, url, endsOn = null, parentStart
       {hall && (
         <div ref={wall} tabIndex={-1} className="bp-hall" data-testid="poster-wall">
           <div style={{ minWidth: 0 }}>
-            <FlipLogo width="clamp(110px,13vw,280px)" once/>
+            <div className="bp-logo"><Logo height={28} alt="SCRBRD"/></div>
             <p className="bp-school">{schoolName}</p>
             <p className="bp-side">{side}</p>
             <p className="bp-head">{words.head} <b>{words.lime}</b></p>
