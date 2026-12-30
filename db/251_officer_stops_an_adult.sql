@@ -192,7 +192,7 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg
 CREATE OR REPLACE FUNCTION stop_lifters(p_stop uuid) RETURNS TABLE (person_id uuid, tier integer) AS $$
   WITH z AS (SELECT x.*, c.subject_person_id AS named FROM safeguarding_suspension x LEFT JOIN safeguarding_concern c ON c.id = x.concern_id WHERE x.id = p_stop),
   o AS (
-    SELECT DISTINCT a.person_id, 1 AS tier FROM z JOIN role_assignment a ON a.school_id = z.held_at AND a.role = 'dso' AND a.created_at <= z.set_at JOIN app_user u ON u.id = a.person_id AND u.active
+    SELECT DISTINCT a.person_id, 1 AS tier FROM z JOIN role_assignment a ON a.school_id = z.held_at AND a.role = 'dso' AND (a.created_at < z.set_at OR a.person_id = z.set_by) JOIN app_user u ON u.id = a.person_id AND u.active
      WHERE z.held_at = z.school_id AND a.active AND (a.valid_from IS NULL OR a.valid_from <= sa_today()) AND (a.valid_until IS NULL OR a.valid_until > sa_today())
        AND (a.expires_at IS NULL OR a.expires_at > now()) AND NOT safeguarding_stops(a.person_id, a.school_id, a.role)
     UNION SELECT unnest(stop_officers_above(z.school_id)), 2 FROM z),
@@ -562,12 +562,13 @@ CREATE OR REPLACE FUNCTION stop_setter_ended() RETURNS trigger AS $$
 DECLARE z record; v_who uuid;
 BEGIN
   v_who := CASE WHEN TG_TABLE_NAME = 'app_user' THEN NEW.id ELSE (to_jsonb(NEW) ->> 'person_id')::uuid END;
-  FOR z IN SELECT x.id, s.name, u.name AS by FROM safeguarding_suspension x JOIN school s ON s.id = x.school_id JOIN app_user u ON u.id = x.set_by
+  FOR z IN SELECT x.id, s.name, u.name AS officer FROM safeguarding_suspension x JOIN school s ON s.id = x.school_id JOIN app_user u ON u.id = x.set_by
             WHERE x.set_by = v_who AND x.lifted_at IS NULL AND (TG_TABLE_NAME = 'app_user' OR x.held_at = (to_jsonb(NEW) ->> 'school_id')::uuid) LOOP
-    PERFORM stop_tell(z.id, 'An officer''s role has ended', z.by || ' is no longer the safeguarding officer who can lift a suspension set at ' || z.name || '. The suspension stands. '
+    PERFORM stop_tell(z.id, 'An officer''s role has ended', z.officer || ' is no longer the safeguarding officer who can lift a suspension set at ' || z.name || '. The suspension stands. '
       || CASE WHEN (SELECT min(l.tier) FROM stop_lifters(z.id) l) = 3 THEN 'Only the platform''s owner can lift it now.' ELSE 'Another safeguarding officer can lift it.' END, true);
   END LOOP;
   RETURN NULL;
+EXCEPTION WHEN OTHERS THEN RAISE WARNING 'db/251: an officer''s end was not told (SQLSTATE %)', SQLSTATE; RETURN NULL;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 DROP TRIGGER IF EXISTS role_assignment_stop_setter_ended ON role_assignment;
 CREATE TRIGGER role_assignment_stop_setter_ended AFTER UPDATE OF active, valid_until, expires_at ON role_assignment

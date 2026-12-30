@@ -222,8 +222,12 @@ export function safeguardingRoutes({ pool, secret }) {
     // lift, whether or not the concern is still open. Empty for anybody else.
     stops: handle(async (client) => {
       const { rows } = await client.query(`select * from safeguarding_stops_open()`);
-      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.id, personId: r.person_id, name: r.name, schoolId: r.school_id,
-                                 schoolName: r.school_name, since: r.since, by: r.set_by_name })) };
+      const row = (/** @type {any} */ r) => ({ id: r.id, personId: r.person_id, name: r.name, schoolId: r.school_id,
+                                 schoolName: r.school_name, since: r.since, by: r.set_by_name });
+      // The province's officer: every stop at the schools under her, open and
+      // lifted, with the lift's note. Never the concern. Empty for anybody else.
+      const { rows: under } = await client.query(`select * from safeguarding_stops_under()`);
+      return { rows: rows.map(row), under: under.map((/** @type {any} */ r) => ({ ...row(r), liftedAt: r.lifted_at, liftedBy: r.lifted_by_name, note: r.note })) };
     }),
 
     // POST /api/safeguarding/stops/:id/lift { note } — everything he held counts again.
