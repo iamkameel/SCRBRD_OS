@@ -32,6 +32,7 @@ import { PersonalBests } from "../family/bests.jsx";
 import { TopScoresList, titleFor } from "../topscores.jsx";
 import { topScores } from "../../lib/stands.js";
 import { SeasonTrend } from "../seasontrend.jsx";
+import { AgainstKinds, AgainstSchools, SkillsShape, useRadar } from "./charts.jsx";
 import { FoldSources } from "../../ui/sourceLine.jsx";
 import { PageBand } from "../../ui/pageBand.jsx";
 import { callName, pictureOfPlayer } from "../../lib/myWork.js";
@@ -315,13 +316,13 @@ export function ProfileHead({ name, picture = "matches", lines, facts = [], sinc
 /**
  * The page.
  * @param {{ boy: any, role: string, self?: boolean, captain?: string | null, head?: boolean, onOpenMatch?: ((id: string) => void) | null,
- *   now?: import("react").ReactNode, skills?: import("react").ReactNode, more?: [string, string, string, import("react").ReactNode][] }} p
+ *   kinds?: boolean, now?: import("react").ReactNode, skills?: import("react").ReactNode, more?: [string, string, string, import("react").ReactNode][] }} p
  *   boy      his row in the players read, as this reader has it
  *   captain  "Captain" or "Vice-captain", where this reader is told it
  *   head     false where the screen around it has already said who he is
  *   now      the match he is in, drawn by the caller; `more`: parts of the caller's own: id, jump word, heading, body
  */
-export function CareerPage({ boy, role, self = false, captain = null, head = true, onOpenMatch = null, now = null, skills = null, more = [] }) {
+export function CareerPage({ boy, role, self = false, captain = null, head = true, onOpenMatch = null, now = null, skills = null, more = [], kinds = false }) {
   const [nonce, setNonce] = useState(0);
   const again = () => setNonce((n) => n + 1);
   const careerAll = useLive("career", role, nonce, { playerId: boy.id });
@@ -331,6 +332,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
   const { rows: matches } = useLive("matches", role, nonce);
   const { rows: caps } = useLive("caps", role, 0, { teamCode: boy.team });
   const breakdown = useLive("dismissal_breakdown", role);
+  const radar = useRadar(role, boy.id);
   const shots = useLive("player_shot_points", role, 0, { playerId: boy.id });
   const placed = shots.rows.some((r) => r.theta != null || r.seg != null);
   const career = careerAll.rows.find((r) => r.id === boy.id) ?? null;
@@ -391,6 +393,8 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
             : <NoneOr read={lineRead} what={`${his} innings`} none={`${self ? "You have" : "He has"} not batted yet.`} onRetry={again} testid="profile-batting-none"/>}
         </Card>
         {tops && <Card label={titleFor(bat?.length ?? 0)} testid="passport-top-scores-card"><TopScoresList five={tops.five} under={tops.under} fixture={(id) => byId.get(id) ?? null} onOpenMatch={onOpenMatch} testid="passport-top-scores"/></Card>}
+        {/* The staff's alone (views/me/charts.jsx says why). */}
+        {kinds && !!bat?.length && <AgainstKinds boy={boy} role={role} career={career} self={self}/>}
       </>)],
     ["bowling", "Bowling", "Every time with the ball", (
       <>
@@ -401,6 +405,9 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
         </Card>
         {(bowl?.length ?? 0) > 5 && best.length > 0 && <Card label={best.length >= 5 ? "Best five with the ball" : "Best with the ball"} testid="profile-best-bowling"><ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{best.map(bowlRow("profile-best-row"))}</ul></Card>}
       </>)]]),
+    ...(blocked || !((bat?.length ?? 0) + (bowl?.length ?? 0)) ? [] : [["schools", "Schools", "Against each school", <AgainstSchools key="s" bat={bat ?? []} bowl={bowl ?? []} self={self}
+      opponent={(r) => (byId.has(r.matchId) ? opponentOf(byId.get(r.matchId), { school: boy.school, team: boy.team }) : null)}
+      row={(k) => (k === "bat" ? batRow(Math.max(1, ...(bat ?? []).map((r) => r.runs))) : bowlRow("schools-bowl-row"))}/>]]),
     ["honours", "Honours", "Caps, honours and firsts", <Honours key="h" boy={boy} role={role} matches={matches} self={self} first={first} bat={bat ?? []} bowl={bowl ?? []} against={(r) => (byId.has(r.matchId) ? against(r) : "")}/>],
     ["out", "How out", self ? "How you get out, and how you get wickets" : "How he gets out, and how he gets wickets", (
       <Suspense fallback={<Shape what="how out" tall={120}/>}>
@@ -411,7 +418,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
       ? <Card key="w" testid="profile-wheel-none"><Line>No shots placed yet. When a scorer marks where {self ? "your" : "his"} shots go, they are drawn here.</Line></Card>
       : waiting(shots) ? <Shape key="w" what="the wagon wheel" tall={260}/> : <Suspense key="w" fallback={<Shape what="the wagon wheel" tall={260}/>}><CareerWagonWheel player={{ id: boy.id, name: boy.name, batHand: boy.batHand }} role={role} one self={self}/></Suspense>],
   ]);
-  if (skills) parts.push(["skills", "Skills", self ? "Your skills" : "Skills", skills]);
+  if (skills || radar) parts.push(["skills", "Skills", self ? "Your skills" : "Skills", <>{skills}{radar && <SkillsShape skills={radar} self={self}/>}</>]);
   parts.push(...more);
   return (
     <FoldSources.Provider value={true}>

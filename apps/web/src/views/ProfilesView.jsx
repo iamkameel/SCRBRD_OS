@@ -170,7 +170,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
         {signedIn()&&(
           <Suspense fallback={<ReadState read={{state:"loading",sentence:"Opening his career…"}} compact/>}>
             <div data-testid="profile-career" style={{display:"grid",gridTemplateColumns:"minmax(0,1fr)",gap:"12px",marginBottom:"20px"}}>
-              <CareerPage key={p.id} boy={p} role={role} head={false} onOpenMatch={onOpenMatch}/>
+              <CareerPage key={p.id} boy={p} role={role} head={false} kinds onOpenMatch={onOpenMatch}/>
             </div>
           </Suspense>
         )}

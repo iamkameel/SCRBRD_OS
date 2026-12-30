@@ -30,6 +30,8 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const HIL = "11111111-1111-1111-1111-111111111111";
 const PILLAY = "aaaaaaaa-0000-0000-0000-000000000005";      // R Pillay, Hilton 1st XI; D Pillay's son
 const WHITFIELD = "aaaaaaaa-0000-0000-0000-000000000001";   // a team-mate
+const WES = "22222222-2222-2222-2222-222222222222", WES_PACE = "bbbbbbbb-0000-0000-0000-000000000001";
+const KHUMALO = "aaaaaaaa-0000-0000-0000-000000000013", NAIDOO = "aaaaaaaa-0000-0000-0000-000000000003";   // medium, spin
 const made = { matches: /** @type {string[]} */ ([]) };
 
 let pass = 0, fail = 0;
@@ -121,6 +123,10 @@ const shot = async (page, name) => {
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
   await page.setViewportSize(size);
 };
+/** One chart alone, for the pictures of it. */
+const CHARTS = process.env.CHART_SHOTS ?? null;
+if (CHARTS) mkdirSync(CHARTS, { recursive: true });
+const chart = async (page, id, name) => { if (!CHARTS || !(await tid(page, id).count())) return; const css = await page.addStyleTag({ content: '[data-testid="mnav"]{visibility:hidden}' }); await tid(page, id).first().screenshot({ path: join(CHARTS, `${name}.png`) }); await css.evaluate((e) => e.remove()); };
 async function floors(page, root, label) {
   const a = await narrowAudit(page, { root: `[data-testid="${root}"]` });
   ok(`${label}: the page is there`, a.found);
@@ -142,6 +148,9 @@ async function toProfile(page) {
 // He has been in this side since 2023: a pupil reads a match his membership of the side covers, and the seed's begins this year.
 const joined = await q("select id, joined_on::text as joined_on from team_membership where player_id = $1", [PILLAY]);
 await q("update team_membership set joined_on = '2023-01-10' where player_id = $1", [PILLAY]);
+// His coach has rated him in all four groups; a team-mate stays as the seed has him.
+for (const [cat, metric, score] of [["technical", "footwork", 14], ["technical", "timing", 16], ["mental", "concentration", 12], ["tactical", "strikeRotation", 13], ["physical", "fielding", 11]])
+  await q("insert into player_skill (player_id, assessed_on, assessed_by, category, metric, score) values ($1, current_date - 20, (select id from app_user where email = 'coach@example.invalid'), $2, $3, $4)", [PILLAY, cat, metric, score]);
 // ── Three seasons of his cricket ─────────────────────────────────
 const SEASONS = [2024, 2025, 2026], PER = [12, 14, 14];
 const SCORES = [23, 0, 51, 8, 34, 12, 67, 4, 41, 19, 28, 104, 15, 9];
@@ -154,15 +163,20 @@ for (const [s, year] of SEASONS.entries()) for (let i = 0; i < PER[s]; i++, n++)
   if (year === 2026 && day > new Date()) continue;
   const id = `d0d0d0d0-0000-4000-8000-${String(n + 1).padStart(12, "0")}`;
   made.matches.push(id);
-  await q("insert into match (id, school_id, team_code, opponent, starts_at, status, sport, format, overs) values ($1,$2,'1XI',$3,$4,'complete','cricket','T20',20)", [id, HIL, OPP[n % OPP.length], day]);
+  // One in four is against a school on SCRBRD, whose own bowler (pace) is on the sheet; one in four an inter-house match, his
+  // own school's medium pacer and spinner bowling to him; in the rest nobody has said who bowled.
+  const westville = n % 4 === 1, house = n % 4 === 3;
+  await q("insert into match (id, school_id, team_code, opponent, away_school_id, away_team_code, starts_at, status, sport, format, overs) values ($1,$2,'1XI',$3,$4,$5,$6,'complete','cricket','T20',20)",
+    [id, HIL, westville ? "Westville Boys' High" : OPP[n % OPP.length], westville ? WES : null, westville ? "1XI" : null, day]);
+  const by = (/** @type {number} */ k) => (westville ? WES_PACE : house ? (k % 2 ? KHUMALO : NAIDOO) : null);
   let seq = 0;
   const ev = (inns, kind, f = {}) => q(`insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq, client_ts, kind, ball_type, value, striker_id, bowler_id, dismissal, payload, theta, radius, placement_source, capture_profile)
     values ($1,$2,$3,1,$4,$5,'walk-pad',$6,$3,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`, [id, HIL, ++seq, inns, U, `walk-${n}-${seq}`, day, kind, f.type ?? null, f.value ?? null, f.striker ?? null, f.bowler ?? null, f.out ?? null, f.payload ?? {}, f.at ?? null, f.at == null ? null : 0.8, f.at == null ? null : "point", f.at == null ? null : "full"]);
   await ev(1, "innings_start", { payload: { battingTeam: "Hilton", teamKey: "home", overs: 20 } });
   let left = SCORES[n % SCORES.length];
-  while (left > 0) { const v = left >= 6 ? [6, 1, 4, 2][seq % 4] : 1; await ev(1, "ball", { type: "run", value: v, striker: PILLAY, at: (n * 47 + seq * 71) % 360 }); left -= v; }
+  while (left > 0) { const v = left >= 6 ? [6, 1, 4, 2][seq % 4] : 1; await ev(1, "ball", { type: "run", value: v, striker: PILLAY, bowler: by(seq), at: (n * 47 + seq * 71) % 360 }); left -= v; }
   const way = WAYS[n % WAYS.length];
-  if (way) await ev(1, "ball", { type: "W", value: 0, striker: PILLAY, out: way }); else await ev(1, "ball", { type: "run", value: 0, striker: PILLAY });
+  if (way) await ev(1, "ball", { type: "W", value: 0, striker: PILLAY, bowler: by(seq), out: way }); else await ev(1, "ball", { type: "run", value: 0, striker: PILLAY });
   const hilton = SCORES[n % SCORES.length], wickets = way ? 1 : 0;
   // A side of eleven scores more than one boy: the rest of the innings, by nobody named.
   for (let x = 0; x < 6; x++) await ev(1, "ball", { type: "run", value: 4 });
@@ -188,6 +202,14 @@ try {
   const token = await devToken("pillay@example.invalid");
   const career = (await readRows(token, `career?playerId=${PILLAY}`))[0], lines = await readRows(token, `innings_by_season?playerId=${PILLAY}`);
   const figures = await readRows(token, `innings_figures?playerId=${PILLAY}`);
+  {
+    // Who `matchups` answers, asked for him by name, before a chart is drawn from it.
+    const who = {};
+    for (const [k, email] of Object.entries({ himself: "pillay@example.invalid", parent: "parent@example.invalid", coach: "coach@example.invalid", office: "registrar@example.invalid", scorer: "scorer@example.invalid", spectator: "spectator@example.invalid", westville: "coach.wes@example.invalid", otherParent: "parent.whitfield@example.invalid" }))
+      who[k] = [...new Set((await readRows(await devToken(email), `matchups?batterId=${PILLAY}`)).map((m) => m.bowling_style ?? "?"))].sort().join("");
+    console.log("  matchups about him, the kinds of bowling each reader is given:", JSON.stringify(who));
+    ok("...nobody but himself, his family and his school's staff", !who.spectator && !who.westville && !who.otherParent && !!who.coach, JSON.stringify(who));
+  }
   ok(`three seasons of him are in the log (${lines.length} innings)`, lines.length >= 40 && new Set(lines.map((l) => l.season)).size >= 3);
 
   group("The boy: his whole career, one tap from the menu, at 390");
@@ -202,6 +224,7 @@ try {
     ok("...his highest, his hundreds and his innings", /^\d+\*?$/.test(await inner(page, "profile-highest")) && await inner(page, "profile-hundreds") === String(lines.filter((l) => l.runs >= 100).length) && await inner(page, "profile-innings") === String(lines.length));
     ok("every season he has played", await tid(page, "passport-season").count() === new Set([...lines, ...figures].map((l) => l.season)).size);
     ok("ten innings, then a button that says how many", await tid(page, "profile-innings-row").count() === 10 && (await inner(page, "profile-innings-list-all")) === `Show all ${lines.length} innings`);
+    await chart(page, "profile-schools", "against-each-school-light"); await chart(page, "profile-radar", "skills-shape-light");
     await shot(page, "player-first-390-light");
     await tid(page, "profile-innings-list-all").click();
     const rows = await tid(page, "profile-innings-row").allInnerTexts();
@@ -229,8 +252,23 @@ try {
     await signIn(page, "pillay@example.invalid"); await toProfile(page); await afterReads(page, 5000);
     ok("his band has a drawing, and every chart keeps what it rests on a tap away", await tid(page, "profile-head").locator("img").count() === 1 && await page.locator('[data-testid="pupil-me"] details').count() > 0);
     ok("one wheel, in his own words", await page.locator('[data-testid="wagon-analysis-wheel"]').count() === 1 && /Where you score/i.test(await inner(page, "profile-part-wheel")) && /Where you make contact/i.test(await inner(page, "profile-part-wheel")));
-    const marks = await tid(page, "passport-milestone").allInnerTexts();
+    const marks = await tid(page, "passport-milestone").allInnerTexts(), marksOf = await inner(page, "profile-full");
     ok("firsts and landmarks, each once, not every fifty", marks.filter((m) => /First fifty/.test(m)).length === 1 && marks.length <= 14 && ["First hundred", "First wicket", "500 runs", "1000 runs", "Best bowling"].every((w) => marks.some((m) => m.includes(w))), marks.join(" | "));
+    ok("every career figure in one place", await tid(page, "profile-full").count() === 1 && ["Balls faced", "Bowling average", "Balls bowled", "Times out", "Fours", "Catches"].every((k) => marksOf.includes(k.toUpperCase()) || marksOf.includes(k)), marksOf);
+    await tid(page, "passport-card-open").click();
+    const conf = await inner(page, "passport-card");
+    ok("each line of his record says how it is known, in plain words", /Worked out from|Confirmed by/.test(conf) && !/\b(derived|verified|asserted|seeded)\b/i.test(conf), conf);
+    const squares = await tid(page, "schools-cell").evaluateAll((e) => e.map((x) => Number(x.getAttribute("data-v"))));
+    ok("against each school: a square for each season they met, adding up to his runs", squares.reduce((n, v) => n + v, 0) === Number(career.runs) && await tid(page, "schools-row").count() >= 5, `${squares.reduce((n, v) => n + v, 0)} ${career.runs}`);
+    await tid(page, "schools-cell").first().click();
+    ok("...and a tap shows those matches", await tid(page, "schools-open").locator("li button").count() > 0);
+    await tid(page, "schools-bowl").click();
+    ok("his coach's ratings as a shape, with their figures and no word that judges him", await tid(page, "profile-radar").count() === 1 && !/\b(poor|average|good|excellent)\b/i.test(await inner(page, "profile-radar")), await inner(page, "profile-radar"));
+    ok("...his wickets by the same grid", (await tid(page, "schools-cell").evaluateAll((e) => e.map((x) => Number(x.getAttribute("data-v"))))).reduce((n, v) => n + v, 0) === Number(career.wickets));
+    await tid(page, "schools-bat").click(); await tid(page, "schools-cell").first().click();
+    ok("against each kind of bowling is the staff's: he is given his own side's bowlers alone", await tid(page, "profile-kinds").count() === 0);
+    await floors(page, "pupil-me", "his page with the charts, 390 dark");
+    await chart(page, "profile-schools", "against-each-school-dark"); await chart(page, "profile-radar", "skills-shape-dark"); await chart(page, "profile-full", "career-in-full-dark");
     if (SHOTS) for (let i = 0; i < 3; i++) { await page.evaluate((y) => { (document.scrollingElement.scrollHeight > innerHeight + 50 ? document.scrollingElement : document.querySelector(".os-main")).scrollTop = y; }, i * 640); await page.waitForTimeout(400); await page.screenshot({ path: join(SHOTS, `player-screen-${i + 1}-390-dark.png`) }); }
     await shot(page, "player-whole-page-390-dark");
     await ctx.close();
@@ -289,6 +327,9 @@ try {
       await page.evaluate((id) => { window.history.pushState(null, "", `/app/players/${id}`); window.dispatchEvent(new PopStateEvent("popstate")); }, PILLAY);
       await afterReads(page, 5000);
       ok("the boy's page for his coach has his whole career", await inner(page, "passport-runs") === String(career.runs) && await tid(page, "profile-innings-row").count() === 10);
+      const kinds = await inner(page, "profile-kinds");
+      ok("his coach has him against each kind of bowling, no bowler named, and the balls with no kind said", await tid(page, "kinds-row").count() >= 1 && !/Khumalo|Naidoo|Mkhize/.test(kinds) && /have no bowling kind recorded/.test(kinds), kinds);
+      await chart(page, "profile-kinds", "against-pace-medium-spin-dark");
       await floors(page, "profile-career", "a boy, as his coach has him"); await shot(page, "coach-on-a-boy-390-dark");
     }
     await ctx.close();

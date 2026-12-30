@@ -1,0 +1,21 @@
+// My profile's borrowed charts (lib/profileCharts.js): against each school, against each kind of bowling.
+import { againstKinds, againstSchools, depthOf, enoughForRadar } from "../src/lib/profileCharts.js";
+let pass = 0, fail = 0;
+const ok = (/** @type {string} */ name, /** @type {any} */ cond, /** @type {any} */ saw = undefined) => { if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`, saw ?? ""); } };
+const L = (/** @type {string} */ who, /** @type {string | null} */ season, /** @type {number} */ runs) => ({ who, season, runs });
+const g = againstSchools([L("Hill", "2025", 30), L("Hill", "2026", 0), L("Hill", "2026", 12), L("Dale", "2024", 80), L("", "2026", 9)], (r) => r.who || null, (r) => r.runs);
+ok("his opponents, the most met first; his seasons, oldest first", g.rows.map((r) => r.opponent).join() === "Hill,Dale" && g.seasons.join() === "2024,2025,2026");
+ok("a square is what he made against them that season, and every innings in it", g.rows[0].cells[2]?.v === 12 && g.rows[0].cells[2]?.rows.length === 2);
+ok("a season they did not meet is empty, never nought", g.rows[0].cells[0] === null && g.rows[1].cells[2] === null);
+ok("a match whose opponent he cannot see is counted, not guessed", g.unknown === 1 && g.top === 80);
+ok("out for nought is a figure", againstSchools([L("Hill", "2026", 0)], (r) => r.who, (r) => r.runs).rows[0].cells[0]?.v === 0);
+ok("deeper for more, and the least still drawn", depthOf(80, 80) === 20 && depthOf(0, 80) === 1 && depthOf(0, 0) === 1);
+const M = (/** @type {string | null} */ bowlingStyle, /** @type {number} */ balls, /** @type {number} */ runs, /** @type {number} */ dismissals) => ({ bowlerName: "A Boy", bowlerId: "b", bowlingStyle, balls, runs, dismissals });
+const k = againstKinds([M("F", 20, 25, 1), M("F", 16, 11, 0), M("S", 12, 9, 2), M(null, 10, 4, 0)], 100);
+ok("each kind of bowling added up, pace, medium, then spin", k.rows.map((r) => `${r.kind} ${r.balls} ${r.runs} ${r.outs}`).join() === "Pace 36 36 1,Spin 12 9 2", k.rows);
+ok("a rate over the floor alone", k.rows[0].sr === 100 && k.rows[1].sr === null && k.floor === 30);
+ok("the balls nobody's kind is recorded for are said", k.said === 48 && k.unsaid === 52 && againstKinds([], null).unsaid === null);
+ok("no bowler is in it", !/A Boy|bowlerId|"b"/.test(JSON.stringify(k)));
+ok("a radar from three groups", enoughForRadar({ rated: 3 }) && !enoughForRadar({ rated: 2 }) && !enoughForRadar(null));
+console.log(`\nPROFILE CHARTS: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
