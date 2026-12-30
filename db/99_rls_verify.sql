@@ -78646,6 +78646,8 @@ $m130$;
     SELECT p.token INTO TOK FROM team_posters(SCH) p WHERE p.id = YID;
     SELECT o.state || ':' || coalesce(o.school_name, '-') INTO got FROM team_invite_open(TOK) o;
     PERFORM _assert(got = 'early:Verify Poster High', format('§231 (poster): before its day it reads %s', got));
+    PERFORM _assert(team_poster_day(TOK) = sa_today() + 1 AND team_poster_day(FAM) IS NULL AND team_poster_day('no such code') IS NULL, '§231 (poster): the day it says is not its own, or the side''s link says one');
+    k := TOK;
     PERFORM _as((z->>'stranger')::uuid);
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM team_posters(SCH)), '§231 (poster): a stranger reads the posters');
     PERFORM _assert((SELECT j.school_id IS NULL FROM team_invite_join(TOK) j), '§231 (poster): before its day it names the school''s id');
@@ -78656,7 +78658,9 @@ $m130$;
     PERFORM _assert(got = 'not_permitted', '§231 (poster): a poster was renewed into a side''s link');
     SELECT w.ok::text INTO got FROM team_invite_withdraw(YID) w;
     PERFORM _assert(got = 'true' AND (SELECT string_agg(l.state, ' ') FROM team_invite_list(SCH) l) = 'live' AND (SELECT count(*) FROM team_posters(SCH)) = 1, '§231 (poster): withdrawing one ended another');
+    PERFORM _assert(team_poster_day(k) IS NULL, '§231 (poster): one taken back still says its day');
     SELECT p.token INTO TOK FROM team_posters(SCH) p WHERE p.id = PID;
+    PERFORM _assert(team_poster_day(TOK) IS NULL, '§231 (poster): on its day it says another');
 
     -- (slot) (coach): what each of them sends, through the poster.
     FOR r IN SELECT * FROM (VALUES ('thabo', 'verify  THABO poster', BORN), ('nodate', 'Verify Nodate Poster', NULL), ('wrong', 'Verify Wrong Poster', BORN + 1), ('late', 'Verify Late Poster', BORN),
@@ -78766,9 +78770,18 @@ $m130$;
     PERFORM _assert(_v169_open((z->>'again')::uuid), '§231 (next): her yes stood, the office recognised him, and he is not open');
     PERFORM _v216_do(format('INSERT INTO player (id, school_id, full_name, team_code, born) VALUES (%L, %L, ''Verify Friend Poster'', ''U14A'', %L)', (b->>'Friend')::uuid, SCH, BORN));
     PERFORM _v216_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at) VALUES (%L, %L, ''parent'', ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now())', a2, b->>'Friend', z->>'office'));
+    PERFORM _as((z->>'mum')::uuid); PERFORM pupil_signin_consent_set((b->>'Friend')::uuid, true);
     PERFORM _as((z->>'friend')::uuid);
     PERFORM pupil_claim_send(SCH, 'Verify Friend Poster', NULL, BORN);
+    -- A yes of hers from before he asked: she is asked again, and her answer is kept as an answer to this request.
     PERFORM _as((z->>'mum')::uuid);
+    PERFORM _assert((SELECT NOT m.you_said FROM pupil_signins_mine() m), '§231 (slot): a yes from before he asked answers for her');
+    PERFORM pupil_signin_consent_set((b->>'Friend')::uuid, true);
+    got := _v212_sql(format('SELECT count(*) FROM pupil_signin_consent WHERE player_id = %L AND answer = ''yes''', b->>'Friend'));
+    PERFORM _assert(got = '2', format('§231 (slot): she had said yes before he asked, and her answer to it was lost: %s', got));
+    PERFORM _v216_do(format('UPDATE pupil_claim SET last_claim_at = now() - interval ''1 hour'', first_claim_at = now() - interval ''1 hour'' WHERE user_id = %L', z->>'friend'));
+    PERFORM pupil_signin_consent_set((b->>'Friend')::uuid, true);
+    PERFORM _assert((SELECT m.you_said FROM pupil_signins_mine() m) AND got = _v212_sql(format('SELECT count(*) FROM pupil_signin_consent WHERE player_id = %L AND answer = ''yes''', b->>'Friend')), '§231 (slot): answered, and a second tap is another yes');
     SELECT m.claim_id INTO q FROM pupil_signins_mine() m;
     SELECT x.ok::text INTO got FROM pupil_claim_family_not_him(q) x;
     PERFORM _assert(got = 'true' AND NOT EXISTS (SELECT 1 FROM pupil_signins_mine()), '§231 (slot): "Not him" did not end it');
@@ -78782,7 +78795,7 @@ $m130$;
     PERFORM _v216_do(format('UPDATE team_invite SET works_on = sa_today() - 1, ends_on = sa_today() - 1 WHERE id = %L', PID));
     PERFORM _as((z->>'nodate')::uuid);
     SELECT o.state || ':' || coalesce(o.school_name, '-') INTO got FROM team_invite_open(TOK) o;
-    PERFORM _assert(got = 'ended:-', format('§231 (poster): the next morning it reads %s', got));
+    PERFORM _assert(got = 'ended:-' AND team_poster_day(TOK) = sa_today() - 1, format('§231 (poster): the next morning it reads %s', got));
     SELECT o.state INTO got FROM team_invite_open(FAM) o;
     PERFORM _assert(got = 'live', format('§231 (poster): the side''s own link is %s', got));
     PERFORM _as((z->>'coach')::uuid);

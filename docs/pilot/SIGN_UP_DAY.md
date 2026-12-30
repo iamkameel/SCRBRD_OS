@@ -4,9 +4,9 @@ For the office and the side's coach. Each boy asks for his own sign-in at school
 
 ## The day before: the office
 
-1. Open **Management**, **Invite parents**, and choose the side. No link yet: **Make a link**.
-2. Tap **Boys' poster**, then **Print**, on A4. In a hall, open the same page on the computer that feeds the screen, and tap **Show on a screen**.
-3. Scan it with your own phone. It must show your school's name and the right side. Don't sign in.
+1. Open **Management**, **Invite parents**, and choose the side. Under the side's boys' poster, tap **Tomorrow** (or **Another day**), then **Make the poster**.
+2. Tap **Print**, on A4. In a hall, open the same page on the computer that feeds the screen, tap **Open the poster**, then **Show on a screen**. The poster says the day it works on: "Works on Thursday 4 February only".
+3. Scan it with your own phone. Before the day it says "This poster works on Thursday 4 February", with your school's name and the side. Check both. Until that day it takes nobody's name.
 4. Tell parents it is coming, in the side's group: "Your son will show you a code from SCRBRD. Scan it with your phone, sign in, and type his name and date of birth. Nothing about him opens until you and the school say yes."
 
 ## On the day: who stands where
@@ -25,9 +25,9 @@ What to say: "Point your camera at the code. Sign in with your own Google accoun
 
 ## That evening: the office
 
-1. Open **Management**, **Invite parents**, the side. It gives the number of pupil claims. That number is all the coach needs.
-2. Tap **Withdraw**. The poster stops at once. Take it off the wall.
-3. The parents' group used the same link. Tap **Make a link** and put the new one in the group.
+1. Take the poster off the wall. Its code ends by itself that night: a boy who scans it the next day reads which day it was for, and how to join without it. To stop it sooner, open **Management**, **Invite parents**, the side, and tap **Withdraw** beside the poster.
+2. The same place gives the number of boys who have asked. That number is all the coach needs.
+3. The link in the parents' group is another one. The poster's day never touches it, and there is nothing to make again.
 4. Open **Settings**, **School**, **People**, and go to **Pupil claims**. For each boy you know: find him on your list, then **Recognise him**. That opens nothing yet. If you don't know him, ask his coach before you answer. If nobody knows him, **Decline**.
 5. Parents' requests are on **Management**, under Requests.
 
@@ -35,4 +35,4 @@ A boy's page opens when the school has recognised him and his parent has said ye
 
 ## If a parent has to start it
 
-The platform can turn off "Pupils ask for their own sign-in" for your school, on **Modules**. The poster then sends each boy to "Ask your parent to scan this", asks him nothing and keeps nothing. Print a new poster: its steps change. What boys sent before stays with the office.
+The platform can turn off "Pupils ask for their own sign-in" for your school, on **Modules**. The poster then sends each boy to "Ask your parent to scan this", asks him nothing and keeps nothing. Open the poster again and print it: its steps change. What boys sent before stays with the office.

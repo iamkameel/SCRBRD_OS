@@ -628,6 +628,12 @@ Decided 29 Oct 2026 (Kameel, through the Build Board), on the questions db/118 a
   already reads them, who listed her and on what day. A boy's other guardians and the school read part of the address
   (n...@gmail.com) in the notice.
 
+- **Sign-up day · Kameel: "his coach too once the birth-date check is built".** (db/252). The coach of the side a boy came
+  through reads the name and the year or side the boy typed, for as long as his request waits and the coach has not had his one
+  go at it. Never the address, the date of birth, or whether or why anything matched: whatever does not match reads the same
+  sentence. A parent linked to the one record it matches, whose terms are agreed, reads the same typed name, the day it was sent,
+  and whether the school has said yes. The office is told of each boy a coach confirms.
+
 ---
 
 *Sources read for this map:* the reader sections named in Haiku's ground map of 21 Oct 2026, `docs/policy/PUBLIC_DATA.md` whole, and `packages/policy/src/roles.mjs:100-554`, `capabilities.mjs:452-615`, `tables.mjs:120-169`, `public.mjs:139-208`. Nothing else was searched.

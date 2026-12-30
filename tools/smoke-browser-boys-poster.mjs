@@ -1,18 +1,23 @@
 #!/usr/bin/env node
 /**
  * The boys' poster, from a wall to his parent's phone, at 390 (views/invitePoster.jsx, auth/ParentCode.jsx,
- * auth/JoinLink.jsx; the side's link is db/196's, his request db/168's, the switch db/249's). The walk is its own
+ * auth/JoinLink.jsx; the poster's day is db/252's, his request db/168's, the switch db/249's). The walk is its own
  * "Google", as tools/smoke-browser-invite.mjs is. Every person is invented.
  *
- *   1. THE OFFICE opens a side's link and its poster: the school, the side, one sentence, the code, three steps, and no
- *      name of anybody. It prints on one A4 page with nothing else on it, and fills a hall's screen.
+ *   1. THE OFFICE says which day and gets that day's own poster: the school, the side, the day, one sentence, the code,
+ *      three steps, and no name of anybody. The parents' link is another one. Tomorrow's, scanned today, says its day. It prints on one A4 page with nothing else on it, and fills a hall's screen.
  *   2. A BOY scans it, signs in, says who he is, and reads his thanks: the same words for a name on the school's list and
  *      for one that is on nobody's. Then a code for his parent, with nothing about him in it.
  *   3. HIS PARENT scans that, and lands on the right school and side; she types his name and birthday herself.
- *   4. THAT EVENING the link is withdrawn: the poster's code has ended, and the code already on his phone still takes his
+ *   4. TWO YESES, in either order: his coach confirms him on Squad, where the name and birthday he typed are the school's
+ *      record's; his mother, already on SCRBRD, says "Yes, it is him" on her Home; the second of them opens his page on
+ *      the phone in his hand, with no second sign-in. A wrong birthday, and none, read the same one sentence to the
+ *      coach. "Not him" ends it. Nobody else is asked.
+ *   5. THE NEXT MORNING the poster has ended by itself, says which day it was for, and offers him a way on (its day is
+ *      moved back; the clock is never touched). Or it is withdrawn THAT EVENING: its code has ended, and the code already on his phone still takes his
  *      parent to sign-up with the school filled in. One shown before he signed in names no school, and
  *      offers her sign-up. An ended link tells a stranger nothing.
- *   5. THE SWITCH OFF: the poster's code goes straight to "Ask your parent to scan this", with no way to sign in, and a
+ *   6. THE SWITCH OFF: the poster's code goes straight to "Ask your parent to scan this", with no way to sign in, and a
  *      boy already signed in is asked nothing either. His parent still gets through.
  *
  *   node tools/migrate.mjs --reset --seed
@@ -188,7 +193,9 @@ try {
   const claimOf = async (tag) => (await q(`select c.typed_name, c.state, c.invite_id from pupil_claim c join app_user u on u.id = c.user_id where u.email = $1`, [mail(tag)]))[0];
 
   group("1. The office opens the side's poster");
-  let POSTER = "", TOK = "";
+  let POSTER = "", TOK = "", FAMILY = "";
+  const dayOf = async (n) => (await q(`select to_char(sa_today() + $1::int, 'FMDay FMDD FMMonth') d, (sa_today() + $1::int)::text iso`, [n]))[0];
+  const today = await dayOf(0), tomorrow = await dayOf(1), yesterday = await dayOf(-1), later = await dayOf(9);
   const o = await open("/");
   {
     ok("the office signs in", await devSignIn(o, OFFICE));
@@ -196,16 +203,39 @@ try {
     await afterReads(o.page, 1500);
     await o.page.selectOption('[data-testid="invite-side"]', SIDE);
     ok("it makes the side's link", await wait(o.page, "invite-make") && await click(o.page, "invite-make") && await wait(o.page, "invite-qr"), await text(o.page));
-    ok("it opens the poster", await click(o.page, "invite-poster") && await wait(o.page, "poster-page"));
+    FAMILY = (await tid(o.page, "invite-url").innerText()).trim();
+    ok("the poster is another card, and asks which day", await wait(o.page, "poster-card") && (await tid(o.page, "poster-day-says").innerText()) === `It works on ${today.d} only.`, await tid(o.page, "poster-card").innerText());
+    await click(o.page, "poster-day-other");
+    ok("another day is hers to pick, and nothing is made before she has", await tid(o.page, "poster-make").isDisabled());
+    await tid(o.page, "poster-day-date").fill(later.iso);
+    ok("...and it says the day in words", (await tid(o.page, "poster-day-says").innerText()) === `It works on ${later.d} only.`);
+    await look(o, '[data-testid="poster-card"]', "1-which-day");
+    await click(o.page, "poster-day-tomorrow");
+    ok("she makes tomorrow's", await click(o.page, "poster-make") && await wait(o.page, "poster-page") && (await tid(o.page, "poster-day").innerText()) === `Works on ${tomorrow.d} only`, await text(o.page));
+    const early = await scan(o.page, "poster-qr");
+    await click(o.page, "poster-close");
+    ok("closed, she is on that poster's own button", /^poster-open-/.test(await o.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) ?? ""));
+    const e = await open(pathOf(early), phone);
+    ok("scanned today it says its day, with the school and the side, and takes nobody", await wait(e.page, "join-link-words") && (await text(e.page)).includes(`This poster works on ${tomorrow.d}`) && /Hilton College/.test(await tid(e.page, "join-link-school").innerText())
+      && (await tid(e.page, "join-link-side").innerText()) === SIDE && (await tid(e.page, "join-link-google").count()) === 0, await text(e.page));
+    await look(e, '[data-testid="join-link"]', "1-scanned-early");
+    ok("...and is no dead end", await click(e.page, "join-link-parent") && (await scan(e.page, "parent-code-qr")) === `http://localhost:${WEB_PORT}/app?door=parent` && await click(e.page, "parent-code-done")
+      && await e.page.getByRole("button", { name: "Sign in and choose your school" }).click().then(() => wait(e.page, "google-button")), await text(e.page));
+    await e.ctx.close();
+    ok("she takes tomorrow's back, and the parents' link stands", await click(o.page, "poster-withdraw") && await click(o.page, "poster-withdraw-yes") && await tid(o.page, `poster-row-${tomorrow.iso}`).waitFor({ state: "detached", timeout: 8000 }).then(() => true, () => false)
+      && (await tid(o.page, "invite-state").getAttribute("data-state")) === "live" && (await tid(o.page, "invite-url").innerText()).trim() === FAMILY, await text(o.page));
+    await click(o.page, "poster-day-today");
+    ok("she makes today's", await click(o.page, "poster-make") && await wait(o.page, "poster-page"), await text(o.page));
     const t = await tid(o.page, "poster-page").innerText();
     ok("the school, the side, one sentence and three steps", /Hilton College/.test(t) && /U14D|Under 14D/.test(t) && /Scan to get your own\s+sign-in/.test(t) && (await tid(o.page, "poster-page").locator("li").count()) === 3, t);
     const over = await tid(o.page, "poster-page").evaluate((el) => [el, ...el.children].map((x) => x.scrollHeight - x.clientHeight));
     ok("all of it is on the page: nothing runs off the foot", over.every((x) => x <= 1), over.join());
     ok("no name, no list, no count", !/Posterboy|requests|waiting|\d+ (boys|of)/i.test(t), t);
-    ok("it says how long it works, and how to end it that evening", /until \d+ \w{3} \d{4}.*Withdraw.*that evening/s.test(await tid(o.page, "poster-says").innerText()), await tid(o.page, "poster-says").innerText());
+    ok("it says its day, on the paper and beside it, and that it ends by itself", t.includes(`Works on ${today.d} only`) && (await tid(o.page, "poster-says").innerText()).startsWith(`Works on ${today.d} only, and it ends by itself that night.`), await tid(o.page, "poster-says").innerText());
     POSTER = await scan(o.page, "poster-qr");
     TOK = /\/j\/([A-Za-z0-9_-]{22})\?for=pupil$/.exec(POSTER)?.[1] ?? "";
-    ok("the code is the side's own link, held up for a boy", !!TOK && (await q(`select team_code from team_invite where token = $1`, [TOK]))[0]?.team_code === SIDE, POSTER);
+    const made = (await q(`select team_code, purpose, works_on::text from team_invite where token = $1`, [TOK]))[0];
+    ok("the code is that day's own link, held up for a boy, and not the parents'", made?.team_code === SIDE && made.purpose === "poster" && made.works_on === today.iso && !FAMILY.includes(TOK), `${POSTER} ${JSON.stringify(made)}`);
     await o.page.emulateMedia({ media: "print" });
     const shown = await o.page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.height && getComputedStyle(e).visibility === "visible" && !e.closest('[data-testid="poster-page"]') && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && !/^(STYLE|SCRIPT)$/.test(e.tagName); }).map((e) => e.textContent.slice(0, 30)));
     ok("on paper, the poster and nothing else", shown.length === 0, shown.join(" | "));
@@ -222,7 +252,8 @@ try {
     ok("...as big as the screen allows, and nothing off it", box.height > 400 && box.y >= 0 && box.y + box.height <= DESK.height && box.x + box.width <= DESK.width, JSON.stringify(box));
     if (SHOTS) await o.page.screenshot({ path: join(SHOTS, "1-hall-1366.png") });
     await click(o.page, "poster-wall-close"); await click(o.page, "poster-close");
-    ok("closed, he is back on the link", (await tid(o.page, "poster").count()) === 0 && (await o.page.evaluate(() => document.activeElement?.getAttribute("data-testid"))) === "invite-poster");
+    ok("closed, she is back on its button", (await tid(o.page, "poster").count()) === 0 && /^poster-open-/.test(await o.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) ?? ""));
+    await look(o, '[data-testid="poster-card"]', "1-poster-made");
     ok("no page errors", o.errors.length === 0, o.errors.join(" | "));
   }
 
@@ -246,7 +277,7 @@ try {
     await b.page.waitForTimeout(600);
     thanks.push(await text(b.page));
     ok(`${tag}: nothing was read for his thanks but his own answer`, b.requests.slice(asked).join() === "POST /api/pupil/claim", b.requests.slice(asked).join());
-    ok(`${tag}: his request is the school's, through the side's link`, (await claimOf(tag))?.typed_name === name && !!(await claimOf(tag))?.invite_id, JSON.stringify(await claimOf(tag)));
+    ok(`${tag}: his request is the school's, through the poster's link`, (await claimOf(tag))?.typed_name === name && !!(await claimOf(tag))?.invite_id, JSON.stringify(await claimOf(tag)));
     if (tag === "listed") await look(b, '[data-testid="pupil-thanks"]', "2-boy-thanks");
     ok(`${tag}: he shows his parent`, await click(b.page, "pupil-thanks-parent") && await wait(b.page, "parent-code-qr"));
     const url = await scan(b.page, "parent-code-qr"), words = await text(b.page);
@@ -275,15 +306,112 @@ try {
     await tid(m.page, "join-child").fill(boy.full_name); await m.page.selectOption('[data-testid="join-relationship"]', "Mother"); await tid(m.page, "join-born").fill(boy.born);
     ok("she sends it", await click(m.page, "join-send") && await wait(m.page, "join-sent"), await text(m.page));
     const r = (await q(`select r.role, r.school_id, i.team_code from role_request r join app_user u on u.id = r.person_id left join team_invite i on i.id = r.invite_id where u.email = $1`, [mail("mum")]))[0];
-    ok("it is with the right school, through the side's link", r?.role === "guardian" && r?.school_id === HIL && r?.team_code === SIDE, JSON.stringify(r));
+    ok("it is with the right school, through the poster's link", r?.role === "guardian" && r?.school_id === HIL && r?.team_code === SIDE, JSON.stringify(r));
     ok("no page errors", m.errors.length === 0, m.errors.join(" | "));
     await m.ctx.close();
   }
 
-  group("4. That evening, the link is withdrawn");
+  group("4. That day and that night: two yeses, in either order");
   {
+    const PASS = { a: "Walk Alpha", b: "Walk Bravo", c: "Walk Charlie", d: "Walk Delta", e: "Walk Echo" };
+    const born = (await q(`select (sa_today() - make_interval(years => 13, days => 90))::date::text d, (sa_today() - make_interval(years => 13, days => 91))::date::text w`))[0];
+    const ids = {};
+    for (const [k, n] of Object.entries(PASS)) ids[k] = (await q(`insert into player (school_id, team_code, full_name, surname, squad_no, playing_role, born) values ($1, $2, $3, $4, $5, 'batter', $6) returning id`, [HIL, SIDE, n, n.split(" ")[1], 210 + Object.keys(ids).length, born.d]))[0].id;
+    const [coach] = await q(`insert into app_user (school_id, email, name, role) values ($1, $2, 'Walk Coach', 'coach') returning id`, [HIL, mail("coach")]);
+    await q(`insert into role_assignment (person_id, role, school_id, team_code, valid_from) values ($1, 'coach', $2, $3, sa_today() - 30)`, [coach.id, HIL, SIDE]);
+    const office = (await q(`select id from app_user where email = $1`, [OFFICE]))[0].id;
+    // His mother is on SCRBRD already, for three of them: linked, and the terms agreed.
+    const [ma] = await q(`insert into app_user (school_id, email, name, role) values ($1, $2, 'Walk Mother', 'guardian') returning id`, [HIL, mail("mother")]);
+    const [ra] = await q(`insert into role_assignment (person_id, role, school_id, valid_from) values ($1, 'guardian', $2, sa_today() - 30) returning id`, [ma.id, HIL]);
+    for (const k of ["a", "b", "d"]) await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at) values ($1, $2, 'parent', 'verified', $3, now(), 'granted', 'popia-2026-01', now())`, [ra.id, ids[k], office]);
+
+    /** He scans, signs in and says who he is; his phone is left on his own page. */
+    const boyAsks = async (k, date) => {
+      const b = await open(pathOf(POSTER), phone);
+      await wait(b.page, "join-link-google"); b.next = google(`boy-${k}`, "Walk Pupil"); await click(b.page, "join-link-google"); await wait(b.page, "join-kind-said"); await click(b.page, "join-pupil-minor");
+      await tid(b.page, "join-pupil-name").fill(PASS[k]); if (date) await tid(b.page, "join-pupil-born").fill(date);
+      ok(`${PASS[k]} asks`, await click(b.page, "join-pupil-send") && await wait(b.page, "pupil-thanks"), await text(b.page));
+      await click(b.page, "pupil-thanks-done"); await wait(b.page, "pupil-basic");
+      b.id = (await q(`select c.id from pupil_claim c join app_user u on u.id = c.user_id where u.email = $1`, [mail(`boy-${k}`)]))[0]?.id;
+      return b;
+    };
+    /** His phone, untouched: it asks again by itself within 20 seconds. */
+    const turns = (b, fn, arg) => b.page.waitForFunction(fn, arg, { timeout: 40000 }).then(() => true, () => false);
+    const state = (b, s) => turns(b, (x) => document.querySelector('[data-testid="pupil-basic"]')?.getAttribute("data-state") === x, s);
+    const hisOwn = (b) => turns(b, () => !document.querySelector('[data-testid="pupil-basic"]') && !!document.querySelector('[data-testid="persona-bar"], [data-testid="os-main"]'));
+    const signedIn = (b) => b.requests.filter((r) => /^POST \/api\/auth\/(firebase|google|exchange)/.test(r)).length;
+
+    const A = await boyAsks("a", born.d), B = await boyAsks("b", born.d), C = await boyAsks("c", born.w), E = await boyAsks("e", null);
+    const c = await open("/", phone);
+    ok("his coach signs in, and opens his side's boys on Squad", await devSignIn(c, mail("coach")) && await go(c.page, "squad") && await wait(c.page, "squad-invite-open") && /boys to confirm/.test(await tid(c.page, "squad-invite-open").innerText()) && await click(c.page, "squad-invite-open") && await wait(c.page, `boy-to-confirm-${A.id}`), await text(c.page));
+    const list = await tid(c.page, "boys-to-confirm").innerText();
+    ok("he reads the names they typed, and no birthday or address", Object.values(PASS).filter((n) => n !== PASS.d).every((n) => list.includes(n)) && !/@|\d{4}-\d{2}|20\d\d/.test(list), list);
+    ok("he is offered no poster to make", (await tid(c.page, "poster-make").count()) === 0 && (await tid(c.page, "poster-card").count()) === 1);
+    await look(c, '[data-testid="squad-invite"]', "4-coach-list");
+    const confirm = async (h, k) => { await c.page.selectOption(`[data-testid="boy-pick-${h.id}"]`, ids[k]); await click(c.page, `boy-confirm-${h.id}`); await tid(c.page, `boy-to-confirm-${h.id}`).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+      return (await tid(c.page, "boy-confirm-said").filter({ hasText: PASS[k] }).innerText().catch(() => "")).replace(`${PASS[k]}: `, ""); };
+
+    // The school's yes first, then hers.
+    ok("he confirms the first, whose name and birthday match", (await confirm(A, "a")) === "Confirmed. His own page opens when his parent says yes too.", await text(c.page));
+    const wrong = await confirm(C, "c"), none = await confirm(E, "e");
+    ok("a wrong birthday, and none, read the same: the office will answer", wrong === "SCRBRD can't match this one: the office will answer." && none === wrong, `${wrong} // ${none}`);
+    await look(c, '[data-testid="boys-to-confirm"]', "4-coach-said");
+    ok("...and he has had his one go at each", (await tid(c.page, `boy-to-confirm-${C.id}`).count()) === 0 && (await tid(c.page, `boy-to-confirm-${E.id}`).count()) === 0 && (await tid(c.page, `boy-to-confirm-${B.id}`).count()) === 1);
+    ok("the first boy's phone says so by itself, and is still not open", await state(A, "recognised"), await text(A.page));
+    ok("...and the other two read what every waiting boy reads", await state(C, "with_office") && (await tid(C.page, "pupil-state").innerText()).replace(PASS.c, "") === (await tid(E.page, "pupil-state").innerText()).replace(PASS.e, ""), `${await tid(C.page, "pupil-state").innerText()} // ${await tid(E.page, "pupil-state").innerText()}`);
+    await look(A, '[data-testid="pupil-basic"]', "4-boy-known");
+
+    const m = await open("/", phone);
+    ok("his mother signs in at home", await devSignIn(m, mail("mother")) && await wait(m.page, "signin-ask"), await text(m.page));
+    const ask = m.page.locator('[data-testid="signin-ask"]');
+    const asked = await ask.allInnerTexts();
+    ok("she is asked about her own two, and nobody else's", asked.length === 2 && asked.some((t) => t.includes(`Somebody signed in as ${PASS.a} at Hilton College`) && t.includes("Is this him?")) && asked.some((t) => t.includes(PASS.b)) && !/Charlie|Echo|Delta|Posterboy/.test(asked.join()), asked.join(" // "));
+    await look(m, '[data-testid="family-home"]', "4-mother-asked");
+    const before = signedIn(A);
+    ok("she says yes, and reads that it is open", await ask.filter({ hasText: PASS.a }).getByTestId("signin-ask-yes").click().then(() => wait(m.page, "signin-ask-done")) && /own page is open on his phone/.test(await tid(m.page, "signin-ask-said").innerText()), await text(m.page));
+    ok("the second yes opens his page on the phone in his hand", await hisOwn(A), await text(A.page));
+    await afterReads(A.page, 1500);
+    ok("...with no second sign-in, and it is his", signedIn(A) === before && before === 1 && /Alpha/.test(await text(A.page)), `${before} ${signedIn(A)} ${await text(A.page)}`);
+    await look(A, "body", "4-boy-in");
+
+    // Hers first, then the school's.
+    ok("of the other she says yes first, and is told the school is still to come", await ask.filter({ hasText: PASS.b }).getByTestId("signin-ask-yes").click().then(() => wait(m.page, "signin-ask-waits")) && /opens once the school has said yes too/.test(await tid(m.page, "signin-ask-waits").innerText()), await text(m.page));
+    await look(m, '[data-testid="family-home"]', "4-mother-waits");
+    ok("...and it has not opened him", (await tid(B.page, "pupil-basic").count()) === 1);
+    ok("his coach confirms him", (await confirm(B, "b")) === "Confirmed. His own page opens when his parent says yes too.");
+    ok("...and his page opens, on the phone in his hand", await hisOwn(B) && signedIn(B) === 1, await text(B.page));
+
+    // Somebody else, in her other son's name.
+    const Dd = await boyAsks("d", born.d);
+    await m.page.reload({ waitUntil: "networkidle" }); if (!(await wait(m.page, "signin-ask", 4000))) await devSignIn(m, mail("mother"));
+    ok("somebody signs in as her third, and it is on Family too", await wait(m.page, "signin-ask") && await go(m.page, "family") && await wait(m.page, "signin-ask"), await text(m.page));
+    ok("\"Not him\" is asked once more, and says what it does", await click(m.page, "signin-ask-no") && /safeguarding officers are told/.test(await tid(m.page, "signin-ask").innerText()));
+    await look(m, '[data-testid="signin-ask"]', "4-mother-not-him");
+    ok("...and ends it", await click(m.page, "signin-ask-no-yes") && await wait(m.page, "signin-ask-done") && /turned away/.test(await tid(m.page, "signin-ask-said").innerText()) && (await tid(m.page, "signin-ask").count()) === 0, await text(m.page));
+    ok("that phone reads that the school has answered, and not who said it", await state(Dd, "declined") && !/parent said|mother/i.test(await tid(Dd.page, "pupil-state").innerText()), await text(Dd.page));
+    const all = [A, B, C, Dd, E, c, m];
+    ok("no page errors", all.every((h) => !h.errors.length), all.flatMap((h) => h.errors).join(" | "));
+    for (const h of all) await h.ctx.close();
+  }
+
+  group("5. The next morning it has ended by itself; or that evening it is withdrawn");
+  {
+    // Its day is moved back, never the clock.
+    const day = (d) => q(`update team_invite set works_on = $2::date, ends_on = $2::date where token = $1`, [TOK, d]);
+    await day(yesterday.iso);
+    const m = await open(pathOf(POSTER), phone);
+    ok("the next morning it says which day it was for, and names no school", await wait(m.page, "join-link-words") && (await text(m.page)).includes(`This code was for ${yesterday.d}`) && !/Hilton|U14D/.test(await text(m.page)) && (await tid(m.page, "join-link-google").count()) === 0, await text(m.page));
+    await look(m, '[data-testid="join-link"]', "4-next-morning");
+    ok("...with a code for his parent, and a way to sign in without it", await click(m.page, "join-link-parent") && (await scan(m.page, "parent-code-qr")) === `http://localhost:${WEB_PORT}/app?door=parent` && await click(m.page, "parent-code-done")
+      && await m.page.getByRole("button", { name: "Sign in and choose your school" }).click().then(() => wait(m.page, "google-button")), await text(m.page));
+    ok("no page errors", m.errors.length === 0, m.errors.join(" | "));
+    await m.ctx.close();
+    const f = await open(new URL(FAMILY).pathname, phone);
+    ok("the parents' link is as it was", await wait(f.page, "join-link-google"), await text(f.page));
+    await f.ctx.close();
+    await day(today.iso);
     await afterReads(o.page, 500);
-    ok("the office withdraws it", await click(o.page, "invite-withdraw") && await click(o.page, "invite-withdraw-yes") && await wait(o.page, "invite-none"));
+    ok("the office withdraws it", await click(o.page, "poster-withdraw") && await click(o.page, "poster-withdraw-yes") && await tid(o.page, `poster-row-${today.iso}`).waitFor({ state: "detached", timeout: 8000 }).then(() => true, () => false));
     const late = await open(pathOf(POSTER), phone);
     ok("the poster's code has ended, in words", await wait(late.page, "join-link-words") && /This link has ended/.test(await text(late.page)) && (await tid(late.page, "join-link-google").count()) === 0);
     await late.ctx.close();
@@ -352,7 +480,7 @@ try {
     await d.ctx.close();
   }
 
-  group("5. The switch off: a parent starts it");
+  group("6. The switch off: a parent starts it");
   {
     const claims = async () => (await q(`select count(*)::int n, md5(string_agg(c::text, '' order by c.id)) s from pupil_claim c`))[0], people = async () => (await q(`select count(*)::int n from app_user`))[0].n;
     const off = await call("/api/admin/modules/pupil_files_himself/grant", { method: "POST", token: await login("owner@example.invalid"), body: { schoolId: HIL, granted: false, reason: `The walk: a parent starts it ${RUN}` } });
@@ -360,7 +488,7 @@ try {
     const before = JSON.stringify([await claims(), await people()]);
     await o.page.reload(); await devSignIn(o, OFFICE); await go(o.page, "management"); await click(o.page, "mgmt-tab-invites"); await afterReads(o.page, 1500);
     await o.page.selectOption('[data-testid="invite-side"]', SIDE);
-    await wait(o.page, "invite-make"); await click(o.page, "invite-make"); await wait(o.page, "invite-qr"); await click(o.page, "invite-poster"); await wait(o.page, "poster-page");
+    await wait(o.page, "poster-make"); await click(o.page, "poster-make"); await wait(o.page, "poster-page");
     ok("a poster made now sends him to his parent", /Scan, then show your\s+parent/.test(await tid(o.page, "poster-page").innerText()) && !/Sign in|sign-in/.test(await tid(o.page, "poster-page").innerText()), await tid(o.page, "poster-page").innerText());
     if (SHOTS) await tid(o.page, "poster-page").screenshot({ path: join(SHOTS, "5-poster-page-off.png") });
     const url = await tid(o.page, "poster-qr").getAttribute("data-url");

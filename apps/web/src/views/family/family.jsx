@@ -46,6 +46,7 @@ import { byDay, followSubject, schoolNames, schoolOf, subjectLink, timeWords } f
 import { DayHeading, ReportButton, SchoolLine, SubjectLink, UnreadDot, UnreadWord } from "../noticeParts.jsx";
 import { WaitingTerms } from "../terms.jsx";
 import { TermsGate } from "./terms.jsx";
+import { SigninAsk } from "./signinAsk.jsx";
 import { EmailAsk } from "../emailHere.jsx";
 
 /**
@@ -221,6 +222,8 @@ export function FamilyHome({ role, onNav, onOpenScorer }) {
   return (
     <Page testid="family-home">
       <ChildChips kids={kids} counts={counts} onJump={jump}/>
+      {/* db/252: somebody signed in as her child, and only she can say whether it is him. */}
+      <SigninAsk kids={kids}/>
       {/* Q2: her own appointment to score, if she has one: hers, not a child's, so above the sections. */}
       <AppointedCard role={role} onOpenScorer={onOpenScorer}/>
       {/* Hers too: her address confirmed, so a notice reaches her by email. Asked once (db/214). */}
@@ -562,6 +565,7 @@ export function FamilyFile({ role, onNav }) {
   return (
     <Page testid="family-file">
       <Title>Family</Title>
+      <SigninAsk kids={kids}/>
       {kids.map((c) => (termsGated(c)
         // The terms not agreed on her own link: the same card as on Home, in his place.
         ? <TermsGate key={c.id} child={c} w={tenantWords({ kind: c.schoolKind, relationship: c.relationship })} onAgreed={() => setNonce((n) => n + 1)}/>

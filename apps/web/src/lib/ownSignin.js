@@ -84,6 +84,26 @@ function dayOf(iso) {
   return d.toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Johannesburg" });
 }
 
+/**
+ * db/252: an account signed in at the school with her child's name, and she is asked whether it is him. What he typed,
+ * the school and the day; never how it was matched.
+ * @param {{ typedName: string, typedYear?: string | null, sentOn?: string | null }} r @param {string} name @param {string} school
+ */
+export function signinAsked(r, name, school) {
+  const when = r.sentOn ? ` on ${dayOf(r.sentOn)}` : "";
+  return { title: `Somebody signed in as ${r.typedName} at ${school}${when}. Is this him?`,
+           line: `If ${name} did this at school, say yes. If you're not sure, ask him first. His own page opens once you and the school have both said yes, and you may stop it at any time.` };
+}
+export const SIGNIN_ASK = Object.freeze({
+  /** @param {string} name @param {boolean} schoolSaid @param {string | null | undefined} held */
+  yesSaid: (name, schoolSaid, held) => heldWords(held, name)
+    ?? (schoolSaid ? `You said yes, and so has the school. ${name}'s own page is open on his phone.` : `You said yes. ${name}'s own page opens once the school has said yes too. There is nothing more for you to do.`),
+  sure: "This ends that request, and the school's safeguarding officers are told that an account was turned away, without a name. If you may be wrong, go back and ask him first.",
+  noSaid: (/** @type {string} */ name) => `Thank you. That account has been turned away, and nothing about ${name} was opened.`,
+  gone: "This one has been answered already.",
+  unread: "Couldn't check whether anybody has signed in as your child. Try again in a moment.",
+});
+
 /** Each refusal of the family's tap, in words. */
 export const OWN_SIGNIN_REFUSALS = Object.freeze({
   second_step_needed: LOCKED_ACT,

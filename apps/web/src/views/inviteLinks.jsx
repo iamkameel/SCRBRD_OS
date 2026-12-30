@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { D, T } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
@@ -7,9 +7,9 @@ import { profile, schoolsWhere } from "../lib/session.js";
 import { holdsAsHeld } from "../lib/held.js";
 import { Btn, Card, Select } from "../ui/primitives.jsx";
 import { QrCode } from "../ui/qrCode.jsx";
+import { PosterDay } from "./posterDay.jsx";
+import { BoysToConfirm } from "./boysToConfirm.jsx";
 import { STATE_WORDS, countsLine, mayConfirmAt, endsLine, inviteUrl, inviteWords, linkFor, shareMessage, sinceOf, whatsappUrl } from "../lib/invites.js";
-
-const InvitePoster = lazy(() => import("./invitePoster.jsx").then((m) => ({ default: m.InvitePoster })));
 
 // ══════════════════════════════════════════════════════
 //  INVITE PARENTS  (docs/design/INVITE_LINKS.md §7, §10)
@@ -111,14 +111,13 @@ function Waiting({ link, players, school, team, onChanged }) {
 
 /**
  * One side's link: made, shown, shared, counted, stopped or renewed.
- * @param {{ schoolId: string, schoolName: string, team: string, row: any, rowsRead: boolean, mayConfirm: boolean, isOffice: boolean, parentStarts: boolean, players: any[], onChanged: () => void }} p
+ * @param {{ schoolId: string, schoolName: string, team: string, row: any, rowsRead: boolean, mayConfirm: boolean, isOffice: boolean, players: any[], onChanged: () => void }} p
  */
-function SideLink({ schoolId, schoolName, team, row, rowsRead, mayConfirm, isOffice, parentStarts, players, onChanged }) {
+function SideLink({ schoolId, schoolName, team, row, rowsRead, mayConfirm, isOffice, players, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");        // a refusal, in the route's words
   const [copied, setCopied] = useState(false);
   const [ask, setAsk] = useState(/** @type {null | "renew" | "withdraw" | "decline"} */ (null));
-  const [poster, setPoster] = useState(false);
   const [since, setSince] = useState("");
   const [done, setDone] = useState("");
   const live = row && (row.state === "live" || row.state === "paused");
@@ -169,11 +168,6 @@ function SideLink({ schoolId, schoolName, team, row, rowsRead, mayConfirm, isOff
                 <Btn size="sm" data-testid="invite-copy" onClick={copy}>{copied ? "Copied" : "Copy link"}</Btn>
                 {url && <a href={whatsappUrl(message, url)} target="_blank" rel="noopener noreferrer" data-testid="invite-whatsapp" style={linkBtn()}>Share to WhatsApp</a>}
               </div>
-              {url && row.state === "live" && <>
-                <p style={smallSt()}>For the boys, at school: a poster to print, or to fill a hall's screen.</p>
-                <div><Btn size="sm" variant="ghost" data-testid="invite-poster" onClick={() => setPoster(true)}>Boys' poster</Btn></div>
-              </>}
-              {poster && url && <Suspense fallback={<p role="status" style={smallSt()}>Drawing the poster…</p>}><InvitePoster schoolName={schoolName} team={team} url={url} endsOn={row.endsOn} parentStarts={parentStarts} onClose={() => setPoster(false)}/></Suspense>}
               <p role="status" style={smallSt()}>{copied ? "The link is copied." : ""}</p>
             </div>
           </div>
@@ -231,26 +225,32 @@ function SideLink({ schoolId, schoolName, team, row, rowsRead, mayConfirm, isOff
  */
 export function InvitePanel({ schoolId, schoolName = "your school", teams, team = null, role, players = [] }) {
   const [rows, setRows] = useState(/** @type {any[] | null} */ (null));
-  const [failed, setFailed] = useState(""), [parentStarts, setParentStarts] = useState(false);
+  const [failed, setFailed] = useState(""), [parentStarts, setParentStarts] = useState(false), [posters, setPosters] = useState(/** @type {any[]} */ ([]));
   const [nonce, setNonce] = useState(0);
   const sides = useMemo(() => [...new Set((teams ?? []).filter(Boolean))], [teams]);
   const [chosen, setChosen] = useState(team && sides.includes(team) ? team : sides[0] ?? null);
   useEffect(() => { if (!chosen || !sides.includes(chosen)) setChosen(team && sides.includes(team) ? team : sides[0] ?? null); }, [sides, team, chosen]);
   useEffect(() => {
     let off = false;
-    api(`/api/schools/${schoolId}/invites`).then((r) => { if (!off) { setRows(r?.rows ?? []); setParentStarts(r?.parentStarts === true); setFailed(""); } })
+    api(`/api/schools/${schoolId}/invites`).then((r) => { if (!off) { setRows(r?.rows ?? []); setPosters(r?.posters ?? []); setParentStarts(r?.parentStarts === true); setFailed(""); } })
       .catch((e) => { if (!off) { setRows([]); setFailed(inviteWords(e)); } });
     return () => { off = true; };
   }, [schoolId, nonce]);
   const isOffice = holdsAsHeld(role, "user.invite");
   const mayConfirm = mayConfirmAt(profile()?.assignments ?? [], schoolId, chosen);
+  // The boys who came through his side's link, or through a poster he may still answer for (db/252).
+  const link = linkFor(rows ?? [], chosen), mine = posters.filter((p) => p.teamCode === chosen);
+  const answersFor = [...(link?.state === "live" ? [link.id] : []), ...mine.filter((p) => p.answers).map((p) => p.id)];
   if (!sides.length) return <p data-testid="invite-no-sides" style={lineSt()}>There is no side to make a link for yet.</p>;
   return (
     <div data-testid="invite-panel" style={{ display: "grid", gap: T.space.md }}>
       {sides.length > 1 && <Select label="Side" value={chosen ?? ""} onChange={setChosen} options={sides} data-testid="invite-side"/>}
       {failed && <p role="alert" data-testid="invite-read-failed" style={{ ...smallSt(), color: T.semantic.criticalText }}>{failed}</p>}
-      {chosen && <SideLink key={chosen} schoolId={schoolId} schoolName={schoolName} team={chosen} row={linkFor(rows ?? [], chosen)} rowsRead={rows !== null}
-        mayConfirm={mayConfirm} isOffice={isOffice} parentStarts={parentStarts} players={players} onChanged={() => setNonce((n) => n + 1)}/>}
+      {chosen && <SideLink key={chosen} schoolId={schoolId} schoolName={schoolName} team={chosen} row={link} rowsRead={rows !== null}
+        mayConfirm={mayConfirm} isOffice={isOffice} players={players} onChanged={() => setNonce((n) => n + 1)}/>}
+      {chosen && rows !== null && !failed && <PosterDay key={`${chosen}-poster`} schoolId={schoolId} schoolName={schoolName} team={chosen} posters={mine}
+        isOffice={isOffice} parentStarts={parentStarts} onChanged={() => setNonce((n) => n + 1)}/>}
+      {chosen && mayConfirm && rows !== null && !failed && <BoysToConfirm key={`${chosen}-boys`} invites={answersFor} players={players} school={schoolId} team={chosen} onChanged={() => setNonce((n) => n + 1)}/>}
     </div>
   );
 }

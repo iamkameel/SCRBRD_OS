@@ -27,8 +27,8 @@ const USER = "00000000-0000-4000-8000-0000000001a3";
 const BEARER = `Bearer ${signToken({ userId: USER, deviceId: "test-device", sessionId: "00000000-0000-4000-8000-0000000000ab", epoch: 0 }, SECRET)}`;
 const HIL = "11111111-1111-1111-1111-111111111111";
 
-/** A pool answering db/168's two doors used here; it remembers every statement and parameter. @param {{ remove?: any, on?: boolean, slow?: number }} o */
-function fakePool({ remove = { ok: true, reason: null }, on = true, slow = 0 } = {}) {
+/** A pool answering db/168's two doors used here; it remembers every statement and parameter. @param {{ remove?: any, on?: boolean, slow?: number, says?: Record<string, any[]> }} o */
+function fakePool({ remove = { ok: true, reason: null }, on = true, slow = 0, says = {} } = {}) {
   /** @type {{ sql: string, params: any[] }[]} */
   const asked = [];
   const client = {
@@ -41,16 +41,17 @@ function fakePool({ remove = { ok: true, reason: null }, on = true, slow = 0 } =
       if (sql.includes("pupil_claim_send(") && slow) await new Promise((r) => { setTimeout(r, slow); });
       if (sql.includes("pupil_claim_send(")) return { rows: [{ ok: true, reason: null }] };
       if (sql.includes("pupil_claim_remove_self(")) return { rows: [remove] };
+      for (const [fn, rows] of Object.entries(says)) if (sql.includes(`${fn}(`)) return { rows };
       throw new Error("unexpected statement: " + sql.slice(0, 80));
     },
     release() {},
   };
   return { asked, async connect() { return client; }, async query() { throw new Error("pool.query"); } };
 }
-async function call(/** @type {any} */ handler, /** @type {any} */ body = {}, headers = {}) {
+async function call(/** @type {any} */ handler, /** @type {any} */ body = {}, headers = {}, params = {}) {
   const out = { status: 200, body: /** @type {any} */ (null) };
   const res = { status(/** @type {number} */ s) { out.status = s; return res; }, json(/** @type {any} */ b) { out.body = b; return res; } };
-  await handler({ body, headers, params: {} }, res);
+  await handler({ body, headers, params }, res);
   return out;
 }
 
@@ -101,11 +102,36 @@ group("E. The same answer in the same time, however long the database took");
   ok("...and say the same", quick.said === slow.said, [quick.said, slow.said]);
 }
 
+group("F. The coach's one go, and the family's answer (db/252)");
+{
+  const CLAIM = "00000000-0000-4000-8000-0000000002c1", BOY = "00000000-0000-4000-8000-0000000002b1", auth = { authorization: BEARER };
+  const go = async (/** @type {any} */ row, /** @type {any} */ body = { playerId: BOY }) => {
+    const pool = fakePool({ says: { pupil_claim_coach_confirm: [row] } });
+    return { pool, r: await call(pupilClaimRoutes({ pool: /** @type {any} */ (pool), secret: SECRET, claimMs: 0 }).coach, body, auth, { id: CLAIM }) };
+  };
+  const yes = await go({ ok: true, reason: null }), no = await go({ ok: false, reason: "office_answers" }), side = await go({ ok: false, reason: "not_on_side" });
+  ok("matched: done", yes.r.status === 200 && yes.r.body?.ok === true, yes.r);
+  ok("not matched: one word for every reason, and nothing beside it", no.r.status === 200 && JSON.stringify(no.r.body) === '{"ok":false,"reason":"office_answers"}', no.r);
+  ok("...answered and not thrown, so his one go is kept", no.pool.asked.some((a) => /^COMMIT/i.test(a.sql.trim())) && !no.pool.asked.some((a) => /^ROLLBACK/i.test(a.sql.trim())), no.pool.asked.map((a) => a.sql.slice(0, 30)));
+  ok("a boy of another side is refused by name, and rolled back", side.r.status === 422 && side.r.body?.error === "not_on_side", side.r);
+  const none = await go({ ok: true, reason: null }, {});
+  ok("with no boy chosen nothing is asked", none.r.status === 422 && !none.pool.asked.some((a) => a.sql.includes("coach_confirm(")), none.r);
+  const t0 = performance.now();
+  await call(pupilClaimRoutes({ pool: /** @type {any} */ (fakePool({ says: { pupil_claim_coach_confirm: [{ ok: false, reason: "office_answers" }] } })), secret: SECRET, claimMs: 200 }).coach, { playerId: BOY }, auth, { id: CLAIM });
+  ok("...and no answer comes sooner than another", performance.now() - t0 >= 195);
+
+  const fam = pupilClaimRoutes({ pool: /** @type {any} */ (fakePool({ says: { pupil_signins_mine: [{ claim_id: CLAIM, player_id: BOY, player_name: "Test Pupil", typed_name: "test pupil", typed_year: null, sent_on: "2027-02-04", school_said: false, you_said: true, match_id: BOY, email: "x@example.invalid" }] } })), secret: SECRET, claimMs: 0 });
+  const mine = await call(fam.asked, {}, auth);
+  ok("what she is asked: his name, what was typed, the day, and who has said yes; no address and no match", JSON.stringify(Object.keys(mine.body?.rows?.[0] ?? {}).sort()) === '["id","playerId","playerName","schoolSaid","sentOn","typedName","typedYear","youSaid"]', mine);
+  const not = await call(pupilClaimRoutes({ pool: /** @type {any} */ (fakePool({ says: { pupil_claim_family_not_him: [{ ok: false, reason: "not_permitted" }] } })), secret: SECRET, claimMs: 0 }).familyNotHim, {}, auth, { id: CLAIM });
+  ok("a request that is not hers to answer, or is not there, is one refusal", not.status === 403 && not.body?.error === "not_permitted", not);
+}
+
 group("C. Signed out, nothing is reached");
 {
   const pool = fakePool();
   const routes = pupilClaimRoutes({ pool: /** @type {any} */ (pool), secret: SECRET });
-  for (const [name, h] of /** @type {[string, any][]} */ ([["claim", routes.claim], ["removeSelf", routes.removeSelf], ["state", routes.state]])) {
+  for (const [name, h] of /** @type {[string, any][]} */ ([["claim", routes.claim], ["removeSelf", routes.removeSelf], ["state", routes.state], ["asked", routes.asked]])) {
     const r = await call(h, { schoolId: HIL, name: "Test Pupil" });
     ok(`${name} with no token is 401`, r.status === 401, r);
   }

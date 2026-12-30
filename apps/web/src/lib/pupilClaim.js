@@ -102,6 +102,9 @@ export function dayWords(/** @type {string | null | undefined} */ day) {
   return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}`;
 }
 
+/** The states a later answer can move on: his phone asks again while he is in one (auth/NoSchool.jsx). */
+export const CLAIM_WAITS = Object.freeze(["with_office", "recognised", "school_next", "closed"]);
+
 /**
  * His state in one true sentence, and how a yes comes (§3.3's left column).
  * @param {{ state: string, schoolName?: string } | null} claim
@@ -121,7 +124,7 @@ export function stateWords(claim) {
     case "declined":
       return { title: "The school has answered", line: "Your own page will not open from this claim. If you think that is wrong, ask the school office.", how: null };
     case "open":
-      return { title: "Your own page is open", line: "Sign out, then sign in again, to see it.", how: null };
+      return { title: "Your own page is open", line: "Your school and your parent have both said yes.", how: null };
     // db/169: no yes is in force: one was taken back (a parent's "Stop his own
     // sign-in", her withdrawal, her link ending, the office's record), or none
     // was ever given (enrolled without the form, N8). He is not signed out. No

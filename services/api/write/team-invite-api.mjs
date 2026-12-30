@@ -83,8 +83,18 @@ export const INVITE_REFUSALS = {
 export const JOIN_WORDS = Object.freeze({
   ended:  "This link has ended. Ask your coach for a new one.",
   paused: "This link is paused for now. Ask your coach.",
-  early:  "This code opens on the day on the poster. Scan it again then.",
+  early:  "This poster works on the day printed on it. Scan it again then.",
 });
+
+/**
+ * A poster's code before or after its day (db/252): the day in words, and what to do now. `day` is the database's own
+ * "Thursday 4 February", or null where there is none to say. @param {"early" | "ended" | "paused"} state @param {string | null | undefined} day
+ * @param {boolean} [signedIn]
+ */
+export const joinWords = (state, day, signedIn = false) => (!day || state === "paused" ? JOIN_WORDS[state]
+  : state === "early" ? `This poster works on ${day}. Scan it again on that day.`
+  : `This code was for ${day}. You can still join: ${signedIn ? "" : "sign in and "}choose your school.`);
+const POSTER_DAY = "to_char(team_poster_day($1), 'FMDay FMDD FMMonth') as day";
 
 /** An (ok, reason) row as an answer, or a thrown refusal. @param {any} r @param {Record<string, unknown>} [extra] */
 const answer = (r, extra = {}) => {
@@ -250,15 +260,15 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
       try {
         const { rows: [r] } = TOKEN.test(token)
           // The link's school is known here by its name alone: of two of one name, both must have it on.
-          ? await pool.query(`select o.state, o.school_name, o.team_code,
+          ? await pool.query(`select o.state, o.school_name, o.team_code, ${POSTER_DAY},
                                      exists (select 1 from public_schools() s where s.name = o.school_name and not feature_enabled($2, s.id, null)) as parent_starts
                                 from team_invite_open($1) o`, [token, PUPIL_FILES])
           : { rows: [{ state: "ended" }] };
         if (r?.state === "live") return res.json({ state: "live", schoolName: r.school_name, teamCode: r.team_code, ...starts(r.parent_starts === true) });
         // Before a poster's day: the school and the side, so the office can check it, and nothing to do.
-        if (r?.state === "early") return res.json({ state: "early", schoolName: r.school_name, teamCode: r.team_code, words: JOIN_WORDS.early });
+        if (r?.state === "early") return res.json({ state: "early", schoolName: r.school_name, teamCode: r.team_code, day: r.day ?? null, words: joinWords("early", r.day) });
         const state = r?.state === "paused" ? "paused" : "ended";
-        return res.json({ state, words: JOIN_WORDS[state] });
+        return res.json({ state, ...(r?.day && state === "ended" ? { day: r.day } : {}), words: joinWords(state, r?.day) });
       } catch (/** @type {any} */ e) { return fail(res, e); }
     },
 
@@ -266,10 +276,10 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
     join: handle(async (client, req) => {
       const token = tokenOf(req);
       if (!TOKEN.test(token)) return { state: "ended", words: JOIN_WORDS.ended };
-      const { rows: [r] } = await client.query(`select state, school_id, school_name, team_code from team_invite_join($1)`, [token]);
+      const { rows: [r] } = await client.query(`select state, school_id, school_name, team_code, ${POSTER_DAY} from team_invite_join($1)`, [token]);
       if (r?.state === "live") return { state: "live", schoolId: r.school_id, schoolName: r.school_name, teamCode: r.team_code, ...starts(await parentStarts(client, r.school_id)) };
       const state = r?.state === "paused" || r?.state === "early" ? /** @type {"paused" | "early"} */ (r.state) : "ended";
-      return { state, words: JOIN_WORDS[state] };
+      return { state, words: joinWords(state, r?.day, true) };
     }),
 
     // POST /api/join/:token/follow

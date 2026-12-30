@@ -43,6 +43,14 @@ export function endsLine(d) {
   return `${Number(m[3])} ${months[Number(m[2]) - 1]} ${m[1]}`;
 }
 
+/** "Thursday 4 February": the day on a poster. @param {string | null | undefined} d YYYY-MM-DD */
+export function posterDay(d) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(d ?? ""))
+    ? new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).replace(",", "") : "";
+}
+/** How many boys have asked through a poster: a number, and never who has not. @param {number} n */
+export const askedLine = (n) => (n === 0 ? "No boy has asked yet." : n === 1 ? "1 boy has asked." : `${n} boys have asked.`);
+
 /**
  * The link to show for a side among the list's rows: the live or paused one,
  * else the newest ended one (the list is newest first within a side), else none.
@@ -55,6 +63,20 @@ export function linkFor(rows, team) {
 
 /** The counts line: requests, waiting, claims, follows. Counts only; it names nobody. @param {{requests: number, waiting: number, claims: number, follows: number}} r */
 export const countsLine = (r) => `${r.requests} requests · ${r.waiting} waiting · ${r.claims} pupil claims · ${r.follows} follows`;
+
+/**
+ * What a coach reads after his one go at a boy (db/252). One sentence for everything that did not match: which it was is
+ * never said, and never to be guessed from the words.
+ * @param {string} code
+ */
+export function coachSaid(code) {
+  if (code === "ok") return "Confirmed. His own page opens when his parent says yes too.";
+  if (code === "office_answers") return "SCRBRD can't match this one: the office will answer.";
+  if (code === "already_answered") return "Somebody has answered this one already.";
+  if (code === "not_on_side") return "Choose a boy who is on your side now.";
+  if (code === "not_permitted") return "You can't answer for this one. The office will.";
+  return "That could not be done. Try again.";
+}
 
 /** The words for a refusal: the route's own sentence, else a plain one. @param {any} e */
 export function inviteWords(e) {

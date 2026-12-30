@@ -125,6 +125,14 @@ RETURNS TABLE (id uuid, team_code text, token text, state text, works_on date, r
    ORDER BY i.team_code, i.works_on
 $$;
 
+CREATE OR REPLACE FUNCTION team_poster_day(p_token text)
+RETURNS date LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  -- The day printed on the poster, for whoever holds its code before or after that day. Nothing for a side's own link,
+  -- for a poster taken back, or on its day.
+  SELECT i.works_on FROM team_invite i
+   WHERE i.id = team_invite_by_token(p_token) AND i.purpose = 'poster' AND i.withdrawn_at IS NULL AND i.works_on <> sa_today()
+$$;
+
 -- ── 2 · One slot ───────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION name_as_typed(p_name text)
 RETURNS text LANGUAGE sql IMMUTABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -383,6 +391,12 @@ $b$),
     v_decider := c.known_by;
   ELSIF pupil_claim_office(c.school_id) THEN
     RETURN 'own_child';$b$),
+    ('pupil_signin_consent_set(uuid,boolean)', 'ce1a665335309eb8bd796005854dfadb',
+     $a$    IF v_mine IS NULL THEN
+      INSERT INTO pupil_signin_consent$a$,
+     $b$    -- db/252: a yes of hers from before he asked is not her answer to this request: this one is.
+    IF v_mine IS NULL OR EXISTS (SELECT 1 FROM pupil_signins_asked(v_me) a WHERE a.player_id = p_player AND NOT pupil_claim_her_yes(a.claim_id, v_me)) THEN
+      INSERT INTO pupil_signin_consent$b$),
     ('my_pupil_state()', '2d959dd176152fb275f61eede6ea95a6',
      $a$  SELECT CASE WHEN pupil_account_opened(c.user_id) THEN 'open' $a$,
      $b$  SELECT CASE WHEN pupil_account_opened(c.user_id) THEN 'open' WHEN pupil_claim_school_next(c.id) THEN 'school_next' $b$),
@@ -432,7 +446,7 @@ END $edits$;
 DO $grants$
 DECLARE
   f text; r text; p record;
-  app constant text[] := ARRAY['team_poster_make(uuid,text,date)', 'team_posters(uuid)', 'pupil_signins_mine()', 'pupil_claim_family_not_him(uuid)', 'pupil_claims_for_coach(uuid)', 'pupil_claim_coach_confirm(uuid,uuid)'];
+  app constant text[] := ARRAY['team_poster_make(uuid,text,date)', 'team_posters(uuid)', 'team_poster_day(text)', 'pupil_signins_mine()', 'pupil_claim_family_not_him(uuid)', 'pupil_claims_for_coach(uuid)', 'pupil_claim_coach_confirm(uuid,uuid)'];
   own constant text[] := ARRAY['team_invite_answers(uuid)', 'name_as_typed(text)', 'pupil_claim_one_record(uuid,text,date)', 'pupil_claim_forgets_match()', 'pupil_claim_her_yes(uuid,uuid)', 'pupil_claim_yes_counts(uuid)', 'pupil_claim_school_next(uuid)', 'pupil_claim_open_if_both(uuid)', 'pupil_signins_asked(uuid)', 'ask_signin_him()', 'ask_add_school()'];
 BEGIN
   FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP

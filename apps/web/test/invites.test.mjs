@@ -7,7 +7,7 @@
  *   node apps/web/test/invites.test.mjs
  */
 import { readFileSync } from "node:fs";
-import { TOKEN, countsLine, dropForParent, dropToken, forIn, forParent, keepForParent, mayConfirmAt, endsLine, inviteUrl, inviteWords, keepToken, keptFor, keptToken, linkFor, parentUrl, posterUrl, schoolIn, shareMessage, sinceOf, tokenOf, whatsappUrl } from "../src/lib/invites.js";
+import { TOKEN, askedLine, coachSaid, posterDay, countsLine, dropForParent, dropToken, forIn, forParent, keepForParent, mayConfirmAt, endsLine, inviteUrl, inviteWords, keepToken, keptFor, keptToken, linkFor, parentUrl, posterUrl, schoolIn, shareMessage, sinceOf, tokenOf, whatsappUrl } from "../src/lib/invites.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, why = "") => { if (c) pass++; else { fail++; console.log("  ✗", n, why); } };
@@ -23,7 +23,11 @@ ok("the URL is origin + /j/ + token, nothing of a school or a side", inviteUrl("
 group("the poster's code, and his parent's");
 {
   const S1 = "11111111-1111-1111-1111-111111111111", S2 = "22222222-2222-2222-2222-222222222222";
-  ok("the poster is the side's link, held up for a boy", posterUrl(inviteUrl("https://scrbrd.app", TOK)) === `https://scrbrd.app/j/${TOK}?for=pupil`);
+  ok("the day on it, in words, with no nought before the number", posterDay("2027-02-04") === "Thursday 4 February" && posterDay("2027-01-08") === "Friday 8 January" && posterDay(null) === "" && posterDay("4 Feb") === "");
+  ok("how many have asked, and never who has not", askedLine(0) === "No boy has asked yet." && askedLine(1) === "1 boy has asked." && askedLine(12) === "12 boys have asked.");
+  const said = ["not_matched", "no_date", "has_account"].map(coachSaid);
+  ok("the coach's one answer for whatever does not match, and no reason in it", coachSaid("office_answers") === "SCRBRD can't match this one: the office will answer." && new Set(said).size === 1 && !/birth|date|name|account/i.test(coachSaid("office_answers") + said[0]));
+  ok("the poster is a link of its own, held up for a boy", posterUrl(inviteUrl("https://scrbrd.app", TOK)) === `https://scrbrd.app/j/${TOK}?for=pupil`);
   ok("only two people are named by it", forIn("?for=pupil") === "pupil" && forIn("?for=parent") === "parent" && forIn("?for=staff") === null && forIn("") === null && forIn(undefined) === null);
   ok("his parent's is the same link, held up for her", parentUrl("https://scrbrd.app/", { schoolId: S1, token: TOK, teamCode: "U14A" }) === `https://scrbrd.app/j/${TOK}?for=parent&school=${S1}`);
   ok("...with the school beside it, for when the link has been stopped", forIn(`?for=parent&school=${S1}`) === "parent" && schoolIn(`?for=parent&school=${S1}`) === S1);

@@ -52,7 +52,7 @@ export function ParentCode({ schoolName, to, asks = false, onDone = null }) {
           <QrCode url={parentUrl(window.location.origin, link)} label="Code for your parent's phone" testId="parent-code-qr" size="min(100%, 340px, 52dvh)"/>
         </div>
         <div>
-          <p style={{ margin: 0, fontFamily: FONT.head, fontSize: "20px", lineHeight: 1.25, fontWeight: 800, color: T.content.primary, overflowWrap: "anywhere" }}>{schoolName}</p>
+          {schoolName && <p style={{ margin: 0, fontFamily: FONT.head, fontSize: "20px", lineHeight: 1.25, fontWeight: 800, color: T.content.primary, overflowWrap: "anywhere" }}>{schoolName}</p>}
           {link.teamCode && <p style={{ margin: "2px 0 0", fontFamily: FONT.head, fontSize: "16px", fontWeight: 700, color: T.content.secondary }}>{link.teamCode}</p>}
         </div>
         <p data-testid="parent-code-words" style={words()}>They point their own phone's camera at it, sign in, and type your name and date of birth. The code says nothing about you.</p>

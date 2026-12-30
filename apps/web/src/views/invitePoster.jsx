@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { teamLabel } from "@scrbrd/policy/teams";
 import { D } from "../design/tokens.js";
-import { endsLine, posterUrl } from "../lib/invites.js";
+import { posterDay, posterUrl } from "../lib/invites.js";
 import { Logo } from "../ui/logo.jsx";
 import { QrCode } from "../ui/qrCode.jsx";
 import { Btn } from "../ui/primitives.jsx";
@@ -10,9 +10,9 @@ import { Btn } from "../ui/primitives.jsx";
 // ══════════════════════════════════════════════════════
 //  THE BOYS' POSTER, ONE FOR EACH SIDE
 //
-//  The side's link (db/196) held up for the boys: an A4 page to print, and the
-//  same thing filling a hall's screen. It has the school's name, the side, one
-//  sentence, the code and three steps. No child's name, no list, and nothing
+//  A link of its own, for one day (db/252), held up for the boys: an A4 page to
+//  print, and the same thing filling a hall's screen. It has the school's name, the side, the
+//  day, one sentence, the code and three steps. No child's name, no list, and nothing
 //  that says who has or has not. The code grants nothing: a boy who scans it
 //  says who he is, and the school and his parent decide.
 //
@@ -36,6 +36,7 @@ const CSS = `
 .bp-logo .fb{--fb-w:24cqw!important}
 .bp-school{font:700 4.6cqw/1.15 ${HEAD};margin:3.6cqw 0 0;max-width:80cqw;overflow-wrap:anywhere;text-wrap:balance}
 .bp-side{font:700 4.2cqw/1.2 ${HEAD};color:${LIME};margin:.8cqw 0 0}
+.bp-day{font:700 4.3cqw/1.25 ${BODY};margin:.8cqw 0 0;max-width:58cqw;text-wrap:balance}
 .bp-head{font:800 6.4cqw/1.06 ${HEAD};letter-spacing:-.02em;margin:2.4cqw 0 0;max-width:62cqw}
 .bp-head b{font-weight:800;white-space:nowrap;color:${LIME}}
 .bp-man{position:absolute;right:3cqw;bottom:0;width:29cqw;height:auto}
@@ -50,6 +51,7 @@ const CSS = `
 .bp-hall .bp-logo .fb{--fb-w:clamp(110px,13vw,280px)!important}
 .bp-hall .bp-school{font-size:clamp(18px,2.6vw,56px);margin-top:4vh;max-width:none}
 .bp-hall .bp-side{font-size:clamp(16px,1.9vw,40px);margin-top:.4vh}
+.bp-hall .bp-day{font-size:clamp(16px,1.7vw,36px);margin-top:.6vh;max-width:none}
 .bp-hall .bp-head{font-size:clamp(32px,5vw,104px);margin-top:2vh;max-width:none}
 .bp-hall .bp-steps{max-width:none;margin-top:4vh;gap:1.6vh}
 .bp-hall .bp-steps li{font-size:clamp(16px,1.9vw,40px);gap:1.4vw}
@@ -68,12 +70,12 @@ const Steps = ({ words }) => <ol className="bp-steps">{words.steps.map((s, i) =>
 
 /**
  * The poster's own screen: what it looks like, Print, and Show on a screen.
- * @param {{ schoolName: string, team: string, url: string, endsOn?: string | null, parentStarts?: boolean, onClose: () => void }} p
+ * @param {{ schoolName: string, team: string, url: string, worksOn: string, parentStarts?: boolean, onClose: () => void }} p
  */
-export function InvitePoster({ schoolName, team, url, endsOn = null, parentStarts = false, onClose }) {
+export function InvitePoster({ schoolName, team, url, worksOn, parentStarts = false, onClose }) {
   const [hall, setHall] = useState(false);
   const sheet = useRef(/** @type {HTMLDivElement | null} */ (null)), wall = useRef(/** @type {HTMLDivElement | null} */ (null)), from = useRef(document.activeElement);
-  const words = posterWords(parentStarts), code = posterUrl(url), side = teamLabel(team), ends = endsLine(endsOn);
+  const words = posterWords(parentStarts), code = posterUrl(url), side = teamLabel(team), day = `Works on ${posterDay(worksOn)} only`;
   useEffect(() => { sheet.current?.focus(); const was = from.current; return () => { if (was instanceof HTMLElement && was.isConnected) was.focus(); }; }, []);
   useEffect(() => {
     if (!hall) return undefined;
@@ -92,7 +94,7 @@ export function InvitePoster({ schoolName, team, url, endsOn = null, parentStart
       <div className="os-print-hide" style={{ maxWidth: "560px", margin: "0 auto 14px", display: "grid", gap: "10px" }}>
         <h2 style={{ margin: 0, fontFamily: D.head, fontSize: "20px", color: D.textPrimary }}>Boys' poster, {side}</h2>
         <p data-testid="poster-says" style={{ margin: 0, fontFamily: D.body, fontSize: "14px", lineHeight: 1.5, color: D.textSecondary }}>
-          It works from now{ends ? ` until ${ends}` : ""}, or until you press Withdraw on the side's link. For one day only, withdraw it that evening. It is the same link as the parents' group has, so make a new one for them after.</p>
+          {day}, and it ends by itself that night. The link in the parents' group is another one and isn't touched. To stop this one sooner, close it and tap Withdraw.</p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
           <Btn data-testid="poster-print" onClick={() => window.print()}>Print</Btn>
           <Btn variant="ghost" data-testid="poster-hall" onClick={() => setHall(true)}>Show on a screen</Btn>
@@ -104,6 +106,7 @@ export function InvitePoster({ schoolName, team, url, endsOn = null, parentStart
           <div className="bp-logo"><Logo height={28} alt="SCRBRD"/></div>
           <p className="bp-school">{schoolName}</p>
           <p className="bp-side">{side}</p>
+          <p className="bp-day" data-testid="poster-day">{day}</p>
           <p className="bp-head">{words.head} <b>{words.lime}</b></p>
           <img className="bp-man" src={PLAYER} alt="" width="554" height="444"/>
         </div>
@@ -119,6 +122,7 @@ export function InvitePoster({ schoolName, team, url, endsOn = null, parentStart
             <div className="bp-logo"><Logo height={28} alt="SCRBRD"/></div>
             <p className="bp-school">{schoolName}</p>
             <p className="bp-side">{side}</p>
+            <p className="bp-day">{day}</p>
             <p className="bp-head">{words.head} <b>{words.lime}</b></p>
             <Steps words={words}/>
           </div>

@@ -27,6 +27,7 @@ import { requestFamilyRow } from "../lib/familyNav.js";
 import { roleWords, rowExtras, seesStatusTier, squadBoard } from "../lib/squadAnswers.js";
 import { heldTeams, holdsAsHeld, holdsAtSide, holdsForPlayer, onlyLooksUp } from "../lib/held.js";
 import { roleColor, roleWord } from "../lib/playingRole.js";
+import { mayConfirmAt } from "../lib/invites.js";
 import { pickTeam, teamsOf } from "../lib/teamContext.js";
 import { PlayerAvailability, useUpcoming } from "./availability.jsx";
 import { SidesList } from "./sidesList.jsx";
@@ -143,7 +144,7 @@ function InviteSection({ role, team, players, schoolId }) {
       <h2 id="squad-invite-h" style={{...T.role.title.md,color:T.content.primary,margin:0}}>Invite parents</h2>
       {!open&&(
         <div><button type="button" className="pressBtn os-state" data-testid="squad-invite-open" onClick={()=>setOpen(true)} style={{minHeight:"44px",padding:`0 ${T.space.lg}`,borderRadius:T.radius.pill,cursor:"pointer",
-          border:`1px solid ${T.line.strong}`,background:"transparent",...T.role.control,fontWeight:600,color:T.content.primary}}>{team}'s link and QR</button></div>
+          border:`1px solid ${T.line.strong}`,background:"transparent",...T.role.control,fontWeight:600,color:T.content.primary}}>{mayConfirmAt(profile()?.assignments ?? [], schoolId, team) ? `${team}'s link, poster and boys to confirm` : `${team}'s link and poster`}</button></div>
       )}
       {open&&(
         <Suspense fallback={<p role="status" style={{...T.role.body,color:T.content.secondary}}>Loading…</p>}>
