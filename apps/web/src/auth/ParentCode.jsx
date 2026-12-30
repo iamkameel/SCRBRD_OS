@@ -38,7 +38,7 @@ export function ParentCode({ schoolName, to, asks = false, onDone = null }) {
     return () => { off = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [to.token, to.schoolId]);
-  useEffect(() => { head.current?.focus(); }, []);
+  useEffect(() => { if (onDone) head.current?.focus(); }, []);   // opened over a page; as a page of its own it is read from the top
   const lay = onDone ? { position: /** @type {const} */ ("fixed"), inset: 0, zIndex: 400, overflowY: /** @type {const} */ ("auto") } : { minHeight: "100dvh" };
   return (
     <div data-testid="parent-code" {...(onDone ? { role: "dialog", "aria-modal": true, "aria-labelledby": "parent-code-h" } : {})}

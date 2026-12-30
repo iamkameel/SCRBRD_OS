@@ -99,7 +99,7 @@ export function AcceptSheet({ request, onClose, onAdded, onHere }) {
         )}
         <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", flexWrap: "wrap", marginTop: "14px" }}>
           <FormBtn variant="ghost" onClick={onClose}>Cancel</FormBtn>
-          {here.length === 0 && !whose && <FormBtn onClick={() => send()} disabled={busy} data-testid="accept-send">{busy ? "Adding…" : "Add the school"}</FormBtn>}
+          {here.length === 0 && !whose && <FormBtn variant={phone.open ? "ghost" : "primary"} onClick={() => send()} disabled={busy} data-testid="accept-send">{busy ? "Adding…" : "Add the school"}</FormBtn>}
         </div>
       </div>
     </Modal>

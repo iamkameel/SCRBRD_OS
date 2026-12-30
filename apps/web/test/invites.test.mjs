@@ -85,7 +85,7 @@ const join = readFileSync(new URL("../src/auth/JoinLink.jsx", import.meta.url), 
 ok("the join page draws the school, the side and the sign-in", /join-link-school/.test(join) && /join-link-side/.test(join) && /Sign in with Google/.test(join));
 ok("...and no child, coach, count or crest", !/childName|player|coach|follows|requests|crest|logo/i.test(join.replace(/Ask your coach for a new one/g, "").replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "")));
 const share = readFileSync(new URL("../src/views/inviteLinks.jsx", import.meta.url), "utf8");
-ok("the share screen draws the QR from lib/qr.js, with Copy and WhatsApp", /qrPath\(qrMatrix/.test(share) && /invite-copy/.test(share) && /invite-whatsapp/.test(share));
+ok("the share screen draws the QR from lib/qr.js, with Copy and WhatsApp", /<QrCode url=\{url\}/.test(share) && /qrPath\(qrMatrix/.test(readFileSync(new URL("../src/ui/qrCode.jsx", import.meta.url), "utf8")) && /invite-copy/.test(share) && /invite-whatsapp/.test(share));
 ok("the coach is offered Confirm, never a decline (D5); the bulk decline is the office's", /invite-confirm-/.test(share) && !/invite-request-decline|request-decline/.test(share) && /isOffice && row\.requests/.test(share));
 
 console.log(`\n${pass} passed, ${fail} failed`);

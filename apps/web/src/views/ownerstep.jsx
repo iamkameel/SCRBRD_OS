@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { D, T } from "../design/tokens.js";
 import { ROLES } from "../design/roles.js";
 import { api } from "../lib/api.js";
-import { stepOf, whoIsAsked } from "../lib/secondStep.js";
+import { onStep, stepOf, whoIsAsked } from "../lib/secondStep.js";
 import { addressSet, isOwner, saidOf, step } from "../lib/phoneStep.js";
 import { StepButton, StepSaid, stepField } from "../ui/stepAsk.jsx";
 import { PhoneFirst, PhoneReady, isPhoneFirst, usePhoneFirst } from "./phoneFirst.jsx";
@@ -24,6 +24,8 @@ export function OwnerStep() {
   const [ready, setReady] = useState(false), [mine, setMine] = useState(/** @type {any} */ (null)), [on, setOn] = useState(false);
   const read = useCallback(() => step("key").then((k) => { setMine(k); setOn(stepOf(k) !== null); }, () => {}), []);
   useEffect(() => { let off = false; if (owner) addressSet().then((yes) => { if (!off && yes) { setReady(true); read(); } }); return () => { off = true; }; }, [owner, read]);
+  // Set up and touched somewhere else on this page: his part here says so too.
+  useEffect(() => onStep((n) => { if (n === "passed" && ready) void read(); }), [read, ready]);
   if (!ready || !mine) return null;
   return (
     <section aria-labelledby={id} data-testid="platform-part-second-step" data-on={on}

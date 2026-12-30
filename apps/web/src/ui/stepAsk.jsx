@@ -10,12 +10,12 @@ export const stepField = () => ({
   minHeight: px(T.floor.target), padding: "0 12px", borderRadius: D.md, border: `1px solid ${T.line.strong}`, background: D.surf1, color: D.textPrimary,
   fontFamily: D.mono, fontSize: "16px", letterSpacing: "0.06em", minWidth: 0, width: "100%", maxWidth: "240px", boxSizing: /** @type {const} */ ("border-box") });
 
-/** A button of these screens: 44px tall, and never disabled while it works, so focus stays on it. */
-export function StepButton({ children, onClick, busy = false, first = false, danger = false, testId, type = "button", ...rest }) {
+/** A button of these screens: 44px tall (`lime`: the one thing to do next), and never disabled while it works, so focus stays on it. */
+export function StepButton({ children, onClick, busy = false, first = false, danger = false, lime = false, testId, type = "button", ...rest }) {
   return (
     <button type={/** @type {any} */ (type)} className="pressBtn" data-testid={testId} aria-busy={busy || undefined}
       onClick={(e) => { if (busy) { e.preventDefault(); return; } onClick?.(); }} {...rest}
-      style={{ ...button(first), ...(danger ? { background: D.rose, color: inkOn(D.rose), borderColor: D.rose } : {}) }}>{busy ? "Waiting…" : children}</button>
+      style={{ ...button(first), ...(lime ? { background: T.light.action, color: T.light.actionInk, borderColor: T.light.actionEdge } : {}), ...(danger ? { background: D.rose, color: inkOn(D.rose), borderColor: D.rose } : {}) }}>{busy ? "Waiting…" : children}</button>
   );
 }
 
@@ -52,9 +52,9 @@ export function CodeForm({ onCode, go, danger = false, testId = "step-code" }) {
 /**
  * The ask: touch the phone, or a printed code beside it. `onPassed` runs once
  * the step is passed; a refusal is said here, with focus left on the button.
- * @param {{ onPassed?: () => void, testId?: string, word?: string }} p
+ * @param {{ onPassed?: () => void, testId?: string, word?: string, lime?: boolean }} p
  */
-export function StepAsk({ onPassed, testId = "step", word = "Touch your phone" }) {
+export function StepAsk({ onPassed, testId = "step", word = "Touch your phone", lime = false }) {
   const [busy, setBusy] = useState(false), [said, setSaid] = useState(""), [typing, setTyping] = useState(false);
   const touch = async () => {
     setBusy(true); setSaid("");
@@ -63,7 +63,7 @@ export function StepAsk({ onPassed, testId = "step", word = "Touch your phone" }
   };
   return (
     <span style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center", minWidth: 0 }}>
-      <StepButton onClick={touch} busy={busy} first testId={`${testId}-ask`}>{word}</StepButton>
+      <StepButton onClick={touch} busy={busy} first lime={lime} testId={`${testId}-ask`}>{word}</StepButton>
       <StepButton onClick={() => { setSaid(""); setTyping(!typing); }} testId={`${testId}-use-code`} aria-expanded={typing}>Use a printed code</StepButton>
       <StepSaid testId={`${testId}-said`}>{said}</StepSaid>
       {typing && <CodeForm go="Open" onCode={async (c) => { await passWithCode(c); onPassed?.(); }} testId={`${testId}-code`}/>}

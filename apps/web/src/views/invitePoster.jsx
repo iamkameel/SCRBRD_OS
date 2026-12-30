@@ -25,37 +25,37 @@ const PLAYER = new URL("../assets/pictures/training.webp", import.meta.url).href
 
 /** What it says. @param {boolean} parentStarts  a parent starts it at this school (db/249) */
 export const posterWords = (parentStarts) => (parentStarts
-  ? { head: "Get your own", lime: "sign-in", call: "Scan, then show your parent", steps: ["Point your phone's camera at the code.", "Show your parent the code that opens.", "They say yes, and the school checks it."] }
-  : { head: "Get your own", lime: "sign-in", call: "Scan to get your own sign-in", steps: ["Point your phone's camera at the code.", "Sign in with Google, and say who you are.", "Show your parent the next code. They say yes."] });
+  ? { head: "Scan, then show your", lime: "parent", steps: ["Scan with your camera", "Show the code to a parent", "They do the rest"] }
+  : { head: "Scan to get your own", lime: "sign-in", steps: ["Scan with your camera", "Sign in, say who you are", "Show a parent the next code"] });
 
 // Every size is a share of the page's own width (cqw), so the preview on a phone, the paper and the screen are one drawing.
 const CSS = `
 .bp-page{container-type:inline-size;background:#fff;color:${INK};width:100%;overflow:hidden;display:flex;flex-direction:column;box-sizing:border-box}
 .bp-a4{aspect-ratio:210/297}
-.bp-top{position:relative;background:${NIGHT};background-image:linear-gradient(180deg,#03060d,#0a1a30 60%,#174a2c 60.2%,#0b2f1d);color:#f4f6f3;padding:5.5cqw 6cqw 6.5cqw;border-bottom:1cqw solid ${LIME};-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.bp-school{font:700 4.6cqw/1.15 ${HEAD};margin:5cqw 0 0;max-width:62cqw;overflow-wrap:anywhere;text-wrap:balance}
-.bp-side{font:700 3.4cqw/1.2 ${HEAD};color:${LIME};margin:1cqw 0 0}
-.bp-head{font:800 9.4cqw/1 ${HEAD};letter-spacing:-.02em;margin:3cqw 0 0;max-width:62cqw}
-.bp-head b{font-weight:800;color:${LIME}}
-.bp-man{position:absolute;right:3cqw;bottom:0;width:32cqw;height:auto}
-.bp-mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:2cqw;padding:3cqw 6cqw 4cqw}
-.bp-call{font:800 4.6cqw/1.15 ${HEAD};margin:0;text-align:center}
-.bp-qr{width:50cqw}
-.bp-steps{list-style:none;margin:0;padding:0;display:grid;gap:2cqw;width:100%;max-width:80cqw}
-.bp-steps li{display:flex;align-items:center;gap:3cqw;font:600 3.3cqw/1.3 ${BODY}}
-.bp-steps i{flex:none;width:7cqw;height:7cqw;border-radius:50%;display:grid;place-items:center;font:800 3.6cqw/1 ${HEAD};background:${LIME};color:${INK};-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.bp-foot{font:500 2.3cqw/1.4 ${BODY};margin:0;text-align:center}
-.bp-hall{position:fixed;inset:0;z-index:420;background:${NIGHT};background-image:linear-gradient(180deg,#03060d,#0a1a30 70%,${FIELD} 70.2%,#0b2f1d);color:#f4f6f3;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4vw;align-items:center;padding:5vh 5vw;box-sizing:border-box;overflow:auto;outline:none}
+.bp-top{position:relative;background:${NIGHT};background-image:linear-gradient(180deg,#03060d,#0a1a30 72%,#174a2c 72.2%,#0b2f1d);color:#f4f6f3;padding:4.5cqw 6cqw 4.5cqw;border-bottom:1cqw solid ${LIME};-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bp-school{font:700 4.6cqw/1.15 ${HEAD};margin:3.6cqw 0 0;max-width:80cqw;overflow-wrap:anywhere;text-wrap:balance}
+.bp-side{font:700 4.2cqw/1.2 ${HEAD};color:${LIME};margin:.8cqw 0 0}
+.bp-head{font:800 6.4cqw/1.06 ${HEAD};letter-spacing:-.02em;margin:2.4cqw 0 0;max-width:62cqw}
+.bp-head b{font-weight:800;white-space:nowrap;color:${LIME}}
+.bp-man{position:absolute;right:3cqw;bottom:0;width:29cqw;height:auto}
+.bp-mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:2cqw;padding:2.5cqw 6cqw 4cqw;min-height:0}
+.bp-qr{flex:1 1 0;min-height:0;width:100%;display:grid;place-items:center}
+.bp-qr svg{width:100%!important;height:100%!important;max-height:64cqw}
+.bp-steps{list-style:none;margin:0;padding:0;display:grid;gap:1.8cqw;max-width:88cqw}
+.bp-steps li{display:flex;align-items:center;gap:3cqw;font:600 4.2cqw/1.25 ${BODY}}
+.bp-steps i{flex:none;width:7cqw;height:7cqw;border-radius:50%;display:grid;place-items:center;font:700 4.2cqw/1 ${BODY};background:${LIME};color:${INK};-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bp-foot{font:500 4.2cqw/1.3 ${BODY};margin:0;text-align:center}
+.bp-hall{position:fixed;inset:0;z-index:420;background:${NIGHT};background-image:linear-gradient(180deg,#03060d,#0a1a30 89%,${FIELD} 89.2%,#0b2f1d);color:#f4f6f3;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4vw;align-items:center;padding:5vh 5vw;box-sizing:border-box;overflow:auto;outline:none}
 .bp-hall .bp-school{font-size:clamp(18px,2.6vw,56px);margin-top:4vh;max-width:none}
 .bp-hall .bp-side{font-size:clamp(16px,1.9vw,40px);margin-top:.4vh}
-.bp-hall .bp-head{font-size:clamp(34px,6vw,120px);margin-top:2vh;max-width:none}
+.bp-hall .bp-head{font-size:clamp(32px,5vw,104px);margin-top:2vh;max-width:none}
 .bp-hall .bp-steps{max-width:none;margin-top:4vh;gap:1.6vh}
 .bp-hall .bp-steps li{font-size:clamp(16px,1.9vw,40px);gap:1.4vw}
 .bp-hall .bp-steps i{width:2.2em;height:2.2em;font-size:clamp(14px,1.5vw,32px)}
 .bp-card{background:#fff;border-radius:2vmin;padding:1.4vmin;width:min(42vw,74vh)}
-.bp-card p{font:800 clamp(15px,1.6vw,34px)/1.2 ${HEAD};color:${INK};text-align:center;margin:0 0 1.2vh}
 @media (orientation:portrait){.bp-hall{grid-template-columns:minmax(0,1fr);align-content:center;gap:3vh}.bp-card{width:min(100%,52vh);justify-self:center;box-sizing:border-box}}
 @media print{@page{size:A4 portrait;margin:0}
+ html,body{background:#fff!important}
  body:has(.bp-sheet)>*:not(.bp-sheet){display:none!important}
  .bp-sheet{position:static!important;overflow:visible!important;padding:0!important;background:#fff!important;display:block!important}
  .bp-sheet .bp-page{width:210mm!important;height:296mm!important;aspect-ratio:auto;box-shadow:none!important;border-radius:0!important;max-width:none!important;margin:0!important}}
@@ -106,10 +106,9 @@ export function InvitePoster({ schoolName, team, url, endsOn = null, parentStart
           <img className="bp-man" src={PLAYER} alt="" width="554" height="444"/>
         </div>
         <div className="bp-mid">
-          <p className="bp-call">{words.call}</p>
           <div className="bp-qr"><QrCode url={code} label="Code to scan" testId="poster-qr" size="100%" radius="0"/></div>
           <Steps words={words}/>
-          <p className="bp-foot">Nothing opens until your school and your parent say yes.</p>
+          <p className="bp-foot">Your school and your parent say yes first.</p>
         </div>
       </div>
       {hall && (
@@ -121,7 +120,7 @@ export function InvitePoster({ schoolName, team, url, endsOn = null, parentStart
             <p className="bp-head">{words.head} <b>{words.lime}</b></p>
             <Steps words={words}/>
           </div>
-          <div className="bp-card"><p>{words.call}</p><QrCode url={code} label="Code to scan" testId="poster-wall-qr" size="100%" radius="0"/></div>
+          <div className="bp-card"><QrCode url={code} label="Code to scan" testId="poster-wall-qr" size="100%" radius="0"/></div>
           <button type="button" className="pressBtn" data-testid="poster-wall-close" onClick={() => setHall(false)}
             style={{ position: "fixed", right: "12px", top: "12px", minHeight: "44px", padding: "0 16px", borderRadius: "999px", border: "1px solid rgba(255,255,255,.35)", background: "rgba(3,6,13,.6)", color: "#f4f6f3", fontFamily: HEAD, fontSize: "13px", fontWeight: 700, cursor: "pointer" }}>Close</button>
         </div>

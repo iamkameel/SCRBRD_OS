@@ -64,16 +64,16 @@ try {
     await shows("what he needs beside him is said before he starts, and that it is one sitting", /Have the paper with your phone's secret beside you before you start.*Do it in one sitting.*You come back to Add the school, and what you typed stays/);
     ok("owner: 12px, plain words, no sideways scroll", !(await floors(page, "accept-first")).length, (await floors(page, "accept-first")).join("; "));
     await shot(page, "1-set-up");
-    await tap("#phone-first-set-up");
+    await tap("#accept-first-set-up");
     ok("owner: set up, and the next step is to confirm it", await at(page, "accept-first", 1) && (await keys())[0]?.waiting === true, await text(page));
     await shot(page, "2-confirm");
     await type("owner-secret-box", "walk-wrong"); await tap("#owner-secret-go"); await shows("a wrong secret, in words", /That is not the secret/);
     // As if he had set it up, and signed in again since: the server refuses the secret for it, and it is said why.
     await q(`update second_step_key set made_session = null where person_id = $1`, [own.id]);
     await type("owner-secret-box", PAPER); await tap("#owner-secret-go");
-    ok("owner: a phone set up in an earlier sign-in is set up again here, and he is told why", await at(page, "accept-first", 0) && /same sign-in.*The secret was not used/s.test(await tid(page, "phone-first-again").innerText()), await text(page));
+    ok("owner: a phone set up in an earlier sign-in is set up again here, and he is told why", await at(page, "accept-first", 0) && /same sign-in.*The secret was not used/s.test(await tid(page, "accept-first-again").innerText()), await text(page));
     await shot(page, "3-set-up-again");
-    await tap("#phone-first-set-up"); await at(page, "accept-first", 1);
+    await tap("#accept-first-set-up"); await at(page, "accept-first", 1);
     await type("owner-secret-box", PAPER); await tap("#owner-secret-go");
     ok("owner: confirmed, and the last step is to touch it", await at(page, "accept-first", 2) && (await keys()).some((k) => !k.waiting), await text(page));
     await shot(page, "4-touch");

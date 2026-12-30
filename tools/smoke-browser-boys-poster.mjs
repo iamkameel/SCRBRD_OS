@@ -196,7 +196,9 @@ try {
     ok("it makes the side's link", await wait(o.page, "invite-make") && await click(o.page, "invite-make") && await wait(o.page, "invite-qr"), await text(o.page));
     ok("it opens the poster", await click(o.page, "invite-poster") && await wait(o.page, "poster-page"));
     const t = await tid(o.page, "poster-page").innerText();
-    ok("the school, the side, one sentence and three steps", /Hilton College/.test(t) && /U14D|Under 14D/.test(t) && /Scan to get your own sign-in/.test(t) && (await tid(o.page, "poster-page").locator("li").count()) === 3, t);
+    ok("the school, the side, one sentence and three steps", /Hilton College/.test(t) && /U14D|Under 14D/.test(t) && /Scan to get your own\s+sign-in/.test(t) && (await tid(o.page, "poster-page").locator("li").count()) === 3, t);
+    const over = await tid(o.page, "poster-page").evaluate((el) => [el, ...el.children].map((x) => x.scrollHeight - x.clientHeight));
+    ok("all of it is on the page: nothing runs off the foot", over.every((x) => x <= 1), over.join());
     ok("no name, no list, no count", !/Posterboy|requests|waiting|\d+ (boys|of)/i.test(t), t);
     ok("it says how long it works, and how to end it that evening", /until \d+ \w{3} \d{4}.*Withdraw.*that evening/s.test(await tid(o.page, "poster-says").innerText()), await tid(o.page, "poster-says").innerText());
     POSTER = await scan(o.page, "poster-qr");
@@ -311,7 +313,7 @@ try {
     await o.page.reload(); await devSignIn(o, OFFICE); await go(o.page, "management"); await click(o.page, "mgmt-tab-invites"); await afterReads(o.page, 1500);
     await o.page.selectOption('[data-testid="invite-side"]', SIDE);
     await wait(o.page, "invite-make"); await click(o.page, "invite-make"); await wait(o.page, "invite-qr"); await click(o.page, "invite-poster"); await wait(o.page, "poster-page");
-    ok("a poster made now sends him to his parent", /Scan, then show your parent/.test(await tid(o.page, "poster-page").innerText()) && !/Google/.test(await tid(o.page, "poster-page").innerText()), await tid(o.page, "poster-page").innerText());
+    ok("a poster made now sends him to his parent", /Scan, then show your\s+parent/.test(await tid(o.page, "poster-page").innerText()) && !/Sign in|sign-in/.test(await tid(o.page, "poster-page").innerText()), await tid(o.page, "poster-page").innerText());
     if (SHOTS) await tid(o.page, "poster-page").screenshot({ path: join(SHOTS, "5-poster-page-off.png") });
     const url = await tid(o.page, "poster-qr").getAttribute("data-url");
     const b = await open(pathOf(url), phone);
