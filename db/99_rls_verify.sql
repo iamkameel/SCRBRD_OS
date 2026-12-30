@@ -77515,7 +77515,7 @@ $m130$;
     PERFORM _v238_sweep(3, '06:00'); PERFORM _assert(_v238_times('jnhead', 'join_decide') = 2, '§223 (hours): not asked at six');
     PERFORM _v238_sweep(6, '21:00'), _v238_sweep(6, '23:30'); PERFORM _assert(_v238_times('jnhead', 'join_decide') = 2, '§223 (hours): asked at nine at night');
     PERFORM _v238_sweep(6, '20:59'); PERFORM _assert(_v238_times('jnhead', 'join_decide') = 3, '§223 (hours): not asked at a minute to nine');
-    PERFORM _assert((SELECT strpos(regexp_replace(p.prosrc, '\s+', ' ', 'g'), '((v_hour >= 6 AND v_hour < 21) OR o.kind = ''lift'' OR (o.kind = ''hurt'' AND bool_or(sa_date(o.armed) = sa_date(p_at))))') > 0 FROM pg_proc p WHERE p.oid = 'asks_told_at(timestamptz,boolean)'::regprocedure), '§223 (hours): another exception, or one gone');
+    PERFORM _assert((SELECT strpos(regexp_replace(p.prosrc, '\s+', ' ', 'g'), '(($3 >= 6 AND $3 < 21) OR o.kind = ''lift'' OR (o.kind = ''hurt'' AND bool_or(sa_date(o.armed) = sa_date($2))))') > 0 AND strpos(p.prosrc, '$q$ USING v_open, p_at, v_hour') > 0 FROM pg_proc p WHERE p.oid = 'asks_told_at(timestamptz,boolean)'::regprocedure), '§223 (hours): another exception, or one gone');
 
     -- (reads) while it waits: the request, and six digits
     PERFORM _assert(_v243_joins('jnhead') = 'asked V236 Vusi Kept principal may', format('§223 (reads): %s', _v243_joins('jnhead')));
@@ -78579,7 +78579,7 @@ $m130$;
     DROP TABLE _v251_list;
     -- The hourly asking looks once for each boy and once for each thing open: either body written the old way makes a big school's hour minutes long.
     PERFORM _assert((SELECT p.prosrc ~ 'his AS MATERIALIZED' AND p.prosrc !~ 'pupil_signin_open\(u\.id\)' FROM pg_proc p WHERE p.oid = 'ask_identity(uuid)'::regprocedure)
-      AND (SELECT p.prosrc ~ 'v_standing := ARRAY' AND p.prosrc !~ 'JOIN unnest\(v_open\) o ON' FROM pg_proc p WHERE p.oid = 'asks_told_at(timestamptz,boolean)'::regprocedure), '§230 (once): the asking tries every account, or everything open, again for each');
+      AND (SELECT p.prosrc ~ 'INTO v_standing USING v_open;' AND p.prosrc ~ 'FOR r IN EXECUTE \$q\$' AND p.prosrc !~ 'unnest\(v_open\)' AND to_regclass('app_user_player') IS NOT NULL FROM pg_proc p WHERE p.oid = 'asks_told_at(timestamptz,boolean)'::regprocedure), '§230 (once): the asking tries every account, or everything open, again for each');
     -- What the generator writes (decisionsNow()) is what runs: rls.test.mjs holds it to the same three. Change both or neither.
     SELECT string_agg(p.proname || '=' || md5(replace(p.prosrc, E'\r', '')), ' ' ORDER BY p.proname) INTO t FROM pg_proc p WHERE p.oid IN ('app_can(text,uuid,text,uuid,uuid)'::regprocedure, 'app_holds(text)'::regprocedure, 'app_may_grant(text)'::regprocedure);
     PERFORM _assert(t = 'app_can=2839312614a95ba5b10cbb04bceff74f app_holds=d6094d1fc7ec7271124440f4566f6da2 app_may_grant=9f3a4e517c576671da5c7a748cd5c7e3', '§230 (whole): services/api/rls writes another body than the one that runs: ' || t);
