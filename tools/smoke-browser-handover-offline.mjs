@@ -169,7 +169,8 @@ const openMichaelhouse = async (page) => page.evaluate(() => {
 async function openPad(who) {
   await who.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 });
   await afterReads(who.page, 1200);
-  const opened = await openMichaelhouse(who.page);
+  // Asked again until the list has drawn: on a busy machine it comes after the reads settle.
+  const opened = await until(who.page, () => openMichaelhouse(who.page), 12000);
   await afterReads(who.page, 2000);
   return opened;
 }
