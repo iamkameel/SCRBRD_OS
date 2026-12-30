@@ -50,6 +50,7 @@ import pg from "pg";
 import { retireMatches } from "./retire-match.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { sqlAgo } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(4381);
 const API_PORT = port(8931);
@@ -514,7 +515,8 @@ try {
     const today = [];
     for (const [name, mins] of [["Homes Walk First XI", 30], ["Homes Walk Second XI", 60], ["Homes Walk Third XI", 90], ["Homes Walk Fourth XI", 120]]) {
       const [m] = await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
-        values ($1, '1XI', $2, now() + make_interval(mins => $3::int), 'cricket', 'T20', 20, 'scheduled') returning id`, [HIL, name, mins]);
+        values ($1, '1XI', $2, least(now() + make_interval(mins => $3::int), (sa_today() + time '23:54' + make_interval(mins => $3::int / 30)) at time zone 'Africa/Johannesburg'),
+                'cricket', 'T20', 20, 'scheduled') returning id`, [HIL, name, mins]);
       today.push(m.id); made.matches.push(m.id);
     }
     const s = await open(390);
@@ -657,7 +659,7 @@ try {
     for (const [name, setup] of [["nothing", null], ["later", async () => { const [m] = await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
         values ($1, '1XI', 'Slice 15 Later XI', now() + least(interval '40 minutes', (((date_trunc('day', now() at time zone 'Africa/Johannesburg') + interval '1 day') at time zone 'Africa/Johannesburg') - now()) / 2), 'cricket', 'T20', 20, 'scheduled') returning id`, [HIL]); made.matches.push(m.id); }],
         ["live", async () => { const [m] = await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
-        values ($1, '1XI', 'Slice 15 Live XI', now() - interval '20 minutes', 'cricket', 'T20', 20, 'live') returning id`, [HIL]); made.matches.push(m.id); }]]) {
+        values ($1, '1XI', 'Slice 15 Live XI', ${sqlAgo("20 minutes")}, 'cricket', 'T20', 20, 'live') returning id`, [HIL]); made.matches.push(m.id); }]]) {
       if (setup) await setup();
       for (const width of [390, 1366]) for (const scheme of /** @type {const} */ (["light", "dark"])) {
         const s = await visit(width, scheme, name === "nothing", name === "later");

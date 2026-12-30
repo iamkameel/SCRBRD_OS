@@ -75,7 +75,7 @@ import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
-import { deriveMatch, deriveInnings, deriveCommentary, runsOffBat, ball, batters, bowler, inningsStart, revision, sealInnings, placementFromTap,
+import { deriveMatch, deriveInnings, deriveCommentary, runsOffBat, ball, batters, bowler, inningsStart, revision, sealInnings, placementFromTap, playStopped, inningsEnd,
   scenarioOf, voidEvent, boundaryHit, batHandOf, BALL_TYPE } from "@scrbrd/scoring";
 import { buildMatchCentreFixture, buildLongFixture, writeEvents, HIL, WES } from "./fixture-matchcentre.mjs";
 import { correctionsOf, withCorrectionLines } from "../apps/web/src/lib/corrections.js";
@@ -90,6 +90,7 @@ import { refusedChecks, rowLinks, sheetChecks } from "./walk-passport.mjs";
 import { destLocator } from "./walk-nav.mjs";
 import { inspectorWalk } from "./walk-matches-inspector.mjs";
 import { scorerDeskWalk } from "./walk-scorer-desk.mjs";
+import { sqlAgo } from "./walk-fixture.mjs";
 
 const WEB_PORT = port(5361);
 const API_PORT = port(8961);
@@ -272,7 +273,7 @@ try {
   // what this is — a revised innings — and nothing it is not.
   const revId = (await q(
     `insert into match (school_id, team_code, opponent, ground_id, starts_at, sport, format, overs, status)
-     values ($1, '1XI', 'Rain Test Opponent', $2, now() - interval '40 minutes', 'cricket', 'T20', 20, 'live') returning id`,
+     values ($1, '1XI', 'Rain Test Opponent', $2, ${sqlAgo("40 minutes")}, 'cricket', 'T20', 20, 'live') returning id`,
     // No ground: the T10 built below is live on the Oval now, and db/133
     // refuses two fixtures on one ground at once. The banner is about the log.
     [HIL, null]))[0].id;
@@ -312,7 +313,38 @@ try {
   ok(`the scenario panel projects to the cut: "At their rate so far (${revCrr} an over): ${revRate} off 14 overs (revised from 20)"`,
      revOwn === `At their rate so far (${revCrr} an over): ${revRate} off 14 overs (revised from 20)`, revOwn);
   ok("no console errors (revision)", revS.errors.length === 0, revS.errors.join(" | "));
+  ok("a revision is not a stop: no rain drawing", await tid(revS.page, "mc-rain-art").count() === 0);
   await revS.ctx.close();
+
+  // The rain drawing: only where the scorer's own stop says rain, beside the words, under the score.
+  /** @param {any[]} events */
+  const more = async (events) => { const at = revLog.length; const added = events.map((e) => addRev(e)); await writeEvents(q, revId, added, at); };
+  /** @param {string} name @param {string} words */
+  const rainShows = async (name, words) => {
+    for (const [width, scheme] of /** @type {const} */ ([[390, "dark"], [320, "light"]])) {
+      const s = await open({ viewport: { width, height: 844 }, scheme });
+      await signIn(s.page, /sarah@example\.invalid|Director/);
+      await openMatch(s.page, revId);
+      await tid(s.page, "mc-rain-art").waitFor({ timeout: 8000 }).catch(() => {});
+      const said = (await tid(s.page, "mc-revision").innerText().catch(() => "")).replace(/\n/g, " | ");
+      const at = await s.page.evaluate(() => {
+        const art = /** @type {HTMLImageElement | null} */ (document.querySelector('[data-testid="mc-rain-art"]'));
+        const score = document.querySelector('[data-testid="mc-title"]')?.parentElement;
+        return art && score ? { alt: art.getAttribute("alt"), loaded: art.complete && art.naturalWidth > 0, width: Math.round(art.getBoundingClientRect().width),
+          under: art.getBoundingClientRect().top >= score.getBoundingClientRect().bottom, sideways: document.documentElement.scrollWidth > innerWidth } : null;
+      });
+      ok(`${name}, at ${width}: the drawing beside "${words}", decorative, small, under the score`,
+         said.includes(words) && !!at && at.alt === "" && at.loaded && at.width <= 96 && at.under && !at.sideways, `${said} ${JSON.stringify(at)}`);
+      if (process.env.RAIN_SHOTS) await s.page.screenshot({ path: `${process.env.RAIN_SHOTS}/rain-${name.split(" ")[0]}-${width}-${scheme}.png` });
+      await s.ctx.close();
+    }
+  };
+  await more([playStopped({ reason: "rain" })]);
+  await rainShows("stopped for rain", "Rain stopped play");
+  const down = deriveMatch(revLog).innings[0];
+  await more([inningsEnd({ reason: "abandoned", confirmed: { runs: down.runs, wickets: down.wickets, balls: down.balls } })]);
+  await q(`update match set status = 'complete' where id = $1`, [revId]);
+  await rainShows("ended by rain", "Rain ended the match.");
   // Done with it: taken out of "live" so the later "nothing live" screenshot
   // still shows the true empty state rather than this one fixture.
   await q(`update match set status = 'complete' where id = $1`, [revId]);
@@ -324,7 +356,7 @@ try {
     const LONG = "Hoërskool_Waterkloof_Pretoria_Oos_Onder14B_Ontwikkelingspan";
     const scId = (await q(
       `insert into match (school_id, team_code, opponent, ground_id, starts_at, sport, format, overs, status)
-       values ($1, '1XI', $3, $2, now() - interval '30 minutes', 'cricket', 'T20', 20, 'live') returning id`, [HIL, null, LONG]))[0].id;
+       values ($1, '1XI', $3, $2, ${sqlAgo("30 minutes")}, 'cricket', 'T20', 20, 'live') returning id`, [HIL, null, LONG]))[0].id;
     await q(`insert into match_toss (match_id, school_id, won_by, decision) values ($1, $2, 'away', 'bat')`, [scId, HIL]);
     /** @type {any[]} */
     const scLog = [];
@@ -1186,7 +1218,7 @@ try {
     const [wb1, wb2, wb3] = ["B Mkhabela", "C Botha", "F Singh"];
     const catchId = (await q(
       `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
-       values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', now() - interval '30 minutes', 'cricket', 'T20', 20, 'live') returning id`,
+       values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', ${sqlAgo("30 minutes")}, 'cricket', 'T20', 20, 'live') returning id`,
       [HIL, WES]))[0].id;
     let cn = 0;
     const atC = (/** @type {any} */ ev) => ({ ...ev, innings: 0, id: `mc-catch-${++cn}`, clientTs: Date.parse("2026-11-12T10:00:00Z") + cn * 20000 });
@@ -2046,7 +2078,7 @@ try {
     // A fixture the away side's coach can read (db/97): Hilton's 1XI at home to Westville's, live, nothing bowled yet.
     const [{ id: awayFx }] = await q(
       `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, ground_id, starts_at, sport, format, overs, status)
-       values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', null, now() - interval '5 minutes', 'cricket', 'T10', 10, 'live') returning id`,
+       values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', null, ${sqlAgo("5 minutes")}, 'cricket', 'T10', 10, 'live') returning id`,
       [HIL, (await q(`select away_school_id from match where id = $1`, [fx.live]))[0].away_school_id]);
     const wes = await sees("coach.wes@example.invalid", awayFx);
     ok("Westville's 1XI coach reads the fixture his side is the away side of, and is not offered it: scoring is the home side's log",
@@ -2229,7 +2261,7 @@ try {
     {
       const ebId = (await q(
         `insert into match (school_id, team_code, opponent, ground_id, starts_at, sport, format, overs, status)
-         values ($1, '1XI', 'Boundary Test Opponent', $2, now() - interval '20 minutes', 'cricket', 'T20', 20, 'live') returning id`, [HIL, null]))[0].id;
+         values ($1, '1XI', 'Boundary Test Opponent', $2, ${sqlAgo("20 minutes")}, 'cricket', 'T20', 20, 'live') returning id`, [HIL, null]))[0].id;
       await q(`insert into match_toss (match_id, school_id, won_by, decision) values ($1, $2, 'home', 'bat')`, [ebId, HIL]);
       let en = 0;
       const atE = (ev) => ({ ...ev, innings: 0, id: `mc-eb-${++en}`, clientTs: Date.parse("2026-11-12T09:00:00Z") + en * 20000 });

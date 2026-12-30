@@ -45,7 +45,7 @@ import { saClock, saDate } from "../lib/saTime.js";
 import { Badge, Btn, Card, EmptyState } from "../ui/primitives.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
-import { returnOpen } from "../lib/transportBook.js";
+import { returnOpen, stillToLeave } from "../lib/transportBook.js";
 import { WhoIsOnTheBus } from "./onthebus.jsx";
 import { ReturnTime } from "./tripreturn.jsx";
 import { GroundskeeperDayView } from "./grounds/keeperday.jsx";   // the ground staff's, slice 0 of docs/design/GROUND_STAFF.md
@@ -80,7 +80,7 @@ function TripCard({ trip, fixture, role, onMarked }) {
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "10px", marginBottom: "10px" }}>
         <div>
           <div style={{ fontFamily: D.mono, fontSize: "22px", fontWeight: 700, color: D.textPrimary }}>{hm(trip.departAt)}</div>
-          <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>Departure</div>
+          <div style={{ fontFamily: D.body, fontSize: "12px", color: D.textMuted }}>{dayOf(trip.departAt) < dateStr(today) ? `Departure, ${humanDay(trip.departAt)}` : "Departure"}</div>
         </div>
         <Badge color={stateColor}>{stateLabel}</Badge>
       </div>
@@ -148,8 +148,8 @@ function DriverDayView({ role }) {
   const todayStr = dateStr(today);
   // Called off since he was named: said, so a trip he knew of doesn't just go. Its match isn't his to read now.
   const off = his.filter((t) => t.state === "cancelled" && dayOf(t.departAt) >= todayStr);
-  // Today's, and one still out from the day before: its return time is his to put right.
-  const todays = mine.filter((t) => dayOf(t.departAt) === todayStr || (dayOf(t.departAt) < todayStr && returnOpen(t, Date.now())))
+  // Today's, and yesterday's while it may still be out: left (its return time is his to put right) or not yet said to have.
+  const todays = mine.filter((t) => dayOf(t.departAt) === todayStr || (dayOf(t.departAt) < todayStr && (returnOpen(t, Date.now()) || stillToLeave(t, Date.now()))))
     .sort((a, b) => (a.departAt < b.departAt ? -1 : 1));
   const upcoming = mine.filter((t) => dayOf(t.departAt) > todayStr)
     .sort((a, b) => (a.departAt < b.departAt ? -1 : 1)).slice(0, 5);

@@ -166,12 +166,21 @@ group("The School and Platform homes keep each part's gate (or the home's, never
 
 group("The set-up list (§2.7): each line opens its fix, and goes when it is true");
 {
-  const office = ["dashboard", "matches", "squad", "staff", "management", "record", "readiness"];
+  const office = ["dashboard", "matches", "squad", "staff", "management", "record", "readiness", "fields"];
   const all = () => true;
-  const base = { reach: office, mayDo: all, matches: { answered: true, count: 0 }, players: [], parentsWaiting: 0, claimsWaiting: 0, account: "me", schools: ["A"], known: new Set() };
+  const base = { reach: office, mayDo: all, matches: { answered: true, count: 0 }, players: [], parentsWaiting: 0, claimsWaiting: 0, grounds: [], assignments: [], today: "2027-01-05", account: "me", schools: ["A"], known: new Set() };
   const keys = (o) => (setupLines({ ...base, ...o }) ?? []).map((l) => l.key);
-  ok("a new school: staff, pupils, teams, the first fixture, and what is public, in §2.7's order", eq(keys({}), ["staff", "pupils", "teams", "fixture", "public"]), keys({}));
-  ok("...a parent waiting adds her line before what is public", eq(keys({ parentsWaiting: 1 }), ["staff", "pupils", "teams", "fixture", "parents", "public"]));
+  ok("a new school: the safeguarding officer, staff, pupils, teams, a ground, the first fixture, and what is public, in a first evening's order", eq(keys({}), ["dso", "staff", "pupils", "teams", "ground", "fixture", "public"]), keys({}));
+  ok("...a parent waiting adds her line after the teams", eq(keys({ parentsWaiting: 1 }), ["dso", "staff", "pupils", "teams", "parents", "ground", "fixture", "public"]));
+  const officer = (more) => ({ role: "dso", school: "A", active: true, suspended: false, validUntil: null, ...more });
+  ok("a safeguarding officer appointed at the school: that line goes", !keys({ assignments: [officer()] }).includes("dso"));
+  ok("...not for another school's, another role, or one ended, suspended or run out", [officer({ school: "B" }), officer({ role: "coach" }), officer({ active: false }), officer({ suspended: true }), officer({ validUntil: "2027-01-04" })]
+     .every((a) => keys({ assignments: [a] }).includes("dso")));
+  ok("a ground at the school: that line goes, and another school's ground does not count", !keys({ grounds: [{ school: "A" }] }).includes("ground") && keys({ grounds: [{ school: "B" }] }).includes("ground"));
+  ok("at two schools, each line stays until both have one", keys({ schools: ["A", "B"], grounds: [{ school: "A" }], assignments: [officer()] }).filter((k) => k === "dso" || k === "ground").length === 2);
+  ok("a read that has not answered draws no line, rather than 'missing'", !keys({ grounds: null }).includes("ground") && !keys({ assignments: null }).includes("dso"));
+  ok("...and each line needs what it takes: the ground facility.manage and the Fields page, the officer user.role.assign",
+     !keys({ mayDo: (c) => c !== "facility.manage" }).includes("ground") && !keys({ reach: office.filter((p) => p !== "fields") }).includes("ground") && !keys({ mayDo: (c) => c !== "user.role.assign" }).includes("dso"));
   ok("...'A parent is waiting', and two are '2 parents are waiting'", setupLines({ ...base, parentsWaiting: 1 }).find((l) => l.key === "parents").fact === "A parent is waiting"
      && setupLines({ ...base, parentsWaiting: 2 }).find((l) => l.key === "parents").fact === "2 parents are waiting");
   ok("a Google sign-in claim is not counted as a parent (the read does not say whose account it is)", !keys({ claimsWaiting: 3 }).includes("parents"));
@@ -194,7 +203,9 @@ group("The set-up list (§2.7): each line opens its fix, and goes when it is tru
      !keys({ mayDo: (c) => c !== "player.profile.manage" }).includes("pupils") && !keys({ mayDo: (c) => c !== "user.role.assign" }).includes("staff")
      && !keys({ mayDo: (c) => c !== "broadcast.publish" }).includes("public"));
   const lines = setupLines(base);
-  ok("every line has the office as owner and one door to a screen in reach", lines.every((l) => l.owner === "The office" && office.includes(l.door.page)));
+  ok("every line says whose it is (the office, the safeguarding officer the principal's) and has one door to a screen in reach", lines.every((l) => l.owner === (l.key === "dso" ? "The principal" : "The office") && office.includes(l.door.page)));
+  ok("...the ground line opens the form, the officer's lands on People",
+     lines.find((l) => l.key === "ground").door.click === true && lines.find((l) => l.key === "ground").door.then === '[data-testid="add-ground-name"]' && lines.find((l) => l.key === "dso").door.fix === '[data-testid="people-search"]');
   ok("...the staff line lands on the register, the pupils line on Import, the public line on Record",
      lines.find((l) => l.key === "staff").door.fix === '[data-testid="register-panel"]' && lines.find((l) => l.key === "pupils").door.fix === '[data-testid="import-panel"]'
      && lines.find((l) => l.key === "public").door.page === "record");

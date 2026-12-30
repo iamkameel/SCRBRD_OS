@@ -31,6 +31,7 @@
 import pg from "pg";
 import { ownerUrl, appUrl } from "./db-url.mjs";
 import { nameFor } from "../services/api/public/redact.mjs";
+import { sqlAgo } from "./walk-fixture.mjs";
 
 let pass = 0, fail = 0;
 const ok = (/** @type {string} */ n, /** @type {unknown} */ c, d = "") => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${String(d).slice(0, 400)}` : ""); } };
@@ -90,7 +91,7 @@ const yes = (/** @type {any} */ b, /** @type {string} */ link) =>
 /** A fixture of the U16B at home, published, its first innings_start carrying `squad`. */
 async function fixture(/** @type {string} */ status, /** @type {string[]} */ squad) {
   const [m] = await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
-                       values ($1, 'U16B', 'Smoke Surfaces XI', now() - interval '1 hour', 'cricket', 'T20', 20, $2) returning id`, [HIL, status]);
+                       values ($1, 'U16B', 'Smoke Surfaces XI', ${sqlAgo("1 hour")}, 'cricket', 'T20', 20, $2) returning id`, [HIL, status]);
   await q(`insert into fixture_publication (match_id, side, school_id, team_code, published, set_by) values ($1, 'home', $2, 'U16B', true, $3)`,
     [m.id, HIL, OFFICE]);
   await q(`insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key, client_seq,

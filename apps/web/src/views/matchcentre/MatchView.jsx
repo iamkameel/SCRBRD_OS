@@ -6,6 +6,8 @@ import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { deriveCommentary } from "@scrbrd/scoring/commentary";
 import { api, apiStatus, signedIn } from "../../lib/api.js";
 import { useRows, useWeather, useLive } from "../../lib/live.js";
+import { RainArt } from "./rainArt.jsx";
+import { rainStory } from "../../lib/rainStory.js";
 import { GroundWordLine } from "../../ui/groundWordLine.jsx";
 import { boardInnings, checkBookAsked, competitionOf, figureBand, logStamp, matchLine, nameBook, resultText, revisionNotice, sideOfTeam, sidesOf, namedInnings, offersCheckBook, playStartedUnder, statusSentence, teamNamer, teamOf, withSides } from "../../lib/matchCentre.js";
 import { seedCompletedMatch } from "../../scorer/seed.js";
@@ -627,6 +629,8 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   // A rain delay or interruption (SCRBRD-100 item 1): the one signal the log
   // actually carries, off the innings the board is showing.
   const notice = revisionNotice(boardInn);
+  // Rain, where the record says rain: the drawing sits beside those words, under the score (lib/rainStory.js).
+  const rain = log.demo ? null : rainStory(boardInn, server?.outcome ?? log.result?.outcome);
   const isLive = match.status === "live";
   // Its day gone by with no result (lib/matchDay.js): "Not finished" or "No score was kept", never "Live".
   const past = pastOf(match);
@@ -854,7 +858,8 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
               the line above says the ground, the start and the weather, and his Coach tab says the rest of the day. */}
           {match.status === "upcoming" && played.length === 0 && !staff && <PreTossCard match={match} weather={weather}/>}
           {/* A rain delay or interruption (item 1): a clear status, not a frozen board. */}
-          {notice && <RevisionBanner notice={notice}/>}
+          {(rain === "ended" || notice) && <RevisionBanner notice={rain === "ended" ? { label: "Rain", text: "Rain ended the match." } : notice}
+            art={rain ? <RainArt/> : null}/>}
           {/* The full-time screen links onward (item 4) and the confirm-or-correct prompt (item 5) —
               both true of the fixture once it is decided, not of any one tab of it. Never on a
               demonstration fixture: its "log" is a reconstruction with no real amendment to file. */}

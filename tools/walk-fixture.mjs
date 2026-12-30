@@ -43,6 +43,22 @@ export async function pickFixtureSide(scope, which, { school, ageGroup, team }) 
 export const todayAt = (hhmm = "10:00") => `${new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10)}T${hhmm}:00+02:00`;
 
 /**
+ * A walk that runs late in the evening or just after midnight (South African time, UTC+2): "in two hours" is then
+ * tomorrow and "an hour ago" yesterday, and the app treats another day's match differently. These keep the instant
+ * on today: never later than 23:58, never earlier than 00:00. `sqlIn` and `sqlAgo` are for a walk's SQL, `msIn`
+ * and `msAgo` for an instant in JavaScript. `capped` is the latest minute, where two fixtures must stay in order.
+ * @param {string} interval  Postgres's words, "2 hours"  @param {string} [capped]
+ */
+export const sqlIn = (interval, capped = "23:58") => `least(now() + interval '${interval}', (sa_today() + time '${capped}') at time zone 'Africa/Johannesburg')`;
+/** @param {string} interval  @param {string} [floored]  the earliest minute, where two must stay in order */
+export const sqlAgo = (interval, floored = "00:00") => `greatest(now() - interval '${interval}', (sa_today() + time '${floored}') at time zone 'Africa/Johannesburg')`;
+const saMidnight = (now = Date.now()) => Math.floor((now + 2 * 3600e3) / 86400e3) * 86400e3 - 2 * 3600e3;
+/** @param {number} ms */
+export const msIn = (ms, now = Date.now()) => Math.min(now + ms, saMidnight(now) + 86400e3 - 2 * 60e3);
+/** @param {number} ms */
+export const msAgo = (ms, now = Date.now()) => Math.max(now - ms, saMidnight(now));
+
+/**
  * So many hours ago, in the school season running now: on the first days of January, nearer together in the same
  * order, so that a match played "this season" is. `span` is the farthest back the walk asks for.
  * @param {number} hours  @param {number} [span]  @returns {number} hours

@@ -41,6 +41,7 @@ import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
 import { ownerUrl, appUrl, dbName, port, refuseUnlessLocal } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { sqlIn } from "./walk-fixture.mjs";
 
 refuseUnlessLocal("the role tour");
 
@@ -193,7 +194,7 @@ async function seed() {
   await q(`insert into match_official (match_id, school_id, duty, person_name, person_id) values ($1, $2, 'scorer', 'Tour Scorer', $3)`, [day, HIL, who.scorer]);
   await q(`insert into match_squad (match_id, player_id, side, batting_no) select $1, player_id, side, batting_no from match_squad where match_id = (select match_id from match_squad where side = 'home' group by match_id order by count(*) desc, match_id limit 1) and side = 'home'`, [day]);
   await q(`insert into trip (match_id, school_id, vehicle_id, driver_id, depart_at, return_at, pickup, seats_taken)
-           select $1, $2, (select id from vehicle where school_id = $2 and active order by capacity desc limit 1), $3, now() + interval '1 hour', now() + interval '8 hours', 'Tour gate', 14`, [day, HIL, who.driver]);
+           select $1, $2, (select id from vehicle where school_id = $2 and active order by capacity desc limit 1), $3, ${sqlIn("1 hour")}, now() + interval '8 hours', 'Tour gate', 14`, [day, HIL, who.driver]);
   const sponsor = (await q(`insert into sponsor (school_id, name, category) select $1, 'Tour Outfitters', name from sponsor_category where permitted order by name limit 1 returning id`, [HIL]))[0].id;
   await q(`insert into sponsorship (school_id, sponsor_id, placement, starts_on, ends_on) values ($1, $2, 'scorecard_footer', current_date - 5, current_date + 90)`, [HIL, sponsor]);
   await q(`insert into scout_accreditation (person_id, organisation, scout_role, verification_status, verified_by, verified_at) values ($1, 'Tour Cricket Union', 'regional_selector', 'verified', $2, now())`, [who.scout, who.platformadmin]);
