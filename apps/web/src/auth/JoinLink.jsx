@@ -5,7 +5,7 @@ import { makeKey, signInWithToken, stayOf } from "../lib/session.js";
 import { googleAvailable, googleIdToken, GOOGLE_FAILURE_WORDS } from "../lib/google.js";
 import { exchangeGoogle, EXCHANGE_WORDS } from "../lib/signin.js";
 import { primaryRole } from "../lib/primaryRole.js";
-import { forIn, keepToken, tokenOf } from "../lib/invites.js";
+import { dropToken, forIn, keepToken, parentUrl, schoolIn, tokenOf } from "../lib/invites.js";
 import { ParentCode } from "./ParentCode.jsx";
 import { NIGHT_LIME, NightTop, nightHead } from "./NightTop.jsx";
 
@@ -26,7 +26,10 @@ import { NIGHT_LIME, NightTop, nightHead } from "./NightTop.jsx";
 //  From the side's poster (?for=pupil) it is headed for a boy, and says what
 //  he does. Where a parent starts it at his school (db/249) there is no way to
 //  sign in here at all: only the code his parent scans. From that code
-//  (?for=parent) it is headed for her.
+//  (?for=parent) it is headed for her, and a link stopped since is no dead end:
+//  she goes on to the sign-up of the school her address names, or to choosing
+//  one. The school is the address's own; the server says nothing of a link
+//  that has ended.
 // ══════════════════════════════════════════════════════
 
 const KeepMe = lazy(() => import("./KeepMe.jsx").then((m) => ({ default: m.KeepMe }), () => ({ default: () => null })));
@@ -71,14 +74,19 @@ export function JoinLink({ onLogin, onLeave }) {
   const googleOn = googleAvailable();
   const [keep, setKeep] = useState(false);
 
+  // To sign-up as a parent, with the school her address names where it names one. The side's link is let go of.
+  const goOn = () => { dropToken(); window.location.replace(parentUrl(window.location.origin, { token: null, teamCode: null, schoolId: schoolIn(window.location.search) })); };
+
   useEffect(() => {
     let off = false;
     api(`/api/join/${token}`).then((r) => {
       if (off) return;
+      if (r?.state !== "live" && whom === "parent" && schoolIn(window.location.search)) { goOn(); return; }
       setRead(r);
       if (r?.state === "live") keepToken(token);
     }).catch(() => { if (!off) setRead({ state: "unreachable", words: "Could not reach SCRBRD. Check your connection and try again." }); });
     return () => { off = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, asked]);
 
   const again = () => { setRead(null); setAsked((n) => n + 1); };
@@ -159,7 +167,8 @@ export function JoinLink({ onLogin, onLeave }) {
               <>
                 {rest && <p style={{ margin: "0 0 20px", fontFamily: FONT.body, fontSize: "16px", lineHeight: 1.5, color: T.content.primary }}>{rest}</p>}
                 {read.state === "unreachable" && <button type="button" className="pressBtn" data-testid="join-link-again" onClick={again} style={{ ...mainBtn(), marginBottom: "2px" }}>Try again</button>}
-                <button type="button" className="pressBtn" onClick={leave} style={read.state === "unreachable" ? { ...quietBtn(), width: "100%" } : mainBtn()}>Go to SCRBRD</button>
+                {whom === "parent" && read.state !== "unreachable" && <button type="button" className="pressBtn" data-testid="join-link-choose" onClick={goOn} style={mainBtn()}>Sign up and choose your school</button>}
+                <button type="button" className="pressBtn" onClick={leave} style={read.state === "unreachable" || whom === "parent" ? { ...quietBtn(), width: "100%" } : mainBtn()}>Go to SCRBRD</button>
               </>
             )}
           </div>

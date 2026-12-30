@@ -9,7 +9,9 @@
  *   2. A BOY scans it, signs in, says who he is, and reads his thanks: the same words for a name on the school's list and
  *      for one that is on nobody's. Then a code for his parent, with nothing about him in it.
  *   3. HIS PARENT scans that, and lands on the right school and side; she types his name and birthday herself.
- *   4. THAT EVENING the link is withdrawn: the poster's code has ended, and his parent's code opens the school's sign-up.
+ *   4. THAT EVENING the link is withdrawn: the poster's code has ended, and the code already on his phone still takes his
+ *      parent to sign-up with the school filled in. One shown before he signed in names no school, and
+ *      offers her sign-up. An ended link tells a stranger nothing.
  *   5. THE SWITCH OFF: the poster's code goes straight to "Ask your parent to scan this", with no way to sign in, and a
  *      boy already signed in is asked nothing either. His parent still gets through.
  *
@@ -248,7 +250,7 @@ try {
     if (tag === "listed") await look(b, '[data-testid="pupil-thanks"]', "2-boy-thanks");
     ok(`${tag}: he shows his parent`, await click(b.page, "pupil-thanks-parent") && await wait(b.page, "parent-code-qr"));
     const url = await scan(b.page, "parent-code-qr"), words = await text(b.page);
-    ok(`${tag}: the code has nothing of him in it`, url === `http://localhost:${WEB_PORT}/j/${TOK}?for=parent`, url);
+    ok(`${tag}: the code has nothing of him in it`, url === `http://localhost:${WEB_PORT}/j/${TOK}?for=parent&school=${HIL}`, url);
     ok(`${tag}: ...nor has the screen`, !words.includes(name) && !words.includes(mail(tag)) && !words.includes(boy.born) && /Hilton College/.test(words), words);
     if (tag === "listed") { PARENT = url; await look(b, '[data-testid="parent-code"]', "2-boy-code"); }
     await click(b.page, "parent-code-done"); await click(b.page, "pupil-thanks-done");
@@ -285,6 +287,52 @@ try {
     const late = await open(pathOf(POSTER), phone);
     ok("the poster's code has ended, in words", await wait(late.page, "join-link-words") && /This link has ended/.test(await text(late.page)) && (await tid(late.page, "join-link-google").count()) === 0);
     await late.ctx.close();
+    // The code on his phone since this morning, scanned at home tonight.
+    const h = await open(pathOf(PARENT), phone);
+    ok("the code on his phone since this morning still takes his parent on", await wait(h.page, "google-button") && !/has ended/.test(await text(h.page)), `${h.page.url()} ${await text(h.page)}`);
+    h.next = google("home", "Walk Home");
+    await click(h.page, "google-button");
+    ok("...to sign-up, with the school filled in", await wait(h.page, "join-named-school") && /Hilton College/.test(await tid(h.page, "join-named-school").innerText()) && (await tid(h.page, "join-form-parent").count()) === 1 && !/has ended/.test(await text(h.page)), await text(h.page));
+    await look(h, '[data-testid="join-school"]', "4-parent-tonight");
+    await tid(h.page, "join-child").fill(boy.full_name); await h.page.selectOption('[data-testid="join-relationship"]', "Mother");
+    ok("she sends it", await click(h.page, "join-send") && await wait(h.page, "join-sent"), await text(h.page));
+    const hr = (await q(`select r.role, r.school_id, r.invite_id from role_request r join app_user u on u.id = r.person_id where u.email = $1`, [mail("home")]))[0];
+    ok("...to the right school, and to no side's link", hr?.role === "guardian" && hr?.school_id === HIL && hr?.invite_id === null, JSON.stringify(hr));
+    ok("no page errors", h.errors.length === 0, h.errors.join(" | "));
+    await h.ctx.close();
+    // Signed in already when she scans it: signed out by the reload, and on a phone that stays signed in.
+    for (const [tag, stays] of [["again", false], ["kept", true]]) {
+      if (stays) await q(`insert into stay_switch (one) values (true) on conflict do nothing`);
+      const a = await open("/", phone);
+      await a.page.getByRole("button", { name: /Get Started|Log In/ }).first().click({ timeout: 4000 }).catch(() => {});
+      await wait(a.page, "google-button");
+      if (stays) { await wait(a.page, "keep-me"); await tid(a.page, "keep-me").check(); }
+      a.next = google(tag, "Walk Aunt"); await click(a.page, "google-button"); await wait(a.page, "no-school-title");
+      await a.page.goto(PARENT, { waitUntil: "networkidle" });
+      if (!stays) { ok("signed out by the reload, she is at the sign-in page and not at an ended link", await wait(a.page, "google-button") && !/has ended/.test(await text(a.page)), await text(a.page)); await click(a.page, "google-button"); }
+      ok(`${stays ? "on a phone that stays signed in" : "signed in again"}, the school is filled in, as a parent, and no word of an ended link`, await wait(a.page, "join-named-school")
+        && /Hilton College/.test(await tid(a.page, "join-named-school").innerText()) && await wait(a.page, "join-form-parent") && !/has ended/.test(await text(a.page)), `${a.page.url()} ${await text(a.page)}`);
+      if (stays) ok("...with no second sign-in", (await tid(a.page, "google-button").count()) === 0);
+      ok("no page errors", a.errors.length === 0, a.errors.join(" | "));
+      await a.ctx.close();
+    }
+    await q(`delete from stay_switch`);
+    // Shown before he signed in: no school was known to put in it.
+    const bare = `/j/${TOK}?for=parent`, n = await open(bare, phone);
+    ok("a code that names no school says the link has ended, and offers sign-up", await wait(n.page, "join-link-choose") && /This link has ended/.test(await text(n.page)) && !/Hilton|U14D/.test(await text(n.page)), await text(n.page));
+    await look(n, '[data-testid="join-link"]', "4-ended-choose");
+    ok("...which opens as a parent's, to choose the school", await click(n.page, "join-link-choose") && await wait(n.page, "google-button"), n.page.url());
+    n.next = google("choose", "Walk Choose");
+    await click(n.page, "google-button");
+    ok("...with the schools to pick from", await wait(n.page, `join-school-${HIL}`) && (await tid(n.page, "join-named-school").count()) === 0 && !/has ended/.test(await text(n.page)), await text(n.page));
+    await click(n.page, `join-school-${HIL}`);
+    ok("...and the parent's form after it", await wait(n.page, "join-form-parent"));
+    await n.ctx.close();
+    ok("the server says nothing of whose link it was", JSON.stringify(Object.keys((await call(`/api/join/${TOK}`)).body).sort()) === '["state","words"]');
+    const w = await open(`/j/${TOK}?for=parent&school=${"9".repeat(8)}-9999-9999-9999-${"9".repeat(12)}`, phone);
+    await wait(w.page, "google-button"); w.next = google("made-up", "Walk Madeup"); await click(w.page, "google-button");
+    ok("a school that isn't one chooses none", await wait(w.page, `join-school-${HIL}`) && (await tid(w.page, "join-named-school").count()) === 0 && (await tid(w.page, "join-form-parent").count()) === 0, await text(w.page));
+    await w.ctx.close();
     const b = thanks.later;
     await click(b.page, "parent-code-done"); await click(b.page, "pupil-show-parent");
     await b.page.waitForFunction(() => /door=parent/.test(document.querySelector('[data-testid="parent-code-qr"]')?.getAttribute("data-url") ?? ""), null, { timeout: 8000 }).catch(() => {});
@@ -343,6 +391,7 @@ try {
   fail++; console.error(e);
 } finally {
   await q(`delete from feature_grant where key = 'pupil_files_himself'`).catch(() => {});
+  await q(`delete from stay_switch`).catch(() => {});
   await browser.close().catch(() => {});
   apiProc.kill("SIGKILL"); web.close(); await pool.end().catch(() => {});
   await rm(dir, { recursive: true, force: true });

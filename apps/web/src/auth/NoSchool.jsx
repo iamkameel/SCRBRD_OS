@@ -161,7 +161,7 @@ function HelpLine() {
 export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = null, onAskSchool = null, onClaimed = null, onFollowed = null, invite = null, schoolFirst = null }) {
   // `invite`: a live team link this account came through ({ token, schoolId, schoolName, teamCode }). It fills in the school
   // and, for a pupil, the side; it grants nothing (D3): the request below is the ordinary one, tagged with the link.
-  const [schoolId, setSchoolId] = useState(invite?.schoolId ?? (schools.length === 1 ? schools[0].id : schoolFirst));
+  const [schoolId, setSchoolId] = useState(invite?.schoolId ?? (schools.length === 1 ? schools[0].id : schools.some((s) => s.id === schoolFirst) ? schoolFirst : null));
   const [q, setQ] = useState("");
   const [kind, setKind] = useState(invite?.as ?? (kindFirst === "parent" || kindFirst === "follower" ? kindFirst : null));
   // The code said who this is: one line says it back, and the rest of the list is a tap away.
@@ -534,7 +534,10 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
     api(`/api/join/${t}/school`).then((r) => {
       if (off) return;
       if (r?.state === "live") setInvite({ token: t, schoolId: r.schoolId, schoolName: r.schoolName, teamCode: r.teamCode, as: keptFor(), parentStarts: r.parentStarts === true });
-      else { dropToken(); setInvite({ ended: r?.words ?? "This link has ended. Ask your coach for a new one." }); }
+      else if (keptFor() === "parent" && schoolFirst) {
+        // Signed in already, by a boy's code whose link has been stopped: the school's own form, as a parent.
+        dropToken(); setWho("parent"); setInvite(null);
+      } else { dropToken(); setInvite({ ended: r?.words ?? "This link has ended. Ask your coach for a new one." }); }
     }).catch(() => { /* the ordinary form: the link only ever filled it in */ });
     return () => { off = true; };
   }, []);
@@ -550,7 +553,7 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
   // The school a boy's code named for his parent (/app?door=parent&school=…): read once, and it leaves the address.
   const [schoolFirst] = useState(() => { try { return schoolIn(window.location.search); } catch { return null; } });
   useEffect(() => {
-    if (!schoolFirst) return;
+    if (!schoolFirst || !signedIn()) return;   // signed out by a reload: she signs in again at this address
     try { const u = new URL(window.location.href); u.searchParams.delete("school"); window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash); } catch { /* the address stays */ }
   }, [schoolFirst]);
   useEffect(() => {

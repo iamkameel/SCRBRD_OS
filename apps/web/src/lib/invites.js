@@ -117,14 +117,16 @@ export const posterUrl = (url) => `${url}?for=pupil`;
 
 /** @typedef {{ schoolId: string | null, token: string | null, teamCode: string | null }} ParentTo */
 /**
- * What his parent's code opens: the side's link while it is live, else sign-up
- * with the school chosen, else sign-up. Never his name, his address or an id of his.
+ * What his parent's code opens: the side's link, with the school beside it where
+ * it is known, so a link stopped that evening still takes her on to the school's
+ * own sign-up (auth/JoinLink.jsx); else sign-up with the school chosen, else
+ * sign-up. Never his name, his address or an id of his.
  * @param {string} origin @param {ParentTo} to
  */
 export function parentUrl(origin, { token, schoolId }) {
   const at = String(origin).replace(/\/$/, "");
-  if (token && TOKEN.test(token)) return `${at}/j/${token}?for=parent`;
-  return `${at}/app?door=parent${schoolId ? `&school=${encodeURIComponent(schoolId)}` : ""}`;
+  const school = schoolId ? `&school=${encodeURIComponent(schoolId)}` : "";
+  return token && TOKEN.test(token) ? `${at}/j/${token}?for=parent${school}` : `${at}/app?door=parent${school}`;
 }
 /** The link he came through, for his parent's code once he has asked: a school's and a side's, nothing of his. @param {ParentTo} to */
 export function keepForParent(to) {
@@ -142,7 +144,7 @@ export function forParent(schoolId) {
 export function dropForParent() {
   try { globalThis.sessionStorage?.removeItem(PARENT_KEY); } catch { /* nothing to drop */ }
 }
-/** The school a parent's code named (/app?door=parent&school=…), or null. @param {string} search */
+/** The school a parent's code named (…&school=…), or null. @param {string} search */
 export function schoolIn(search) {
   const s = new URLSearchParams(search ?? "").get("school");
   return s && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s) ? s : null;

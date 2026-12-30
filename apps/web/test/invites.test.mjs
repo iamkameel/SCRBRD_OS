@@ -25,7 +25,10 @@ group("the poster's code, and his parent's");
   const S1 = "11111111-1111-1111-1111-111111111111", S2 = "22222222-2222-2222-2222-222222222222";
   ok("the poster is the side's link, held up for a boy", posterUrl(inviteUrl("https://scrbrd.app", TOK)) === `https://scrbrd.app/j/${TOK}?for=pupil`);
   ok("only two people are named by it", forIn("?for=pupil") === "pupil" && forIn("?for=parent") === "parent" && forIn("?for=staff") === null && forIn("") === null && forIn(undefined) === null);
-  ok("his parent's is the same link, held up for her", parentUrl("https://scrbrd.app/", { schoolId: S1, token: TOK, teamCode: "U14A" }) === `https://scrbrd.app/j/${TOK}?for=parent`);
+  ok("his parent's is the same link, held up for her", parentUrl("https://scrbrd.app/", { schoolId: S1, token: TOK, teamCode: "U14A" }) === `https://scrbrd.app/j/${TOK}?for=parent&school=${S1}`);
+  ok("...with the school beside it, for when the link has been stopped", forIn(`?for=parent&school=${S1}`) === "parent" && schoolIn(`?for=parent&school=${S1}`) === S1);
+  ok("...and without it where the school isn't known", parentUrl("https://scrbrd.app", { schoolId: null, token: TOK, teamCode: "U14A" }) === `https://scrbrd.app/j/${TOK}?for=parent`
+    && parentUrl("https://scrbrd.app", { schoolId: null, token: null, teamCode: null }) === "https://scrbrd.app/app?door=parent");
   ok("...or the school's own sign-up", parentUrl("https://scrbrd.app", { schoolId: S1, token: null, teamCode: null }) === `https://scrbrd.app/app?door=parent&school=${S1}`);
   ok("...and a token that is not one is never put in it", parentUrl("https://scrbrd.app", { schoolId: S1, token: "x?name=Thabo", teamCode: null }) === `https://scrbrd.app/app?door=parent&school=${S1}`);
   ok("the school is read from that address, and nothing else is", schoolIn(`?door=parent&school=${S1}`) === S1 && schoolIn("?school=Hilton") === null && schoolIn("") === null);
