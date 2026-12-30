@@ -15,7 +15,7 @@ import { BAND_FIELD, BAND_LIGHTER } from "../../ui/pageBand.jsx";
 import { GROUND_COLOUR, MOUNT } from "../../ui/personPicture.jsx";
 import { dayMonthYear } from "../../lib/recognitionWords.js";
 import { bestDay, bestHands, flagsOf, handsOf, placeFlags, runningTotal, seasonsAlong, shotsOf } from "../../lib/careerStory.js";
-import { howOutWords } from "../../lib/careerPage.js";
+import { figureOf, howOutWords } from "../../lib/careerPage.js";
 import { CX, CY, R_BND, ballAngle, wagEnd } from "../../scorer/field.js";
 
 const face = () => ({ background: T.surface.raised, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.xl, padding: T.space.lg, minWidth: 0 });
@@ -142,7 +142,7 @@ function SmallWheel({ shots, hand }) {
 function BestDay({ kind, best, words, shots, coming, hand, against, open }) {
   const { row, figure } = best, bat = kind === "bat", seen = bat ? shotsOf(shots, row) : { shots: [], fours: null, sixes: null }, go = open(row);
   const edges = [seen.fours && `${seen.fours} ${seen.fours === 1 ? "four" : "fours"}`, seen.sixes && `${seen.sixes} ${seen.sixes === 1 ? "six" : "sixes"}`].filter(Boolean).join(" and ");
-  const made = bat ? [howOutWords(row), row.ballsFaced ? `off ${row.ballsFaced} balls` : null].filter(Boolean).join(" ") : row.balls ? `in ${Math.floor(row.balls / 6)}${row.balls % 6 ? `.${row.balls % 6}` : ""} overs` : null;
+  const made = bat ? [howOutWords(row), row.ballsFaced ? `off ${row.ballsFaced} ${row.ballsFaced === 1 ? "ball" : "balls"}` : null].filter(Boolean).join(" ") : row.balls ? `in ${Math.floor(row.balls / 6)}${row.balls % 6 ? `.${row.balls % 6}` : ""} ${row.balls === 6 ? "over" : "overs"}` : null;
   const lit = litColor(kind), wheel = seen.shots.length > 0 || (bat && coming);
   const inner = (
     <>
@@ -325,10 +325,13 @@ export function Story({ bat, bowl, shots, coming = false, seasons, matches, unre
   const rows = kind === "bat" ? bat : bowl, line = runningTotal(rows, kind), best = bestDay(rows, kind), words = WORDS(self)[kind];
   if (!line.length) return <div data-testid="story" data-kind={kind} style={box}>{turn}<NothingYet kind={kind} self={self}/></div>;
   const p = { kind, line, words, against, open };
+  // One innings, or one spell, with no run or wicket in it yet has no best day and no line to draw: it is shown for what it is.
+  const only = !best && line.length === 1 ? { row: line[0].row, figure: kind === "bat" ? `${line[0].row.runs}${line[0].row.out ? "" : "*"}` : figureOf(line[0].row) } : null;
   return (
     <div data-testid="story" data-kind={kind} style={box}>
       {turn}
       {line.length > 1 && line[line.length - 1].total > 0 && <Arrive><CareerLine key={kind} {...p}/></Arrive>}
+      {only && <Arrive><BestDay kind={kind} best={only} words={{ ...words, best: `${self ? "Your" : "His"} ${kind === "bat" ? "batting" : "bowling"} so far` }} shots={shots} coming={false} hand={hand === "L" ? "L" : "R"} against={against} open={open}/></Arrive>}
       {best && <Arrive><BestDay kind={kind} best={best} words={words} shots={shots} coming={coming} hand={hand === "L" ? "L" : "R"} against={against} open={open}/></Arrive>}
       {line.length > 1 && <Arrive><Skyline key={kind} {...p}/></Arrive>}
     </div>

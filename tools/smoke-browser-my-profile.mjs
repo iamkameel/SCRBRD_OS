@@ -446,6 +446,7 @@ try {
     const fit = await tid(his.page, "story-half").locator("button").evaluateAll((bs) => bs.map((b) => { const w = document.createRange(); w.selectNodeContents(b); const t = w.getBoundingClientRect(), r = b.getBoundingClientRect(); return { word: b.textContent, w: Math.round(r.width), h: Math.round(r.height), in: t.left >= r.left - 0.5 && t.right <= r.right + 0.5 && b.scrollWidth <= b.clientWidth + 1 }; }));
     ok("four parts at 320: each word whole in its button, each 44 to tap", fit.length === 4 && fit.every((f) => f.in && f.w >= 44 && f.h >= 44), JSON.stringify(fit));
     await tid(his.page, "story-half-bowl").click(); await tid(bat.page, "story-half-keep").click(); await his.page.waitForTimeout(500);
+    ok("turned to it, his one over is there for what it is, and so is the one innings with the gloves", /bowling so far\s+0\/6\s+in 1 over/i.test(await inner(his.page, "story-best")) && /innings with the gloves/.test(await inner(bat.page, "story-hands")), `${await inner(his.page, "story-best")} | ${await inner(bat.page, "story-hands")}`);
     await floors(his.page, "player-page", "a keeper who bowled, 320 dark"); await floors(bat.page, "player-page", "a batter who kept, 320 light");
     ok("no error on either page", his.errors.length + bat.errors.length === 0, [...his.errors, ...bat.errors].join(" | "));
     await his.ctx.close(); await bat.ctx.close();
