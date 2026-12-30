@@ -1298,6 +1298,10 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     });
     syncRef.current = ps;
     (async () => {
+      // Opened with nobody signed in, from what this phone kept for him: his balls are his, so they go by themselves when
+      // he signs in again, and under nobody else (scorer/heldSend.js).
+      if (!ps.userId && fixtureLive) ps.userId = (await keptFor(matchId))?.who;
+      if (stopped) return;
       const engine = await ps.open();
       if (stopped || !engine) return;
       if (pendingTossRef.current) { await engine.queueToss(pendingTossRef.current); pendingTossRef.current = null; }

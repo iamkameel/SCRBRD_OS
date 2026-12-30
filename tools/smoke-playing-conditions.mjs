@@ -303,6 +303,9 @@ try {
 
   // ── G ──────────────────────────────────────────────────────────
   group("G. The first event fixes it, on the live path, inside the lock");
+  // A version is dated ahead, so its matches are too, and a pad opens 30 minutes before its match (db/253): this one's toss, and M3's below, is
+  // on its own day, as it is by the first ball.
+  await q(`insert into match_toss (match_id, school_id, won_by, decision, called_at) select id, school_id, 'home', 'bat', starts_at from match where id = $1`, [M1]);
   const c1 = await api(`/api/matches/${M1}/session/claim`, { method: "POST", token: scorer, body: { device: DEV_A } });
   ok("the scorer claims M1", c1.body?.ok === true, JSON.stringify(c1.body));
   ok("claiming fixes nothing", (await q(`select 1 from match_conditions where match_id = $1`, [M1])).length === 0);
@@ -347,6 +350,7 @@ try {
   // ── H ──────────────────────────────────────────────────────────
   group("H. The pad's resume credential fixes it the same way");
   const M3 = await fixture({ competition: LEAGUE, days: 4 });
+  await q(`insert into match_toss (match_id, school_id, won_by, decision, called_at) select id, school_id, 'home', 'bat', starts_at from match where id = $1`, [M3]);
   const c3 = await api(`/api/matches/${M3}/session/claim`, { method: "POST", token: scorer, body: { device: DEV_A } });
   const pair = await newPadKeyPair();
   const iss = await api(`/api/matches/${M3}/session/pad-credential`, { method: "POST", token: scorer, body: { jwk: await padPublicJwk(pair) } });

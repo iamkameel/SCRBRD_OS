@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import pg from "pg";
 import { newPadKeyPair, padAuthorization, padProof, padPublicJwk } from "@scrbrd/sync/pad-proof";
 import { appUrl, ownerUrl, port, refuseUnlessLocal } from "./db-url.mjs";
+import { padOpensOn } from "./walk-fixture.mjs";
 
 refuseUnlessLocal("smoke-stay");
 const PORT = port(8961), API = `http://127.0.0.1:${PORT}`;
@@ -88,6 +89,7 @@ try {
   console.log("A new code, and the pad");
   const s = await login("stay-pad", SCORER), sUser = (await call("/api/session", null, s.token)).user;
   const m = (await call("/api/read/matches", null, s.token)).rows.find((/** @type {any} */ r) => !["complete", "abandoned", "cancelled"].includes(r.status));
+  await padOpensOn(m?.id);   // a pad opens 30 minutes before its match (db/253)
   const claim = await call(`/api/matches/${m?.id}/session/claim`, { device: "stay-pad" }, s.token);
   const padPair = await newPadKeyPair();
   const pad = await call(`/api/matches/${m?.id}/session/pad-credential`, { jwk: await padPublicJwk(padPair) }, s.token);
