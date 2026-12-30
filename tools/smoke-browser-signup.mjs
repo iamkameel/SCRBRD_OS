@@ -1013,17 +1013,17 @@ try {
     }
 
     // Somebody whose school is not here: one is added, one is not.
-    for (const [tag, name] of [["asker", `Walk Valley ${RUN}`], ["askerno", `Walk Nowhere ${RUN}`]]) {
+    for (const [tag, name] of [["wants", `Walk Valley ${RUN}`], ["wantsno", `Walk Nowhere ${RUN}`]]) {
       const h = await phone(tag), P = h.page;
       await tid(P, "who-school").click({ timeout: 8000 }); await tid(P, "school-ask-name").fill(name); await tid(P, "school-ask-town").fill("Walkville");
       await tid(P, "school-ask-job").selectOption("teacher"); await tid(P, "school-ask-send").click(); await tid(P, "school-request-open").waitFor({ timeout: 8000 });
       ok(`${tag}: told he will be told`, /We tell you here when it is answered/.test(await tid(P, "school-request-open").innerText()));
       await h.ctx.close();
       const mine = (await call("/api/read/school_add_requests", { token: platTok })).body?.rows?.find((r) => (r.school_name ?? r.schoolName) === name);
-      const a = await call(`/api/school-requests/${mine?.id}/decide`, { method: "POST", token: platTok, body: { state: tag === "asker" ? "added" : "declined" } });
+      const a = await call(`/api/school-requests/${mine?.id}/decide`, { method: "POST", token: platTok, body: { state: tag === "wants" ? "added" : "declined" } });
       ok(`${tag}: SCRBRD answers`, a.status === 200, JSON.stringify(a));
       const r = await reads(tag);
-      if (tag === "asker") {
+      if (tag === "wants") {
         ok("added: he reads that it is here, and where to find it", (await first(r.P)) && r.said === `Your school is on SCRBRD You asked for ${name}, and it's here. Find it under Join a school and say what you do there. Its office answers you. Find your school Got it`, r.said);
         await fits(r.P, "added"); await shot(r.P, "school-added-390-dark"); await tid(r.P, "no-school-notice-find").click();
         ok("...its door is the list of schools, focused", await r.P.waitForFunction(() => document.activeElement?.id === "join-school-title", null, { timeout: 5000 }).then(() => true, () => false));
