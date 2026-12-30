@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useId, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useId, useRef, useState } from "react";
 import { PERSONA_NAV, ROLES } from "../design/roles.js";
 import { T, clr, px } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
@@ -9,9 +9,10 @@ import {
   EXTRA_MAX, CHILD_MAX, YEAR_MAX, BORN_FIELD, buildRequest, familyWords, joinWords, sentWords, spectatorAsk, umpiresListOf, withdrawWords, withdrew,
 } from "../lib/joinSchool.js";
 // "I am a pupil here" (SCRBRD-140 honesty model, Migration A; db/168): the claim form, and the basic view.
-import { CLAIM_FORM, NAME_MAX, YEAR_MAX as CLAIM_YEAR_MAX, buildClaim, claimWords } from "../lib/pupilClaim.js";
+import { CLAIM_FORM, NAME_MAX, buildClaim, claimWords, yearChoices } from "../lib/pupilClaim.js";
 import { followProblem } from "../lib/follow.js";
 import { PupilBasic } from "./PupilBasic.jsx";
+import { CLAIM_WAITS } from "../lib/pupilClaim.js";
 import { claimFailure, claimResult } from "../lib/registerClaim.js";
 import { AskSchool, AskSchoolLink, SchoolAskRows } from "./schoolAsk.jsx";
 import { WhoAreYou, firstWho, joinKindFor, keepWho } from "./WhoAreYou.jsx";
@@ -233,12 +234,12 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
     if (!c.ok) { setProblem(c.problem); return; }
     setBusy(true); setProblem("");
     try {
-      await post("/api/pupil/claim", { method: "POST", body: { ...c.body, ...via } });
+      const r = await post("/api/pupil/claim", { method: "POST", body: { ...c.body, ...via } });
       const to = { schoolId, token: invite?.token ?? null, teamCode: invite?.teamCode ?? null };
       keepForParent(to);
       if (invite) dropToken();
       setBusy(false);
-      onClaimed?.({ schoolName: school?.name ?? "", to });
+      onClaimed?.({ schoolName: school?.name ?? "", to, words: r?.words ?? null });
       return;
     } catch (e) { setProblem(claimWords(e)); }
     setBusy(false);
@@ -438,7 +439,10 @@ export function JoinSchool({ schools, onSent, onJoined, post = api, kindFirst = 
               <Field label="Your name" hint="As the school would have it on its list.">{(id) => (
                 <input id={id} value={form.name} maxLength={NAME_MAX} onChange={(e) => set("name", e.target.value)} style={input()} autoComplete="name" data-testid="join-pupil-name"/>)}</Field>
               <Field label="Your year or team (optional)">{(id) => (
-                <input id={id} value={form.pyear} maxLength={CLAIM_YEAR_MAX} onChange={(e) => set("pyear", e.target.value)} style={input()} autoComplete="off" data-testid="join-pupil-year"/>)}</Field>
+                <select id={id} value={form.pyear} onChange={(e) => set("pyear", e.target.value)} style={input()} data-testid="join-pupil-year">
+                  <option value="">Not sure</option>
+                  {yearChoices(invite?.teamCode).map((y) => <option key={y} value={y}>{y}</option>)}
+                </select>)}</Field>
               <Field label={BORN_FIELD.pupil} hint={BORN_FIELD.hint}>{(id) => (
                 <input id={id} type="date" value={form.pborn} onChange={(e) => set("pborn", e.target.value)} style={input()} autoComplete="off" data-testid="join-pupil-born"/>)}</Field>
               <div role="note" data-testid="join-pupil-keep" style={{ ...text(13), marginBottom: "14px" }}>{CLAIM_FORM.keep}</div>
@@ -576,7 +580,7 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
   const [pupil, setPupil] = useState(/** @type {any} */ (undefined));
   const [pupilNonce, setPupilNonce] = useState(0);
   // His request is sent: his thanks, before anything is read again.
-  const [thanks, setThanks] = useState(/** @type {{ schoolName: string, to: import("../lib/invites.js").ParentTo } | null} */ (null));
+  const [thanks, setThanks] = useState(/** @type {{ schoolName: string, to: import("../lib/invites.js").ParentTo, words: string | null } | null} */ (null));
   // The school a boy's code named for his parent (/app?door=parent&school=…): read once, and it leaves the address.
   const [schoolFirst] = useState(() => { try { return schoolIn(window.location.search); } catch { return null; } });
   useEffect(() => {
@@ -589,6 +593,28 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
     api("/api/pupil/state").then((r) => { if (!off) setPupil(r?.claim ?? null); }).catch(() => { if (!off) setPupil("failed"); });
     return () => { off = true; };
   }, [live, pupilNonce]);
+  // db/252: the second yes opens his page on the phone in his hand. While he waits, his own state is read again every
+  // 20 seconds and whenever he comes back to it: the same for every boy, whatever he typed. Opened, he goes straight in.
+  // Never under a boy who is writing to the safeguarding officers, or is being asked about his account (`busy`).
+  const busy = useRef(false);
+  const onBusy = useCallback((/** @type {boolean} */ b) => { busy.current = b; }, []);
+  const waits = !!thanks || (!!pupil && pupil !== "failed" && CLAIM_WAITS.includes(pupil.state));
+  const openHis = async () => { setThanks(null); await onJoined?.(); };
+  const opened = pupil?.state === "open";
+  useEffect(() => {
+    if (!live || !waits) return undefined;
+    let off = false;
+    const ask = () => {
+      if (document.visibilityState !== "visible" || busy.current) return;
+      api("/api/pupil/state").then((r) => { if (!off && !busy.current && r?.claim) setPupil((was) => (JSON.stringify(was) === JSON.stringify(r.claim) ? was : r.claim)); }, () => { /* no signal: asked again */ });
+    };
+    const every = setInterval(ask, 20_000);
+    document.addEventListener("visibilitychange", ask); window.addEventListener("online", ask);
+    return () => { off = true; clearInterval(every); document.removeEventListener("visibilitychange", ask); window.removeEventListener("online", ask); };
+  }, [live, waits]);
+  // Its own button is on the page (PupilBasic) where this could not finish.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (opened) openHis().catch(() => {}); }, [opened]);
   // Q10: "Ask the school for its signed-in view", from a followed school's card: the spectator request, as before.
   const [viewAsk, setViewAsk] = useState(/** @type {{ id: string, words: string, ok: boolean } | null} */ (null));
   const askView = async (/** @type {{ id: string, name: string }} */ s) => {
@@ -694,7 +720,7 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
   }
   if (pupil) {
     const out = () => { dropForParent(); onSignOut(); };
-    return <PupilBasic name={name} claim={pupil} to={forParent(pupil.schoolId)} onSignOut={out} onRemoved={out} onOpenPad={onOpenPad}/>;
+    return <PupilBasic name={name} claim={pupil} to={forParent(pupil.schoolId)} onSignOut={out} onRemoved={out} onOpen={openHis} onBusy={onBusy} onOpenPad={onOpenPad}/>;
   }
 
   // Held up for him, or for her (a side's poster, a boy's own code): the form he came for is the first thing here.

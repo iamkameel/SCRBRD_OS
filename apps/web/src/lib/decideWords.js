@@ -35,6 +35,8 @@ export const DECIDE_WORDS = {
   team_code_invalid: "That side was not understood. Choose the side again.",
   // db/176: a pupil's account takes a scorer's or a side's role once it is his own roster row's.
   pupil_needs_his_roster_row: "This is a pupil's account, not yet linked to his row on the roster. Link it to him first, then grant it.",
+  // db/252: his own request waits, and is answered there.
+  answer_his_request: "This account's own request is waiting under Pupil claims. Answer it there.",
   // db/248: the school's umpires' list is for adults.
   umpire_adult_only: "This account is a pupil's, and the umpires' list is for adults. Decline it, and speak to him.",
   missing_token: "You were signed out. Sign in again to answer requests.",
@@ -46,6 +48,8 @@ export const DECIDE_WORDS = {
   form_form_signer_invalid: "Who signed the consent form needs two letters or more, as written on it, or leave it blank.",
   form_form_date_invalid: "The date the form was signed cannot be after today, or before he was born.",
 };
+/** db/252: a parent who works at the school: a second person says yes too. */
+export const SECOND_PERSON = "They work at the school, so a second person says yes too: the safeguarding officer, or the principal. SCRBRD is asking now. Until then they read nothing of the boy.";
 const DECIDE_FALLBACK = "That request was not answered. Try again, or ask the platform office.";
 const DECIDE_UNREACHABLE = "SCRBRD could not be reached. The request may or may not have been answered. Check the list before trying again.";
 

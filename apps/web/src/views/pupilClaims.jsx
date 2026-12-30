@@ -4,15 +4,18 @@ import { useEffect, useId, useState } from "react";
 import { D, T, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { schoolsWhere } from "../lib/session.js";
-import { NOT_HIM, OFFICE_INTRO, OFFICE_STATE_WORDS, OPEN_WAITING, clearWords, dayWords, officeWords, rosterMatches } from "../lib/pupilClaim.js";
+import { NEW_WORDS, NOT_HIM, OFFICE_INTRO, OFFICE_STATE_WORDS, OPEN_WAITING, clearWords, dayWords, officeMiss, officeWords, rosterMatches } from "../lib/pupilClaim.js";
 import { heldWords } from "../lib/ownSignin.js";
+import { bothWords } from "../lib/twoWords.js";
+import { TwoWords } from "../ui/twoWords.jsx";
 
 // ══════════════════════════════════════════════════════
 //  PUPIL CLAIMS  (Settings → People; SCRBRD-140 honesty model, Migration A; db/168)
 //
 //  A boy under 18 signed in with Google and said "I am a pupil here". The
 //  office looks, as it would at a parent's request: is this one of ours, and
-//  which one? RECOGNISE matches his account to his roster row and opens
+//  which one? It gives the two words on his own page, or says that he is there
+//  in person (db/252; the record keeps who said it). RECOGNISE matches his account to his roster row and opens
 //  NOTHING (his team, his matches and his record stay closed until a
 //  parent's or guardian's yes, today the signed consent form, on which the
 //  office enrols his account as before). DECLINE when nobody knows him: the
@@ -45,13 +48,13 @@ const todayIso = () => {
 };
 
 /** One claim, with the office's two answers. */
-export function PupilClaimRow({ c, players, school, busy, onRecognise, onDecline, onNotHim, onOpen }) {
+export function PupilClaimRow({ c, players, school, busy, onRecognise, onDecline, onNotHim, onOpen, onNewWords = null }) {
   const [q, setQ] = useState("");
-  const [pick, setPick] = useState("");
+  const [pick, setPick] = useState(""), [two, setTwo] = useState(""), [here, setHere] = useState(false);
   const [declining, setDeclining] = useState(false);
   const [notHim, setNotHim] = useState(false);
   // db/169 (S10): a claim matched to a boy (recognised, opened, or closed again) can be taken back.
-  const matched = ["recognised", "yes_waits", "open", "closed"].includes(c.state) && !!c.playerId;
+  const matched = ["recognised", "yes_waits", "two_ask", "second_person", "words_out", "open", "closed"].includes(c.state) && !!c.playerId;
   const searchId = useId(), pickId = useId();
   const matches = rosterMatches(players, school, q);
   const waiting = c.state === "with_office";
@@ -77,13 +80,18 @@ export function PupilClaimRow({ c, players, school, busy, onRecognise, onDecline
             <option value="">Choose…</option>
             {matches.map((p) => <option key={p.id} value={p.id}>{p.name}{p.team ? ` (${p.team})` : ""}</option>)}
           </select>
+          {!here && <TwoWords value={two} onChange={setTwo} disabled={busy} testid="pupil-claim-words"/>}
+          <label style={{ ...sub(), display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", color: D.textPrimary, fontWeight: 600 }}>
+            <input type="checkbox" checked={here} onChange={(e) => setHere(e.target.checked)} data-testid="pupil-claim-here" style={{ width: "22px", height: "22px", flex: "none" }}/>
+            He is here with me. The record keeps that you said so.
+          </label>
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-            <Act disabled={busy || !pick} onClick={() => onRecognise(pick)} data-testid="pupil-claim-recognise" aria-label={`Recognise ${c.name}`}>{busy ? "Working…" : "Recognise him"}</Act>
+            <Act disabled={busy || !pick || !(here || bothWords(two))} onClick={() => { onRecognise(pick, here ? null : bothWords(two)); setTwo(""); }} data-testid="pupil-claim-recognise" aria-label={`Recognise ${c.name}`}>{busy ? "Working…" : "Recognise him"}</Act>
             {!declining && <Act quiet disabled={busy} onClick={() => setDeclining(true)} data-testid="pupil-claim-decline" aria-label={`Decline ${c.name}'s claim`}>Decline</Act>}
           </div>
         </div>
       )}
-      {(waiting || c.state === "recognised") && declining && (
+      {(waiting || ["recognised", "words_out"].includes(c.state)) && declining && (
         <div role="group" aria-label="Decline this claim" data-testid="pupil-claim-decline-ask" style={{ marginTop: "10px" }}>
           <div style={{ ...sub(), color: D.textPrimary, marginBottom: "8px" }}>Decline this claim? The school's safeguarding officers are told that a pupil claim was declined, without his name or address.</div>
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
@@ -95,8 +103,8 @@ export function PupilClaimRow({ c, players, school, busy, onRecognise, onDecline
       {c.state === "yes_waits" && !declining && !notHim && onOpen && (
         <div style={{ marginTop: "10px" }}><Act disabled={busy} onClick={onOpen} data-testid="pupil-claim-open">{busy ? "Working…" : OPEN_WAITING.button}</Act></div>
       )}
-      {c.state === "recognised" && !declining && !notHim && (
-        <div style={{ marginTop: "10px" }}><Act quiet disabled={busy} onClick={() => setDeclining(true)} data-testid="pupil-claim-decline">Decline after all</Act></div>
+      {["recognised", "words_out"].includes(c.state) && !declining && !notHim && (
+        <div style={{ marginTop: "10px", display: "flex", gap: "8px", flexWrap: "wrap" }}>{c.state === "words_out" && onNewWords && <Act disabled={busy} onClick={onNewWords} data-testid="pupil-claim-new-words">{busy ? "Working…" : NEW_WORDS.button}</Act>}<Act quiet disabled={busy} onClick={() => setDeclining(true)} data-testid="pupil-claim-decline">Decline after all</Act></div>
       )}
       {matched && !declining && !notHim && onNotHim && (
         <div style={{ marginTop: "10px" }}><Act quiet disabled={busy} onClick={() => setNotHim(true)} data-testid="pupil-claim-not-him">{NOT_HIM.button}</Act></div>
@@ -131,8 +139,10 @@ function SchoolClaims({ school, players }) {
   const act = async (/** @type {any} */ c, /** @type {string} */ what, /** @type {any} */ body) => {
     setBusy(c.id); setNote(null);
     try {
-      await api(`/api/pupil-claims/${encodeURIComponent(c.id)}/${what}`, { method: "POST", body });
-      setNote({ tone: "ok", text: what === "recognise" ? `Recognised ${c.name}. Nothing about him is opened by it.`
+      const r = await api(`/api/pupil-claims/${encodeURIComponent(c.id)}/${what}`, { method: "POST", body });
+      const miss = officeMiss(r);
+      if (miss) setNote({ tone: "error", text: miss });
+      else setNote({ tone: "ok", text: what === "new-words" ? NEW_WORDS.done : what === "recognise" ? `Recognised ${c.name}. Nothing about him is opened by it.`
                               : what === "not-him" ? NOT_HIM.done : `Declined. The safeguarding officers have been told, without his name.` });
     } catch (e) { setNote({ tone: "error", text: officeWords(e) }); }
     setBusy(null); setNonce((n) => n + 1);
@@ -170,7 +180,7 @@ function SchoolClaims({ school, players }) {
           <ul style={{ margin: "8px 0 0", padding: 0, display: "grid", gap: "8px" }}>
             {list.map((c) => (
               <PupilClaimRow key={c.id} c={c} players={players} school={school.id} busy={busy === c.id}
-                onRecognise={(playerId) => act(c, "recognise", { playerId })} onDecline={() => act(c, "decline")}
+                onRecognise={(playerId, words) => act(c, "recognise", words ? { playerId, words } : { playerId, inPerson: true })} onNewWords={() => act(c, "new-words")} onDecline={() => act(c, "decline")}
                 onNotHim={() => act(c, "not-him")} onOpen={() => open(c)}/>
             ))}
           </ul>

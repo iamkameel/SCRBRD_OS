@@ -355,7 +355,7 @@ try {
     const boy = (await own.query(`insert into player (school_id, team_code, full_name, surname, squad_no, playing_role, born)
       values ($1, 'U15A', 'Walk Rosterboy', 'Rosterboy', 99, 'batter', (current_date - interval '15 years')::date) returning id`, [HIL])).rows[0].id;
     let r = await api("/api/pupil/claim", { method: "POST", token: kid, body: { schoolId: HIL, name: "  Sipho   Walker ", year: "Grade 9", born: BORN } });
-    ok("he sends his claim: one answer, whatever he typed", r.status === 200 && r.body?.ok === true && JSON.stringify(Object.keys(r.body)) === '["ok"]', r);
+    ok("he sends his claim: one answer, whatever he typed", r.status === 200 && r.body?.ok === true && JSON.stringify(Object.keys(r.body)) === '["ok","words"]' && /^[a-z]+ [a-z]+$/.test(r.body.words), r);
     r = await api("/api/pupil/claim", { method: "POST", token: kid, body: { schoolId: HIL, name: "Sipho Walker", year: "Grade 9", born: "2012-02-30" } });
     ok("...a date of birth sent anyway is dropped unread (until Migration C): the same answer", r.status === 200 && r.body?.ok === true, r);
     // The same words in the same time, whether or not what he typed is on the list: three boys, a name on the roster, a
@@ -369,9 +369,9 @@ try {
       for (const [tag, email, name, born] of [["on the roster", `walk.same1.${RUN}@example.invalid`, "Walk Rosterboy", day], ["on nobody's", `walk.same2.${RUN}@example.invalid`, "Nobody Atall", day], ["listed", listed, "Walk Rosterboy", day]]) {
         const t = (await exchange(idToken(`walk-same-${email}`, email))).body?.token, from = performance.now();
         const a = await api("/api/pupil/claim", { method: "POST", token: t, body: { schoolId: HIL, name, born } });
-        sent.push({ tag, ms: Math.round(performance.now() - from), said: JSON.stringify([a.status, a.body]), t });
+        sent.push({ tag, ms: Math.round(performance.now() - from), said: JSON.stringify([a.status, { ...a.body, words: /^[a-z]+ [a-z]+$/.test(a.body?.words) }]), t });
       }
-      ok("the same answer to all three", new Set(sent.map((x) => x.said)).size === 1 && sent[0].said === '[200,{"ok":true}]', sent.map((x) => x.said));
+      ok("the same answer to all three", new Set(sent.map((x) => x.said)).size === 1 && sent[0].said === '[200,{"ok":true,"words":true}]', sent.map((x) => x.said));
       ok("...in the same time", Math.max(...sent.map((x) => x.ms)) - Math.min(...sent.map((x) => x.ms)) < 120, sent.map((x) => `${x.tag} ${x.ms}ms`).join(", "));
       ok("...though the list did recognise the third", (await api("/api/pupil/state", { token: sent[2].t })).body?.claim?.state === "recognised");
       for (const x of sent) await api("/api/pupil/remove", { method: "POST", token: x.t });
@@ -405,8 +405,17 @@ try {
     ok("a coach lists nothing", r.status === 200 && r.body?.rows?.length === 0, r.body);
     r = await api(`/api/pupil-claims/${row?.id}/recognise`, { method: "POST", token: coach, body: { playerId: boy } });
     ok("...and cannot recognise him", r.status === 403 && r.body?.error === "not_permitted", r);
+    // The two words are on his own page, and in nobody else's answer (db/252).
+    const two = c?.words ?? "";
+    ok("the office's list has not got his two words, nor his address the coach", two.split(" ").length === 2 && !JSON.stringify(list.body).includes(two), two);
     r = await api(`/api/pupil-claims/${row?.id}/recognise`, { method: "POST", token: office, body: { playerId: boy } });
-    ok("the office recognises him", r.status === 200 && r.body?.ok === true, r);
+    ok("with neither his words nor him there, the office recognises nobody", r.status === 422 && r.body?.error === "words_required", r);
+    r = await api(`/api/pupil-claims/${row?.id}/recognise`, { method: "POST", token: office, body: { playerId: boy, words: "walk walk" } });
+    ok("...nor with words that are not his, and it is told so", r.status === 200 && r.body?.ok === false && r.body?.reason === "words_wrong", r);
+    ok("...and that go is kept", (await own.query(`select count(*)::int n from pupil_claim_go where what = 'words' and as_who = 'office' and request = (select request from pupil_claim where id = $1)`, [row?.id])).rows[0].n === 1);
+    r = await api(`/api/pupil-claims/${row?.id}/recognise`, { method: "POST", token: office, body: { playerId: boy, words: two } });
+    ok("the office recognises him, with his words", r.status === 200 && r.body?.ok === true, r);
+    ok("his words are in nothing the server wrote", !(serverOut.join("") + serverErr.join("")).includes(two));
     s = await api("/api/pupil/state", { token: kid });
     ok("recognised: his state, and his school's card is his (Q8)", s.body?.claim?.state === "recognised" && s.body?.claim?.safeguarding === true, s.body);
     ok("...still never the roster's name for him", !/Rosterboy|U15A/.test(JSON.stringify(s.body)), s.body);

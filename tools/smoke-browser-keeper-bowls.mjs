@@ -244,6 +244,8 @@ try {
   const at = async (/** @type {string} */ path) => { const c = await phone(); await c.signIn("coach@example.invalid", path); await afterReads(c.page, 1800); return c; };
   for (const [id, who] of [[CELE, "the first keeper"], [NEW, "the one who took over"]]) {
     const C = await at(`/app/players/${id}`);
+    // A batter who kept has the gloves on their own page of his story.
+    if (await C.tid("story-half-keep").count()) { await C.tid("story-half-keep").first().click(); await C.page.waitForTimeout(500); }
     const said = (await C.text()).replace(/\s+/g, " ");
     const keptSays = (await C.tid("profile-kept").first().innerText().catch(() => "")).replace(/\s+/g, " ");
     ok(`${who}'s page: one stumping, one innings kept`, /1/.test(keptSays) && /Stumping/i.test(said), keptSays || said.slice(0, 300));

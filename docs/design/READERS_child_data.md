@@ -639,6 +639,28 @@ Decided 29 Oct 2026 (Kameel, through the Build Board), on the questions db/118 a
   already reads them, who listed her and on what day. A boy's other guardians and the school read part of the address
   (n...@gmail.com) in the notice.
 
+- **Sign-up day · Kameel: "his coach too once the birth-date check is built".** (db/252). The coach of the side a boy came
+  through on its poster's day reads the name and the year or side the boy typed, for as long as his request waits and the coach
+  has not used his goes at it. This screen gives him no address, no date of birth, and not whether or why anything matched:
+  whatever does not match reads the same sentence. A date of birth is not news to him, though: a coach already reads the full
+  name and the date of birth of every boy at his school (`player.age.read`, and A2 above), on Squad and on a profile. The boy's
+  two words are read on the boy's own page alone; whoever says yes types them, and neither the words nor what was typed is on any
+  other screen, in a notice or in a log. Every go is kept, with who and whether it was right, and three misses in a day tell the
+  office, naming the coach and no boy.
+  A parent linked to the one record it matches, whose terms are agreed, reads the same typed name, the day it was sent, and
+  whether the school has said yes. When his page opens, every parent linked to him reads the account it opened for, by three letters of its
+  address, and the time, for 30 days, whoever opened it. If one of them shuts it the others are told that a parent or guardian
+  did, and not which; the office and the safeguarding officers read who.
+  Of an account the school added by hand, a linked parent reads part of the address and who added it. A second person at the
+  school who is asked reads the boy's name and side, part of the address, who did the first half, and who signed the form.
+  The office is told of each boy a coach confirms.
+- **A parent who works at the school · Kameel, 30 Dec 2026: "Yes, a second person".** (db/252). A link made by hand for an adult
+  who holds, or held this season, a staff or volunteer role at the boy's school gives him nothing to read until the safeguarding
+  officer, or the principal where there is none or she made it, has confirmed it, whichever came first, the link or the work. Whoever confirms reads the boy's name and side,
+  the adult's name, what he does at the school, his address, masked, and who made the link. An officer who suspends an adult
+  reads the parent links he holds that somebody made by hand. The stop itself leaves them alone; one she pauses reads nothing
+  until she lets it stand, and who did either, and when, is kept.
+
 ---
 
 *Sources read for this map:* the reader sections named in Haiku's ground map of 21 Oct 2026, `docs/policy/PUBLIC_DATA.md` whole, and `packages/policy/src/roles.mjs:100-554`, `capabilities.mjs:452-615`, `tables.mjs:120-169`, `public.mjs:139-208`. Nothing else was searched.

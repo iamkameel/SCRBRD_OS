@@ -7,7 +7,7 @@
  *   node apps/web/test/invites.test.mjs
  */
 import { readFileSync } from "node:fs";
-import { TOKEN, countsLine, dropForParent, dropToken, forIn, forParent, keepForParent, mayConfirmAt, endsLine, inviteUrl, inviteWords, keepToken, keptFor, keptToken, linkFor, parentUrl, posterUrl, schoolIn, shareMessage, sinceOf, tokenOf, whatsappUrl } from "../src/lib/invites.js";
+import { TOKEN, askedLine, coachSaid, posterDay, countsLine, dropForParent, dropToken, forIn, forParent, keepForParent, mayConfirmAt, endsLine, inviteUrl, inviteWords, keepToken, keptFor, keptToken, linkFor, parentUrl, posterUrl, schoolIn, shareMessage, sinceOf, tokenOf, whatsappUrl } from "../src/lib/invites.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, why = "") => { if (c) pass++; else { fail++; console.log("  ✗", n, why); } };
@@ -23,7 +23,11 @@ ok("the URL is origin + /j/ + token, nothing of a school or a side", inviteUrl("
 group("the poster's code, and his parent's");
 {
   const S1 = "11111111-1111-1111-1111-111111111111", S2 = "22222222-2222-2222-2222-222222222222";
-  ok("the poster is the side's link, held up for a boy", posterUrl(inviteUrl("https://scrbrd.app", TOK)) === `https://scrbrd.app/j/${TOK}?for=pupil`);
+  ok("the day on it, in words, with no nought before the number", posterDay("2027-02-04") === "Thursday 4 February" && posterDay("2027-01-08") === "Friday 8 January" && posterDay(null) === "" && posterDay("4 Feb") === "");
+  ok("how many have asked, and never who has not", askedLine(0) === "No boy has asked yet." && askedLine(1) === "1 boy has asked." && askedLine(12) === "12 boys have asked.");
+  const said = ["not_matched", "no_date", "has_account"].map(coachSaid);
+  ok("the coach's one answer for whatever does not match, and no reason in it", coachSaid("office_answers") === "SCRBRD can't match this one: the office will answer." && new Set(said).size === 1 && !/birth|date|name|account/i.test(coachSaid("office_answers") + said[0]));
+  ok("the poster is a link of its own, held up for a boy", posterUrl(inviteUrl("https://scrbrd.app", TOK)) === `https://scrbrd.app/j/${TOK}?for=pupil`);
   ok("only two people are named by it", forIn("?for=pupil") === "pupil" && forIn("?for=parent") === "parent" && forIn("?for=staff") === null && forIn("") === null && forIn(undefined) === null);
   ok("his parent's is the same link, held up for her", parentUrl("https://scrbrd.app/", { schoolId: S1, token: TOK, teamCode: "U14A" }) === `https://scrbrd.app/j/${TOK}?for=parent&school=${S1}`);
   ok("...with the school beside it, for when the link has been stopped", forIn(`?for=parent&school=${S1}`) === "parent" && schoolIn(`?for=parent&school=${S1}`) === S1);
@@ -90,6 +94,30 @@ ok("...and no child, coach, count or crest", !/childName|player|coach|follows|re
 const share = readFileSync(new URL("../src/views/inviteLinks.jsx", import.meta.url), "utf8");
 ok("the share screen draws the QR from lib/qr.js, with Copy and WhatsApp", /<QrCode url=\{url\}/.test(share) && /qrPath\(qrMatrix/.test(readFileSync(new URL("../src/ui/qrCode.jsx", import.meta.url), "utf8")) && /invite-copy/.test(share) && /invite-whatsapp/.test(share));
 ok("the coach is offered Confirm, never a decline (D5); the bulk decline is the office's", /invite-confirm-/.test(share) && !/invite-request-decline|request-decline/.test(share) && /isOffice && row\.requests/.test(share));
+
+const { holdsAtSide } = await import("../src/lib/held.js");
+const u14a = [{ role: "coach", school: "s1", team: "U14A" }], office = [{ role: "schooladmin", school: "s1", team: null }];
+ok("a coach is offered his own side's link, and no other side's or school's", holdsAtSide("coach", "team.invite", "s1", "U14A", u14a) && !holdsAtSide("coach", "team.invite", "s1", "U14B", u14a) && !holdsAtSide("coach", "team.invite", "s2", "U14A", u14a) && !holdsAtSide("coach", "team.invite", null, "U14A", u14a));
+ok("the office is offered every side's of its school, and none of another's", holdsAtSide("schooladmin", "team.invite", "s1", "U14B", office) && !holdsAtSide("schooladmin", "team.invite", "s2", "U14B", office));
+const { stateWords } = await import("../src/lib/pupilClaim.js");
+ok("both have said yes: he is told the school is next, and an unrecognised asker reads nothing of a parent", /The school is next/.test(stateWords({ state: "school_next", schoolName: "X" }).title) && !/parent/i.test(JSON.stringify(stateWords({ state: "with_office", schoolName: "X" }))));
+
+group("his two words (db/252)");
+const { READ_THEM, WORDS, bothWords, couldBe, missWords, pickWord } = await import("../src/lib/twoWords.js");
+{
+  const sql = readFileSync(new URL("../../../db/252_sign_up_day.sql", import.meta.url), "utf8");
+  const held = [...(/FUNCTION pupil_words\(\)[\s\S]*?ARRAY\[([\s\S]*?)\]/.exec(sql)?.[1] ?? "").matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
+  ok("the list a phone offers is the database's, word for word", held.length >= 60 && JSON.stringify(held) === JSON.stringify(WORDS), `${held.length} ${WORDS.length}`);
+  ok("no word is twice there, or starts another", new Set(WORDS).size === WORDS.length && !WORDS.some((a) => WORDS.some((b) => a !== b && b.startsWith(a))));
+  ok("both are taken in either order and however they are typed", bothWords(" River -  TIGER ") === "river tiger" && bothWords("river") === null && bothWords("river river") === null && bothWords("river tigress") === null && bothWords("") === null);
+  ok("two letters offer a few to tap, and what is tapped goes in", couldBe("ri").join() === "river" && pickWord("ri", "river") === "River " && pickWord("River ti", "tiger") === "River Tiger" && couldBe("River ").length === 0 && couldBe("").length === 0);
+  ok("every field that takes them says how", READ_THEM === "Read them off his phone yourself. If he rings you, be sure it's his voice. Never take them by message."
+    && ["ui/twoWords.jsx"].every((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8").includes("hint = READ_THEM"))
+    && ["views/pupilClaims.jsx", "views/boysToConfirm.jsx", "views/family/signinAsk.jsx"].every((f) => !/<TwoWords[^>]*hint=/.test(readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8"))));
+  ok("a miss says what is left, and the third whose it is", /One more try/.test(missWords({ reason: "words_wrong", tries: 1 })) && /school office/.test(missWords({ reason: "words_used_up", tries: 0 })) && missWords({ reason: "office_answers" }) === null);
+  const { yearChoices } = await import("../src/lib/pupilClaim.js");
+  ok("his year is one of a list, his side first where the poster has one", yearChoices("U14A")[0] === "U14A" && yearChoices(null).length === 12 && yearChoices(null)[9] === "Grade 10");
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

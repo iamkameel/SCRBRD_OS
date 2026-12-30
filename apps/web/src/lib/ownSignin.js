@@ -55,12 +55,30 @@ export function heldWords(held, name) {
   if (!held) return null;
   if (held === "team_required") return `The yes is recorded, but ${name}'s account could not be opened yet: the school has no side for him on its list. Ask the school office to put him in a side, then try again.`;
   if (held === "player_has_an_account") return `The yes is recorded, but another account is already ${name}'s. Ask the school office.`;
+  // db/252: no yes to the account that waits: she gives the two words on his phone.
+  if (held === "his_words") return `Your yes is kept. An account is waiting in ${name}'s name: say yes to it with the two words on his phone, on the card at the top of Family.`;
+  // db/252: two accounts say they are him; a person looks.
+  if (held === "two_ask") return `The yes is recorded. Another account is waiting in ${name}'s name too, so somebody at the school office sorts them out first. SCRBRD reminds it every day.`;
+  // db/252: one person at the school did both halves; and an account the school added by hand, with no yes to it yet.
+  if (held === "second_person") return `That is recorded. One person at the school did both halves of it, so a second says yes before ${name}'s own page opens. SCRBRD has asked them.`;
+  if (held.startsWith?.("added_")) return ADDED_WAITS(held.slice(6), name);
   // db/176: the person who recognised his account at the office may no longer act for it; the office finishes it.
   if (held === "recogniser_lapsed") return `Your answer is kept. The school office must finish this: it opens ${name}'s account from its list.`;
   // db/176 (Kameel, 26 Nov 2026, Q7): an office person who is his own guardian does not open his account.
   if (held === "own_child") return `He is your own child: another person at the school office opens ${name}'s account from its list. The yes is kept.`;
-  return `The yes is recorded, but ${name}'s account has not been opened yet. Try again, or ask the school office.`;
+  // db/252: hers is given; what is left is the school's, and SCRBRD asks its office daily.
+  return `Your yes is recorded. The school is next: its office has one thing left to do before ${name}'s own page opens. SCRBRD reminds it every day.`;
 }
+
+/**
+ * db/252: an account the school added by hand for a boy under eighteen, and what it waits for.
+ * @param {string | null | undefined} waits @param {string} name
+ */
+export const ADDED_WAITS = (waits, name) => (!waits ? null
+  : waits === "parent" ? `The school added an account for ${name}. It opens nothing until his parent says yes to that account, on the card at the top of Family. An earlier yes does not count.`
+  : waits === "form" ? `The school added an account for ${name}. He has no parent on SCRBRD to ask, so it opens nothing until the signed consent form is recorded and a second person at the school says yes.`
+  : waits === "second" ? `The school added an account for ${name}, and the signed form is recorded. A second person at the school says yes before it opens: SCRBRD has asked them.`
+  : `${name} is 18. The school office opens the account it added for him.`);
 
 /**
  * Q3 (Kameel, 25 Nov 2026; db/173): before her yes, what the account the
@@ -73,8 +91,11 @@ export function accountWords(a, place = "school") {
   if (!a?.typedName) return null;
   const year = a.typedYear ? `, ${a.typedYear}` : "";
   const when = a.recognisedOn ? ` on ${dayOf(a.recognisedOn)}` : "";
-  return `Your yes opens the account the ${place} office recognised as him${when}. It gave the name \u201c${a.typedName}\u201d${year}. If that is not him, ask the ${place} office before you say yes.`;
+  return `The ${place} recognised an account as him${when}. It gave the name \u201c${a.typedName}\u201d${year}. To say yes to it, use the card at the top of Family: it asks for the two words on his phone.`;
 }
+
+/** Today, as SCRBRD's days are kept. */
+const today = () => new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(0, 10);
 
 /** A day as the family reads it: 18 November 2026. @param {string} iso (a time, or a YYYY-MM-DD day) */
 function dayOf(iso) {
@@ -82,6 +103,38 @@ function dayOf(iso) {
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Johannesburg" });
 }
+
+/**
+ * db/252: an account signed in at the school with her child's name, and she is asked whether it is him. What he typed,
+ * the school and the day; never how it was matched.
+ * @param {{ typedName: string | null, typedYear?: string | null, sentOn?: string | null, turnedAwayOn?: string | null, schoolHow?: string | null, address?: string | null, addedBy?: string | null }} r @param {string} name @param {string} school
+ */
+export function signinAsked(r, name, school) {
+  const when = r.sentOn ? ` on ${dayOf(r.sentOn)}` : "";
+  const twice = r.turnedAwayOn ? `You or the school turned an account away on ${dayOf(r.turnedAwayOn)}, so look twice. ` : "";
+  // The school added it by hand: her yes is to that address, and there are no words.
+  if (r.schoolHow === "added") return { title: `Is ${r.address} ${name}'s own account?`,
+    line: `${twice}${r.addedBy ?? "The school office"} at ${school} added it as his${when}. Look at his phone, or ask him, and check the whole address. His page opens when you say yes.` };
+  const seen = r.schoolHow === "in_person" ? " The school has said yes: it saw him in person." : r.schoolHow ? " The school has said yes, but not in person: it was given his two words." : "";
+  return { title: `Somebody signed in as ${r.typedName} at ${school}${when}. Is this him?`,
+           line: `${twice}Two words are on ${name}'s own page. Ask him to show you. His page opens once you and the school have both said yes.${seen}` };
+}
+export const SIGNIN_ASK = Object.freeze({
+  /** @param {string} name @param {boolean} open @param {string | null | undefined} held */
+  yesSaid: (name, open, held) => heldWords(held, name)
+    ?? (open ? `You said yes, and so has the school. ${name}'s own page is open on his phone.` : `You said yes. ${name}'s own page opens once the school has said yes too. There is nothing more for you to do.`),
+  sure: "This ends that request, and the school's safeguarding officers are told that you turned an account away, without his name. If you may be wrong, go back and ask him first.",
+  noSaid: (/** @type {string} */ name) => `Thank you. That account has been turned away, and nothing about ${name} was opened.`,
+  usedUp: "The school office takes it from here: three goes were not what his phone says. If you don't know who signed in, tap \"Not him\".",
+  /** db/252: which account his page opened for, for 30 days. @param {string} name @param {{ address: string, openedOn: string, openedTime?: string, until: string }} r */
+  opened: (name, r) => ({ title: `${name}'s own page opened on ${dayOf(r.openedOn)}${r.openedTime ? ` at ${r.openedTime}` : ""}`, line: `It opened for the account ${r.address}. Ask him whether his page opened ${r.openedOn === today() ? "today" : "that day"}. If it did, there is nothing to do. You can say "Not him" until ${dayOf(r.until)}.` }),
+  sureOpened: (/** @type {string} */ name) => `This shuts ${name}'s page on that account at once, and tells the school office, its safeguarding officers and his other parents. If it is his, he starts again at the office.`,
+  shut: (/** @type {string} */ name) => `Thank you. That account no longer opens ${name}'s page. The school has been told and should ring you today.`,
+  /** db/252: said again of the same boy inside 90 days. @param {string} name */
+  again: (name) => `You have said that of another account for ${name} within 90 days, so the school office looks at this one. Nothing was shut. If you don't know this account, ring the office today.`,
+  gone: "This one has been answered already.",
+  unread: "Couldn't check whether anybody has signed in as your child. Try again in a moment.",
+});
 
 /** Each refusal of the family's tap, in words. */
 export const OWN_SIGNIN_REFUSALS = Object.freeze({
@@ -97,7 +150,7 @@ export const OWN_SIGNIN_REFUSALS = Object.freeze({
 /** The office's tick on a grant (Q12), with who signed the form and when (D), and its refusals. */
 export const FORM_ON_FILE = Object.freeze({
   label: "The signed consent form is on file",
-  hint: "For a pupil under 18. Without it his account is opened but his own page waits for a parent's or guardian's yes.",
+  hint: "For a pupil under 18. With a parent or guardian on SCRBRD, his own page still waits for their yes to this account. With none, it opens on this form and a second person's yes.",
   signedBy: "Signed by (the parent or guardian, as on the form; optional)",
   signedOn: "Date the form was signed (optional)",
   form_no_date_of_birth: "This pupil has no date of birth on the school's list. Record it first, then tick the form.",

@@ -9,6 +9,10 @@ import { BentoCard } from "../ui/surfaces.jsx";
 // Two records of one boy, for whoever is the second person (db/243): fetched when it is opened.
 const JoinsForMe = lazy(() => import("./recordjoin.jsx").then((m) => ({ default: m.JoinsForMe })));
 
+// A parent who works at the school, for the second person (db/252): the same.
+const SecondPerson = lazy(() => import("./secondPerson.jsx").then((m) => ({ default: m.SecondPerson })));
+const SecondPage = lazy(() => import("./secondPerson.jsx").then((m) => ({ default: m.SecondPage })));
+
 /** How many boys a row shows before "Show all". */
 const SHOWN = 6;
 
@@ -55,7 +59,7 @@ export function AsksMine({ role, onNav, onOpenPlayer = null }) {
               {on && !door && (
                 <div data-testid="ask-detail" style={{ display: "grid", gap: T.space.xs, padding: `0 0 ${T.space.sm}` }}>
                   <p style={line}>{r.how}</p>
-                  {r.here && <Suspense fallback={null}><JoinsForMe school={r.school}/></Suspense>}
+                  {r.here && <Suspense fallback={null}>{r.kind === "link_second" ? <SecondPerson school={r.school}/> : r.kind === "page_second" ? <SecondPage school={r.school}/> : <JoinsForMe school={r.school}/>}</Suspense>}
                   {boys.map((b) => (onOpenPlayer
                     ? <button key={b.id} type="button" className="os-state" data-testid={`ask-boy-${b.id}`} onClick={() => onOpenPlayer(b.id)} style={{ ...box, ...T.role.body, color: T.content.primary }}>
                         {b.name}{b.team ? ` · ${b.team}` : ""} <span aria-hidden="true">›</span>

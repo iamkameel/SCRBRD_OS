@@ -12,7 +12,8 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { INVITE_REFUSALS, JOIN_HEADERS, JOIN_RATE, JOIN_WORDS, TOKEN, inviteTag, inviteTagClaim, teamInviteRoutes } from "./team-invite-api.mjs";
+import { signToken } from "../auth/auth.mjs";
+import { INVITE_REFUSALS, JOIN_HEADERS, JOIN_RATE, JOIN_WORDS, TOKEN, inviteTag, inviteTagClaim, joinWords, teamInviteRoutes } from "./team-invite-api.mjs";
 
 let pass = 0, fail = 0;
 /** @param {string} n @param {unknown} c */
@@ -61,10 +62,39 @@ group("C. The signed-out read: the name and the side, or nothing");
   ok("live: three keys, the state, the name, the side", JSON.stringify(Object.keys(live.body).sort()) === '["schoolName","state","teamCode"]');
   const ended = await call({ state: "ended", school_name: null, team_code: null });
   ok("ended: the sentence, no name", ended.body.state === "ended" && ended.body.words === JOIN_WORDS.ended && !("schoolName" in ended.body));
+  // db/252: a poster's code before its day, and after it.
+  const early = await call({ state: "early", school_name: "Hilton College", team_code: "U14A", day: "Thursday 4 February", school_id: "x" });
+  ok("a poster before its day: the day, the school and the side, and no id", early.body.state === "early" && early.body.words === "This poster works on Thursday 4 February. Scan it again on that day."
+     && JSON.stringify(Object.keys(early.body).sort()) === '["day","schoolName","state","teamCode","words"]');
+  const over = await call({ state: "ended", school_name: null, team_code: null, day: "Thursday 4 February" });
+  ok("...after it: the day and the way on, and no school", over.body.state === "ended" && /^This code was for Thursday 4 February\. You can still join/.test(over.body.words) && !("schoolName" in over.body));
+  ok("...paused, or a side's own link: the words as they were", joinWords("paused", "Thursday 4 February") === JOIN_WORDS.paused && joinWords("ended", null) === JOIN_WORDS.ended && joinWords("early", null) === JOIN_WORDS.early);
+  ok("...somebody signed in already isn't told to sign in", !/sign in/.test(joinWords("ended", "Thursday 4 February", true)));
   const bad = await call({ state: "live", school_name: "Leak" }, "bad token!");
   ok("a malformed token reads ended, the database never asked", bad.body.state === "ended");
   ok("the headers: noindex, no-store, no referrer",
      JOIN_HEADERS["x-robots-tag"] === "noindex, nofollow" && JOIN_HEADERS["cache-control"] === "no-store" && JOIN_HEADERS["referrer-policy"] === "no-referrer");
+}
+
+group("E. The poster's day (db/252)");
+{
+  /** @type {any[][]} */
+  const sent = [];
+  const client = { async query(/** @type {string} */ sql, /** @type {any[]} */ params = []) { if (sql.includes("team_poster_make(")) { sent.push(params); return { rows: [{ ok: true, reason: null, invite_id: "p1" }] }; } return { rows: [{}] }; }, release() {} };
+  const bearer = `Bearer ${signToken({ userId: "00000000-0000-4000-8000-0000000001a3", deviceId: "test-device", sessionId: "00000000-0000-4000-8000-0000000000ab", epoch: 0 }, "team-invite-api-test")}`;
+  const { poster } = teamInviteRoutes({ pool: /** @type {any} */ ({ connect: async () => client }), secret: "team-invite-api-test" });
+  const make = async (/** @type {any} */ body) => {
+    /** @type {{ status: number, body: any }} */
+    const out = { status: 200, body: null };
+    const res = { status(/** @type {number} */ c) { out.status = c; return res; }, json(/** @type {any} */ b) { out.body = b; return res; } };
+    await poster(/** @type {any} */ ({ body, headers: { authorization: bearer }, params: {} }), /** @type {any} */ (res));
+    return out;
+  };
+  const SCH = "11111111-1111-1111-1111-111111111111";
+  const a = await make({ schoolId: SCH, teamCode: " u14a ", day: "2027-02-04" }), b = await make({ schoolId: SCH, teamCode: "U14A" });
+  ok("a day is sent as it is, and no day is the database's own today", a.body?.id === "p1" && sent[0].join() === `${SCH},U14A,2027-02-04` && b.status === 200 && sent[1][2] === null);
+  const n = sent.length, c = await make({ schoolId: SCH, teamCode: "U14A", day: "tomorrow" }), d = await make({ teamCode: "U14A" });
+  ok("a word for a day, or no school, never reaches the database", c.status === 422 && /next two weeks/.test(c.body?.detail) && d.status === 400 && sent.length === n);
 }
 
 group("D. The signed-out read's limit: one bucket an address, and none for an address that cannot be trusted");

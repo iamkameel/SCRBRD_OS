@@ -32,7 +32,7 @@ import { GRANTABLE_ROLES, SUBJECT_SCOPED_ROLES, SELF_REGISTRABLE_ROLES, SELF_REG
 import { exchangeGoogle, exchangeState, EXCHANGE_WORDS, CLAIM_STEPS, CLAIM_MEANWHILE } from "../src/lib/signin.js";
 import { googleConfig, signInConfig, googleFailure, GOOGLE_FAILURE_WORDS, addSignIn, authReady } from "../src/lib/google.js";
 import { SIGNIN_NOTICE, SIGNIN_NOTICE_HOW, SIGNIN_NOTICE_SHORT, SIGNIN_NOTICE_TITLE } from "../src/lib/signinNotice.js";
-import { FORM_ON_FILE, OFFICE_WITHDRAW, OWN_SIGNIN_REFUSALS, accountWords, formReady, heldWords, officeSigninWords, ownSigninWords } from "../src/lib/ownSignin.js";
+import { ADDED_WAITS, FORM_ON_FILE, OFFICE_WITHDRAW, OWN_SIGNIN_REFUSALS, accountWords, formReady, heldWords, officeSigninWords, ownSigninWords, SIGNIN_ASK, signinAsked } from "../src/lib/ownSignin.js";
 import {
   KINDS, STAFF_ROLES, WORK_ROLES, RELATIONSHIPS, JOIN_WORDS, NOTE_MAX, BORN_FIELD, buildRequest, bornField, familyWords, joinWords, parentNote, sentWords, spectatorAsk,
 } from "../src/lib/joinSchool.js";
@@ -301,9 +301,9 @@ group("A pupil under 18 says who he is (db/168, Q3): it asks for nothing and ope
     // Q3 (db/173): before her yes, what the recognised account typed and the day.
     ok("Q3: the account's name, year and the day it was recognised",
        accountWords({ typedName: "R Pillay", typedYear: "Grade 10", recognisedOn: "2026-11-03" })
-         === "Your yes opens the account the school office recognised as him on 3 November 2026. It gave the name \u201cR Pillay\u201d, Grade 10. If that is not him, ask the school office before you say yes.");
+         === "The school recognised an account as him on 3 November 2026. It gave the name \u201cR Pillay\u201d, Grade 10. To say yes to it, use the card at the top of Family: it asks for the two words on his phone.");
     ok("Q3: no year typed, none said", !/,\s*\./.test(accountWords({ typedName: "R Pillay", typedYear: null, recognisedOn: "2026-11-03" }) ?? "")
-       && /the name \u201cR Pillay\u201d\. If/.test(accountWords({ typedName: "R Pillay", typedYear: null, recognisedOn: "2026-11-03" }) ?? ""));
+       && /the name \u201cR Pillay\u201d\. To say yes/.test(accountWords({ typedName: "R Pillay", typedYear: null, recognisedOn: "2026-11-03" }) ?? ""));
     ok("Q3: no account, no line", accountWords(null) === null && accountWords({ typedName: "", typedYear: null, recognisedOn: null }) === null);
     ok("own sign-in, closed: he sees what the public sees", /cannot sign in to his own page/.test(ownSigninWords(base, "Sipho")) && /public sees/.test(ownSigninWords(base, "Sipho")));
     ok("...hers: allowed by you, with the day, and she can stop it",
@@ -321,7 +321,17 @@ group("A pupil under 18 says who he is (db/168, Q3): it asks for nothing and ope
        carried === "The school office opened Sipho's own sign-in when it enrolled him on 3 March 2026. No signed consent form was recorded with it. You can stop it at any time."
          && !/has .*form on file/.test(carried), carried);
     ok("...not hers until she has agreed the terms (N11)", /Agree to the school's terms first/.test(ownSigninWords({ ...base, agreed: false }, "Sipho")));
-    ok("S5: a yes that could not open him says why", /no side for him/.test(heldWords("team_required", "Sipho")) && /not been opened yet/.test(heldWords("weird", "Sipho")) && heldWords(null, "Sipho") === null);
+    ok("S5: a yes that could not open him says why", /no side for him/.test(heldWords("team_required", "Sipho")) && /The school is next: its office has one thing left to do before Sipho.s own page opens/.test(heldWords("weird", "Sipho")) && heldWords(null, "Sipho") === null);
+    // db/252: "Is this him?": what he typed, the school and the day, and never how it was matched.
+    const q = signinAsked({ typedName: "Sipho Test", typedYear: null, sentOn: "2027-02-04" }, "Sipho", "Test School");
+    ok("she is asked whether it is him, in words that say nothing was matched", q.title === "Somebody signed in as Sipho Test at Test School on 4 February 2027. Is this him?" && !/match|list|birth/i.test(q.title + q.line), q.title);
+    const how = (/** @type {string} */ h) => signinAsked({ typedName: "Sipho Test", schoolHow: h, sentOn: "2027-02-04" }, "Sipho", "Test School").line;
+    ok("...and whether the school saw him", /not in person/.test(how("coach")) && /not in person/.test(how("office")) && /saw him in person/.test(how("in_person")) && !/The school has said/.test(q.line));
+    const by = signinAsked({ typedName: null, schoolHow: "added", address: "sip...@example.invalid", addedBy: "T Office", sentOn: "2027-02-04" }, "Sipho", "Test School");
+    ok("an account the school added by hand: its address, who added it, and no words asked for", by.title === "Is sip...@example.invalid Sipho's own account?" && /T Office at Test School added it/.test(by.line) && !/words/.test(by.line));
+    ok("...and what it waits for, in words", ["parent", "form", "second", "office"].every((k) => /Sipho/.test(ADDED_WAITS(k, "Sipho") ?? "")) && ADDED_WAITS(null, "Sipho") === null && heldWords("added_parent", "Sipho") === ADDED_WAITS("parent", "Sipho") && /a second says yes/.test(heldWords("second_person", "Sipho") ?? ""));
+    ok("\"Not him\" said again says that nothing was shut", /Nothing was shut/.test(SIGNIN_ASK.again("Sipho")) && /within 90 days/.test(SIGNIN_ASK.again("Sipho")));
+    ok("...her yes says whose turn it is: the school's, nobody's, or the office's last thing", /once the school has said yes too/.test(SIGNIN_ASK.yesSaid("Sipho", false, null)) && /is open on his phone/.test(SIGNIN_ASK.yesSaid("Sipho", true, null)) && /The school is next/.test(SIGNIN_ASK.yesSaid("Sipho", true, "waits")));
     // db/176: the recogniser no longer holds the right; the office finishes it.
     ok("db/176: a yes the office must finish says her answer is kept, naming nobody at the office",
        /Your answer is kept/.test(heldWords("recogniser_lapsed", "Sipho")) && /school office must finish/.test(heldWords("recogniser_lapsed", "Sipho"))
@@ -346,7 +356,7 @@ group("A pupil under 18 says who he is (db/168, Q3): it asks for nothing and ope
     ok("...no date of birth: closed, and the office records it", /no date of birth/.test(ownSigninWords({ ...base, bornKnown: false }, "Sipho")));
     ok("...eighteen: his own", ownSigninWords({ ...base, adult: true, inForce: true }, "Sipho") === "Sipho is 18. His own sign-in is his.");
     ok("every refusal of the tap has words", ["not_permitted", "player_is_an_adult", "terms_not_agreed", "no_date_of_birth", "not_yours_to_stop", "fallback"].every((k) => typeof OWN_SIGNIN_REFUSALS[k] === "string"));
-    ok("the office's tick says what it attests, in the design's words (Q12)", FORM_ON_FILE.label === "The signed consent form is on file" && /waits for a parent/.test(FORM_ON_FILE.hint));
+    ok("the office's tick says what it attests, in the design's words (Q12)", FORM_ON_FILE.label === "The signed consent form is on file" && /still waits for their yes to this account/.test(FORM_ON_FILE.hint) && /a second person/.test(FORM_ON_FILE.hint));
   }
 
   // The basic view, as drawn: his state first; none of the asking; none of his record.

@@ -251,7 +251,7 @@ try {
     ok("the form: nothing under 12px, nothing under 44px", fl.small.length === 0 && fl.tiny.length === 0, [...fl.small, ...fl.tiny].join(" | "));
     h.bodies.length = 0;
     await tid(P, "join-pupil-name").fill("Sipho Walker");
-    await tid(P, "join-pupil-year").fill("Grade 9");
+    await tid(P, "join-pupil-year").selectOption("Grade 9");
     await tid(P, "join-pupil-send").click();
     await P.waitForSelector('[data-testid="pupil-thanks"]', { timeout: 8000 }).catch(() => {});
     ok("sent: his thanks, and nothing said of whether anybody was found", /Your school and your parent will check\. Nothing opens until they do\./.test(await bodyText(P)) && !/Walker|Grade 9|recognised|found|list/i.test(await bodyText(P)), (await bodyText(P)).slice(0, 300));
@@ -352,6 +352,8 @@ try {
     ok("...and the office is told recognising opens nothing", /opens nothing/.test(await tid(o.page, "pupil-claims").innerText()));
     await row.locator('[data-testid="pupil-claim-search"]').fill("Rosterboy");
     await row.locator('[data-testid="pupil-claim-pick"]').selectOption(BOY);
+    ok("with no words of his, there is nothing to press", await row.locator('[data-testid="pupil-claim-recognise"]').isDisabled());
+    await row.locator('[data-testid="pupil-claim-here"]').check();
     await row.locator('[data-testid="pupil-claim-recognise"]').click();
     await o.page.waitForSelector('[data-testid="pupil-claims-done"]', { timeout: 6000 }).catch(() => {});
     ok("recognised, in words", /Recognised Sipho Walker\. Nothing about him is opened by it\./.test(await tid(o.page, "pupil-claims-done").innerText().catch(() => "")));

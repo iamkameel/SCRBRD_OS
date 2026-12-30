@@ -420,9 +420,9 @@ try {
     ok("...a tap of 44px or more", ((await waits.boundingBox())?.height ?? 0) >= 44);
     if (process.env.SHOTS) for (const scheme of ["light", "dark"]) { await s.page.emulateMedia({ colorScheme: scheme }); await waits.scrollIntoViewIfNeeded(); await s.page.waitForTimeout(300); await s.page.screenshot({ path: `${process.env.SHOTS}/todo-signin-${scheme}.png` }); }
     await waits.click({ timeout: 6000 }).catch(() => {});
-    await tid(s.page, "own-signin-allow").waitFor({ timeout: 12000 }).catch(() => {});
-    ok("...and it opens the switch itself, with whose account it would open", await tid(s.page, "own-signin-allow").count() === 1
-       && /It gave the name “Typed Evening”, 2013/.test(await inner(s.page, "own-signin-account")), await inner(s.page, "own-signin-account"));
+    await tid(s.page, "own-signin-account").waitFor({ timeout: 12000 }).catch(() => {});
+    ok("...and it says whose account waits, and where her yes is given: the card above, with his two words (db/252)", await tid(s.page, "own-signin-allow").count() === 0
+       && /It gave the name “Typed Evening”, 2013.*the card at the top of Family/.test(await inner(s.page, "own-signin-account")) && await tid(s.page, "signin-ask-two").count() === 1, await inner(s.page, "own-signin-account"));
     ok("no page error", s.errors.length === 0, s.errors.join(" | "));
     await s.ctx.close();
     await q(`delete from pupil_claim where user_id = $1`, [eveBoy]);

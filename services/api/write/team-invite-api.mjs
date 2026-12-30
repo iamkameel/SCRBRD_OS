@@ -12,6 +12,9 @@
  *   POST /api/invites/:id/withdraw                Stop this link: its maker or the office
  *   POST /api/invites/:id/resume                  a paused link (Q4), its maker or the office
  *   GET  /api/schools/:id/invites                 the links each holder may hold, with counts
+ *   POST /api/posters { schoolId, teamCode, day? }  the office's poster for a side and a day (db/252): its own link,
+ *                                                 which ends by itself that night; withdraw and resume as a link's
+ *   GET  /api/invites/:id/pupils                  the boys waiting through it: a typed name, to the side's coach alone
  *   GET  /api/invites/:id/requests                the parents waiting through it (the side's coach, the office)
  *   POST /api/requests/:id/confirm { playerId }   Q2: the coach's one tap
  *   POST /api/invites/:id/decline { since }       Q4: the office's "Decline everything since …"
@@ -55,6 +58,7 @@ export const INVITE_REFUSALS = {
   not_permitted:        [403, "You cannot do that for this side."],
   team_invalid:         [422, "That is not a side's code."],
   no_such_side:         [404, "Your school has no side with that code."],
+  poster_day:           [422, "Choose today, or a day in the next two weeks."],
   no_season:            [422, "There is no current school season for the link to end with."],
   already_live:         [409, "This side already has a link. Share it, or make a new link."],
   already_withdrawn:    [409, "This link has already ended. Make a new one."],
@@ -79,7 +83,18 @@ export const INVITE_REFUSALS = {
 export const JOIN_WORDS = Object.freeze({
   ended:  "This link has ended. Ask your coach for a new one.",
   paused: "This link is paused for now. Ask your coach.",
+  early:  "This poster works on the day printed on it. Scan it again then.",
 });
+
+/**
+ * A poster's code before or after its day (db/252): the day in words, and what to do now. `day` is the database's own
+ * "Thursday 4 February", or null where there is none to say. @param {"early" | "ended" | "paused"} state @param {string | null | undefined} day
+ * @param {boolean} [signedIn]
+ */
+export const joinWords = (state, day, signedIn = false) => (!day || state === "paused" ? JOIN_WORDS[state]
+  : state === "early" ? `This poster works on ${day}. Scan it again on that day.`
+  : `This code was for ${day}. You can still join: ${signedIn ? "" : "sign in and "}choose your school.`);
+const POSTER_DAY = "to_char(team_poster_day($1), 'FMDay FMDD FMMonth') as day";
 
 /** An (ok, reason) row as an answer, or a thrown refusal. @param {any} r @param {Record<string, unknown>} [extra] */
 const answer = (r, extra = {}) => {
@@ -125,6 +140,10 @@ export const inviteRow = (r) => ({
   requests: r.requests, waiting: r.waiting, claims: r.claims, follows: r.follows,
 });
 
+/** A team_posters() row. @param {any} r */
+export const posterRow = (r) => ({ id: r.id, teamCode: r.team_code, token: r.token ?? null, state: r.state, worksOn: r.works_on,
+  requests: r.requests, waiting: r.waiting, claims: r.claims, answers: r.answers === true });
+
 /**
  * @param {RouteDeps & { trustProxyHops?: number, now?: () => number, production?: boolean }} deps
  * @returns {Record<string, Handler>}
@@ -156,6 +175,24 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
       return made(r);
     }),
 
+    // POST /api/posters { schoolId, teamCode, day? }
+    poster: handle(async (client, req) => {
+      const b = req.body || {};
+      if (!UUID.test(String(b.schoolId ?? ""))) throw err("school_required", 400);
+      const day = b.day == null || b.day === "" ? null : String(b.day);
+      if (day !== null && !/^\d{4}-\d{2}-\d{2}$/.test(day)) throw err("poster_day", 422, { detail: INVITE_REFUSALS.poster_day[1] });
+      const { rows: [r] } = await client.query(`select ok, reason, invite_id from team_poster_make($1, $2, $3::date)`,
+        [b.schoolId, String(b.teamCode ?? "").trim().toUpperCase().slice(0, 12), day]);
+      answer(r);
+      return { id: r.invite_id };
+    }),
+
+    // GET /api/invites/:id/pupils
+    pupils: handle(async (client, req) => {
+      const { rows } = await client.query(`select claim_id, typed_name, typed_year, sent_at, tries from pupil_claims_for_coach($1)`, [idOf(req)]);
+      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.claim_id, name: r.typed_name, year: r.typed_year ?? null, sentAt: r.sent_at, tries: r.tries })) };
+    }),
+
     // POST /api/invites/:id/renew
     renew: handle(async (client, req) => {
       const { rows: [r] } = await client.query(
@@ -184,7 +221,9 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
         `select id, team_code, token, state, made_by_name, mine, made_at, ends_on::text as ends_on, withdrawn_at,
                 withdrawn_why, paused_at, requests, waiting, claims, follows
            from team_invite_list($1)`, [idOf(req)]);
-      return { rows: rows.map(inviteRow), ...starts(await parentStarts(client, idOf(req))) };
+      const { rows: posters } = await client.query(
+        `select id, team_code, token, state, works_on::text as works_on, requests, waiting, claims, answers from team_posters($1)`, [idOf(req)]);
+      return { rows: rows.map(inviteRow), posters: posters.map(posterRow), ...starts(await parentStarts(client, idOf(req))) };
     }),
 
     // GET /api/invites/:id/requests
@@ -200,7 +239,7 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
       if (!UUID.test(player)) throw err("not_on_side", 422, { detail: INVITE_REFUSALS.not_on_side[1] });
       const { rows: [r] } = await client.query(`select * from team_invite_confirm($1, $2)`, [idOf(req), player]);
       answer(r);
-      return { id: req.params.id, state: "granted", assignmentId: r.assignment_id };
+      return { id: req.params.id, state: "granted", assignmentId: r.assignment_id, waits: r.reason === "second_person" };
     }),
 
     // POST /api/invites/:id/decline { since }
@@ -221,13 +260,15 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
       try {
         const { rows: [r] } = TOKEN.test(token)
           // The link's school is known here by its name alone: of two of one name, both must have it on.
-          ? await pool.query(`select o.state, o.school_name, o.team_code,
+          ? await pool.query(`select o.state, o.school_name, o.team_code, ${POSTER_DAY},
                                      exists (select 1 from public_schools() s where s.name = o.school_name and not feature_enabled($2, s.id, null)) as parent_starts
                                 from team_invite_open($1) o`, [token, PUPIL_FILES])
           : { rows: [{ state: "ended" }] };
         if (r?.state === "live") return res.json({ state: "live", schoolName: r.school_name, teamCode: r.team_code, ...starts(r.parent_starts === true) });
+        // Before a poster's day: the school and the side, so the office can check it, and nothing to do.
+        if (r?.state === "early") return res.json({ state: "early", schoolName: r.school_name, teamCode: r.team_code, day: r.day ?? null, words: joinWords("early", r.day) });
         const state = r?.state === "paused" ? "paused" : "ended";
-        return res.json({ state, words: JOIN_WORDS[state] });
+        return res.json({ state, ...(r?.day && state === "ended" ? { day: r.day } : {}), words: joinWords(state, r?.day) });
       } catch (/** @type {any} */ e) { return fail(res, e); }
     },
 
@@ -235,10 +276,10 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
     join: handle(async (client, req) => {
       const token = tokenOf(req);
       if (!TOKEN.test(token)) return { state: "ended", words: JOIN_WORDS.ended };
-      const { rows: [r] } = await client.query(`select state, school_id, school_name, team_code from team_invite_join($1)`, [token]);
+      const { rows: [r] } = await client.query(`select state, school_id, school_name, team_code, ${POSTER_DAY} from team_invite_join($1)`, [token]);
       if (r?.state === "live") return { state: "live", schoolId: r.school_id, schoolName: r.school_name, teamCode: r.team_code, ...starts(await parentStarts(client, r.school_id)) };
-      const state = r?.state === "paused" ? "paused" : "ended";
-      return { state, words: JOIN_WORDS[state] };
+      const state = r?.state === "paused" || r?.state === "early" ? /** @type {"paused" | "early"} */ (r.state) : "ended";
+      return { state, words: joinWords(state, r?.day, true) };
     }),
 
     // POST /api/join/:token/follow

@@ -6386,6 +6386,31 @@ In this order:
 2. **The API and the app,** whose `services/api/expected-migrations.json` lists 251. The app before it goes on working.
 <!-- ── end db/251 ── -->
 
+<!-- ── db/252: the poster's own link, his two words, and who says yes ── -->
+#### Sign-up day: the poster's own link, his two words, and who says yes (db/252)
+
+`db/252_sign_up_day.sql`. The office makes a poster for a side and a day. It has its own link, which opens on that day and
+ends by itself that night; the side's own link is untouched. A pupil's request keeps which one record on the school's list
+his name and date of birth both match, and never the date. Each request has two plain words that only his own page shows, and
+a parent, the side's coach or the office gives them to say yes. A parent's yes and the school's yes to the same request open
+his page in either order; one given in advance opens nothing by itself. Every linked parent is told when it opens, and may shut
+it for 30 days, which the other parents are told. An account added by hand for a boy under 18 opens on his parent's yes to that
+account, or, with no parent on SCRBRD, on the signed form and a second person at the school. Where one person gave both the
+in-person yes and the form, a second person confirms too. A parent who works at the school, linked by hand, waits for the
+safeguarding officer or the principal, whichever came first, the link or the work. Suspending an adult leaves his own child's
+link as it is, and the officer may pause it. Somebody asking for a school to be added is asked about daily, of the owner.
+
+- **Needs:** db/251. Paste it **before** the API that calls it. Between the two, the office's Recognise and a parent's yes
+  answer that they need the two words, and nothing opens: paste and deploy together, with no sign-up day running.
+- **What is waiting when it is pasted:** each request gets two words, and the parent and the school are asked by them. A yes
+  given before stays on record as expected, and is asked for again. A page already open stays open. A year typed freely becomes
+  one of the list, or is left off. An account added by hand that has not opened yet waits as above, and one already open
+  stays open. A parent's link already read from is not paused by the paste.
+- **Safe to paste twice.** It stops, changing nothing, if a body it edits is not the one it was written against.
+- **Adds five closed tables** (`pupil_claim_go`, `pupil_claim_wait`, `pupil_added`, `pupil_second_said`, `guardian_link_word`:
+  no policy, no privilege) **and changes no capability, role or policy.** Its proof is db/99 §235.
+<!-- ── end db/252 ── -->
+
 <!-- ── db/253: the pad opens 30 minutes before the match ── -->
 #### The pad opens 30 minutes before the match (db/253)
 

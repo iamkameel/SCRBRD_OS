@@ -3,6 +3,7 @@ import { T } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
 import { aboveWords, busWords, liftRefused, onTheRoadWords, ownerWords, staysWords, stopRefused, stopsWords, toldWords } from "../lib/workStop.js";
+import { dayWords } from "../lib/pupilClaim.js";
 import { Covered } from "../ui/covered.jsx";
 
 /**
@@ -13,7 +14,7 @@ import { Covered } from "../ui/covered.jsx";
  * stopped. So the card asks the server which it is, says that it is asking, and keeps asking until it knows.
  *
  * @typedef {import("../lib/workStop.js").StopPerson} Person
- * @typedef {{ id: string, personId: string, name: string, since: string, by: string, liftedAt?: string | null, liftedBy?: string | null, note?: string | null, schoolName?: string }} Stop
+ * @typedef {{ id: string, personId: string, name: string, since: string, by: string, liftedAt?: string | null, liftedBy?: string | null, note?: string | null, schoolName?: string, links?: { id: string, name: string, side: string | null, since: string, by: string | null, yours?: boolean, waits: boolean, said?: string | null, saidBy?: string | null, saidOn?: string | null }[] }} Stop
  */
 
 const when = (/** @type {string | null | undefined} */ t) => (t ? new Date(t).toLocaleString("en-ZA", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "");
@@ -88,6 +89,7 @@ function Stopped({ s, stop, school, still, onLifted }) {
         <p style={s.small}>Since {when(stop.since)} · set by {stop.by}</p>
       </div>
       <p style={s.body}>All work with children at {school} is closed to {stop.name}.</p>
+      <ByHand s={s} stop={stop} reread={still}/>
       {!open && <div style={s.row}><button type="button" className="pressBtn" style={s.other} data-testid="sg-lift-open" onClick={() => setOpen(true)}>Lift the stop</button></div>}
       {open && <>
         <div>
@@ -104,6 +106,53 @@ function Stopped({ s, stop, school, still, onLifted }) {
           <button type="button" className="pressBtn" style={s.other} onClick={() => { if (!busy) { setOpen(false); setSaid(null); setStep(null); } }}>Keep it</button>
         </div>
       </>}
+    </div>
+  );
+}
+
+/**
+ * The parent links he holds that a person made by hand (db/252). The stop leaves each as it is: she pauses one, or
+ * says that it stands, and the page keeps who said so and when.
+ * @param {{ s: any, stop: Stop, reread: () => Promise<any> }} p
+ */
+function ByHand({ s, stop, reread }) {
+  const [busy, setBusy] = useState(/** @type {string | null} */ (null)), [step, setStep] = useState(/** @type {any} */ (null));
+  const [said, setSaid] = useState(/** @type {{ text: string, sure: boolean } | null} */ (null));
+  if (!stop.links?.length) return null;
+  const say = async (/** @type {any} */ l, /** @type {boolean} */ stands) => {
+    if (busy) return;
+    setBusy(l.id); setSaid(null); setStep(null);
+    try {
+      await api(`/api/safeguarding/parent-links/${l.id}`, { method: "POST", body: { stands } });
+      setSaid({ text: stands ? `The link to ${l.name} stands. ${stop.name} reads him as a parent does.` : `The link to ${l.name} is paused. ${stop.name} reads nothing of him until you let it stand.`, sure: true });
+      await reread().catch(() => {});
+    } catch (/** @type {any} */ e) {
+      const need = stepNeeded(e);
+      setStep(need);
+      setSaid({ text: need ? "Nothing was changed. Touch your phone, then press it again." : e?.code === "guardian_link_yours" ? "You made this link yourself, so somebody else says that it stands." : "That did not go through. Read the list again: it says what is so.", sure: !unsure(e) });
+      if (unsure(e)) await reread().catch(() => {});
+    }
+    setBusy(null);
+  };
+  return (
+    <div data-testid="sg-stop-links" style={{ display: "flex", flexDirection: "column", gap: T.space.sm }}>
+      <div style={s.fieldLabel}>Linked as a parent by hand</div>
+      <p style={s.small}>The stop leaves these as they are. Check each: is this {stop.name}&apos;s own child?</p>
+      <Said s={s} said={said}/>
+      {step && <Covered step={step} onRetry={() => { setStep(null); setSaid({ text: "Thank you. Now press it again.", sure: true }); }} testId="sg-link-step"/>}
+      {stop.links.map((l) => {
+        const word = !l.said || (l.said === "pause") !== l.waits ? null : `${l.said === "pause" ? "Paused" : "Let stand"} by ${l.saidBy} on ${dayWords(l.saidOn ?? "")}`;
+        return (
+          <div key={l.id} data-testid="sg-stop-link" style={{ display: "flex", flexDirection: "column", gap: T.space.xs, paddingTop: T.space.sm, borderTop: `1px solid ${T.line.normal}` }}>
+            <p style={{ ...s.body, color: T.content.primary }}>{l.name}{l.side ? `, ${l.side}` : ""}: since {dayWords(l.since)}{l.by ? `, by ${l.by}` : ""}</p>
+            <p style={s.small} data-testid="sg-stop-link-word">{word ?? (l.waits ? "Not confirmed yet" : "Not looked at yet")}. {l.waits ? `${stop.name} reads nothing by it.` : `${stop.name} reads ${l.name} as a parent does.`}{l.yours ? " You made this one yourself, so somebody else says that it stands." : ""}</p>
+            <div style={s.row}>
+              {(!l.waits || l.said !== "pause") && <button type="button" className="pressBtn" style={s.other} disabled={!!busy} data-testid="sg-link-pause" aria-label={`Pause this link: ${l.name}`} onClick={() => say(l, false)}>{busy === l.id ? "Working…" : "Pause this link"}</button>}
+              {(l.waits || l.said !== "stand") && !l.yours && <button type="button" className="pressBtn" style={s.other} disabled={!!busy} data-testid="sg-link-stand" aria-label={`Let it stand: ${l.name}`} onClick={() => say(l, true)}>{busy === l.id ? "Working…" : "Let it stand"}</button>}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

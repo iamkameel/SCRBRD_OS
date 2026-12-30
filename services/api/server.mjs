@@ -820,9 +820,12 @@ NO_STORE_ROUTES.add(follows.list);
 NO_STORE_ROUTES.add(follows.today);
 NO_STORE_ROUTES.add(pupilClaims.state);
 NO_STORE_ROUTES.add(pupilClaims.list);
+NO_STORE_ROUTES.add(pupilClaims.asked);
+NO_STORE_ROUTES.add(pupilClaims.seconds);
 NO_STORE_ROUTES.add(familyList.list);
 NO_STORE_ROUTES.add(invites.list);
 NO_STORE_ROUTES.add(invites.requests);
+NO_STORE_ROUTES.add(invites.pupils);
 NO_STORE_ROUTES.add(invites.join);
 NO_STORE_ROUTES.add(familyList.redactDue);
 NO_STORE_ROUTES.add(parentLinks.note);
@@ -1293,6 +1296,13 @@ const PLAYER_ROUTES = [
   [/^\/api\/pupil-claims\/([^/]+)\/recognise$/,      "POST", pupilClaims.recognise],
   [/^\/api\/pupil-claims\/([^/]+)\/decline$/,        "POST", pupilClaims.decline],
   [/^\/api\/pupil-claims\/([^/]+)\/not-him$/,        "POST", pupilClaims.notHim],
+  [/^\/api\/pupil-claims\/([^/]+)\/coach$/,          "POST", pupilClaims.coach],
+  [/^\/api\/pupil-claims\/([^/]+)\/family-yes$/,     "POST", pupilClaims.familyYes],
+  [/^\/api\/pupil-claims\/([^/]+)\/family-not-him$/, "POST", pupilClaims.familyNotHim],
+  [/^\/api\/pupil-claims\/([^/]+)\/new-words$/,      "POST", pupilClaims.newWords],
+  [/^\/api\/family\/signins$/,                      "GET",  pupilClaims.asked],
+  [/^\/api\/pupil-seconds$/,                       "GET",  pupilClaims.seconds],
+  [/^\/api\/pupil-seconds\/([^/]+)$/,              "POST", pupilClaims.secondSay],
   // db/169: a boy's own sign-in, the family's yes or no and the office's form on
   // file. Every decision is a db/169 definer's, under the caller.
   [/^\/api\/players\/([^/]+)\/own-signin$/,          "GET",  ownSignin.state],
@@ -1319,6 +1329,8 @@ const PLAYER_ROUTES = [
   // request (POST /api/requests with `born`) is what claims a row.
   // Team invite links (db/196). /api/join/:token is signed out.
   [/^\/api\/invites$/,                              "POST", invites.make],
+  [/^\/api\/posters$/,                              "POST", invites.poster],
+  [/^\/api\/invites\/([^/]+)\/pupils$/,             "GET",  invites.pupils],
   [/^\/api\/invites\/([^/]+)\/renew$/,              "POST", invites.renew],
   [/^\/api\/invites\/([^/]+)\/withdraw$/,           "POST", invites.withdraw],
   [/^\/api\/invites\/([^/]+)\/resume$/,             "POST", invites.resume],
@@ -1331,6 +1343,8 @@ const PLAYER_ROUTES = [
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/follow$/,   "POST", invites.follow],
   [/^\/api\/players\/([^/]+)\/parent-links-note$/,  "GET",  parentLinks.note],
   [/^\/api\/players\/([^/]+)\/parent-links-mark$/,  "POST", parentLinks.mark],
+  [/^\/api\/parent-links-second$/,                "GET",  parentLinks.second],
+  [/^\/api\/parent-links-second\/([^/]+)$/,       "POST", parentLinks.secondSay],
   [/^\/api\/parent-links\/([^/]+)$/,               "GET",  parentLinks.links],
   [/^\/api\/parent-links\/([^/]+)\/read$/,         "POST", parentLinks.read],
   [/^\/api\/family-list\/([0-9a-f-]{36})$/,          "POST", familyList.upload],
@@ -1656,6 +1670,7 @@ const SAFEGUARDING_ROUTES = [
   [/^\/api\/safeguarding\/concerns\/([^/]+)\/stops$/,    "POST", safeguarding.stop],
   [/^\/api\/safeguarding\/stops$/,                       "GET",  safeguarding.stops],
   [/^\/api\/safeguarding\/stops\/([^/]+)\/lift$/,        "POST", safeguarding.stopLift],
+  [/^\/api\/safeguarding\/parent-links\/([^/]+)$/,         "POST", safeguarding.linkSay],
   [/^\/api\/safeguarding\/shares$/,                      "GET",  safeguarding.shares],
   [/^\/api\/safeguarding\/shares\/([^/]+)$/,             "GET",  safeguarding.shareOpen],
   [/^\/api\/safeguarding\/shares\/([^/]+)\/revoke$/,     "POST", safeguarding.shareRevoke],
@@ -2092,7 +2107,7 @@ const NOT_PLATFORM_LOGGED = new Set([
   // The owner's switch for staying signed in (db/220): on or off, and a count of phones; no child.
   signIn.stayState,
   // The caller's own claim state: his own account, not a child he reads.
-  pupilClaims.state,
+  pupilClaims.state, pupilClaims.asked, pupilClaims.seconds,
   // The check book's state (db/183): may I, is one open; no child.
   checkBook.state,
   // Am I this match's captain of the day (db/194): the caller about himself,
@@ -2141,11 +2156,13 @@ const NOT_PLATFORM_LOGGED = new Set([
   // Team invite links (db/196): the side's holders at the school only, never a
   // platform-wide key or a support hour (team_invite_may_for()); the join read
   // names a school and a side, never a child.
-  invites.list, invites.requests, invites.open, invites.join,
+  invites.list, invites.requests, invites.pupils, invites.open, invites.join,
   // Parent links (db/216): the school's own office, principal and DSO, a platform
   // key only inside a support session there (pupil_claim_office()). The week's
   // page writes its own row; the note is a mark and a date, and names nobody's parent.
   parentLinks.note, parentLinks.links,
+  // The parents who wait for a second person (db/252): the school's own safeguarding officer or principal, by name.
+  parentLinks.second,
   // The second step (db/212): the caller's own key, and the staff whose keys she may confirm; no child.
   step.key, step.waiting,
   // The boarding house (db/233): the school's own office, never a platform-wide key or

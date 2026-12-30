@@ -11,6 +11,8 @@
  *   GET  /api/parent-links/:school?to=YYYY-MM-DD     the seven days to a date.
  *   POST /api/parent-links/:school/read { made, ended }
  *        "I have read these": the ids the screen showed, twenty-five at the most.
+ *   GET  /api/parent-links-second                    db/252: the parents who work at a school and wait for the caller to confirm.
+ *   POST /api/parent-links-second/:link { yes }      her yes or her no.
  *
  * Every decision is a db/216 function's, under the caller's identity. A caller
  * who may not know of the mark is answered as for a boy who is not there: the
@@ -34,6 +36,7 @@ const REFUSALS = {
   not_marked:      [409, "He is not marked now. Nothing was changed."],
   not_permitted:   [403, "The principal or the safeguarding officer reads these. The office can see them, not sign them."],
   nothing_to_read: [409, "There is nothing here for you to sign. A link you made or ended yourself, or one to a child of yours, is read by somebody else."],
+  not_at_present:  [409, "This person can't be linked at present. The safeguarding officer can say why."],
   too_many:        [422, "Twenty-five at a time. Nothing was recorded: read the page again."],
 };
 const refuse = (/** @type {string} */ code) => { const [status, words] = REFUSALS[code] ?? [422, "That could not be done."]; return err(code, status, words); };
@@ -58,6 +61,19 @@ export function parentLinksRoutes({ pool, secret }) {
     } catch (/** @type {any} */ e) { fail(res, e); }
   };
   return {
+    second: handle(async (client) => {
+      const { rows } = await client.query(`select link_id, school_id, school_name, player_name, team_code, parent_name, address, works_as, made_by, made_on::text from guardian_links_second()`);
+      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.link_id, schoolId: r.school_id, schoolName: r.school_name, player: r.player_name, team: r.team_code,
+        parent: r.parent_name, address: r.address, worksAs: r.works_as ?? [], madeBy: r.made_by, madeOn: r.made_on })) };
+    }),
+
+    secondSay: handle(async (client, req) => {
+      if (typeof req.body?.yes !== "boolean") throw err("bad_request");
+      const { rows: [r] } = await client.query(`select * from guardian_link_second_say($1, $2)`, [idOf(req), req.body.yes]);
+      if (!r?.ok) throw r?.reason === "not_at_present" ? refuse(r.reason) : notFound();
+      return { ok: true };
+    }),
+
     note: handle(async (client, req) => {
       const { rows: [n] } = await client.query(
         `select office_only, set_on::text as set_on, set_by_name, ended_on::text as ended_on, team_code, born_year from guardian_link_note($1)`, [idOf(req)]);

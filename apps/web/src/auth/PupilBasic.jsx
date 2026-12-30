@@ -8,7 +8,8 @@ import { useNotifications } from "../lib/notifications.js";
 import { useFollowed } from "../lib/follow.js";
 import { FollowedSchools } from "../follow/Followed.jsx";
 import { REMOVE_WORDS, keepWords, stateWords } from "../lib/pupilClaim.js";
-import { ParentCode } from "./ParentCode.jsx";
+import { PARENT_CODE, ParentCode } from "./ParentCode.jsx";
+import { ShowWords } from "../ui/twoWords.jsx";
 import { SIGNIN_WAITS, correctedWords } from "@scrbrd/policy/date-of-birth";
 
 // The raise form and its receipt are the safeguarding screen's own (views/
@@ -74,9 +75,10 @@ function GuardianAnon({ url, testId }) {
  * "Report anonymously". Adults' names and a contact line; nothing about a
  * child. Unrecognised, The Guardian's link only (140 §4.2's rule, kept).
  */
-function Safeguarding({ claim }) {
+function Safeguarding({ claim, onWriting }) {
   const [c, setC] = useState(/** @type {{ rows: any[], guardianAppUrl?: string | null, loaded: boolean }} */ ({ rows: [], guardianAppUrl: undefined, loaded: false }));
   const [screen, setScreen] = useState(/** @type {{ at: "card" } | { at: "form" } | { at: "sent", r: any }} */ ({ at: "card" }));
+  useEffect(() => { onWriting(screen.at !== "card"); }, [screen.at, onWriting]);
   useEffect(() => {
     let off = false;
     api("/api/safeguarding/contacts")
@@ -136,9 +138,10 @@ function Safeguarding({ claim }) {
  * `onSignOut` is the shell's; `onRemoved` is what the shell does once his
  * account is gone (sign out, and say so).
  * `to`: what his parent's code opens (lib/invites.js), while a parent's yes is still to come.
- * @param {{ name?: string, claim: any, to?: import("../lib/invites.js").ParentTo | null, onSignOut: () => void, onRemoved: () => void, onOpenPad?: any }} p
+ * `onOpen`: into his own page, once both have said yes (db/252): no second sign-in.
+ * @param {{ name?: string, claim: any, to?: import("../lib/invites.js").ParentTo | null, onSignOut: () => void, onRemoved: () => void, onOpen?: (() => Promise<void>) | null, onBusy?: ((b: boolean) => void) | null, onOpenPad?: any }} p
  */
-export function PupilBasic({ name, claim, to = null, onSignOut, onRemoved, onOpenPad = null }) {
+export function PupilBasic({ name, claim, to = null, onSignOut, onRemoved, onOpen = null, onBusy = null, onOpenPad = null }) {
   const me = profile()?.user;
   const followed = useFollowed();
   const words = stateWords(claim);
@@ -148,6 +151,10 @@ export function PupilBasic({ name, claim, to = null, onSignOut, onRemoved, onOpe
   const [removing, setRemoving] = useState(false);
   const [problem, setProblem] = useState("");
   const [following, setFollowing] = useState(false);
+  const [notOpen, setNotOpen] = useState(false);
+  // What he is in the middle of is never taken from under him: his state isn't read again until he has finished.
+  const [writing, setWriting] = useState(false);
+  useEffect(() => { onBusy?.(writing || asking); return () => onBusy?.(false); }, [writing, asking, onBusy]);
   const followsHisSchool = followed.schools.some((s) => s.id === claim.schoolId);
   // db/190 (the re-dating design §5.1, Me): his own page closed after the
   // office corrected his date of birth reads why in his words: the day, never
@@ -202,11 +209,16 @@ export function PupilBasic({ name, claim, to = null, onSignOut, onRemoved, onOpe
           <h2 id="pupil-state-h" style={{ margin: "0 0 6px", fontFamily: FONT.head, fontSize: "18px", fontWeight: 800, color: T.content.primary }}>{words.title}</h2>
           <div data-testid="pupil-state-line" role="status" style={text(15, T.content.primary)}>{redated ? SIGNIN_WAITS : words.line}</div>
           {redated && <div data-testid="pupil-dob-corrected" style={{ ...text(14), marginTop: "8px" }}>{correctedWords(corrected, null)}</div>}
+          {claim.words && ["with_office", "recognised"].includes(claim.state) && <ShowWords words={claim.words}/>}
           {words.how && !redated && <div data-testid="pupil-state-how" style={{ ...text(14), marginTop: "8px" }}>{words.how}</div>}
           {/* db/169: a boy the office enrolled, whose page a no closed, sent no claim: nothing he typed to repeat. */}
           {claim.name && <div style={{ ...text(13), marginTop: "10px" }}>You said you are at <strong style={{ color: T.content.primary }}>{claim.schoolName}</strong>, as <span data-testid="pupil-typed-name" style={{ color: T.content.primary }}>{claim.name}</span>{claim.year ? <> ({claim.year})</> : null}.</div>}
+          {claim.state === "open" && onOpen && <div style={{ marginTop: "12px" }}>
+            <Btn kind="primary" data-testid="pupil-open-page" onClick={() => { setNotOpen(false); onOpen().catch(() => setNotOpen(true)); }}>Open my page</Btn>
+            {notOpen && <p role="alert" style={{ ...text(14, T.content.primary), margin: "8px 0 0" }}>It could not be opened just now. Try again, or ask your school office.</p>}
+          </div>}
           {/* His parent's part starts from his phone: a code with the school in it, and nothing of him. */}
-          {to && ["with_office", "recognised"].includes(claim.state) && <div style={{ marginTop: "12px" }}><Btn kind="primary" data-testid="pupil-show-parent" onClick={() => setShowing(true)}>Show this to your parent</Btn></div>}
+          {to && ["with_office", "recognised"].includes(claim.state) && <div style={{ marginTop: "12px" }}><Btn data-testid="pupil-show-parent" onClick={() => setShowing(true)}>{PARENT_CODE}</Btn></div>}
           {keep && <div data-testid="pupil-keep" style={{ ...text(13), marginTop: "8px" }}>{keep}</div>}
         </section>
 
@@ -226,7 +238,7 @@ export function PupilBasic({ name, claim, to = null, onSignOut, onRemoved, onOpe
           </div>
         )}
 
-        <Safeguarding claim={claim}/>
+        <Safeguarding claim={claim} onWriting={setWriting}/>
 
         {/* His own account: sign out, and remove it now. */}
         <section data-testid="pupil-account" aria-labelledby="pupil-account-h" style={{ ...card(), marginTop: "16px" }}>
