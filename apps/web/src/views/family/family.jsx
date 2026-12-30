@@ -28,6 +28,7 @@ import { useMedia } from "../../ui/useMedia.js";
 import { WeekAgenda } from "../agenda/WeekAgenda.jsx";
 import { agreedWords } from "../../lib/guardianLink.js";
 import { Action, AvailabilityBlock, Back, Card, ChildChips, ChildSwitcher, Line, NoneOr, OpenRow, Page, RetryBtn, Title } from "./parts.jsx";
+import { callName } from "../../lib/myWork.js";
 import { pageName } from "../../lib/backStack.js";
 import { readState } from "../../lib/readState.js";
 import { InjuryLine, LastMatchCard, LiveCard, NextFixtureCard, NoticesCard, SeasonCard } from "./cards.jsx";
@@ -315,7 +316,7 @@ function FamilyHomeBody({ onNav, role, child, matches, matchesRead, matchesSaid,
       <SeasonCard child={child} role={role}/>
       {/* Everything he has done with a bat and a ball, on one page (Kameel, 30 Dec 2026). */}
       {onNav && child.verification === "verified" && (
-        <OpenRow testid="family-home-career" onClick={() => toFamily("career")}><span style={{ fontWeight: 600 }}>{child.knownAs || String(child.name ?? "").trim().split(/\s+/)[0]}&apos;s career</span>
+        <OpenRow testid="family-home-career" onClick={() => toFamily("career")}><span style={{ fontWeight: 600 }}>{callName(child.name, child.knownAs)}&apos;s career</span>
           <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>Every season, every innings, every wicket</span></OpenRow>)}
       {/* GA-I23 slice 2 (B2, Q8): her child's season, innings by innings,
           one child at a time, read for him alone (innings_by_season's

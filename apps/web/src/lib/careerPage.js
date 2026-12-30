@@ -71,3 +71,27 @@ export const sinceWords = (d) => (d ? `Matches since ${d.toLocaleDateString("en-
 /** Nothing on his record yet: he has batted in nothing, bowled in nothing and no season holds a row of his. */
 export const isNew = (/** @type {{ career: any, seasons: any[], bat: any[], bowl: any[] }} */ { career, seasons, bat, bowl }) =>
   !bat.length && !bowl.length && !seasons.length && !(career && (career.runs || career.wkts || career.innings || career.ballsBowled));
+
+const byDay = (/** @type {any} */ a, /** @type {any} */ b) => String(a.on ?? "").localeCompare(String(b.on ?? ""));
+/**
+ * His firsts and landmarks, newest first: the first of each thing, his highest score and best bowling, and each big
+ * total of runs and wickets. Not every fifty: those are in his innings. `sealed` is the recognition read's word for a
+ * match the scorer has confirmed; null where the row comes from his own lines and the read says nothing of it.
+ * @param {{ miles: any[], bat: any[], bowl: any[], sealed: (m: any) => boolean }} p
+ */
+export function landmarks({ miles, bat, bowl, sealed }) {
+  const out = /** @type {any[]} */ ([]), old = [...(miles ?? [])].sort(byDay);
+  const first = (/** @type {string} */ kind, /** @type {(m: any) => string} */ words) => { const m = old.find((x) => x.kind === kind); if (m) out.push({ key: `first-${kind}`, words: words(m), matchId: m.matchId, opponent: m.opponent, on: m.on, sealed: sealed(m) }); };
+  first("fifty", (m) => `First fifty (${m.value})`);
+  first("hundred", (m) => `First hundred (${m.value})`);
+  first("five_for", () => "First five wickets in an innings");
+  first("hat_trick", () => "First hat-trick");
+  for (const m of old) if (["career_runs", "career_wickets", "caps"].includes(m.kind)) out.push({ key: `${m.kind}-${m.value}`, words: m.kind === "career_runs" ? `${m.value} runs` : m.kind === "career_wickets" ? `${m.value} wickets` : `${m.value} caps`, matchId: m.matchId, opponent: m.opponent, on: m.on, sealed: sealed(m) });
+  const line = (/** @type {string} */ key, /** @type {string} */ words, /** @type {any} */ r) => out.push({ key, words, matchId: r.matchId, opponent: null, on: String(r.startsAt ?? "").slice(0, 10) || null, sealed: null });
+  const wicket = [...(bowl ?? [])].reverse().find((f) => f.wickets > 0);
+  if (wicket) line("first-wicket", "First wicket", wicket);
+  const top = [...(bat ?? [])].sort((a, b) => b.runs - a.runs || Number(a.out) - Number(b.out))[0], best = bestWithBall(bowl ?? [])[0];
+  if (top?.runs > 0) line("highest", `Highest score, ${top.runs}${top.out ? "" : "*"}`, top);
+  if (best) line("best", `Best bowling, ${figureOf(best)}`, best);
+  return out.sort((a, b) => byDay(b, a));
+}

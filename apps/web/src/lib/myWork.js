@@ -39,3 +39,19 @@ export function teamOrder(players) {
   const age = (/** @type {string} */ t) => { const u = /^U(\d+)/i.exec(t); return u ? 100 - Number(u[1]) : Number(/^(\d+)/.exec(t)?.[1] ?? 50); };
   return [...seen.values()].sort((a, b) => age(a.team) - age(b.team) || a.team.localeCompare(b.team));
 }
+
+/** What to call him: the name he is known by, else his first name, else (an initial alone) his name whole. @param {string | null | undefined} name @param {string | null} [knownAs] */
+export function callName(name, knownAs = null) {
+  if (knownAs) return knownAs;
+  const whole = String(name ?? "").trim(), first = whole.split(/\s+/)[0] ?? "";
+  return first.replace(/\W/g, "").length > 1 ? first : whole || "He";
+}
+
+/** The drawing at the top of a person's own page (ui/pageBand.jsx), by what he does; the first that fits. @type {[string[], string][]} */
+const PICTURE = [[["directorofsport"], "scoreboard"], [["principal", "schooladmin", "sportsadmin", "superadmin", "platformadmin", "dso", "finance", "sponsorship"], "pavilion"],
+  [["coach", "assistantcoach", "teammanager"], "coaching"], [["scorer"], "scorer"], [["official"], "officials"], [["facilities"], "groundstaff"], [["media"], "scoreboard"],
+  [["competitionadmin"], "toss"], [["medical", "fitness"], "drinks"], [["driver", "transportcoordinator"], "kitbag"], [["analyst", "scout", "unionselector"], "analytics"], [["guardian"], "family"]];
+/** @param {string[]} roles */
+export const pictureFor = (roles) => PICTURE.find(([of]) => roles.some((r) => of.includes(r)))?.[1] ?? "matches";
+/** ...and a player's, by how he plays. @param {string | null | undefined} plays */
+export const pictureOfPlayer = (plays) => (/keep/i.test(plays ?? "") ? "calendar" : /all/i.test(plays ?? "") ? "matches" : /bowl/i.test(plays ?? "") ? "competitions" : "skills");

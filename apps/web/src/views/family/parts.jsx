@@ -99,12 +99,12 @@ export function Action({ children, onClick, testid, primary = false, disabled = 
 }
 
 /** A row that opens something: the whole row is the target. */
-export function OpenRow({ onClick, testid, children, aside, label }) {
+export function OpenRow({ onClick, testid, children, aside, label, tone = null }) {
   return (
     <button type="button" onClick={onClick} data-testid={testid} aria-label={label} className="pressBtn os-state"
       style={{ width: "100%", minHeight: "48px", display: "flex", alignItems: "center", gap: T.space.md, textAlign: "left",
-        padding: `${T.space.sm} ${T.space.md}`, background: "transparent", border: `1px solid ${T.line.subtle}`,
-        borderRadius: T.radius.md, cursor: "pointer", color: T.content.primary }}>
+        padding: `${T.space.sm} ${T.space.md}`, background: tone ? T.surface.raised : "transparent", border: `1px solid ${tone ? T.line.normal : T.line.subtle}`,
+        ...(tone ? { borderLeft: `4px solid ${tone}`, minHeight: "60px" } : null), borderRadius: T.radius.md, cursor: "pointer", color: T.content.primary }}>
       <span style={{ flex: 1, minWidth: 0, display: "grid", gap: "2px", overflowWrap: "anywhere" }}>{children}</span>
       {aside && <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, flex: "0 1 auto", textAlign: "right" }}>{aside}</span>}
       <Icon name="chevron-down" style={{ transform: "rotate(-90deg)", color: T.content.tertiary, flexShrink: 0 }}/>

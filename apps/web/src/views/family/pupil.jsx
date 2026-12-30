@@ -55,7 +55,7 @@ function useSelf(role) {
   const { rows, loading, error } = useLive("players", role);
   const p = id ? rows.find((r) => r.id === id) : null;
   const me = p ? { id: p.id, name: p.name, knownAs: null, team: p.team, school: p.school, schoolName: p.schoolName,
-    batHand: p.batHand, bowlStyle: p.bowlStyle, bowlArm: p.bowlArm, squadNo: p.squadNo ?? null } : null;
+    batHand: p.batHand, bowlStyle: p.bowlStyle, bowlArm: p.bowlArm, squadNo: p.squadNo ?? null, role: p.role ?? null } : null;
   return { me, loading, error };
 }
 

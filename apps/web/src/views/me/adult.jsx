@@ -15,7 +15,7 @@ import { dayMonthYear } from "../../lib/recognitionWords.js";
 import { rolesHeld, whatHeIs } from "../../lib/showAs.js";
 import { doorTo } from "../../lib/family.js";
 import { dutyWord, officialRecord, resultsBySeason, resultsTotal, sessionsLedBy } from "../../lib/personProfile.js";
-import { KEEPS, STANDS, hereSince, paperWords, sidesLed } from "../../lib/myWork.js";
+import { KEEPS, STANDS, callName, pictureFor, hereSince, paperWords, sidesLed } from "../../lib/myWork.js";
 import { Bar } from "../../ui/charts/kit.jsx";
 import { Card, Line, NoneOr, OpenRow, Page } from "../family/parts.jsx";
 import { Jumps, Part, ProfileHead, Shape } from "./career.jsx";
@@ -54,7 +54,7 @@ function SideBlock({ side, role, several }) {
           {seasons.map((s) => (
             <div key={s.season} data-testid="my-side-season" style={{ display: "grid", gap: "6px", paddingTop: T.space.sm }}>
               <Line><strong style={{ fontWeight: 600 }}>{s.season}</strong> · {count(s.played, "match", "matches")} · won {s.won} · lost {s.lost}{s.other ? ` · other ${s.other}` : ""}</Line>
-              <Bar value={s.played} max={max} kind="main" lit/>
+              <Bar value={s.won} max={max} kind="bowl" lit/>
             </div>
           ))}
           <Line quiet>Finished limited-overs matches. Other is a tie, a draw or no result.</Line>
@@ -94,7 +94,7 @@ function Duties({ role, me, onOpenMatch }) {
       <Card label="Next for you" testid="my-duties-next">
         {waiting(next) ? <Shape what="your next duties" tall={48} rows={2}/> : coming.length
           ? coming.map((d) => (
-            <OpenRow key={d.id} testid="my-duty" onClick={() => onOpenMatch(d.match_id)} aside={dutyWord(d.duty)}>
+            <OpenRow key={d.id} tone={T.brand.green} testid="my-duty" onClick={() => onOpenMatch(d.match_id)} aside={dutyWord(d.duty)}>
               <span style={{ fontWeight: 600 }}>{d.home} v {d.opponent}</span>
               <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{[dayMonthYear(d.starts_at), d.ground].filter(Boolean).join(" · ")}</span>
             </OpenRow>))
@@ -127,10 +127,10 @@ function Children({ role, onNav }) {
   if (waiting(read)) return <Shape what="your children" tall={60} rows={2}/>;
   if (!kids.length) return <Card testid="my-children-none-card"><NoneOr read={read} what="your children" none="No child is linked to you yet. The school office links you." onRetry={() => setNonce((n) => n + 1)} testid="my-children-none"/></Card>;
   return <div data-testid="my-children" style={{ display: "grid", gap: T.space.sm }}>{kids.map((k) => (
-    <OpenRow key={k.id} testid="my-child" onClick={() => { doorTo(k.id, "career"); onNav("family"); }}>
+    <OpenRow key={k.id} tone={T.brand.green} testid="my-child" onClick={() => { doorTo(k.id, "career"); onNav("family"); }}>
       <span style={{ fontWeight: 600 }}>{k.name}</span>
       <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{[k.schoolName, k.team].filter(Boolean).join(" · ")}</span>
-      <span style={{ ...T.role.body, fontSize: "14px", fontWeight: 600, color: T.brand.accentText }}>{(k.knownAs ?? String(k.name ?? "").trim().split(/\s+/)[0]) || "His"}&apos;s career</span>
+      <span style={{ ...T.role.body, fontSize: "14px", fontWeight: 600, color: T.brand.accentText }}>{callName(k.name, k.knownAs)}&apos;s career</span>
     </OpenRow>))}</div>;
 }
 
@@ -172,12 +172,12 @@ export function AdultProfile({ role, name, onNav, onOpen }) {
   if (staff && at.length && !roles.some((r) => ["superadmin", "platformadmin"].includes(r))) parts.push(["papers", "My papers", "My papers", <Papers key="p" role={role}/>]);
   parts.push(["account", "My account", "My account", (
     <div key="a" style={{ display: "grid", gap: T.space.sm }}>
-      <OpenRow testid="my-account-notices" onClick={() => onNav(parent && roles.length === 1 ? "notices" : "notifications")}><span style={{ fontWeight: 600 }}>Notices</span><span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>What SCRBRD has told you</span></OpenRow>
-      <OpenRow testid="my-account-settings" onClick={() => onNav("settings")}><span style={{ fontWeight: 600 }}>Settings</span><span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>How you sign in, what reaches you, light or dark, your devices</span></OpenRow>
+      <OpenRow tone={T.line.strong} testid="my-account-notices" onClick={() => onNav(parent && roles.length === 1 ? "notices" : "notifications")}><span style={{ fontWeight: 600 }}>Notices</span><span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>What SCRBRD has told you</span></OpenRow>
+      <OpenRow tone={T.line.strong} testid="my-account-settings" onClick={() => onNav("settings")}><span style={{ fontWeight: 600 }}>Settings</span><span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>How you sign in, what reaches you, light or dark, your devices</span></OpenRow>
     </div>)]);
   return (
     <Page testid="my-profile">
-      <ProfileHead name={name || "My profile"} lines={live ? rolesHeld().map((r) => r.words) : [whatHeIs(role)]} facts={schools.map(([, n]) => n).filter((n) => !live || !rolesHeld().some((r) => r.words.includes(String(n))))}
+      <ProfileHead picture={pictureFor(roles.length ? roles : [role])} name={name || "My profile"} lines={live ? rolesHeld().map((r) => r.words) : [whatHeIs(role)]} facts={schools.map(([, n]) => n).filter((n) => !live || !rolesHeld().some((r) => r.words.includes(String(n))))}
         since={since ? `Here since ${dayMonthYear(since)}` : null}/>
       {!live && <Card testid="my-profile-demo"><Line>Sign in to see your own page. The demo has no real people.</Line></Card>}
       <Jumps to={parts.map(([id, word]) => [id, word])}/>

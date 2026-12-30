@@ -15,12 +15,12 @@ import { T } from "../../design/tokens.js";
 import { useBoyRead, useLive } from "../../lib/live.js";
 import { opponentOf } from "../../lib/family.js";
 import { withOpponents } from "../../lib/matchCentre.js";
-import { dayMonthYear, honourWords, isSealed, isWithdrawn, provenanceOf, seasonOnce } from "../../lib/recognitionWords.js";
+import { dayMonthYear, honourWords, isSealed, isWithdrawn, seasonOnce } from "../../lib/recognitionWords.js";
 import { humanDay } from "../../lib/format.js";
 import { readState } from "../../lib/readState.js";
 import { basisWords } from "../../lib/compare.js";
 import { oversWords, rateWords, seasonLine } from "../../lib/figureWords.js";
-import { battingLines, bestWithBall, boardOf, bowlingLines, figureOf, firstDay, isNew, howOutWords, sinceWords } from "../../lib/careerPage.js";
+import { battingLines, bestWithBall, boardOf, bowlingLines, figureOf, firstDay, isNew, howOutWords, landmarks, sinceWords } from "../../lib/careerPage.js";
 import { ReadState } from "../../ui/primitives.jsx";
 import { Bar } from "../../ui/charts/kit.jsx";
 import { Icon } from "../../ui/icons.jsx";
@@ -30,7 +30,9 @@ import { PersonalBests } from "../family/bests.jsx";
 import { TopScoresList, titleFor } from "../topscores.jsx";
 import { topScores } from "../../lib/stands.js";
 import { SeasonTrend } from "../seasontrend.jsx";
-import { Face } from "../../shell/MyCard.jsx";
+import { FoldSources } from "../../ui/sourceLine.jsx";
+import { PageBand } from "../../ui/pageBand.jsx";
+import { callName, pictureOfPlayer } from "../../lib/myWork.js";
 
 const CareerWagonWheel = lazy(() => import("../ProfilesView.jsx").then((m) => ({ default: m.CareerWagonWheel })));
 const DismissalMethodCard = lazy(() => import("../ProfilesView.jsx").then((m) => ({ default: m.DismissalMethodCard })));
@@ -83,7 +85,7 @@ function Rate({ r, testid }) {
 const grid = (/** @type {number} */ min) => ({ margin: 0, display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))`, gap: `${T.space.md} ${T.space.md}` });
 
 /** His career on the board: figures first, the ones a scorecard would lead with largest. */
-function Board({ career, careerRead, board, cap, team, retry, blocked, self }) {
+function Board({ career, careerRead, board, cap, team, retry, blocked, self, capDay }) {
   const said = readState(careerRead, { what: self ? "your career figures" : "his career figures" });
   const good = said.state === "ok" || said.state === "empty";
   const zero = good && !career;
@@ -111,7 +113,7 @@ function Board({ career, careerRead, board, cap, team, retry, blocked, self }) {
         <p style={{ ...T.role.body, fontSize: "14px", color: T.board.dim, margin: 0 }}>
           {career && <span data-testid="passport-basis">{basisWords(career)}</span>}
           {career && cap && " "}
-          {cap && <span>Cap {cap.capNo} · {team} · first played {humanDay(cap.firstOn)}</span>}
+          {cap && <span>Cap {cap.capNo} for the {team}{capDay ? `, first on the team sheet ${dayMonthYear(cap.firstOn)}` : ""}.</span>}
         </p>
       )}
       {!good && said.state !== "loading" && <ReadState compact onBoard read={said} onRetry={retry} testId="passport-career-read-state"/>}
@@ -172,10 +174,10 @@ function Seasons({ rows, voice }) {
 }
 
 /** Caps, honours and firsts: what he was given, and each milestone with the match it came in. */
-function Honours({ boy, role, matches, self, first }) {
+function Honours({ boy, role, matches, self, first, bat, bowl, against }) {
   const [nonce, setNonce] = useState(0);
   const read = useLive("recognition", role, nonce, { playerId: boy.id });
-  const rec = withOpponents(read.rows, matches), miles = rec.filter((r) => r.family === "milestone"), honours = rec.filter((r) => r.family !== "milestone");
+  const rec = withOpponents(read.rows, matches), miles = landmarks({ miles: rec.filter((r) => r.family === "milestone"), bat, bowl, sealed: isSealed }), honours = rec.filter((r) => r.family !== "milestone");
   const again = () => setNonce((n) => n + 1), your = self ? "your" : "his", you = self ? "you" : "he";
   if (waiting(read)) return <Shape what={`${your} honours`} tall={72} rows={2}/>;
   return (
@@ -187,16 +189,13 @@ function Honours({ boy, role, matches, self, first }) {
         )) : <NoneOr read={read} what={`${your} honours`} none={`No honours yet. They show here when ${you} ${self ? "earn" : "earns"} one.`} onRetry={again} testid="passport-honours-none"/>}
       </Card>
       <Card label="Firsts and milestones" testid="passport-milestones">
-        {miles.length ? miles.map((m, i) => {
-          const said = provenanceOf(m);
-          return (
-            <Line key={`${m.kind}-${i}`} testid="passport-milestone">
-              <SealMark sealed={isSealed(m)} testid="passport-milestone-seal"/>{" "}
-              {m.label}{m.opponent ? ` · v ${m.opponent}` : ""}{m.on ? ` · ${humanDay(m.on)}` : ""}
-              {said.length > 0 && <span style={{ color: T.content.secondary }} data-testid="passport-milestone-source"> · {said.join(" · ")}</span>}
-            </Line>
-          );
-        }) : <NoneOr read={read} what={`${your} milestones`} none={`No milestones yet. They show here when ${you} ${self ? "reach" : "reaches"} one.`} onRetry={again} testid="passport-milestones-none"/>}
+        {miles.length ? <>{miles.map((m) => (
+          <Line key={m.key} testid="passport-milestone">
+            {m.sealed != null && <SealMark sealed={m.sealed} testid="passport-milestone-seal"/>}{" "}
+            <strong style={{ fontWeight: 600 }}>{m.words}</strong>{m.opponent ? ` · v ${m.opponent}` : m.matchId && against({ matchId: m.matchId }) ? ` · ${against({ matchId: m.matchId })}` : ""}{m.on ? ` · ${dayMonthYear(m.on)}` : ""}
+          </Line>))}
+          {miles.some((m) => m.sealed === false) && <Line quiet testid="passport-milestone-source">{miles.some((m) => m.sealed) ? "Those with an open star are counted" : "Counted"} from the scorer&apos;s book; not yet confirmed.</Line>}
+        </> : <NoneOr read={read} what={`${your} milestones`} none={`No milestones yet. They show here when ${you} ${self ? "reach" : "reaches"} one.`} onRetry={again} testid="passport-milestones-none"/>}
       </Card>
       <PersonalBests role={role} playerId={boy.id} who={self ? "Your" : `${first}'s`} testid="passport-bests"/>
     </>
@@ -255,18 +254,14 @@ export function Jumps({ to }) {
   );
 }
 
-/** Who he is, at once: from the row the page was handed, before any figure has come. */
-export function ProfileHead({ name, lines, facts = [], since = null, testid = "profile-head", children }) {
+/** Who he is, at once, on the green with a player doing what he does: from the row the page was handed, before any figure has come. */
+export function ProfileHead({ name, picture = "matches", lines, facts = [], since = null, testid = "profile-head" }) {
+  const more = facts.filter(Boolean);
   return (
-    <header data-testid={testid} style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: T.space.md, alignItems: "start" }}>
-      <Face name={name} size={56}/>
-      <div style={{ display: "grid", gap: "4px", minWidth: 0 }}>
-        <h1 style={{ ...T.role.title.lg, color: T.content.primary, margin: 0, overflowWrap: "anywhere" }}>{name}</h1>
-        {lines.filter(Boolean).map((l) => <Line key={l}>{l}</Line>)}
-        {facts.filter(Boolean).length > 0 && <Line quiet>{facts.filter(Boolean).join(" · ")}</Line>}
-        {since != null && <span data-testid="profile-since" style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, minHeight: "21px" }}>{since}</span>}
-        {children}
-      </div>
+    <header data-testid={testid} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "2px" }}>
+      <PageBand as="h1" person picture={picture} title={name} line={lines.filter(Boolean).map((l) => <span key={l} style={{ display: "block" }}>{l}</span>)}/>
+      {more.length > 0 && <Line>{more.join(" · ")}</Line>}
+      {since != null && <span data-testid="profile-since" style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, minHeight: "21px" }}>{since}</span>}
     </header>
   );
 }
@@ -310,7 +305,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
     return () => clearInterval(t);
   }, [playing]);
 
-  const his = self ? "your" : "his", he = self ? "you" : "he", voice = self ? "self" : "family", first = String(boy.name ?? "").trim().split(/\s+/)[0] || "He";
+  const his = self ? "your" : "his", he = self ? "you" : "he", voice = self ? "self" : "family", first = callName(boy.name, boy.knownAs);
   const done = answered(careerAll) && answered(seasonsAll) && answered(lineRead) && answered(figRead);
   // A reader whose school figures are his to read, and whose innings lines are not (READERS_child_data.md): those parts are not drawn.
   const blocked = done && !bat?.length && !bowl?.length && !!career && (career.innings > 0 || career.ballsBowled > 0);
@@ -359,7 +354,7 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
         </Card>
         {(bowl?.length ?? 0) > 5 && best.length > 0 && <Card label={best.length >= 5 ? "Best five with the ball" : "Best with the ball"} testid="profile-best-bowling"><ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{best.map(bowlRow("profile-best-row"))}</ul></Card>}
       </>)]]),
-    ["honours", "Honours", "Caps, honours and firsts", <Honours key="h" boy={boy} role={role} matches={matches} self={self} first={first}/>],
+    ["honours", "Honours", "Caps, honours and firsts", <Honours key="h" boy={boy} role={role} matches={matches} self={self} first={first} bat={bat ?? []} bowl={bowl ?? []} against={(r) => (byId.has(r.matchId) ? against(r) : "")}/>],
     ["out", "How out", self ? "How you get out, and how you get wickets" : "How he gets out, and how he gets wickets", (
       <Suspense fallback={<Shape what="how out" tall={120}/>}>
         <DismissalMethodCard title={self ? "How you're out" : "How he's out"} testId="passport-how-out" color={T.sport.batting} live={breakdown} playerId={boy.id} side="batting" emptyMessage={self ? "You have not been out yet." : "He has not been out yet."}/>
@@ -367,20 +362,21 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
       </Suspense>)],
     ["wheel", "Wheel", "Wagon wheel", !placed && answered(shots)
       ? <Card key="w" testid="profile-wheel-none"><Line>No shots placed yet. When a scorer marks where {self ? "your" : "his"} shots go, they are drawn here.</Line></Card>
-      : waiting(shots) ? <Shape key="w" what="the wagon wheel" tall={260}/> : <Suspense key="w" fallback={<Shape what="the wagon wheel" tall={260}/>}><CareerWagonWheel player={{ id: boy.id, name: boy.name, batHand: boy.batHand }} role={role}/></Suspense>],
+      : waiting(shots) ? <Shape key="w" what="the wagon wheel" tall={260}/> : <Suspense key="w" fallback={<Shape what="the wagon wheel" tall={260}/>}><CareerWagonWheel player={{ id: boy.id, name: boy.name, batHand: boy.batHand }} role={role} one self={self}/></Suspense>],
   ]);
   if (skills) parts.push(["skills", "Skills", self ? "Your skills" : "Skills", skills]);
   parts.push(...more);
   return (
-    <>
-      {head && <ProfileHead name={boy.name} lines={[[boy.schoolName, boy.team].filter(Boolean).join(" · ")]}
+    <FoldSources.Provider value={true}>
+      {head && <ProfileHead picture={pictureOfPlayer(boy.role)} name={boy.name} lines={[[boy.schoolName, boy.team].filter(Boolean).join(" · ")]}
         facts={[captain, boy.squadNo != null && boy.squadNo !== "" ? `Number ${boy.squadNo}` : null, hand(boy.batHand), bowls(boy)]}
         since={sinceWords(firstDay([bat, bowl], cap?.firstOn ?? null)) ?? (done ? null : "")}/>}
       <Jumps to={parts.map(([id, word]) => [id, word])}/>
       {now}
       {fresh ? <NewBoy self={self} first={first}/>
-        : <Board career={career} careerRead={careerAll} board={board} cap={cap} team={boy.team} retry={again} blocked={blocked} self={self}/>}
+        : <Board career={career} careerRead={careerAll} board={board} cap={cap} team={boy.team} retry={again} blocked={blocked} self={self}
+          capDay={!!cap?.firstOn && !(firstDay([bat, bowl]) && firstDay([bat, bowl]).toISOString().slice(0, 10) < cap.firstOn)}/>}
       {parts.map(([id, , title, body]) => <Part key={id} id={id} title={title}>{body}</Part>)}
-    </>
+    </FoldSources.Provider>
   );
 }

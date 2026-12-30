@@ -38,11 +38,12 @@ const FIELD = "#0f5a37";
 const LIGHTER = "#1f7a4a";
 
 /**
- * @param {{ as?: "h1" | "h2", titleTestid?: string, title: string, picture: keyof typeof PICTURES, line?: import("react").ReactNode,
+ * @param {{ as?: "h1" | "h2", titleTestid?: string, title: string, picture: keyof typeof PICTURES, person?: boolean, line?: import("react").ReactNode,
  *   action?: import("react").ReactNode, more?: import("react").ReactNode }} p
  *   `action`: the one main button, on the field. `more`: any others, under it.
+ *   `person`: the title is somebody's name (My profile): however long, it keeps to its own side and the drawing to its.
  */
-export function PageBand({ title, picture, line = null, action = null, more = null, as: Heading = "h2", titleTestid = undefined }) {
+export function PageBand({ title, picture, line = null, action = null, more = null, person = false, as: Heading = "h2", titleTestid = undefined }) {
   const art = PICTURES[picture];
   const { right = 6, edge = 0, bottom = 5, narrow = 172 } = art;
   return (
@@ -55,10 +56,10 @@ export function PageBand({ title, picture, line = null, action = null, more = nu
         {/* Bottom right, a little over the top edge. On a narrow phone it gives way to the button beside it. */}
         <img src={art.src} alt="" width={art.w} height={art.h} decoding="async"
           style={{ position: "absolute", bottom: `${bottom}px`, right: `min(${right}px, max(${edge}px, calc(100% - ${narrow + art.width}px)))`,
-            width: `min(${art.width}px, calc(100% - ${narrow}px))`, height: "auto", pointerEvents: "none",
+            ...(person ? { right: `min(${right}px, 3%)` } : null), width: person ? `min(${art.width}px, 40%)` : `min(${art.width}px, calc(100% - ${narrow}px))`, height: "auto", pointerEvents: "none",
             borderBottomRightRadius: right < 22 && bottom === 0 ? "22px" : 0 }}/>
         <div style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "flex-start", justifyContent: "space-between",
-          gap: "12px", padding: "16px 16px 14px", minWidth: 0, ...(art.words ? { boxSizing: "border-box", maxWidth: art.words } : null) }}>
+          gap: "12px", padding: "16px 16px 14px", minWidth: 0, ...(person ? { boxSizing: "border-box", width: "60%" } : art.words ? { boxSizing: "border-box", maxWidth: art.words } : null) }}>
           <div>
             <Heading data-testid={titleTestid} style={{ fontFamily: "'Syne',sans-serif", fontSize: "27px", lineHeight: 1.05, fontWeight: 700, letterSpacing: "-0.01em", color: "#ffffff", margin: 0, overflowWrap: "anywhere" }}>{title}</Heading>
             {line && <p style={{ ...T.role.body, fontWeight: 600, color: NIGHT_LIME, margin: "5px 0 0" }}>{line}</p>}

@@ -162,8 +162,21 @@ for (const [s, year] of SEASONS.entries()) for (let i = 0; i < PER[s]; i++, n++)
   while (left > 0) { const v = left >= 6 ? [6, 1, 4, 2][seq % 4] : 1; await ev(1, "ball", { type: "run", value: v, striker: PILLAY, at: (n * 47 + seq * 71) % 360 }); left -= v; }
   const way = WAYS[n % WAYS.length];
   if (way) await ev(1, "ball", { type: "W", value: 0, striker: PILLAY, out: way }); else await ev(1, "ball", { type: "run", value: 0, striker: PILLAY });
-  await ev(2, "innings_start", { payload: { battingTeam: "Opposition", teamKey: "away", overs: 20 } });
-  if (n % 3 === 0) for (let b = 0; b < 12; b++) { const w = b % 5 === 4 && b / 5 < (n % 4); await ev(2, "ball", { type: w ? "W" : "run", value: w ? 0 : b % 3, bowler: PILLAY, out: w ? "bowled" : null }); }
+  const hilton = SCORES[n % SCORES.length], wickets = way ? 1 : 0;
+  // A side of eleven scores more than one boy: the rest of the innings, by nobody named.
+  for (let x = 0; x < 6; x++) await ev(1, "ball", { type: "run", value: 4 });
+  await ev(1, "innings_end", { payload: { reason: "overs_complete", confirmed: { runs: hilton + 24, wickets, balls: seq - 1 } } });
+  await ev(2, "innings_start", { payload: { battingTeam: "Opposition", teamKey: "away", overs: 20, target: hilton + 25 } });
+  let theirs = 0, down = 0, faced = 0;
+  if (n % 3 === 0) for (let b = 0; b < 12; b++) { const w = b % 5 === 4 && b / 5 < (n % 4); if (w) down++; else theirs += b % 3; faced++; await ev(2, "ball", { type: w ? "W" : "run", value: w ? 0 : b % 3, bowler: PILLAY, out: w ? "bowled" : null }); }
+  // They pass it two times in five, and fall short the rest.
+  const goal = n % 5 < 2 ? hilton + 25 : Math.max(theirs, Math.floor((hilton + 24) / 2));
+  while (theirs < goal) { const v = Math.min(6, goal - theirs); theirs += v; faced++; await ev(2, "ball", { type: "run", value: v }); }
+  await ev(2, "innings_end", { payload: { reason: theirs >= hilton + 25 ? "target_reached" : "overs_complete", confirmed: { runs: theirs, wickets: down, balls: faced } } });
+  // The scorer who kept it and the umpire who stood.
+  for (const [duty, who] of [["scorer", "scorer@example.invalid"], ["umpire", "e.ndlovu@example.invalid"]]) if (n % 2 === 0 || duty === "scorer")
+    await q(`insert into match_official (match_id, school_id, duty, person_name, person_id, assignment_id)
+             select $1, $2, $3, u.name, u.id, a.id from app_user u join role_assignment a on a.person_id = u.id and a.active where u.email = $4 and a.role = $5 limit 1`, [id, HIL, duty, who, duty === "scorer" ? "scorer" : "official"]);
 }
 
 try {
@@ -205,6 +218,18 @@ try {
     ok("no error in the console", errors.length === 0, errors.join(" | "));
     await ctx.close();
   }
+  {
+    // The three screens a person sees first, on a phone in the dark: the pictures Kameel is shown.
+    const { ctx, page } = await open(390, "/app", "dark");
+    await signIn(page, "pillay@example.invalid"); await toProfile(page); await afterReads(page, 5000);
+    ok("his band has a drawing, and every chart keeps what it rests on a tap away", await tid(page, "profile-head").locator("img").count() === 1 && await page.locator('[data-testid="pupil-me"] details').count() > 0);
+    ok("one wheel, in his own words", await page.locator('[data-testid="wagon-analysis-wheel"]').count() === 1 && /Where you score/i.test(await inner(page, "profile-part-wheel")) && /Where you make contact/i.test(await inner(page, "profile-part-wheel")));
+    const marks = await tid(page, "passport-milestone").allInnerTexts();
+    ok("firsts and landmarks, each once, not every fifty", marks.filter((m) => /First fifty/.test(m)).length === 1 && marks.length <= 14 && ["First hundred", "First wicket", "500 runs", "1000 runs", "Best bowling"].every((w) => marks.some((m) => m.includes(w))), marks.join(" | "));
+    if (SHOTS) for (let i = 0; i < 3; i++) { await page.evaluate((y) => { (document.scrollingElement.scrollHeight > innerHeight + 50 ? document.scrollingElement : document.querySelector(".os-main")).scrollTop = y; }, i * 640); await page.waitForTimeout(400); await page.screenshot({ path: join(SHOTS, `player-screen-${i + 1}-390-dark.png`) }); }
+    await shot(page, "player-whole-page-390-dark");
+    await ctx.close();
+  }
   group("Old addresses, and one read that fails");
   for (const at of ["/passport", "/me", "/app/passport"]) {
     const { ctx, page } = await open(390, at);
@@ -237,28 +262,29 @@ try {
 
   group("His parent, a coach, a scorer, an umpire and the office: each their own page, one tap from the menu");
   const umpire = (await q("select u.email from role_assignment a join app_user u on u.id = a.person_id where a.role = 'official' and a.active limit 1"))[0]?.email;
-  for (const [who, email, wants] of [["parent", "parent@example.invalid", "my-children"], ["coach", "coach@example.invalid", "my-side-figures"], ["scorer", "scorer@example.invalid", "my-duties-next"],
-    ...(umpire ? [["umpire", umpire, "my-duties-next"]] : []), ["office", "registrar@example.invalid", "my-papers"]]) {
-    const { ctx, page, errors } = await open(390, "/app", "light");
+  for (const [who, email, wants] of [["parent", "parent@example.invalid", "my-children"], ["coach", "coach@example.invalid", "my-side-figures"], ["scorer", "scorer@example.invalid", "my-duties-figures"],
+    ...(umpire ? [["umpire", umpire, "my-duties-figures"]] : []), ["office", "registrar@example.invalid", "my-papers"]]) {
+    const { ctx, page, errors } = await open(390, "/app", "dark");
     if (!(await signIn(page, email))) { ok(`${who} signs in`, false, email); await ctx.close(); continue; }
     ok(`${who}: My profile is the menu's first line, and opens`, await toProfile(page) === "menu-me" && await pageNow(page) === "me");
     ok(`${who}: the page has what is his (${wants})`, await tid(page, wants).count() > 0, (await inner(page, "my-profile")).slice(0, 300));
     ok(`${who}: his roles in words, and his account`, (await inner(page, "profile-head")).split("\n").filter(Boolean).length > 1 && await tid(page, "my-account-settings").count() === 1);
     ok(`${who}: nothing reads NaN, undefined or null`, !/NaN|undefined|null/.test(await inner(page, "my-profile")));
     await floors(page, "my-profile", who);
-    await shot(page, `${who}-own-390-light`);
+    await shot(page, `${who}-own-390-dark`);
     ok(`${who}: no error in the console`, errors.length === 0, errors.join(" | "));
     if (who === "parent") {
       await tid(page, "my-child").first().click(); await afterReads(page, 4000);
       ok("her child's card opens his career", await inner(page, "passport-runs") === String(career.runs) && await tid(page, "profile-innings-row").count() === 10, await inner(page, "os-main").then((t) => t.slice(0, 200)));
       ok("...in her words, not his", !/\bYou have made\b|\byour\b/i.test(await inner(page, "family-career")), (/.{0,40}\byour\b.{0,40}/i.exec(await inner(page, "family-career")) ?? [""])[0]);
-      await floors(page, "family-career", "his career, as she has it"); await shot(page, "parent-his-career-390-light");
+      await floors(page, "family-career", "his career, as she has it"); await shot(page, "parent-his-career-390-dark");
     }
     if (who === "coach") {
+      ok("the coach's record is a real one: matches, won and lost", (await inner(page, "my-side-season")).match(/won [1-9]\d* · lost [1-9]/) !== null || /won [1-9]/.test(await inner(page, "my-side")), await inner(page, "my-side"));
       await page.evaluate((id) => { window.history.pushState(null, "", `/app/players/${id}`); window.dispatchEvent(new PopStateEvent("popstate")); }, PILLAY);
       await afterReads(page, 5000);
       ok("the boy's page for his coach has his whole career", await inner(page, "passport-runs") === String(career.runs) && await tid(page, "profile-innings-row").count() === 10);
-      await floors(page, "profile-career", "a boy, as his coach has him"); await shot(page, "coach-on-a-boy-390-light");
+      await floors(page, "profile-career", "a boy, as his coach has him"); await shot(page, "coach-on-a-boy-390-dark");
     }
     await ctx.close();
   }

@@ -707,7 +707,7 @@ const FAMILY_TONE = themed(() => ({ honour:D.amber, cap:D.sky, milestone:D.emera
  * its own geometry would be a second implementation of that rule, and the two
  * would drift the first time either was touched.
  */
-function CareerWagonWheel({ player, role }) {
+function CareerWagonWheel({ player, role, one = false, self = false }) {
   const [shotNonce, setShotNonce] = useState(0);
   const { rows, loading, error } = useLive("player_shot_points", role, shotNonce, { playerId: player?.id });
   // The bowlers this boy has actually faced, and their names — a read this
@@ -741,6 +741,22 @@ function CareerWagonWheel({ player, role }) {
 
   // CRI-2.2: one line over the four charts below, all drawn from the same shot rows. The read returns only
   // the shots with a position, so the line counts those; how many balls had none is not in it to say.
+  // `one` (My profile): one wheel, with the match and the run filters on it, then where he meets the ball and which way it goes.
+  if (one && !loading && !error) {
+    return (
+      <Sourced testid="source-line-wagon" line={{ source: SRC_BALLS, scope: "Every shot placed on the field", window: dateWindow(rows.map((b) => b.startsAt)),
+        denominator: { n: rows.length, unit: "shot with a position", plural: "shots with a position" } }}>
+        <div data-testid="career-wagon-wheel">
+          <WagonAnalysisPanel balls={rows} handOf={() => player.batHand === "L" ? "L" : "R"} fixedBatter={{ id: player.id, name: player.name }}
+            bowlers={matchups.filter((m) => m.bowlerId).map((m) => ({ id: m.bowlerId, name: m.bowlerName }))} matches={matchOptions} title={self ? "Where you score" : "Where he scores"}/>
+        </div>
+        <div data-testid="career-shot-shape" style={{display:"grid",gridTemplateColumns:"var(--g-2,1fr 1fr)",gap:"10px"}}>
+          <ShotHeatMap inn={inn} playerId={player.id} title={self ? "Where you make contact" : "Where he makes contact"}/>
+          <ShotSpider inn={inn} playerId={player.id}/>
+        </div>
+      </Sourced>
+    );
+  }
   return (
     <Sourced testid="source-line-wagon" line={!loading && !error ? { source: SRC_BALLS, scope: "This player, every shot placed on the field",
       window: dateWindow(rows.map((b) => b.startsAt)),

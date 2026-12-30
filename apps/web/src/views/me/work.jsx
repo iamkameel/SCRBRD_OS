@@ -28,8 +28,8 @@ function Look({ word, says, read, n, onOpen, testid }) {
   if (read && waiting(read)) return <Shape what={word.toLowerCase()} tall={56}/>;
   const good = !read || ["ok", "empty"].includes(readState(read, { what: word }).state);
   return (
-    <OpenRow testid={testid} onClick={onOpen} label={good && n != null ? `${word}, ${n}` : word}
-      aside={good && n != null ? <span data-testid={`${testid}-n`} style={{ ...T.role.figure.md, color: T.content.primary }}>{n}</span> : null}>
+    <OpenRow tone={T.brand.green} testid={testid} onClick={onOpen} label={good && n != null ? `${word}, ${n}` : word}
+      aside={good && n != null ? <span data-testid={`${testid}-n`} style={{ ...T.role.figure.lg, fontSize: "26px", color: T.brand.accentText }}>{n}</span> : null}>
       <span style={{ fontWeight: 600 }}>{word}</span><span style={small()}>{says}</span>
     </OpenRow>
   );
@@ -41,7 +41,7 @@ function SideRow({ role, school, team, onOpen }) {
   const now = resultsBySeason(read.rows).find((s) => s.current);
   if (waiting(read)) return <Shape what={`${team}'s season`} tall={56}/>;
   return (
-    <OpenRow testid="work-side" onClick={() => onOpen("teams", teamId(school, team))}>
+    <OpenRow tone={now ? T.sport.batting : T.brand.green} testid="work-side" onClick={() => onOpen("teams", teamId(school, team))}>
       <span style={{ fontWeight: 600 }}>{team}</span>
       <span style={small()}>{now ? `This season: ${now.played} ${now.played === 1 ? "match" : "matches"} · won ${now.won} · lost ${now.lost}${now.other ? ` · other ${now.other}` : ""}` : "No finished match yet this season"}</span>
     </OpenRow>
@@ -84,7 +84,7 @@ function Officer({ since, onNav }) {
       <Card><Line strong>You are the school&apos;s Safeguarding Officer{since ? `, since ${dayMonthYear(since)}` : ""}.</Line>
         <Line quiet>Every pupil, parent and member of staff can reach you from any page. This is what they see:</Line></Card>
       <DsoCard/>
-      <OpenRow testid="work-safeguarding" onClick={() => onNav("safeguarding")}><span style={{ fontWeight: 600 }}>Safeguarding</span><span style={small()}>Your own page, for you alone</span></OpenRow>
+      <OpenRow tone={T.brand.green} testid="work-safeguarding" onClick={() => onNav("safeguarding")}><span style={{ fontWeight: 600 }}>Safeguarding</span><span style={small()}>Your own page, for you alone</span></OpenRow>
     </div>
   );
 }
@@ -147,7 +147,7 @@ function Pages({ role, onNav }) {
   if (!places.length) return null;
   return (
     <div data-testid="work-pages" style={stack()}>
-      {places.map((p) => <OpenRow key={p.key} testid="work-page" onClick={() => onNav(p.key)}><span style={{ fontWeight: 600 }}>{p.word}</span>
+      {places.map((p) => <OpenRow key={p.key} tone={T.brand.green} testid="work-page" onClick={() => onNav(p.key)}><span style={{ fontWeight: 600 }}>{p.word}</span>
         {p.under.length > 0 && <span style={small()}>{p.under.map((u) => u.word).join(", ")}</span>}</OpenRow>)}
     </div>
   );
@@ -158,7 +158,7 @@ function Follower({ schoolName, onNav, reaches }) {
     <Card testid="work-follower">
       <Line strong>{schoolName ? `You follow ${schoolName}.` : "You follow the cricket here."}</Line>
       <Line quiet>Its matches, live scores and news are open to you. Do more here one day, and it shows on this page.</Line>
-      {reaches("matches") && <OpenRow testid="work-follow-matches" onClick={() => onNav("matches")}><span style={{ fontWeight: 600 }}>Matches</span><span style={small()}>What is on, and how it is going</span></OpenRow>}
+      {reaches("matches") && <OpenRow tone={T.brand.green} testid="work-follow-matches" onClick={() => onNav("matches")}><span style={{ fontWeight: 600 }}>Matches</span><span style={small()}>What is on, and how it is going</span></OpenRow>}
     </Card>
   );
 }

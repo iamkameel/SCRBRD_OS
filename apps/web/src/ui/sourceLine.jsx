@@ -1,3 +1,4 @@
+import { createContext, useContext } from "react";
 import { T } from "../design/tokens.js";
 import { Icon } from "./iconCore.jsx";
 import { StateLabel } from "./stateLabel.jsx";
@@ -93,6 +94,9 @@ export function sourceParts({ source = null, scope = null, window = null, denomi
   return out;
 }
 
+/** On a page a family reads (My profile), each chart keeps what it rests on in one short line, and the rest a tap away. */
+export const FoldSources = createContext(false);
+
 /**
  * @param {object} props
  * @param {string | null} [props.source]    "Scored balls", "Scorebook import", "Scored balls and scorebook imports"
@@ -105,6 +109,7 @@ export function sourceParts({ source = null, scope = null, window = null, denomi
  * @param {string} [props.testid]           defaults to "source-line"
  */
 export function SourceLine({ source = null, scope = null, window = null, denominator = null, demo = false, demoWhy = null, children = null, testid = "source-line", ...rest }) {
+  const folded = useContext(FoldSources);
   const parts = demo
     ? sourceParts({ scope, window })
     : sourceParts({ source, scope, window, denominator });
@@ -112,6 +117,18 @@ export function SourceLine({ source = null, scope = null, window = null, denomin
   const level = basis?.level ?? "ok";
   const weak = level === "small" || level === "zero" || level === "unknown";
   if (!demo && !parts.length && !children) return null;
+  if (folded && !demo) {
+    return (
+      <details {...rest} data-testid={testid} data-level={level} style={{ fontFamily: T.type.body, fontSize: "13px", lineHeight: 1.45, color: T.content.secondary }}>
+        <summary className="os-state" style={{ minHeight: `${T.floor.target}px`, display: "flex", alignItems: "center", flexWrap: "wrap", gap: `0 ${T.space.sm}`, cursor: "pointer" }}>
+          {basis && <span data-part="basis">{basis.text}</span>}
+          <span style={{ textDecoration: "underline", textUnderlineOffset: "3px" }}>How this is worked out</span>
+        </summary>
+        {parts.filter((p) => p !== basis).map((p) => <p key={p.key} data-part={p.key} style={{ margin: "0 0 4px" }}><span style={{ fontWeight: 700, color: T.content.primary }}>{p.label}</span> {p.text}</p>)}
+        {children && <p data-part="note" style={{ margin: "0 0 4px" }}>{children}</p>}
+      </details>
+    );
+  }
   return (
     <div {...rest} data-testid={testid} data-level={level} data-demo={demo ? "true" : undefined} style={{
       display: "flex", flexDirection: "column", gap: T.space.xs,
