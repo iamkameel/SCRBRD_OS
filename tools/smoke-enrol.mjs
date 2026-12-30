@@ -188,6 +188,19 @@ try {
   const redeemed = await api("/api/auth/redeem", { method: "POST",
     body: { email: "j.sithole@example.invalid", code: withCode.body.code, deviceId: "his-phone" } });
   ok("the boy signs in with it", redeemed.status === 200 && !!redeemed.body?.token);
+  // db/252: one person at the office added the account and recorded the form, so a second person at the school says yes too.
+  {
+    const before = await api(`/api/read/players?playerId=${SITHOLE}`, { token: redeemed.body.token });
+    ok("...and reads nothing until a second person at the school has said yes", withCode.body?.pageWaits === "second" && !(before.body?.rows ?? []).some((p) => p.id === SITHOLE), JSON.stringify([withCode.body?.pageWaits, before.status]));
+    const mine = await api("/api/pupil-seconds", { token: registrar });
+    ok("the office that added it is not that second person", mine.status === 200 && (mine.body?.rows ?? []).length === 0, JSON.stringify(mine.body));
+    const principal = await login("principal@example.invalid");
+    const wait = (await api("/api/pupil-seconds", { token: principal })).body?.rows ?? [];
+    ok("the principal reads the boy, part of the address and who did the first half", wait.length === 1 && wait[0].signedBy === "M Sithole" && !JSON.stringify(wait).includes("j.sithole@"), JSON.stringify(wait));
+    ok("the office may not say it itself", (await api(`/api/pupil-seconds/${wait[0]?.id}`, { method: "POST", token: registrar, body: { yes: true } })).status === 403);
+    const yes = await api(`/api/pupil-seconds/${wait[0]?.id}`, { method: "POST", token: principal, body: { yes: true } });
+    ok("...and says yes", yes.status === 200 && yes.body?.ok === true, JSON.stringify(yes.body));
+  }
   const self = await api(`/api/read/players?playerId=${SITHOLE}`, { token: redeemed.body.token });
   ok("...and reads his own record, which is what the account was for",
      (self.body?.rows ?? []).some((p) => p.id === SITHOLE));
