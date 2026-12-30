@@ -17331,7 +17331,10 @@ BEGIN
          -- at the host, or the away pen, itself app_can() at the away school (scoring_away_pen_mine()),
          -- so the gate still closes it to a closed account. §172 (keeps) and (ended) prove it.
          || 'scoring_sides(uuid),'
-         || 'scouting_consent_set(uuid,boolean)', format('§142 (writes): the ungated definers are now %s', v));
+         -- db/251: stop_shuts_notice() is one restrictive policy's predicate about the caller's own notices, so it only
+         -- narrows; suspension_status() says whether an adult's work is stopped, to himself, the principal and the
+         -- office, and no pupil is ever stopped. §230 (named) and (words) prove them.
+         || 'scouting_consent_set(uuid,boolean),stop_shuts_notice(uuid,uuid,text,uuid),suspension_status(uuid,uuid)', format('§142 (writes): the ungated definers are now %s', v));
 
   ELSIF p_case = 'grants' THEN
     -- (grants) The doors are scrbrd_app's alone; the rest, and the record, nobody's.
