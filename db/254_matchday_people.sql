@@ -646,10 +646,12 @@ CREATE OR REPLACE FUNCTION side_adults_owed(p_at timestamptz, p_me uuid) RETURNS
               AND (i.role IN ('sportsadmin', 'directorofsport', 'principal') OR (i.role IN ('coach', 'assistantcoach', 'teammanager') AND (i.team_code = e.team OR i.team_code IS NULL)))))),
   alone AS MATERIALIZED (SELECT s.*, side_left(s.school, s.team, s.id) AS who FROM sides s)
   SELECT 'side', s.id, s.school, s.team, NULL::uuid, s.who, s.on_day FROM alone s JOIN school c ON c.id = s.school AND c.archived_at IS NULL
-   WHERE cardinality(s.who) > 0 AND NOT side_adult_stands(s.school, s.team, s.id)
+   WHERE cardinality(s.who) > 0 AND coalesce(feature_enabled('injuries', s.school, NULL::uuid), false) AND NOT side_adult_stands(s.school, s.team, s.id)
   UNION ALL
-  SELECT 'beside', fx.id, l.school_id, NULL, l.id, '{}', fx.on_day FROM fx JOIN match_first_aider l ON l.match_id = fx.id AND l.taken_off_at IS NULL AND l.for_day = fx.on_day AND l.person_id IS NOT NULL
-   WHERE first_aider_alone(l.id) AND first_aid_leads(l.id)
+  -- Once for his day: at the first match he has nobody beside him.
+  SELECT * FROM (SELECT DISTINCT ON (coalesce(l.day_id, l.id)) 'beside', fx.id, l.school_id, NULL::text, l.id, '{}'::uuid[], fx.on_day
+                   FROM fx JOIN match_first_aider l ON l.match_id = fx.id AND l.taken_off_at IS NULL AND l.for_day = fx.on_day AND l.person_id IS NOT NULL
+                  WHERE first_aider_alone(l.id) ORDER BY coalesce(l.day_id, l.id), fx.starts_at, l.id) b
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
 /** Asked of him, and of whoever fills the duties there, the day before and again that morning (ask_stage()). Why carries who, and what they are down for. */

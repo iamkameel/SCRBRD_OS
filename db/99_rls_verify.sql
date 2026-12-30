@@ -78805,6 +78805,7 @@ $m130$;
       PERFORM _v212_in('ubadult'); PERFORM _assert(EXISTS (SELECT 1 FROM notification n WHERE n.title = 'You are beside the first-aider') AND (SELECT count(*) = 2 AND bool_and(x.kind = 'beside' AND x.state = 'before' AND x.boys IS NULL AND x.aider = 'V254 Bag') FROM my_match_adult() x), '§233 (pupil): the adult is not told, or reads names before the day');
       s := _v251_duty(f2, 'umpire', 'ubadult');
       PERFORM _assert(_v212_sql(format(down, _v212_id('ublad'))) = 'P1', '§233 (pupil): his adult umpires the second match, and he is still its first-aider');
+      PERFORM _assert(_v212_sql(format('SELECT string_agg(o.kind || o.match_id, '''') FROM side_adults_owed(%L, NULL) o WHERE o.school_id = %L AND o.kind = ''beside''', at1 - interval '1 day', sch)) = 'beside' || f2, '§233 (pupil): nobody is asked for another adult there');
       PERFORM _v212_do(format('UPDATE match_official SET withdrawn = true WHERE id = %L', s));
       -- his mother is told, reads it, says no; nobody puts him on again until she says yes; not the coach, not another parent
       PERFORM _v212_in('ubmum'); PERFORM _assert(EXISTS (SELECT 1 FROM notification n WHERE n.title = 'V254 Bag is a first-aider' AND n.body LIKE '%V212 Ubadult is the adult beside%') AND (SELECT count(*) = 1 AND bool_and(x.adult = 'V212 Ubadult' AND NOT x.said_no) FROM family_first_aid() x), '§233 (pupil): his mother is not told');
