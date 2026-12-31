@@ -44,7 +44,7 @@
 import { deriveFacts, fromRow, potmCard, matchFigures, figuresWords, workingWords, potmPoints, basisWords, ruleWords, unnamedWords,
          potmBasis, POTM_BASIS, FACTS_VERSION } from "@scrbrd/scoring";
 import { runAsPrincipal } from "../auth/auth-db.mjs";
-import { EVENT_COLUMNS_SEEN, matchFoldContext } from "./events-api.mjs";
+import { LOG_SEEN, matchFoldContext } from "./events-api.mjs";
 import { safeErr } from "../log-safe.mjs";
 import { reviewOf } from "./recognition-api.mjs";
 /** @import { RouteDeps, IdHandler } from "../api-types.mjs" */
@@ -111,7 +111,7 @@ export function potmRoutes({ pool, secret }) {
    */
   async function working(client, id, sides) {
     if (!sides.length) return new Map();
-    const { rows: evs } = await client.query(`select ${EVENT_COLUMNS_SEEN} from ball_event where match_id = $1 order by seq`, [id]);
+    const { rows: evs } = await client.query(LOG_SEEN, [id, 0]);
     const ctx = await matchFoldContext(client, id);
     const { rows: sheet } = await client.query(
       `select s.side, s.player_id, s.batting_no,

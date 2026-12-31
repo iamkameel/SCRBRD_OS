@@ -42,7 +42,7 @@
 import { deriveFacts, deriveMatch, fromRow, potmCard, matchFigures, figuresWords, workingWords, potmPoints, basisWords, ruleWords, unnamedWords,
          potmBasis, POTM_BASIS, FACTS_VERSION } from "@scrbrd/scoring";
 import { runAsPrincipal } from "../auth/auth-db.mjs";
-import { EVENT_COLUMNS_SEEN, matchFoldContext } from "./events-api.mjs";
+import { LOG_SEEN, matchFoldContext } from "./events-api.mjs";
 import { potmWords } from "./potm-api.mjs";
 import { safeErr } from "../log-safe.mjs";
 /** @import { RouteDeps, IdHandler } from "../api-types.mjs" */
@@ -137,7 +137,7 @@ export function nominationRoutes({ pool, secret }) {
    * @param {any} client @param {string} id @param {string[]} roster
    */
   async function working(client, id, roster) {
-    const { rows: evs } = await client.query(`select ${EVENT_COLUMNS_SEEN} from ball_event where match_id = $1 order by seq`, [id]);
+    const { rows: evs } = await client.query(LOG_SEEN, [id, 0]);
     const ctx = await matchFoldContext(client, id);
     const facts = deriveFacts(evs.map(fromRow), roster, { ctx: /** @type {any} */ (ctx) });
     // RECOGNITION R12: with fielding where every fielding wicket names its
@@ -212,7 +212,7 @@ export function nominationRoutes({ pool, secret }) {
         if (rows.some((r) => r.may_decide)) {
           const { rows: ms } = await client.query(`select * from match_nomination_captain_mark($1)`, [id]);
           if (ms.length) {
-            const { rows: evs } = await client.query(`select ${EVENT_COLUMNS_SEEN} from ball_event where match_id = $1 order by seq`, [id]);
+            const { rows: evs } = await client.query(LOG_SEEN, [id, 0]);
             const ctx = await matchFoldContext(client, id);
             for (const m of ms) marks.set(m.side, overAt(evs, ctx, m.up_to_seq));
           }

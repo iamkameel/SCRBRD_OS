@@ -99,10 +99,11 @@ export const SUPERADMIN_RECOGNITION_CARVE = Object.freeze(ALL_CAPABILITIES.filte
 
 /**
  * Everything the owner's key goes without, beside `safeguarding.*`: the
- * recognition carve, and player.lookup.read (db/250), which is a school's own
- * coach looking up a boy there and nobody else's.
+ * recognition carve, player.lookup.read (db/250), which is a school's own
+ * coach looking up a boy there and nobody else's, and player.shots.read
+ * (db/262), which is a boy's own side's staff's.
  */
-export const SUPERADMIN_CARVE = Object.freeze([...SUPERADMIN_RECOGNITION_CARVE, "player.lookup.read"]);
+export const SUPERADMIN_CARVE = Object.freeze([...SUPERADMIN_RECOGNITION_CARVE, "player.lookup.read", "player.shots.read"]);
 
 const READ_TEAM = ["team.read", "fixture.read", "player.profile.read", "news.read", "facility.read", "competition.read"];
 
@@ -365,6 +366,7 @@ const BUNDLES = {
     // ratings"): any boy at his school, his figures and ratings alone, through
     // coach_lookup(). The assistant coach and the managers do not hold it.
     "player.lookup.read",
+    "player.shots.read",
     "player.note.read", "player.note.write",
     "medical.status.read", "medical.nature.read",
     "player.age.read", "player.roster.read", "player.emergency.read",
@@ -406,7 +408,7 @@ const BUNDLES = {
     "player.note.read", "player.note.write",
     "medical.status.read", "medical.nature.read",
     "player.age.read", "player.roster.read", "player.emergency.read",
-    "player.access.request", "player.access.grant",
+    "player.access.request", "player.access.grant", "player.shots.read",
     "transport.read", "scoring.start", "scoring.edit", "opposition.read",
     "scoring.import.read", "scoring.import.write",
     // SCRBRD-124 (db/70, §1.6).
@@ -414,7 +416,7 @@ const BUNDLES = {
   ],
   teammanager: [
     "availability.read", "availability.declare",
-    ...READ_TEAM, "team.select",
+    ...READ_TEAM, "team.select", "player.shots.read",
     // INVITE_LINKS Q1 (db/196): his own side's link. Not Q2's confirm, which
     // is the coach's (the database's row check).
     "team.invite",
