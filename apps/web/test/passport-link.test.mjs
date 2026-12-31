@@ -213,7 +213,7 @@ group("4 · The wiring: the Match Centre asks, the public page has nothing, the 
   ok("N1: the bowler link's › is hidden from a screen reader; the batter's button is named with his name",
      /Profile <span aria-hidden="true">›<\/span>/.test(mv) && /aria-label=\{`Profile, \$\{name\}`\}/.test(mv));
   ok("...the sheet is a lazy import there, and nowhere statically",
-     /const PassportSheet = lazy\(\(\) => import\("\.\/passportSheet\.jsx"\)\)/.test(mv) && !/import [^;]*from "\.\/passportSheet\.jsx"/.test(mv));
+     /const PassportSheet = lazyAgain\(\(\) => import\("\.\/passportSheet\.jsx"\)\)/.test(mv) && !/import [^;]*from "\.\/passportSheet\.jsx"/.test(mv));
   ok("the scorecard has no link of its own: none unless handed passportOf", /passportOf = \(\) => null/.test(sc) && !/import[^;]*passport(Link|Sheet)/.test(sc));
   ok("the public page hands it none, and imports neither", !/passportOf|passportLink|passportSheet/.test(pub));
   ok("...nor does anything under public/", readdirSync(new URL("../src/public/", import.meta.url))
