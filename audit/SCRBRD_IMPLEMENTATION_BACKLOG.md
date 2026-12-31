@@ -4335,6 +4335,8 @@ Kameel: to Fable. ADR 0003 keeps captain an attribute, so this is the same scree
 
 **Partly done 2026-12-30:** whoever asked is told when they are answered, "I umpire" at sign-up (db/248), a poster for each side, a code a pupil shows a parent, and a school's switch for a parent to start a pupil's request (db/249) (#611, commit 60449cb0).
 
+**Partly done 2026-12-31:** sign-up day (db/252) (#615, commit 6b6198b99).
+
 **Partly done 2026-10-14:** SCRBRD-140 phase 2: the staff register and the request cooldown (db/92-93) (#140).
 
 **Partly done 2026-10-30:** a pupil's email, Google claim and sign-in code are the office's alone, and pupil enrolment too (db/122) (#215, commit 81de9e4).
@@ -4922,6 +4924,7 @@ approval is recorded. Opus for the capability and the policy; Sonnet for the scr
 **Priority:** P1 · **Domain:** RBAC / Privacy / Safeguarding · **Type:** CSA Safeguarding Policy (SAFEGUARDING_DSO
 §9.1; CSA_SAFEGUARDING_CHECK SG-1 to SG-6, SG-9)
 **Built 2026-09-28 (Opus): `db/57_safeguarding_dso.sql`**, with SCRBRD-117 (db/58) beside it.
+**Partly done 2026-12-31:** the officer's stop of an adult's work at a school, from an open concern, lifted with a note (db/251) (#614, commit 48a697cda). This is part of the suspension listed under "Not built" below; the DSO register and the later phases are not covered by it.
 - **The role.** `dso` holds `safeguarding.concern.read`, `.concern.manage`, `.suspend` and `.authorise`, and no
   other role holds them, the owner's key included (`ALL_CAPABILITIES` minus `safeguarding.*`). The bundle also has
   `clearance.read/manage`, `audit.read`, `player.public.withhold` and the reads a DSO needs to name a child, an adult
@@ -5600,3 +5603,25 @@ From the PR bodies; db/241 to db/249 are pasted on the demo and production (`DEP
 - #603 (commit ab911fc6), #605 (commit 64917d54): the flip-board logo everywhere, drawn rather than a picture file.
 - #604 (commit caef59be): Kameel's standard, "premium for everybody", and the little details design.
 - #606 (commit 8b525f57): the invite page's new look, and words on empty pages.
+
+## Merged 31 Dec 2026, live
+
+From the commits; db/251 to db/255 and db/257 to db/261 are recorded as shipped on both
+databases (`DEPLOYING.md`, commit de392d9b6). db/256 is unused. SCRBRD-119 and SCRBRD-140 are marked partly done above.
+
+- #614 (commit 48a697cda): the safeguarding officer's stop (db/251); match charts in one look, with partnerships and the fall of wickets; how a boy bats and what he bowls put right on his profile; on the pad a wide says what it scores; the third set of small details (`docs/redesign/LITTLE_DETAILS.md`).
+- #615 (commit 6b6198b99): My profile for every role; the pad opening 30 minutes before a match; umpires and pupil first-aiders; sign-up day; a boy setting his own hand. Migrations db/252 to db/255 and db/257 to db/261.
+
+## Built 31 Dec 2026, next release
+
+On `claude/release-next-1231`; no PR yet, and not live.
+
+- Commit c30363cbe: pick the side filled in with one tap, and a drag that holds on an iPhone.
+- Commit 988785b74: our own waiting page while the server wakes.
+- Commit bdb9ee708: after a match, one boy's shots are held back to him, his family and his side's staff (db/262).
+- Commit 386abea43: a Back button everywhere, with the phone's Back and the swipe.
+  **Decided (Kameel, 31 Dec 2026):** "Yes, happy with the Back button".
+- Commit 6a8d08a98: the demo history travels lighter.
+- Commit c4740f1dc: a page or the pad that did not load comes back on Try again.
+- Pages that stay quick with a long history (db/263): still in progress on `claude/wip-speed-1231`, not yet on the release branch.
+
