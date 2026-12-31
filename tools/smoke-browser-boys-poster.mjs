@@ -436,13 +436,13 @@ try {
     ok("his mother is told that it was shut, by a parent or guardian, and no name", shut.length === 1 && shut[0].recipient_id === ma.id && /by a parent or guardian today/.test(shut[0].body) && !/Walk|Alpha/.test(shut[0].body), JSON.stringify(shut));
     ok("the office is told who shut it", (await q(`select body from notification where school_id = $1 and title = 'A pupil''s page was shut by his family' order by published_at desc limit 1`, [HIL]))[0]?.body.startsWith("Walk Father says"));
 
-    // An account the office adds by hand: his mother reads which, and her yes to it opens it. With no parent on SCRBRD, a second person.
+    // An account the office adds by hand: his mother reads which, its whole address, and her yes to it opens it. With no parent on SCRBRD, a second person.
     const live = async (tag) => (await q(`select count(*)::int n from assignment_subject g join role_assignment a on a.id = g.assignment_id join app_user u on u.id = a.person_id where u.email = $1 and g.relationship = 'self' and g.consent_state = 'granted'`, [mail(tag)]))[0].n === 1;
     const byHand = async (k, more = {}) => call("/api/users", { method: "POST", token: await login(OFFICE), body: { email: mail(`hand-${k}`), name: PASS[k], role: "player", schoolId: HIL, teamCode: SIDE, playerId: ids[k], ...more } });
     const hf = await byHand("f", { formOnFile: true, formSignedBy: "Walk Mother" });
     ok("the office adds one by hand, with the form, and is told that his parent says yes to it first", hf.status === 200 && hf.body?.pageWaits === "parent" && !(await live("hand-f")), JSON.stringify(hf));
     await m.page.reload({ waitUntil: "networkidle" }); if (!(await wait(m.page, "signin-ask", 4000))) await devSignIn(m, mail("mother"));
-    ok("his mother is asked about that account, by its address, and for no words", await wait(m.page, "signin-ask") && /Is wal\.\.\.@example\.invalid (Walk )?Foxtrot's own account\?/.test(await tid(m.page, "signin-ask").innerText()) && /B Naicker at Hilton College added it/.test(await tid(m.page, "signin-ask").innerText())
+    ok("his mother is asked about that account, by its whole address, and for no words", await wait(m.page, "signin-ask") && (await tid(m.page, "signin-ask").innerText()).includes(`Is ${mail("hand-f")} Walk Foxtrot's own account?`) && /B Naicker at Hilton College added it/.test(await tid(m.page, "signin-ask").innerText())
       && (await tid(m.page, "signin-ask-two").count()) === 0, await text(m.page));
     await look(m, '[data-testid="family-home"]', "4-mother-added");
     ok("...and her yes opens it", await click(m.page, "signin-ask-yes") && await wait(m.page, "signin-ask-done") && /own page is open on his phone/.test(await tid(m.page, "signin-ask-said").innerText()) && await live("hand-f"), await text(m.page));
