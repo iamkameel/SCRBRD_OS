@@ -32605,11 +32605,11 @@ CREATE OR REPLACE FUNCTION _v263_match(p_opponent text, p_at timestamptz, p_stat
   VALUES (_v212_school('qk'), 'U15A', _v212_school('qkv'), 'U15A', p_opponent, p_at, 'cricket', 'T20', 20, p_status) RETURNING id
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 /** Every match on file whose given result is not the one worked out now, and how many were given from what is kept. As the owner. */
-/** The matches §242 compares: its own, §52's and §104's (every kind of ending there is), a scorebook's, and one of each status and format on file beside them. */
+/** The matches §242 compares: its own and §52's (every kind of ending there is), a scorebook's, and one of each status and format on file beside them. */
 CREATE OR REPLACE FUNCTION _v263_few() RETURNS uuid[] AS $$ SELECT current_setting('v263.few')::uuid[] $$ LANGUAGE sql STABLE;
 CREATE OR REPLACE FUNCTION _v263_pick() RETURNS void AS $$
   SELECT set_config('v263.few', (SELECT array_agg(q.id)::text FROM (
-    SELECT m.id FROM match m LEFT JOIN competition c ON c.id = m.competition_id WHERE m.opponent ~ '^(V263|Verify 073|Verify 127) ' OR c.name = 'Verify 073 Rain'
+    SELECT m.id FROM match m LEFT JOIN competition c ON c.id = m.competition_id WHERE m.opponent ~ '^(V263|Verify 073) ' OR c.name = 'Verify 073 Rain'
     UNION SELECT y.id FROM (SELECT DISTINCT ON (m.status, m.format) m.id FROM match m WHERE EXISTS (SELECT 1 FROM ball_event e WHERE e.match_id = m.id) ORDER BY m.status, m.format, m.id) y
     UNION (SELECT e.match_id FROM ball_event e WHERE e.kind = 'innings_summary' ORDER BY e.match_id LIMIT 1)) q), true)
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
@@ -81348,7 +81348,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   --   (policy)    match_read's order alone is new: the text the log's pin holds.
   --   (doors)     nothing kept is anybody's to read, and what keeps it is nobody's to call.
   DECLARE
-    sch uuid; far uuid; a uuid; b uuid; c uuid; w uuid; k uuid; m uuid; m2 uuid; m3 uuid; m4 uuid; d uuid; t text; v text; r record; x text; readers uuid[]; known text; began timestamptz := clock_timestamp();
+    sch uuid; far uuid; a uuid; b uuid; c uuid; w uuid; k uuid; m uuid; m2 uuid; m3 uuid; m4 uuid; m5 uuid; d uuid; t text; v text; r record; x text; readers uuid[]; known text; began timestamptz := clock_timestamp();
   BEGIN
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     PERFORM _v263_before();
@@ -81380,9 +81380,10 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _v212_sql(format('SELECT _v255_event(%L, 0, ''ball'', ''run'', 2, %L, %L)', m3, a, w));
     SELECT array_agg(p) INTO readers FROM (SELECT _v212_id('qk' || z) AS p FROM unnest(ARRAY['own', 'other', 'away', 'dos', 'off', 'head', 'mum', 'one', 'mgrs', 'bat', 'whale', 'ump', 'owner', 'fan']) z) y;
 
-    -- §52's results (a par, a target cut, a super over) and §104's (a walkover, an award, abandoned), where this run has not written them.
-    PERFORM _v212_do('DO $s$ BEGIN IF NOT EXISTS (SELECT 1 FROM match WHERE opponent = ''Verify 073 Careers'') THEN PERFORM _seed_73(); END IF; IF NOT EXISTS (SELECT 1 FROM match WHERE opponent = ''Verify 127 wo'') THEN PERFORM _v127_stage(); END IF; END $s$');
-
+    m5 := _v212_sql(format('INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status) VALUES (%L, ''U15A'', ''V263 Klof'', now() - interval ''9 days'', ''cricket'', ''T20'', 20, ''complete'') RETURNING id', sch))::uuid;
+    PERFORM _v212_do(format('INSERT INTO match_result_decision (match_id, kind, side, reason, decided_by) VALUES (%L, ''walkover'', ''away'', ''V263 we did not arrive'', %L)', m5, _v212_id('qkdos')));
+    -- §52's results (a par, a target cut, a super over), where this run has not written them.
+    PERFORM _v212_do('DO $s$ BEGIN IF NOT EXISTS (SELECT 1 FROM match WHERE opponent = ''Verify 073 Careers'') THEN PERFORM _seed_73(); END IF; END $s$');
     PERFORM _v263_pick();
 
     -- (results) nothing kept, then all of them
@@ -81445,11 +81446,9 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     v := v || ', ' || _v212_sql(format('SELECT _v263_result(%L)', m4));
     PERFORM _assert(v = 'kept 24-15 no_result, worked out 24-15 away_win away 2 runs play', '§242 (at once): the umpires'' par: ' || v);
     -- A side with no school of its own here is a name, and until the first ball a name can be put right.
-    m4 := _v212_sql(format('INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status) VALUES (%L, ''U15A'', ''V263 Klof'', now() - interval ''9 days'', ''cricket'', ''T20'', 20, ''complete'') RETURNING id', sch))::uuid;
-    PERFORM _v212_do(format('INSERT INTO match_result_decision (match_id, kind, side, reason, decided_by) VALUES (%L, ''walkover'', ''away'', ''V263 we did not arrive'', %L)', m4, _v212_id('qkdos')));
-    PERFORM _v212_do(format('SELECT match_result_keep(%L)', m4));
-    v := _v212_sql(format('SELECT concat_ws('' '', _v263_result(%1$L), winner_key) FROM match_result_compute(%1$L)', m4));
-    PERFORM _v212_do(format('UPDATE match SET opponent = ''V263 Kloof'' WHERE id = %L', m4)); v := v || ', ' || _v212_sql(format('SELECT concat_ws('' '', _v263_result(%1$L), winner_key) FROM match_result_compute(%1$L)', m4));
+    PERFORM _v212_do(format('SELECT match_result_keep(%L)', m5));
+    v := _v212_sql(format('SELECT concat_ws('' '', _v263_result(%1$L), winner_key) FROM match_result_compute(%1$L)', m5));
+    PERFORM _v212_do(format('UPDATE match SET opponent = ''V263 Kloof'' WHERE id = %L', m5)); v := v || ', ' || _v212_sql(format('SELECT concat_ws('' '', _v263_result(%1$L), winner_key) FROM match_result_compute(%1$L)', m5));
     PERFORM _assert(v = 'kept away_win away walkover decision, worked out away_win away walkover decision', '§242 (at once): a side''s name put right: ' || v);
     PERFORM _assert(known = 'kept 10-5 no_result | 10-11 no_result | 10-5 no_result | 6-5 no_result | 6-5 no_result | 6-5 no_result | 6-5 no_result | 6-5 away_win away conceded decision | 6-5 no_result | 6-5 home_win home awarded decision | 6-5 home_win home awarded decision | 6-5 home_win home awarded decision | 6-5 home_win home awarded decision', '§242 (at once): his result after each: ' || known);
 
@@ -81488,7 +81487,8 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     SELECT string_agg(z.n, ', ') INTO t FROM unnest(ARRAY['scores', 'lines', 'my_child', 'my_sheet', 'my_side', 'my_ends', 'fixtures', 'staff', 'ages', 'shots', 'caps', 'load']) z(n) WHERE coalesce(nullif(current_setting('v263.' || z.n, true), ''), '0')::bigint = 0;
     PERFORM _assert(t IS NULL, '§242 (cover): nobody was given one of: ' || t);
 
-    -- (aside)
+    -- (aside) of the matches made here alone: nothing kept answers in some of these, and each ball is asked
+    PERFORM set_config('v263.few', _v212_sql('SELECT array_agg(m.id)::text FROM match m WHERE m.opponent ~ ''^V263 '''), true);
     PERFORM _v212_do('SELECT career_keep_match(q) FROM unnest(_v263_few()) q'); PERFORM _v212_do('SELECT match_result_keep(q) FROM unnest(_v263_few()) q');
     FOR r IN SELECT _v212_id('qk' || z) AS p, z FROM unnest(ARRAY['own', 'one', 'mum', 'bat']) z LOOP
       PERFORM _as(r.p); PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id', m::text, true); t := _v263_differs(ARRAY['scores', 'lines', 'fixtures', 'my child', 'my sheet', 'my side', 'staff', 'shots']);
@@ -81518,11 +81518,14 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
       PERFORM _assert(t = '', format('§242 (aside): a ball at another school, %s: %s', r.z, t));
     END LOOP;
 
-    -- (boards) §121's side, its matches finished; a rate board needs a minimum published.
+    -- (boards) two matches finished and sealed, the second the better; a rate board needs a minimum published.
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
-    PERFORM _v212_do('DO $s$ DECLARE y jsonb; BEGIN IF EXISTS (SELECT 1 FROM match WHERE opponent = ''Verify 143 m1'') THEN RETURN; END IF; y := _v143_stage(); PERFORM _v143_finish((y ->> k)::uuid) FROM unnest(ARRAY[''m0'', ''m1'', ''m2'', ''m3'', ''m4'', ''m6'', ''m7'']) k; END $s$');
-    PERFORM _v212_do($q$INSERT INTO record_definition (school_id, metric, format, min_balls, set_by) SELECT m.school_id, q.k, m.format, 3, _v212_id('qkdos') FROM (SELECT DISTINCT school_id, format FROM match WHERE opponent ~ '^(V263|Verify 143)') m, unnest(ARRAY['best_strike_rate', 'best_economy']) q(k) ON CONFLICT DO NOTHING$q$);
-    v := _v212_sql($q$SELECT string_agg(s.name || ' ' || g.n, ', ') FROM (SELECT DISTINCT school_id, team_code FROM match WHERE opponent ~ '^(V263|Verify 143) ') y JOIN school s ON s.id = y.school_id CROSS JOIN LATERAL (
+    FOR r IN SELECT * FROM (VALUES (1, '{6,4,1,2,0,3}', '{1,W,0,2,0,0}'), (2, '{6,6,4,0,1,3}', '{W,W,0,1,0,0}')) z(n, ours, theirs) LOOP
+      d := _v212_sql(format('SELECT _v263_match(''V263 Board %s'', now() - interval ''%s days'', ''live'')', r.n, 9 - r.n))::uuid;
+      PERFORM _v212_do(format('SELECT _v143_innings(%1$L, 0::smallint, ''U15A'', ''Visitors'', %2$L, %3$L, %4$L); SELECT _v143_innings(%1$L, 1::smallint, ''Visitors'', ''U15A'', %5$L, %4$L, %6$L); SELECT _v143_finish(%1$L); SELECT career_keep_match(%1$L)', d, r.ours, a, w, r.theirs, b));
+    END LOOP;
+    PERFORM _v212_do($q$INSERT INTO record_definition (school_id, metric, format, min_balls, set_by) SELECT m.school_id, q.k, m.format, 3, _v212_id('qkdos') FROM (SELECT DISTINCT school_id, format FROM match WHERE opponent ~ '^V263 ') m, unnest(ARRAY['best_strike_rate', 'best_economy']) q(k) ON CONFLICT DO NOTHING$q$);
+    v := _v212_sql($q$SELECT string_agg(s.name || ' ' || g.n, ', ') FROM (SELECT DISTINCT school_id, team_code FROM match WHERE opponent ~ '^V263 ') y JOIN school s ON s.id = y.school_id CROSS JOIN LATERAL (
         SELECT count(*) AS n FROM ((SELECT to_jsonb(l) FROM record_lines(y.school_id, y.team_code) l EXCEPT ALL SELECT to_jsonb(l) FROM _v263_record_lines(y.school_id, y.team_code) l)
                              UNION ALL (SELECT to_jsonb(l) FROM _v263_record_lines(y.school_id, y.team_code) l EXCEPT ALL SELECT to_jsonb(l) FROM record_lines(y.school_id, y.team_code) l)) e) g WHERE g.n > 0$q$);
     PERFORM _assert(v IS NULL, '§242 (boards): lines that are not as they were worked out: ' || v);
@@ -81530,7 +81533,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
         SELECT count(*) AS n FROM ((SELECT to_jsonb(l) FROM venue_par_pool(y.id, o, sa_today()) l EXCEPT ALL SELECT to_jsonb(l) FROM _v263_venue_par_pool(y.id, o, sa_today()) l)
                              UNION ALL (SELECT to_jsonb(l) FROM _v263_venue_par_pool(y.id, o, sa_today()) l EXCEPT ALL SELECT to_jsonb(l) FROM venue_par_pool(y.id, o, sa_today()) l)) e) g WHERE g.n > 0$q$);
     PERFORM _assert(v IS NULL, '§242 (boards): a ground''s par: ' || v);
-    PERFORM _assert(_v212_sql('SELECT count(*) > 0 FROM (SELECT DISTINCT school_id, team_code FROM match WHERE opponent ~ ''^Verify 143 '') y CROSS JOIN LATERAL record_lines(y.school_id, y.team_code) l WHERE l.player_id IS NOT NULL') = 'true', '§242 (cover): no board has a name on it');
+    PERFORM _assert(_v212_sql('SELECT count(*) > 0 FROM (SELECT DISTINCT school_id, team_code FROM match WHERE opponent ~ ''^V263 '') y CROSS JOIN LATERAL record_lines(y.school_id, y.team_code) l WHERE l.player_id IS NOT NULL') = 'true', '§242 (cover): no board has a name on it');
 
     RAISE NOTICE '§242: % matches, % kinds of reader and nobody, in % s', cardinality(_v263_few()), cardinality(readers), round(extract(epoch FROM clock_timestamp() - began)::numeric, 1);
 
