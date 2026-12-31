@@ -566,13 +566,24 @@ CREATE OR REPLACE FUNCTION player_age_groups(p_boys uuid[]) RETURNS TABLE (playe
    WHERE p.id = ANY (p_boys) AND p.born IS NOT NULL AND app_can('player.age.read', p.school_id, '*'::text, p.id, NULL::uuid)
 $$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 
+-- ── 8c · The staff list ────────────────────────────────────────────
+-- app_can_list() (db/211), the same question of the same two capabilities.
+-- role_assignment's policy asks it of every row, and an SQL function's one line
+-- was planned again for each: a school's four hundred were 0.4 s of planning.
+CREATE OR REPLACE FUNCTION app_can_list(p_capability text, p_school uuid, p_team text, p_person uuid, p_fixture uuid) RETURNS boolean AS $$
+BEGIN
+  RETURN CASE WHEN p_capability IN ('user.role.assign', 'user.invite')
+              THEN app_can_held(p_capability, p_school, p_team, p_person, p_fixture) ELSE false END;
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 -- ── 9 · Who may call what, and what there is, worked out ───────────
 DO $grants$
 DECLARE
   f text; r text;
   -- match_scores() reads as its caller.
   app_fns constant text[] := ARRAY['match_scores(uuid,jsonb)', 'match_kept_stands(uuid,text)', 'my_fixture_ends(text)', 'my_fixture_ends_each(text)', 'my_child_fixtures()', 'my_child_fixtures_each()',
-                                   'my_own_sheet_fixtures()', 'my_own_sheet_fixtures_each()', 'my_own_side_fixtures()', 'my_own_side_fixtures_each()', 'app_can_minds_the_fixture(text)', 'player_age_groups(uuid[])', 'shot_detail_matches(uuid)'];
+                                   'my_own_sheet_fixtures()', 'my_own_sheet_fixtures_each()', 'my_own_side_fixtures()', 'my_own_side_fixtures_each()', 'app_can_minds_the_fixture(text)', 'player_age_groups(uuid[])', 'shot_detail_matches(uuid)',
+                                   'app_can_list(text, uuid, text, uuid, uuid)'];
   own_fns constant text[] := ARRAY['ball_log_rows()', 'ball_log_repin()', 'match_result_work(uuid)', 'match_result_compute(uuid)', 'match_result_rules()',
                                    'match_result_inputs(uuid)', 'match_result_keep(uuid)', 'career_keep_match(uuid)'];
 BEGIN
