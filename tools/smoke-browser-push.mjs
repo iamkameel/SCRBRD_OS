@@ -175,16 +175,20 @@ async function phone({ viewport = PHONE, scheme = "light", grant = true, denied 
   const cdp = await ctx.newCDPSession(page);
   cdp.on("ServiceWorker.workerRegistrationUpdated", (e) => { for (const r of e.registrations) { if (r.isDeleted) { if (regs[r.scopeURL] === r.registrationId) delete regs[r.scopeURL]; } else regs[r.scopeURL] = r.registrationId; } });
   await cdp.send("ServiceWorker.enable");
+  // With no signal the school's code waits behind one line, under Google (Kameel, 30 Dec 2026: "tuck it away").
+  const LOGIN = '#login-email, [data-testid="login-use-code"]';
   const self = {
     ctx, page, errors, google, tid,
     open: async (path = "/app") => { await page.goto(WEB + path, { waitUntil: "networkidle" }); },
     signIn: async (/** @type {string} */ email) => {
+      await page.waitForSelector(LOGIN, { timeout: 8000 });
+      if (!(await page.locator("#login-email").count())) await tid("login-use-code").click({ timeout: 4000 }).catch(() => {});
       await page.waitForSelector("#login-email", { timeout: 8000 });
       await page.locator("#login-email").fill(email);
       await page.locator("button:not([disabled])", { hasText: /^Sign In$/ }).first().click({ timeout: 5000 });
       await afterReads(page, 2500);
     },
-    signOut: async () => { await tid("header-account").first().click(); await tid("header-signout").first().click(); await page.waitForSelector("#login-email", { timeout: 8000 }); await page.waitForTimeout(800); },
+    signOut: async () => { await tid("header-account").first().click(); await tid("header-signout").first().click(); await page.waitForSelector(LOGIN, { timeout: 8000 }); await page.waitForTimeout(800); },
     alerts: async () => { await openSettingsPart(page, "me"); await openSettingsRow(page, "alerts"); await tid("alerts-here").waitFor({ timeout: 8000 }); await self.settled(); return tid("alerts-here").getAttribute("data-state"); },
     settled: async () => { await page.waitForFunction(() => document.querySelector('[data-testid="alerts-here"]')?.getAttribute("data-state") !== "checking", null, { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(300); },
     device: () => page.evaluate(() => localStorage.getItem("scrbrd:device-id")),
