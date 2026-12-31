@@ -3697,7 +3697,11 @@ export const READ_QUERIES = {
    */
   derby_record: {
     text: `
-      with judged as (
+      -- Every innings score of the matches he may read, asked once (db/263), not of the log at every match.
+      with s as materialized (
+        select k.match_id, k.innings, k.runs from kept_score k where k.super_over is null
+      ),
+      judged as (
         select m.school_id, m.opponent, m.team_code, m.starts_at,
                -- THE RIVAL'S IDENTITY, not its spelling.
                --
@@ -3712,11 +3716,9 @@ export const READ_QUERIES = {
                bats_first(t.won_by, t.decision) as bats_first,
                -- The match's own innings (db/71): a super over decides who
                -- goes through, never the match's runs (SCRBRD-114 D7).
-               (select ls.runs from match_live_score ls
-                 where ls.match_id = m.id and ls.super_over is null order by ls.innings asc  limit 1) as first_runs,
-               (select ls.runs from match_live_score ls
-                 where ls.match_id = m.id and ls.super_over is null order by ls.innings desc limit 1) as second_runs,
-               (select count(*) from match_live_score ls where ls.match_id = m.id and ls.super_over is null) as innings_played
+               (select ls.runs from s ls where ls.match_id = m.id order by ls.innings asc  limit 1) as first_runs,
+               (select ls.runs from s ls where ls.match_id = m.id order by ls.innings desc limit 1) as second_runs,
+               (select count(*) from s ls where ls.match_id = m.id) as innings_played
           from match m
           left join match_toss t on t.match_id = m.id
          where m.status = 'complete'
@@ -4178,7 +4180,10 @@ export const READ_QUERIES = {
    * abandoned, or match_result()'s own word otherwise.
    */
   side_season: {
-    text: `select m.id as match_id, m.starts_at,
+    // Every innings score of the matches he may read, asked once (db/263).
+    text: `with s as materialized (
+             select k.match_id, k.innings, k.runs, k.wickets, k.legal_balls from kept_score k)
+           select m.id as match_id, m.starts_at,
                   school_season_of(m.starts_at)                                    as season,
                   school_season_of(m.starts_at) = (select school_season_of(now())) as current_season,
                   k.side,
@@ -4214,8 +4219,8 @@ export const READ_QUERIES = {
                select e.v from jsonb_array_elements(r.innings) e(v)
                 where e.v->'super_over' = 'null'::jsonb and e.v->>'side' is distinct from k.side
                 order by (e.v->>'position')::int limit 1) ai on true
-             left join match_live_score f on f.match_id = m.id and f.innings = (fi.v->>'innings')::smallint
-             left join match_live_score a on a.match_id = m.id and a.innings = (ai.v->>'innings')::smallint
+             left join s f on f.match_id = m.id and f.innings = (fi.v->>'innings')::smallint
+             left join s a on a.match_id = m.id and a.innings = (ai.v->>'innings')::smallint
             where k.side is not null
               and m.status = 'complete' and m.sport = 'cricket' and m.overs is not null
               -- Limited overs: one innings a side, at most two of the match's own.
