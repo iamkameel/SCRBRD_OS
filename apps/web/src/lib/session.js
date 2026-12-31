@@ -75,10 +75,11 @@ async function signedInWith(r, made) {
  * After a refresh, on a phone that has a key: the same person, with nothing asked.
  * Throws when nobody answered: that ends nothing, and it is asked again.
  * @param {string | null} [pin]  what he typed, on a phone that opens with one (db/264)
+ * @param {boolean} [choose]  it is the new PIN he chose (db/265)
  * @returns {Promise<{ how: "renewed" | "over" | "ended" | "pin", profile?: any, why?: string, tries?: number | null }>}
  */
-export async function resumeHere(pin = null) {
-  const r = await (await import("./deviceKey.js")).resume(pin);
+export async function resumeHere(pin = null, choose = false) {
+  const r = await (await import("./deviceKey.js")).resume(pin, choose);
   if (!r.token) return pinPhone() && r.how === "over" ? { how: "pin", why: "over" } : { how: r.how, why: r.why, tries: r.tries };
   const p = await enter(r.token, { sameKey: true });
   r.resumed?.();

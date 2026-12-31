@@ -5,10 +5,8 @@
  * his phone, and chooses the PIN with him beside her.
  *
  * Pure: no fetch and no React. The screens are auth/PhoneStart.jsx,
- * auth/PinScreen.jsx and views/family/boysPhone.jsx; the server is
- * services/api/auth/phone-pin.mjs. Nothing here says that a later step of the
- * design is there: a second phone, the office's own New PIN and a PIN he
- * chooses himself are not.
+ * auth/PinScreen.jsx, views/family/boysPhone.jsx and views/officePhone.jsx;
+ * the server is services/api/auth/phone-pin.mjs.
  */
 
 /** Her code, as his camera opens it. After the #, so no server and no log is sent it. @param {string} origin @param {string} code */
@@ -40,13 +38,18 @@ export const startOver = (e) => e?.status != null && e.code !== "rate_limited" &
 
 /**
  * "Your PIN?": what is said under it, and whether he may type.
- * @param {{ why?: string, tries?: number | null } | null | undefined} a
- * @returns {{ says: string | null, type: boolean, gone: boolean }}
+ * @param {{ why?: string, tries?: number | null, late?: boolean } | null | undefined} a
+ * `late`: he saved a new PIN after his ten minutes.
+ * @returns {{ says: string | null, type: boolean, gone: boolean, choose?: boolean }}
  */
 export function pinWords(a) {
+  if (a?.late && (a.why === "pin_needed" || a.why === "pin_locked")) return { says: "The ten minutes ended before it was saved. Ask the school office to start again.", type: a.why === "pin_needed", gone: false };
   switch (a?.why) {
+    case "pin_choose": return { says: null, type: false, gone: false, choose: true };
+    case "pin_weak": return { says: "Choose one that is harder to guess: not your birthday, not 1234.", type: false, gone: false, choose: true };
+    case "pin_second": return { says: "Your new PIN is saved. It works when a second person at your school has said yes to it. Keep this page open.", type: false, gone: false };
     case "pin_wrong": return { says: `Not right. ${left(Number(a.tries ?? 1))}`, type: true, gone: false };
-    case "pin_locked": return { says: "Too many wrong goes. Ask your parent for a new PIN.", type: false, gone: false };
+    case "pin_locked": return { says: "Too many wrong goes. Ask your parent for a new PIN, or go to the school office.", type: false, gone: false };
     case "pin_not_set": return { says: "Your parent hasn't chosen your PIN yet.", type: false, gone: false };
     case "phone_removed": return { says: "This phone was removed. Ask your parent to add it again.", type: false, gone: true };
     case "over": return { says: "This phone was not opened for a long time, so it no longer signs you in. Ask your parent to add it again.", type: false, gone: true };
@@ -55,6 +58,9 @@ export function pinWords(a) {
     default: return { says: null, type: true, gone: false };
   }
 }
+
+/** Under the boxes, for a boy who has forgotten it. */
+export const FORGOTTEN = "Forgotten it? Ask your parent for a new one, or go to the school office with your phone.";
 
 /**
  * His page while it waits: whom he shows his two words to. `phone`: the server's (my_phone_signin()).
@@ -74,7 +80,7 @@ export function phoneStateWords(claim) {
 /** How long it is kept while nobody has answered. @param {string} until  the day, in words */
 export const phoneKeepWords = (until) => `If your own page has not opened by ${until}, this sign-in is removed and your parent starts again.`;
 export const PHONE_ACCOUNT = "Phone and PIN, no email";
-export const PHONE_ACCOUNT_HOW = "You open SCRBRD on this phone with your PIN. If you forget it, your parent chooses a new one with you, under Family.";
+export const PHONE_ACCOUNT_HOW = "You open SCRBRD on this phone with your PIN. If you forget it, your parent chooses a new one with you, under Family, or you choose one at the school office.";
 export const PHONE_REMOVE_ASK = "Remove this account now? This phone's sign-in and the schools you follow go with it. Your parent can start again.";
 
 // ── Hers ──
@@ -106,6 +112,23 @@ export const missedWords = (r) => (r?.tries ? `Those aren't the words on his pho
 /** After her yes, what comes next. @param {string} name @param {boolean} open */
 export const afterYes = (name, open) => (open ? `The school has said yes too. ${name}'s own page is open: he types his PIN.`
   : `The school has to see his phone too: ${name} shows his two words at the school office. We tell you when his page opens.`);
+
+// ── The school office's (db/265) ──
+/** @type {Record<string, string>} */
+const OFFICES = {
+  own_child: "He is family of yours, so somebody else at the office does this.",
+  not_here: "Tick that he is here with you first.",
+  no_phone: "No phone opens his page now, so there is none to choose a PIN on.",
+  no_phone_account: "He has no page that opens with a phone and a PIN.",
+  phones_off: "Signing in with a phone and a PIN is switched off just now.",
+  not_permitted: "Only the school office can do this.",
+};
+/** @param {any} e */
+export const officeWords = (e) => (e?.status == null ? NO_SIGNAL : OFFICES[e.code] ?? "That did not go through. Nothing was changed. Try again.");
+export const HE_IS_HERE = "He is here with me, with his phone. The record keeps that you said so.";
+/** @param {boolean} second */
+export const LET_HIM = (second) => "He chooses it on his own phone now, within ten minutes. You don't see it. "
+  + (second ? "No parent of his on SCRBRD can be told, so a second person at the school says yes on Today before it works." : "His parents have been told that you did this, and when.");
 
 /** m:ss left. @param {number} ms */
 export function countdown(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }

@@ -15,14 +15,15 @@
  * behind the sign-in) or 401 session_revoked (ended on purpose: the page goes).
  * 401 stay_proof is a proof that was not right: it ends nothing, and the phone asks
  * for another challenge. 429 ends nothing either. A phone whose boy has no email (db/264) may be answered
- * pin_needed, pin_wrong and pin_locked (with `tries`), pin_not_set or phone_removed: his screens say each in words.
+ * pin_needed, pin_wrong and pin_locked (with `tries`), pin_not_set or phone_removed, and
+ * pin_choose, pin_second and pin_weak while the office lets him choose a new one (db/265): his screens say each in words.
  *
  * The pad's own key (pad-resume.mjs) is another thing altogether and is not touched.
  */
 import { createHmac, createPublicKey, randomBytes, verify as verifySignature } from "node:crypto";
 import { AuthError, TOKEN, signToken } from "./auth.mjs";
 import { publicJwkOf } from "./pad-resume.mjs";
-import { isPin, pinMac } from "./phone-pin.mjs";
+import { isPin, pinIsWeak, pinMac } from "./phone-pin.mjs";
 import { RateLimit, limitAddress, rateLimited } from "../public/public-api.mjs";
 /** @import { Db, Pool, ExactHandler } from "../api-types.mjs" */
 
@@ -102,8 +103,12 @@ export function stayRoutes({ pool, secret, trustProxyHops = 0, now = Date.now, p
       const pin = body.pin ?? null;
       const { rows: [who] } = pin === null ? { rows: [] } : await pool.query(`select phone_key_account($1) as id`, [key]);
       if (pin !== null && !(isPin(pin) && who?.id)) throw new AuthError("stay_proof");
-      const { rows: [r] } = pin === null ? await pool.query(`select * from stay_renew($1, $2, $3, $4)`, [key, hashOf(challenge), session, TOKEN.ttlSec])
-        : await pool.query(`select * from phone_renew($1, $2, $3, $4, $5)`, [key, hashOf(challenge), session, TOKEN.ttlSec, pinMac(secret, /** @type {any} */ (who).id, pin)]);
+      // The office let him choose a new one (db/265): this is it, and not a go. Once those ten minutes are over the plain renew says what is asked.
+      const { rows: [mine] } = pin !== null && body.choose === true ? await pool.query(`select account_id, digits from phone_choose_digits($1)`, [key]) : { rows: [] };
+      if (mine && pinIsWeak(pin, mine.digits)) throw new AuthError("pin_weak");
+      const plain = pin === null || (body.choose === true && !mine);
+      const { rows: [r] } = plain ? await pool.query(`select * from stay_renew($1, $2, $3, $4)`, [key, hashOf(challenge), session, TOKEN.ttlSec])
+        : await pool.query(mine ? `select * from phone_choose($1, $2, $3, $4, $5)` : `select * from phone_renew($1, $2, $3, $4, $5)`, [key, hashOf(challenge), session, TOKEN.ttlSec, pinMac(secret, /** @type {any} */ (who).id, pin)]);
       if (!r?.ok) throw Object.assign(new AuthError(r?.reason ?? "stay_proof"), Number.isInteger(r?.tries) ? { tries: r.tries } : {});
       return { token: signToken({ userId: r.user_id, deviceId: r.device_id, sessionId: r.session_id, epoch: r.epoch }, secret), resumed: r.resumed };
     },

@@ -16,11 +16,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { T } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";
-import { PIN_TWICE, afterYes, READ_OFF, countdown, herRefusal, herWords, missedWords, phoneUrl } from "../../lib/boysPhone.js";
+import { afterYes, READ_OFF, countdown, herRefusal, herWords, missedWords, phoneUrl } from "../../lib/boysPhone.js";
 import { longDate } from "../../lib/family.js";
 import { useBackCloses } from "../../lib/steps.js";
 import { bothWords } from "../../lib/twoWords.js";
-import { PinBoxes } from "../../ui/pinBoxes.jsx";
+import { TwoPins } from "../../ui/pinBoxes.jsx";
 import { QrCode } from "../../ui/qrCode.jsx";
 import { TwoWords } from "../../ui/twoWords.jsx";
 import { mainPill, quietPill } from "../../auth/ParentCode.jsx";
@@ -30,21 +30,6 @@ import { Action, Line, Unread } from "./parts.jsx";
 /** What the panel's own words say already, so it is not said twice. */
 const SAID_ABOVE = new Set(["terms_not_agreed", "no_date_of_birth", "player_is_an_adult", "not_permitted"]);
 const button = (/** @type {any} */ look, /** @type {boolean} */ off) => ({ ...look, ...(off ? { opacity: 0.55, cursor: "default" } : null) });
-
-/** Four digits twice. `onPin` gets them when both are the same, or null. @param {{ onPin: (pin: string | null) => void, disabled: boolean, label: string }} p */
-function TwoPins({ onPin, disabled, label }) {
-  const [a, setA] = useState(""), [b, setB] = useState("");
-  const second = useRef(/** @type {HTMLInputElement | null} */ (null));
-  const differ = b.length === 4 && a.length === 4 && a !== b;
-  const put = (/** @type {string} */ x, /** @type {string} */ y) => { setA(x); setB(y); onPin(x.length === 4 && x === y ? x : null); };
-  return (
-    <div style={{ display: "grid", gap: "14px" }}>
-      <PinBoxes value={a} onChange={(v) => { put(v, b); if (v.length === 4) second.current?.focus(); }} label={label} disabled={disabled} testid="his-pin" size={52}/>
-      <PinBoxes value={b} onChange={(v) => put(a, v)} label="The same PIN again" disabled={disabled} bad={differ} says="his-pin-differ" testid="his-pin-again" inputRef={second} size={52}/>
-      <div role="status" id="his-pin-differ">{differ && <Line testid="his-pin-differ">{PIN_TWICE}</Line>}</div>
-    </div>
-  );
-}
 
 /**
  * The screen over the page.

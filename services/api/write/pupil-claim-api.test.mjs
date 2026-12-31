@@ -146,11 +146,15 @@ group("F. The two words: a go is kept, and is in no address (db/252)");
   ok("said again inside 90 days, she is told that the office looks", JSON.stringify(again.body) === '{"ok":true,"asked":true}', again);
   const added = await call(pupilClaimRoutes({ pool: /** @type {any} */ (fakePool({ says: { phone_requests: [], pupil_signins_mine: [{ claim_id: CLAIM, player_id: BOY, player_name: "Test Pupil", typed_name: null, typed_year: null, sent_on: "2027-02-04", school_said: true, school_how: "added", you_said: false, tries: null, turned_away_on: null, address: "test.boy@example.invalid", added_by: "T Office" }], pupil_signins_opened: [] } })), secret: SECRET, claimMs: 0 }).asked, {}, auth);
   ok("an account the school added by hand: its whole address and who added it", added.body?.rows?.[0]?.address === "test.boy@example.invalid" && added.body.rows[0].addedBy === "T Office" && added.body.rows[0].schoolHow === "added", added);
-  const two = fakePool({ says: { pages_second: [{ request: CLAIM, school_id: HIL, player_name: "T Pupil", team_code: "U14A", address: "tes...@example.invalid", first_name: "T Office", in_person: true, signed_by: "T Mother", signed_on: "2027-02-01", asked_on: "2027-02-04", user_id: BOY }], page_second_say: [{ ok: false, reason: "not_permitted" }] } });
+  const two = fakePool({ says: { pages_second: [{ request: CLAIM, school_id: HIL, player_name: "T Pupil", team_code: "U14A", address: "tes...@example.invalid", first_name: "T Office", in_person: true, signed_by: "T Mother", signed_on: "2027-02-01", asked_on: "2027-02-04", user_id: BOY }], page_second_say: [{ ok: false, reason: "not_permitted" }],
+    pin_seconds: [{ id: BOY, school_id: HIL, player_name: "T Other", team_code: "U14A", first_name: "T Office", asked_on: "2027-02-04", asked_time: "14:10", pin_mac: "x" }], pin_second_say: [{ ok: true, reason: null }] } });
   const second = pupilClaimRoutes({ pool: /** @type {any} */ (two), secret: SECRET, claimMs: 0 });
   const waits = await call(second.seconds, {}, auth);
-  ok("the second person reads the boy, the masked address and who did the first half", JSON.stringify(waits.body?.rows) === JSON.stringify([{ id: CLAIM, schoolId: HIL, player: "T Pupil", team: "U14A", address: "tes...@example.invalid", firstBy: "T Office", inPerson: true, signedBy: "T Mother", signedOn: "2027-02-01", askedOn: "2027-02-04" }]), waits);
+  ok("the second person reads the boy, the masked address and who did the first half", JSON.stringify(waits.body?.rows) === JSON.stringify([{ id: CLAIM, schoolId: HIL, player: "T Pupil", team: "U14A", address: "tes...@example.invalid", firstBy: "T Office", inPerson: true, signedBy: "T Mother", signedOn: "2027-02-01", askedOn: "2027-02-04" },
+    { id: BOY, schoolId: HIL, player: "T Other", team: "U14A", firstBy: "T Office", askedOn: "2027-02-04", askedTime: "14:10", pin: true }]), waits);
   const mute = await call(second.secondSay, { yes: "yes" }, auth, { id: CLAIM }), refused = await call(second.secondSay, { yes: true }, auth, { id: CLAIM });
+  const pinned = await call(second.secondSay, { yes: true, pin: true }, auth, { id: BOY });
+  ok("...and a new PIN is confirmed by its own door", pinned.status === 200 && two.asked.at(-2)?.sql.includes("pin_second_say("), pinned);
   ok("...a yes is said plainly, by who may", mute.status === 400 && refused.status === 403, { mute, refused });
 }
 

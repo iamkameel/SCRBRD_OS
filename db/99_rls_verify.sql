@@ -17332,7 +17332,11 @@ BEGIN
          -- asks app_can('player.note.write') of the caller (the gate closes it); note_share_notice_reach()
          -- is one restrictive policy's predicate and asks the family's own read, so it only narrows.
          -- §189 (back), (doors) and (words) prove them.
-         || 'my_lifts(),my_match_adult(),nominations_to_decide(),note_share_notice_reach(uuid,uuid),note_share_take_back(uuid,text),notification_named_to_me(uuid),page_second_say(uuid,boolean),pages_second(),passport_consent_writer_ok(uuid),player_born_confirm(uuid),player_born_own_child(uuid),'
+         -- db/264: my_phone_signin() is a word about the caller's own account, before his page opens. §243 (asked) proves it.
+         || 'my_lifts(),my_match_adult(),my_phone_signin(),nominations_to_decide(),note_share_notice_reach(uuid,uuid),note_share_take_back(uuid,text),notification_named_to_me(uuid),page_second_say(uuid,boolean),pages_second(),passport_consent_writer_ok(uuid),'
+         -- db/265: phone_choose() and phone_choose_digits() are his own phone's, with nobody signed in on it, by its key and for the ten minutes the
+         -- office gave him; pin_seconds() and pin_second_say() ask what pages_second() asks. §244 (choose) and (second) prove them.
+         || 'phone_choose(uuid,text,uuid,integer,text),phone_choose_digits(uuid),pin_second_say(uuid,boolean),pin_seconds(),player_born_confirm(uuid),player_born_own_child(uuid),'
          -- db/261: player_hand_say() writes how a boy bats and bowls for the boy himself, or his parent where he has no sign-in;
          -- own_hand_as() is its gate, and answers nobody else. §240 proves it.
          || 'player_hand_say(uuid,text,text,jsonb),'
@@ -17353,7 +17357,8 @@ BEGIN
          || 'pupil_claim_recognise(uuid,uuid,text,boolean),pupil_claim_send(uuid,text,text,date),'
          -- db/264: pupil_pin_yes() is pupil_claim_family_yes() with the PIN beside the words: the linked guardian whose code the phone opened,
          -- by the same words and the same tries (phone_parent_refusal(), pupil_signins_asked()). §243 (asked) and (yes) prove it.
-         || 'pupil_pin_yes(uuid,text,text),pupil_signin_account(uuid),'
+         -- db/265: pupil_pin_reset_open() is the office's (pupil_claim_office()), and never for a boy of its own family. §244 (reset) proves it.
+         || 'pupil_pin_reset_open(uuid,boolean),pupil_pin_yes(uuid,text,text),pupil_signin_account(uuid),'
          || 'pupil_signin_consent_set(uuid,boolean),pupil_signin_office_set(uuid,boolean,text,date),'
          || 'pupil_signin_state(uuid),pupil_signins_mine(),pupil_signins_opened(),recognition_review_stand(uuid),recognition_reviews_open(uuid),'
          || 'safeguarding_concern_open(uuid),safeguarding_family(uuid),'
@@ -32936,6 +32941,31 @@ CREATE OR REPLACE FUNCTION _v264_told(p_boy uuid, p_title text) RETURNS text AS 
   SELECT coalesce(string_agg(split_part(u.name, ' ', 2), ' ' ORDER BY u.name), 'nobody') FROM notification n JOIN app_user u ON u.id = n.recipient_id WHERE n.subject_person_id = p_boy AND n.title = p_title
 $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/264 (section 243) helpers ─────────────────────────────────────────
+
+-- ┌── db/265 (section 244) helpers ─────────────────────────────────────────
+/** What the office is told when it lets him choose a new PIN: "ok", "ok second", or why not. */
+CREATE OR REPLACE FUNCTION _v265_open(p_who text, p_boy uuid, p_here boolean DEFAULT true) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _as(_v264_id(p_who));
+  SELECT CASE WHEN x.ok THEN 'ok' || CASE WHEN x.second THEN ' second' ELSE '' END ELSE x.reason END INTO v FROM pupil_pin_reset_open(p_boy, p_here) x;
+  RETURN v;
+END $$ LANGUAGE plpgsql;
+/** He saves a new PIN on a phone: "in", or why not. */
+CREATE OR REPLACE FUNCTION _v265_choose(p_key text, p_pin text, p_proof boolean DEFAULT true) RETURNS text AS $$
+DECLARE h text := encode(sha256(gen_random_uuid()::text::bytea), 'hex'); r record;
+BEGIN
+  PERFORM _v220_nobody();
+  IF p_proof THEN PERFORM stay_challenge_start(p_key::uuid, h); END IF;
+  SELECT * INTO r FROM phone_choose(p_key::uuid, h, NULL, 1800, _v264_mac(p_pin)) x;
+  RETURN CASE WHEN r.ok THEN 'in' ELSE r.reason END;
+END $$ LANGUAGE plpgsql;
+/** The last time the office let him: who, whether a second person is asked, how it ended, and whether anything he chose is still held there. */
+CREATE OR REPLACE FUNCTION _v265_reset(p_boy uuid) RETURNS text AS $$
+  SELECT split_part(u.name, ' ', 2) || CASE WHEN r.second THEN ' second' ELSE '' END || ' ' || coalesce(r.settled_how, CASE WHEN r.chosen_at IS NULL THEN 'open' ELSE 'chosen, waits' END) || CASE WHEN r.pin_mac IS NULL THEN '' ELSE ' held' END
+    FROM pupil_pin_reset r LEFT JOIN app_user u ON u.id = r.opened_by WHERE r.player_id = p_boy ORDER BY r.settled_at IS NULL DESC, r.opened_at DESC, r.settled_at DESC LIMIT 1
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/265 (section 244) helpers ─────────────────────────────────────────
 
 -- From here on we are the unprivileged application role, so every read below
 -- is subject to RLS exactly as it would be through the API.
@@ -79554,7 +79584,7 @@ $m130$;
       ('the child is his by a link, and app_can() is asked beside it', 'fixture_end_reach health_monitoring_consent_set identity_number_holds my_child_fixtures my_child_fixtures_each my_fixture_ends my_fixture_ends_each my_sides player_born_correct_preview side_reach_on'),
       ('only whether any row of hers names a fixture, so that each one is asked of app_can(): it gives nothing', 'app_can_minds_the_fixture'),
       ('the caller is asked by app_can() or its like; the row read is somebody else''s', 'account_disable_refusal account_offboard_preview account_rename account_rename_refusal account_schools app_user_email_seen assignment_suspended auth_office_refusal clearance_of_family clearance_register colours_sides duty_suspend enrol_person guardian_links_second lift_contacts login_code_issue match_award match_award_role_word match_umpire_also official_conflict recognition_review_tell register_upload safeguarding_dso_end safeguarding_family scorebook_import_actors team_invite_make team_poster_make'),
-      ('who it names or tells is asked by person_live_at(), ask_first() or the notice''s own reader', 'pupil_seconds_wait availability_answer_told email_address_failed guardian_link_seconds hurt_off_carers login_code_told match_adult_choices side_adults_owed side_people pending_claim_declined_notice player_join_seconds result_official_notices result_query_cleared_notice'),
+      ('who it names or tells is asked by person_live_at(), ask_first() or the notice''s own reader', 'pupil_seconds_wait pin_seconds_wait availability_answer_told email_address_failed guardian_link_seconds hurt_off_carers login_code_told match_adult_choices side_adults_owed side_people pending_claim_declined_notice player_join_seconds result_official_notices result_query_cleared_notice'),
       ('what a school has on its books, for the office and the platform', 'audit_log school_official_account school_side_stands school_starts'),
       ('the platform''s own, at no school', 'access_log_platform_reader app_is_platform_wide log_platform_read owner_recovery_issue platform_role_of result_confirm_platform role_request_platform_notice second_step_confirmer second_step_lone_owner second_step_only_owner'),
       ('only whether he is out in the middle or scoring then, which takes a duty from him and gives none', 'match_person_out'),
@@ -81855,6 +81885,121 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/264 (section 243) ─────────────────────────────────────────
+
+  -- ┌── db/265 (section 244) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§244 A new PIN at the office, and another phone for the same boy (db/265)');
+  --   (reset)    the office alone, never for a boy of its own family, never without the tick, never with no phone or no open page
+  --   (told)     every parent who has agreed is told at once, with who and when, and nobody's PIN or name
+  --   (choose)   on his own phone, with its proof, inside ten minutes, once; until then the old PIN is neither asked for nor compared
+  --   (second)   with no parent to tell, it opens nothing until a second person at the school says yes, and a no leaves it locked
+  --   (adult)    a boy of eighteen, whose parents can no longer choose one
+  DECLARE
+    SCH uuid := gen_random_uuid(); k text; r record; got text; a jsonb; c jsonb; w text; n int; x uuid;
+    BORN date := (sa_today() - interval '13 years 100 days')::date; S uuid; T uuid;
+  BEGIN
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v216_do('DELETE FROM stay_switch'); PERFORM _v216_do('INSERT INTO stay_switch DEFAULT VALUES'); PERFORM _v216_do('DELETE FROM pupil_claim_wait');
+    PERFORM _v216_do(format('INSERT INTO school (id, code, name, born_confirm_only) VALUES (%L, ''V265'', ''Verify New Phone High'', false)', SCH));
+    -- The section before this one has its own people of these names: they step aside.
+    PERFORM _v216_do('UPDATE app_user SET email = ''was.'' || email WHERE email LIKE ''v264.%''');
+    FOREACH k IN ARRAY ARRAY['office', 'other', 'dso', 'principal', 'coach', 'mum', 'dad', 'gran', 'stranger'] LOOP
+      PERFORM _v216_do(format('INSERT INTO app_user (email, name, role) VALUES (%L, %L, ''none'')', 'v264.' || k || '@example.invalid', 'V265 ' || k));
+      CONTINUE WHEN k = 'stranger';
+      PERFORM _v216_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%L, %L, %L, %L)', _v264_id(k), CASE WHEN k IN ('office', 'other') THEN 'schooladmin' WHEN k IN ('dso', 'principal', 'coach') THEN k ELSE 'guardian' END, SCH, CASE k WHEN 'coach' THEN 'U14A' END));
+    END LOOP;
+    S := _v264_boy(SCH, 'Sipho', BORN, ARRAY['mum', 'dad']); T := _v264_boy(SCH, 'Themba', BORN, ARRAY['mum']);
+    a := _v264_start(S, 'mum');
+    PERFORM _assert(_v264_yes('mum', a->>'user', _v264_words(a->>'user'), '4826') = 'ok' AND _v265_open('office', S) = 'no_phone_account', '§244 (reset): before his page has opened');
+    got := _v264_office(a->>'user', S);
+    PERFORM _assert(got = 'ok' AND _v169_open((a->>'user')::uuid), format('§244: his page is not open: %s', got));
+    PERFORM _assert(_v264_go(a->>'key', '4826') = 'in', '§244: his PIN does not open it');
+
+    -- (reset)
+    PERFORM _assert(_v265_open('office', S, false) = 'not_here' AND _v265_open('office', S, NULL) = 'not_here' AND _v265_open('office', T) = 'no_phone_account', '§244 (reset): without the tick, or for a boy with no phone');
+    FOREACH w IN ARRAY ARRAY['mum', 'dad', 'coach', 'stranger', 'dso'] LOOP
+      got := _v265_open(w, S);
+      PERFORM _assert(got = 'not_permitted' AND NOT EXISTS (SELECT 1 FROM phone_office(S)), format('§244 (reset): %s: %s', w, got));
+    END LOOP;
+    PERFORM _as((a->>'user')::uuid); PERFORM _assert((SELECT y.reason FROM pupil_pin_reset_open(S, true) y) = 'not_permitted', '§244 (reset): he lets himself');
+    PERFORM _v216_do(format('INSERT INTO role_assignment (person_id, role, school_id) VALUES (%L, ''guardian'', %L)', _v264_id('other'), SCH));
+    PERFORM _v216_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state) SELECT a.id, %L, ''parent'', ''pending'' FROM role_assignment a WHERE a.person_id = %L AND a.role = ''guardian''', S, _v264_id('other')));
+    PERFORM _assert(_v265_open('other', S) = 'own_child', '§244 (reset): for a boy of her own family');
+    PERFORM _as(_v264_id('other')); PERFORM _assert((SELECT o.own_child FROM phone_office(S) o), '§244 (reset): and her page does not say so');
+    PERFORM _assert(_v265_reset(S) IS NULL AND _v264_go(a->>'key') = 'in' AND _v264_told(S, 'Your child is choosing a new PIN') = 'nobody', '§244 (reset): refused, and something changed');
+    PERFORM _v216_do('DELETE FROM stay_switch'); PERFORM _assert(_v265_open('office', S) = 'phones_off', '§244 (reset): with staying signed in off'); PERFORM _v216_do('INSERT INTO stay_switch DEFAULT VALUES');
+
+    -- (told)
+    PERFORM _assert(_v265_choose(a->>'key', '1111') = 'in' AND _v264_go(a->>'key', '4826') = 'in', '§244 (choose): he chose one that nobody let him choose');
+    FOR n IN 1..5 LOOP got := _v264_go(a->>'key', '0' || n || '71'); END LOOP;
+    PERFORM _assert(got = 'pin_locked 0', format('§244: %s', got));
+    PERFORM _assert(_v265_open('office', S) = 'ok' AND _v265_reset(S) = 'office open' AND _v264_told(S, 'Your child is choosing a new PIN') = 'dad mum', format('§244 (told): %s, and told %s', _v265_reset(S), _v264_told(S, 'Your child is choosing a new PIN')));
+    PERFORM _assert(_v212_sql(format('SELECT bool_and(n.body LIKE ''V265 office let him choose a new PIN for his phone at the school office today at '' || to_char(now() AT TIME ZONE ''Africa/Johannesburg'', ''HH24:MI'') || '', and said that he was there.%%'' AND n.body !~ ''Sipho'') FROM notification n WHERE n.subject_person_id = %L AND n.title = ''Your child is choosing a new PIN''', S)) = 'true', '§244 (told): not who, or not when, or his name');
+    PERFORM _as(_v264_id('office')); PERFORM _assert((SELECT o.phones = 1 AND o.locked AND o.choosing_until > now() AND NOT o.second_waits AND NOT o.own_child FROM phone_office(S) o), '§244 (reset): the office''s page');
+
+    -- (choose)
+    PERFORM _assert(_v264_go(a->>'key') = 'pin_choose' AND _v264_go(a->>'key', '4826') = 'pin_choose' AND _v264_pin(a->>'user') = '5 locked', '§244 (choose): his phone is not asked to choose, or the old PIN is compared');
+    PERFORM _v220_nobody();
+    PERFORM _assert((SELECT d.account_id = (a->>'user')::uuid AND d.digits = ARRAY[to_char(BORN, 'YYYY'), to_char(BORN, 'DDMM'), to_char(BORN, 'MMDD')] FROM phone_choose_digits((a->>'key')::uuid) d) AND NOT EXISTS (SELECT 1 FROM phone_choose_digits(gen_random_uuid())), '§244 (choose): what it may not be');
+    PERFORM _as(_v264_id('mum')); PERFORM _assert(NOT EXISTS (SELECT 1 FROM phone_choose_digits((a->>'key')::uuid)), '§244 (choose): somebody signed in reads his birthday by it');
+    PERFORM _assert(_v265_choose(a->>'key', '6150', false) = 'stay_proof' AND _v265_reset(S) = 'office open', '§244 (choose): with no proof from the phone');
+    PERFORM _assert(_v265_choose(a->>'key', '6150') = 'in' AND _v264_pin(a->>'user') = '0' AND _v265_reset(S) = 'office chosen', '§244 (choose): his new one');
+    PERFORM _assert(_v212_sql(format('SELECT p.set_how || '' '' || (p.set_by = %L) FROM pupil_pin p WHERE p.user_id = %L', _v264_id('office'), a->>'user')) = 'office_reset true', '§244 (choose): who let him is not kept');
+    PERFORM _assert(_v264_go(a->>'key') = 'in' AND _v265_choose(a->>'key', '6151') = 'in' AND _v264_go(a->>'key', '6151') = 'pin_wrong 4' AND _v264_go(a->>'key', '6150') = 'in', '§244 (choose): he chose twice, or it does not open his page');
+    -- Not chosen in ten minutes: as it was before.
+    PERFORM _assert(_v265_open('office', S) = 'ok' AND _v264_go(a->>'key') = 'pin_choose', '§244 (choose): again');
+    PERFORM _v216_do(format('UPDATE pupil_pin_reset SET until = now() WHERE player_id = %L AND settled_at IS NULL', S));
+    PERFORM _assert(_v264_go(a->>'key') = 'pin_needed' AND _v265_choose(a->>'key', '6152') = 'pin_needed' AND _v264_go(a->>'key', '6152') = 'pin_wrong 4' AND _v264_go(a->>'key', '6150') = 'in', '§244 (choose): after ten minutes');
+    PERFORM _v220_nobody(); PERFORM _assert(NOT EXISTS (SELECT 1 FROM phone_choose_digits((a->>'key')::uuid)), '§244 (choose): after ten minutes his birthday is read by it');
+    -- A parent chose one meanwhile: that is the one.
+    PERFORM _assert(_v265_open('office', S) = 'ok', '§244 (choose): once more');
+    PERFORM _as(_v264_id('dad')); PERFORM _assert((SELECT y.ok FROM pupil_pin_set(S, _v264_mac('7310')) y) AND _v265_reset(S) = 'office parent', '§244 (choose): his father''s, while it was open');
+    PERFORM _assert(_v264_go(a->>'key') = 'pin_needed' AND _v264_go(a->>'key', '7310') = 'in', '§244 (choose): and it does not stand');
+
+    -- (second)
+    PERFORM _v216_do(format('UPDATE assignment_subject SET consent_state = ''pending'', consent_at = NULL, consent_version = NULL WHERE player_id = %L AND relationship = ''parent''', S));
+    PERFORM _as(_v264_id('office')); PERFORM pupil_signin_office_set(S, true, 'V265 Signer', sa_today());
+    PERFORM _assert(_v169_open((a->>'user')::uuid), '§244 (second): his page is not open on the form alone');
+    PERFORM _assert(_v265_open('office', S) = 'ok second' AND _v265_choose(a->>'key', '6153') = 'pin_second' AND _v265_reset(S) = 'office second chosen, waits held', format('§244 (second): %s', _v265_reset(S)));
+    PERFORM _assert(_v264_go(a->>'key') = 'pin_second' AND _v264_go(a->>'key', '6153') = 'pin_second' AND _v264_go(a->>'key', '7310') = 'pin_second' AND _v264_pin(a->>'user') = '0', '§244 (second): it opens before anybody said yes');
+    x := _v212_sql(format('SELECT id FROM pupil_pin_reset WHERE player_id = %L AND settled_at IS NULL', S))::uuid;
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(split_part(u.name, '' '', 2), '' '') FROM ask_open(now(), NULL) o JOIN app_user u ON u.id = o.person_id WHERE o.kind = ''page_second'' AND o.item_id = %L', x)) = 'principal', '§244 (second): SCRBRD does not ask the principal');
+    FOREACH w IN ARRAY ARRAY['office', 'other', 'coach', 'mum', 'stranger'] LOOP
+      PERFORM _as(_v264_id(w));
+      PERFORM _assert(NOT EXISTS (SELECT 1 FROM pin_seconds()) AND (SELECT y.reason FROM pin_second_say(x, true) y) = 'not_permitted', format('§244 (second): %s confirms it', w));
+    END LOOP;
+    PERFORM _as(_v264_id('dso'));
+    PERFORM _assert((SELECT o.player_name || '|' || o.first_name FROM pin_seconds() o) = 'Sipho Verify|V265 office' AND (SELECT y.ok FROM pin_second_say(x, false) y) AND _v265_reset(S) = 'office second second_no', '§244 (second): a no');
+    PERFORM _assert(_v264_go(a->>'key') = 'pin_locked' AND _v264_go(a->>'key', '6153') = 'pin_locked 0' AND _v264_go(a->>'key', '7310') = 'pin_locked 0', '§244 (second): after a no it opens');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM notification n WHERE n.school_id = %L AND n.required_capability = ''guardian.link.manage'' AND n.title = ''A pupil''''s new PIN was not confirmed''', SCH)) = '1', '§244 (second): the office is not told');
+    PERFORM _assert(_v265_open('office', S) = 'ok second' AND _v265_choose(a->>'key', '6154') = 'pin_second', '§244 (second): it cannot be tried again');
+    x := _v212_sql(format('SELECT id FROM pupil_pin_reset WHERE player_id = %L AND settled_at IS NULL', S))::uuid;
+    PERFORM _as(_v264_id('principal')); PERFORM _assert((SELECT y.ok FROM pin_second_say(x, true) y) AND (SELECT y.reason FROM pin_second_say(x, true) y) = 'not_permitted' AND _v265_reset(S) = 'office second second_yes', '§244 (second): a yes, once');
+    PERFORM _assert(_v264_go(a->>'key') = 'pin_needed' AND _v264_go(a->>'key', '6154') = 'in', '§244 (second): and it does not open');
+
+    -- (adult)
+    PERFORM _v216_do(format('UPDATE assignment_subject SET consent_state = ''granted'', consent_at = now(), consent_version = ''popia-2026-01'' WHERE player_id = %L AND relationship = ''parent'' AND verification_state = ''verified''', S));
+    PERFORM _v216_do(format('UPDATE player SET born = (sa_today() - interval ''18 years 1 day'')::date WHERE id = %L', S));
+    PERFORM _as(_v264_id('mum')); PERFORM _assert((SELECT y.reason FROM pupil_pin_set(S, _v264_mac('7311')) y) = 'player_is_an_adult', '§244 (adult): his mother still chooses it');
+    got := _v265_open('office', S);
+    PERFORM _assert(got LIKE 'ok%', format('§244 (adult): the office: %s', got));
+    got := _v265_choose(a->>'key', '6155');
+    IF got = 'pin_second' THEN PERFORM _as(_v264_id('dso')); PERFORM pin_second_say((SELECT o.id FROM pin_seconds() o), true); got := _v264_go(a->>'key', '6155'); END IF;
+    PERFORM _assert(got = 'in' AND _v264_go(a->>'key', '6155') = 'in', format('§244 (adult): he chooses it: %s', got));
+
+    -- A phone taken off, and one left too long, are not let choose.
+    PERFORM _v216_do(format('UPDATE auth_device_key SET used_at = now() - interval ''31 days'' WHERE id = %L', a->>'key'));
+    PERFORM _assert(_v265_open('office', S) = 'no_phone', '§244 (reset): for a phone left too long');
+    -- What is kept says nothing of a PIN.
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM access_log l WHERE l.school_id = %L AND (l::text ~ ''615[0-9]|7310'' OR position(%L IN l::text) > 0)', SCH, _v264_mac('6150'))) = '0' AND _v212_sql(format('SELECT count(*) FROM notification l WHERE l.school_id = %L AND (l.title || l.body) ~ ''615[0-9]|7310''', SCH)) = '0'
+      AND _v212_sql(format('SELECT count(*) FROM pupil_pin_reset WHERE school_id = %L AND pin_mac IS NOT NULL', SCH)) = '0', '§244: a PIN is written down, or is kept after it was settled');
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(DISTINCT l.resource, '' '' ORDER BY l.resource) FROM access_log l WHERE l.school_id = %L AND l.resource LIKE ''pupil_pin.%%''', SCH)) = 'pupil_pin.chosen pupil_pin.reset_opened pupil_pin.second_no pupil_pin.second_yes pupil_pin.set', '§244: what was done is not on the record');
+    PERFORM _assert(NOT has_table_privilege('scrbrd_app', 'pupil_pin_reset', 'SELECT'), '§244: the application reads what is kept');
+    FOREACH k IN ARRAY ARRAY['phone_held(uuid)', 'phone_live(uuid)', 'phone_parent_told(uuid)', 'pin_seconds_wait()', 'ask_page_second(uuid)', 'phone_pin_due(uuid)'] LOOP PERFORM _assert(NOT has_function_privilege('scrbrd_app', k, 'EXECUTE'), format('§244: the application calls %s', k)); END LOOP;
+    PERFORM _v220_nobody();
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM phone_office(S)) AND NOT EXISTS (SELECT 1 FROM pin_seconds()) AND (SELECT y.reason FROM pupil_pin_reset_open(S, true) y) = 'not_signed_in' AND (SELECT y.reason FROM pin_second_say(x, true) y) = 'not_signed_in', '§244: signed out, somebody is answered');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/265 (section 244) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

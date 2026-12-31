@@ -23,6 +23,7 @@ import { D } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { ADDED_WAITS, FORM_ON_FILE, OFFICE_WITHDRAW, OWN_SIGNIN_REFUSALS, formReady, heldWords, officeSigninWords } from "../lib/ownSignin.js";
 import { DBtn, dField, dHead, dNote } from "./publicname.jsx";
+import { OfficePhone } from "./officePhone.jsx";
 
 const todayIso = () => new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(0, 10);   // Johannesburg's day
 
@@ -65,6 +66,7 @@ export function OfficeOwnSignIn({ player }) {
       {state === undefined ? <p role="status" style={dNote()}>Reading…</p> : (
         <>
           <p style={{ ...dNote(), color: D.textPrimary }} data-testid="office-own-signin-words">{officeSigninWords(state, player.name)}</p>
+          <OfficePhone key={player.id} player={player}/>
           {state.held && <p style={dNote(true)} data-testid="office-own-signin-held">{heldWords(true, player.name)}</p>}
           {waits && <p style={dNote()} data-testid="office-own-signin-added">{ADDED_WAITS(waits, player.name)}</p>}
           {waits === "office" && <DBtn disabled={busy} onClick={() => send({ retry: true }, `${player.name}'s account is open.`)} testid="office-own-signin-open">{OFFICE_WITHDRAW.retry}</DBtn>}

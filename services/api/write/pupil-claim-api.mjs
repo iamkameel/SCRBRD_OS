@@ -297,13 +297,16 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
 
     seconds: handle(async (client) => {
       const { rows } = await client.query(`select request, school_id, player_name, team_code, address, first_name, in_person, signed_by, signed_on::text, asked_on::text from pages_second()`);
-      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.request, schoolId: r.school_id, player: r.player_name, team: r.team_code, address: r.address, firstBy: r.first_name,
-        inPerson: r.in_person === true, signedBy: r.signed_by ?? null, signedOn: r.signed_on ?? null, askedOn: r.asked_on })) };
+      // db/265: a new PIN chosen at the office by a boy with no parent on SCRBRD to be told of it.
+      const { rows: pins } = await client.query(`select id, school_id, player_name, team_code, first_name, asked_on::text, asked_time from pin_seconds()`);
+      return { rows: [...rows.map((/** @type {any} */ r) => ({ id: r.request, schoolId: r.school_id, player: r.player_name, team: r.team_code, address: r.address, firstBy: r.first_name,
+        inPerson: r.in_person === true, signedBy: r.signed_by ?? null, signedOn: r.signed_on ?? null, askedOn: r.asked_on })),
+      ...pins.map((/** @type {any} */ r) => ({ id: r.id, schoolId: r.school_id, player: r.player_name, team: r.team_code, firstBy: r.first_name, askedOn: r.asked_on, askedTime: r.asked_time, pin: true }))] };
     }),
 
     secondSay: handle(async (client, req) => {
       if (typeof req.body?.yes !== "boolean") throw err("bad_request", 400);
-      const { rows } = await client.query(`select * from page_second_say($1, $2)`, [idOf(req), req.body.yes]);
+      const { rows } = await client.query(req.body.pin === true ? `select * from pin_second_say($1, $2)` : `select * from page_second_say($1, $2)`, [idOf(req), req.body.yes]);
       return verdict(rows[0]);
     }),
 

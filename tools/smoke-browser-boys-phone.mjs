@@ -230,7 +230,7 @@ try {
   ok("the next morning his phone asks for his PIN, and shows nothing of his page", await see(B, "pin-input") && (await tid(B, "os-main").count()) === 0, await text(B));
   for (let i = 1; i <= 5; i++) {
     await tid(B, "pin-input").fill("0000").catch(() => {});
-    ok(`wrong ${i}`, await says(B, "pin-says", i < 5 ? `Not right. ${5 - i} go` : "Too many wrong goes. Ask your parent for a new PIN."), await text(B));
+    ok(`wrong ${i}`, await says(B, "pin-says", i < 5 ? `Not right. ${5 - i} go` : "Too many wrong goes. Ask your parent for a new PIN, or go to the school office."), await text(B));
     if (i === 3) ok("at three both parents are told", await told("mum", "%PIN%") >= 1 && await told("dad", "%PIN%") >= 1);
   }
   ok("there is nothing to type in", (await tid(B, "pin-input").count()) === 0);

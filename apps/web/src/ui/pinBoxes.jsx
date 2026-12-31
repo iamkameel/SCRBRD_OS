@@ -1,5 +1,6 @@
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 import { T } from "../design/tokens.js";
+import { PIN_TWICE } from "../lib/boysPhone.js";
 
 // ══════════════════════════════════════════════════════
 //  FOUR BOXES FOR A PIN  (db/264)
@@ -35,6 +36,21 @@ export function PinBoxes({ value, onChange, label, hideLabel = false, disabled =
           style={{ position: "absolute", inset: 0, width: "100%", height: "100%", boxSizing: "border-box", opacity: 0, border: 0, padding: 0, margin: 0, fontSize: "16px", cursor: disabled ? "default" : "pointer" }}/>
       </div>
       <style>{`.pin-boxes:focus-within .pin-box[data-next]{outline:3px solid ${T.focus.ring};outline-offset:2px}`}</style>
+    </div>
+  );
+}
+
+/** Four digits twice. `onPin` gets them when both are the same, or null. @param {{ onPin: (pin: string | null) => void, disabled: boolean, label: string }} p */
+export function TwoPins({ onPin, disabled, label }) {
+  const [a, setA] = useState(""), [b, setB] = useState("");
+  const second = useRef(/** @type {HTMLInputElement | null} */ (null));
+  const differ = b.length === 4 && a.length === 4 && a !== b;
+  const put = (/** @type {string} */ x, /** @type {string} */ y) => { setA(x); setB(y); onPin(x.length === 4 && x === y ? x : null); };
+  return (
+    <div style={{ display: "grid", gap: "14px" }}>
+      <PinBoxes value={a} onChange={(v) => { put(v, b); if (v.length === 4) second.current?.focus(); }} label={label} disabled={disabled} testid="his-pin" size={52}/>
+      <PinBoxes value={b} onChange={(v) => put(a, v)} label="The same PIN again" disabled={disabled} bad={differ} says="his-pin-differ" testid="his-pin-again" inputRef={second} size={52}/>
+      <div role="status" id="his-pin-differ">{differ && <p data-testid="his-pin-differ" style={{ ...T.role.body, color: T.content.primary, margin: 0 }}>{PIN_TWICE}</p>}</div>
     </div>
   );
 }

@@ -1,0 +1,63 @@
+/**
+ * HIS PHONE AND HIS PIN, AT THE SCHOOL OFFICE  (db/265, docs/design/BOY_NO_EMAIL.md O3).
+ * On Squad, Edit Profile, inside his own sign-in, for a boy who opens his page
+ * with a phone and a PIN; for any other boy it draws nothing.
+ *
+ *   GET  /api/players/:id/phone/office
+ *   POST /api/players/:id/phone/office/new-pin { here: true }
+ *
+ * He is at the desk with his phone: she ticks that he is, and for ten minutes
+ * his own phone asks him to choose a PIN. She never sees one. Who may, and who
+ * is told, is the database's.
+ */
+import { useEffect, useState } from "react";
+import { D } from "../design/tokens.js";
+import { api } from "../lib/api.js";
+import { HE_IS_HERE, LET_HIM, countdown, officeWords } from "../lib/boysPhone.js";
+import { DBtn, dHead, dNote } from "./publicname.jsx";
+
+/** @param {{ player: { id: string, name: string } }} p */
+export function OfficePhone({ player }) {
+  const [s, setS] = useState(/** @type {any} */ (null)), [nonce, setNonce] = useState(0);
+  const [here, setHere] = useState(false), [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(/** @type {{ second: boolean } | null} */ (null)), [problem, setProblem] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    let off = false;
+    api(`/api/players/${player.id}/phone/office`).then((r) => { if (!off) { setS(r?.phone ?? null); setNow(Date.now()); } }, () => { /* the panel above says what could not be read */ });
+    return () => { off = true; };
+  }, [player.id, nonce]);
+  const left = s?.choosingUntil ? Date.parse(s.choosingUntil) - now : 0, choosing = left > 0;
+  useEffect(() => {
+    if (!choosing) return undefined;
+    const tick = setInterval(() => setNow(Date.now()), 1000), ask = setInterval(() => setNonce((n) => n + 1), 5000);
+    return () => { clearInterval(tick); clearInterval(ask); };
+  }, [choosing]);
+  if (!s) return null;
+  const go = async () => {
+    if (busy) return;
+    setBusy(true); setProblem("");
+    try { const r = await api(`/api/players/${player.id}/phone/office/new-pin`, { method: "POST", body: { here } }); setDone({ second: r?.second === true }); setHere(false); setNonce((n) => n + 1); }
+    catch (e) { setProblem(officeWords(e)); }
+    setBusy(false);
+  };
+  const line = { ...dNote(), fontSize: "14px", color: D.textPrimary };
+  return (
+    <div data-testid="office-phone" data-state={choosing ? "choosing" : s.secondWaits ? "second" : s.locked ? "locked" : "ready"} style={{ margin: "14px 0" }}>
+      <p style={dHead()}>His phone and PIN</p>
+      <p style={line} data-testid="office-phone-words">{s.phones === 0 ? "No phone opens his page now. His parent adds one on Family, under his own sign-in."
+        : s.secondWaits ? "He has chosen a new PIN. It works when a second person at the school has said yes to it on Today."
+        : s.locked ? "Five wrong PINs were typed, so his phone is locked until he has a new one."
+        : `He opens his page on ${s.phones === 1 ? "his phone" : `${s.phones} phones`} with a PIN.`}</p>
+      {choosing ? <p role="status" data-testid="office-phone-choosing" style={{ ...line, fontWeight: 600 }}>{done ? LET_HIM(done.second) : "He is choosing it on his own phone now. You don't see it."} <span aria-hidden="true" style={{ fontVariantNumeric: "tabular-nums" }}>{countdown(left)} left.</span></p>
+        : s.phones > 0 && (s.ownChild ? <p style={line} data-testid="office-phone-own">{officeWords({ status: 403, code: "own_child" })}</p> : <>
+          <label style={{ ...line, display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", fontWeight: 600 }}>
+            <input type="checkbox" checked={here} disabled={busy} onChange={(e) => { setHere(e.target.checked); setProblem(""); }} data-testid="office-phone-here" style={{ width: "22px", height: "22px", flex: "none" }}/>
+            {HE_IS_HERE}
+          </label>
+          <DBtn disabled={busy || !here} onClick={go} testid="office-phone-new-pin">{busy ? "Working…" : "Let him choose a new PIN"}</DBtn>
+        </>)}
+      {problem && <p role="alert" data-testid="office-phone-problem" style={{ ...dNote(true), fontSize: "14px" }}>{problem}</p>}
+    </div>
+  );
+}

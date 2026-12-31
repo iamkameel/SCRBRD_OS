@@ -115,16 +115,16 @@ const post = (/** @type {string} */ what, /** @type {any} */ body) => api(`/api/
 const sessionOf = (token) => { try { return JSON.parse(atob(String(token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sid ?? null; } catch { return null; } };
 
 /** What a phone that opens with a PIN may be answered. */
-const PIN_ASKS = new Set(["pin_needed", "pin_wrong", "pin_locked", "pin_not_set", "phone_removed"]);
+const PIN_ASKS = new Set(["pin_needed", "pin_wrong", "pin_locked", "pin_not_set", "phone_removed", "pin_choose", "pin_weak", "pin_second"]);
 
-/** @param {DeviceKey} k @param {string | null} session @param {string | null} [pin] @returns {Promise<Answer>} */
-async function exchange(k, session, pin = null) {
+/** @param {DeviceKey} k @param {string | null} session @param {string | null} [pin] @param {boolean} [choose]  the PIN is a new one, not a go @returns {Promise<Answer>} */
+async function exchange(k, session, pin = null, choose = false) {
   for (let again = false; ; again = true) {
     try {
       const { challenge } = await post("challenge", { key: k.key });
       // The same words as services/api/auth/stay.mjs stayWords().
       const sig = b64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, new TextEncoder().encode(`scrbrd-stay-1.${k.key}.${challenge}.${session ?? "-"}`)));
-      const r = await post("renew", { key: k.key, challenge, session, sig, ...(pin ? { pin } : {}) });
+      const r = await post("renew", { key: k.key, challenge, session, sig, ...(pin ? { pin } : {}), ...(choose ? { choose } : {}) });
       return { how: "renewed", token: r.token, resumed: r.resumed };
     } catch (/** @type {any} */ e) {
       const code = e?.status === 401 ? e.code : null;
@@ -176,9 +176,10 @@ async function once() {
  * After a refresh: a token by the key kept here. It is held by nobody until
  * session.js enter() has asked whose it is; then resumed() keeps it going.
  * @param {string | null} [pin]  what he typed, on a phone that opens with one
+ * @param {boolean} [choose]  it is the new PIN he chose, and not a go at the old one (db/265)
  * @returns {Promise<Omit<Answer, "resumed"> & { resumed?: () => void }>}
  */
-export async function resume(pin = null) {
+export async function resume(pin = null, choose = false) {
   const k = await stored();
   if (!k || k.over) return { how: "over" };
   const r = await inTurn(async () => {
@@ -188,7 +189,7 @@ export async function resume(pin = null) {
       if (was.token) await signOutOf(was.token);
       setLocked(false);
     }
-    return exchange(k, null, pin);
+    return exchange(k, null, pin, choose);
   });
   return { ...r, resumed: () => start(k) };
 }

@@ -131,6 +131,37 @@ await it("the renew: no PIN is looked at before the phone has proved itself", as
   await refused(s.renew({ key: KEY, challenge, session: null, sig, pin: "4826" }, req), "stay_proof");
   assert.equal(asked.some(([q]) => q.includes("phone_renew")), false, "another kind of phone has no PIN to try");
 });
+await it("the PIN he chooses: refused here when it is easy, never compared as a go, and his alone to send", async () => {
+  const s = stayRoutes({ pool, secret: APP, now: () => clock, production: false });
+  const base = { stay_challenge_start: { ok: true }, stay_key_public: { jwk }, phone_key_account: { id: HIM }, stay_renew: { ok: false, reason: "pin_needed" }, phone_renew: { ok: false, reason: "pin_wrong", tries: 4 }, "phone_choose(": { ok: false, reason: "pin_second" } };
+  says = { phone_choose_digits: DIGITS, ...base };
+  const { challenge } = /** @type {any} */ (await s.challenge({ key: KEY }, req));
+  const body = { key: KEY, challenge, session: null, sig: await sign(stayWords(KEY, challenge, null)), choose: true };
+  asked = [];
+  for (const pin of ["1409", "1234", "2013"]) await refused(s.renew({ ...body, pin }, req), "pin_weak");
+  assert.equal(asked.some(([q]) => /phone_choose\(|phone_renew|stay_renew/.test(q)), false);
+  await refused(s.renew({ ...body, pin: "4826" }, req), "pin_second");
+  assert.equal(asked.find(([q]) => q.includes("phone_choose("))[1][4], pinMac(APP, HIM, "4826"));
+  await refused(s.renew({ ...body, pin: undefined }, req), "pin_needed");
+  // After his ten minutes it is neither a choice nor a go: the phone is told what it is asked now.
+  says = { phone_choose_digits: null, ...base }; asked = [];
+  await refused(s.renew({ ...body, pin: "4826" }, req), "pin_needed");
+  assert.equal(asked.some(([q]) => /phone_choose\(|phone_renew/.test(q)), false);
+  assert.equal(JSON.stringify(asked).includes("4826"), false);
+});
+await it("the office: the tick is a plain yes and nothing like one, and what it is told holds no PIN", async () => {
+  says = { phone_office: { phones: 1, locked: true, choosing_until: null, second_waits: false, own_child: false }, pupil_pin_reset_open: { ok: false, reason: "not_here" } };
+  assert.deepEqual((await hers(routes().office)).body, { phone: { phones: 1, locked: true, choosingUntil: null, secondWaits: false, ownChild: false } });
+  for (const here of [undefined, "true", 1, false]) {
+    asked = [];
+    assert.deepEqual(await hers(routes().letHimChoose, { here }), { status: 422, body: { error: "not_here" } });
+    assert.deepEqual(asked.find(([q]) => q.includes("pupil_pin_reset_open"))[1], [BOY, false]);
+  }
+  says = { pupil_pin_reset_open: { ok: true, until: "2027-01-20T12:10:00Z", second: true } };
+  assert.deepEqual((await hers(routes().letHimChoose, { here: true })).body, { ok: true, until: "2027-01-20T12:10:00Z", second: true });
+  says = { phone_office: null };
+  assert.deepEqual((await hers(routes().office)).body, { phone: null });
+});
 await it("a session that went on a phone of this kind is its key's to answer, and on any other is signed out", async () => {
   const gone = Object.assign(new Error("revoked"), { code: "28000" }), who = { userId: HIM, deviceId: "his", sessionId: SESSION, epoch: 0 };
   for (const [yes, code] of [[true, "token_expired"], [false, "session_revoked"]]) {

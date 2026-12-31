@@ -823,7 +823,7 @@ const follows = followRoutes({ pool, secret: SECRET, today: publicSite.followedT
 NO_STORE_ROUTES.add(follows.list);
 NO_STORE_ROUTES.add(follows.today);
 NO_STORE_ROUTES.add(pupilClaims.state);
-for (const h of [boysPhone.state, boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.remove]) NO_STORE_ROUTES.add(h);
+for (const h of [boysPhone.state, boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.remove, boysPhone.office, boysPhone.letHimChoose]) NO_STORE_ROUTES.add(h);
 NO_STORE_ROUTES.add(pupilClaims.list);
 NO_STORE_ROUTES.add(pupilClaims.asked);
 NO_STORE_ROUTES.add(pupilClaims.seconds);
@@ -1323,6 +1323,9 @@ const PLAYER_ROUTES = [
   [/^\/api\/players\/([^/]+)\/phone\/yes$/,          "POST", boysPhone.yes],
   [/^\/api\/players\/([^/]+)\/phone\/pin$/,          "POST", boysPhone.pin],
   [/^\/api\/players\/([^/]+)\/phone\/remove$/,       "POST", boysPhone.remove],
+  // The school office's part of it, with him there (db/265).
+  [/^\/api\/players\/([^/]+)\/phone\/office$/,       "GET",  boysPhone.office],
+  [/^\/api\/players\/([^/]+)\/phone\/office\/new-pin$/, "POST", boysPhone.letHimChoose],
   [/^\/api\/players\/([^/]+)\/own-signin$/,          "GET",  ownSignin.state],
   [/^\/api\/players\/([^/]+)\/own-signin$/,          "POST", ownSignin.set],
   [/^\/api\/players\/([^/]+)\/own-signin\/office$/,  "POST", ownSignin.office],
@@ -2071,6 +2074,7 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   // Migration B (db/169): a boy's own sign-in, yes or no and who gave it, read by
   // his family and the office (neither door answers the key; logged all the same).
   [ownSignin.state,           { resource: "pupil_own_signin" }],
+  [boysPhone.office,          { resource: "pupil_phone_office" }],
   // db/261: how a boy bats and bowls and who set it, to himself, his family and his side's staff.
   [ownHand.read,              { resource: "player_hand" }],
   [signIn.accountSignIns,     { resource: "account_sign_ins",    subject: "account" }],

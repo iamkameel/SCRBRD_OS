@@ -1,5 +1,5 @@
 /**
- * SCRBRD — a boy with no email: his phone and a PIN (db/264, docs/design/BOY_NO_EMAIL.md, slice 1).
+ * SCRBRD — a boy with no email: his phone and a PIN (db/264, docs/design/BOY_NO_EMAIL.md, slices 1 and 2).
  *
  * His phone, with nobody signed in on it:
  *   POST /api/auth/phone/look  { code }                       → { name }     whose phone his parent's code is for
@@ -12,6 +12,10 @@
  *   POST /api/players/:id/phone/yes  { words, pin }   her yes to his request, and his PIN
  *   POST /api/players/:id/phone/pin  { pin }          New PIN, once his page has opened
  *   POST /api/players/:id/phone/remove { key }        this phone signs him in no more
+ *
+ * The school office, with him there (db/265):
+ *   GET  /api/players/:id/phone/office            { phone }: his phones and what they wait for, or null
+ *   POST /api/players/:id/phone/office/new-pin { here: true }   for ten minutes his own phone asks him to choose one
  *
  * THE PIN stays in this process. What Postgres is given is its HMAC under this server's secret with the
  * account in it, so the same four digits are never the same twice, and it is in no bind, log line or error.
@@ -72,13 +76,14 @@ export const PHONE_STATUS = Object.freeze({
   code_ended: 409, code_used: 409, has_a_sign_in: 409, too_many_today: 429, phones_off: 409, not_at_a_school: 409,
   terms_not_agreed: 409, no_date_of_birth: 409, player_is_an_adult: 409, no_phone_account: 409, no_such_phone: 404,
   pin_required: 422, pin_weak: 422, words_required: 422, already_answered: 409,
+  own_child: 403, not_here: 422, no_phone: 409,
 });
 /** A go at the words that is kept by the database, so it goes back as an answer (pupil-claim-api.mjs). */
 const KEPT = ["words_wrong", "words_used_up"];
 
 /**
  * @param {RouteDeps & { trustProxyHops?: number, now?: () => number, production?: boolean }} deps
- * @returns {{ look: ExactHandler, start: ExactHandler, state: Handler, code: Handler, yes: Handler, pin: Handler, remove: Handler }}
+ * @returns {{ look: ExactHandler, start: ExactHandler, state: Handler, code: Handler, yes: Handler, pin: Handler, remove: Handler, office: Handler, letHimChoose: Handler }}
  */
 export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production" }) {
   const err = (/** @type {string} */ code) => Object.assign(new Error(code), { code, status: PHONE_STATUS[code] ?? 409 });
@@ -168,6 +173,15 @@ export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.no
       if (typeof body.key !== "string" || !UUID.test(body.key)) throw err("no_such_phone");
       const { rows: [r] } = await client.query(`select * from pupil_phone_remove($1, $2)`, [player, body.key]);
       return verdict(r);
+    }),
+
+    office: hers(async (client, player) => {
+      const { rows: [r] } = await client.query(`select phones, locked, choosing_until, second_waits, own_child from phone_office($1)`, [player]);
+      return { phone: r ? { phones: r.phones, locked: r.locked, choosingUntil: r.choosing_until ?? null, secondWaits: r.second_waits === true, ownChild: r.own_child === true } : null };
+    }),
+    letHimChoose: hers(async (client, player, body) => {
+      const { rows: [r] } = await client.query(`select * from pupil_pin_reset_open($1, $2)`, [player, body.here === true]);
+      return { ...verdict(r), until: r.until, second: r.second === true };
     }),
   };
 }

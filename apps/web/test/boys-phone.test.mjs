@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** A boy with no email: the words on his phone and his parent's (lib/boysPhone.js, db/264). Invented names. */
 import assert from "node:assert/strict";
-import { CODE_ENDED, afterYes, codeIn, countdown, herRefusal, herWords, missedWords, phoneStateWords, phoneUrl, pinWords, startOver, startWords } from "../src/lib/boysPhone.js";
+import { CODE_ENDED, LET_HIM, officeWords, afterYes, codeIn, countdown, herRefusal, herWords, missedWords, phoneStateWords, phoneUrl, pinWords, startOver, startWords } from "../src/lib/boysPhone.js";
 
 let pass = 0;
 const it = (name, fn) => { try { fn(); pass++; } catch (e) { console.log("  ✗", name, "—", e.message); process.exitCode = 1; } };
@@ -22,9 +22,18 @@ it("his PIN: the goes left, one of them, the lock and a removed phone", () => {
   assert.deepEqual(pinWords(null), { says: null, type: true, gone: false });
   assert.equal(pinWords({ why: "pin_wrong", tries: 4 }).says, "Not right. 4 goes left.");
   assert.equal(pinWords({ why: "pin_wrong", tries: 1 }).says, "Not right. 1 go left.");
-  assert.deepEqual(pinWords({ why: "pin_locked" }), { says: "Too many wrong goes. Ask your parent for a new PIN.", type: false, gone: false });
+  assert.deepEqual(pinWords({ why: "pin_locked" }), { says: "Too many wrong goes. Ask your parent for a new PIN, or go to the school office.", type: false, gone: false });
   assert.equal(pinWords({ why: "pin_not_set" }).type, false);
   assert.deepEqual([pinWords({ why: "phone_removed" }).type, pinWords({ why: "phone_removed" }).gone], [false, true]);
+});
+it("a PIN of his own at the office: chosen, refused, waiting for a second person, or too late", () => {
+  assert.deepEqual([pinWords({ why: "pin_choose" }).choose, pinWords({ why: "pin_weak" }).choose, pinWords({ why: "pin_second" }).choose], [true, true, undefined]);
+  assert.match(pinWords({ why: "pin_weak" }).says, /harder to guess/);
+  assert.equal(pinWords({ why: "pin_second" }).type, false);
+  assert.match(pinWords({ why: "pin_needed", late: true }).says, /ten minutes ended/);
+  assert.deepEqual([pinWords({ why: "pin_needed", late: true }).type, pinWords({ why: "pin_locked", late: true }).type], [true, false]);
+  assert.match(LET_HIM(false), /parents have been told/); assert.match(LET_HIM(true), /second person/);
+  assert.match(officeWords(no("not_here", 422)), /Tick/); assert.match(officeWords({}), /signal/);
 });
 it("whom he shows his words to is the one who has not answered", () => {
   const at = (state, phone) => { const w = phoneStateWords({ state, phone, schoolName: "Hilton College" }); return w && `${w.title} ${w.line}`; };

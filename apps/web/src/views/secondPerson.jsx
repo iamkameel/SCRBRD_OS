@@ -32,7 +32,7 @@ function Waiting({ school, path, id, words }) {
     if (busy) return;
     setBusy(true); setSaid(null);
     try {
-      await words.say(r.id, yes);
+      await words.say(r, yes);
       setSaid({ ok: true, words: yes ? words.yes(r) : words.no(r) });
       setSure(null); await read();
     } catch (/** @type {any} */ e) { setSaid({ ok: false, words: stepNeeded(e) ? "Touch your phone first, then say it again. Nothing was changed." : e?.detail ?? "That did not go through. Nothing was changed." }); }
@@ -48,13 +48,13 @@ function Waiting({ school, path, id, words }) {
         <div key={r.id} data-testid={`${id}-row`} style={{ display: "grid", gap: T.space.sm, padding: T.space.md, border: `1px solid ${T.line.strong}`, borderRadius: T.radius.md, background: T.surface.raised }}>
           <p style={{ ...line, ...T.role.title.md, color: T.content.primary }}>{words.title(r)}</p>
           <p style={line}>{words.facts(r)}</p>
-          <p style={line}>{sure === r.id ? words.sure : words.check}</p>
+          <p style={line}>{sure === r.id ? words.sure(r) : words.check(r)}</p>
           <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
             {sure === r.id ? <>
               <Btn data-testid={`${id}-no-yes`} disabled={busy} onClick={() => say(r, false)}>No, end it</Btn>
               <Btn variant="ghost" disabled={busy} onClick={() => setSure(null)}>Go back</Btn>
             </> : <>
-              <Btn data-testid={`${id}-yes`} disabled={busy} onClick={() => say(r, true)}>{busy ? "Working…" : words.button}</Btn>
+              <Btn data-testid={`${id}-yes`} disabled={busy} onClick={() => say(r, true)}>{busy ? "Working…" : words.button(r)}</Btn>
               <Btn variant="ghost" data-testid={`${id}-no`} disabled={busy} onClick={() => { setSaid(null); setSure(r.id); }}>No</Btn>
             </>}
           </div>
@@ -65,24 +65,28 @@ function Waiting({ school, path, id, words }) {
 }
 
 const PARENT = Object.freeze({
-  say: (/** @type {string} */ id, /** @type {boolean} */ yes) => api(`/api/parent-links-second/${id}`, { method: "POST", body: { yes } }),
+  say: (/** @type {any} */ r, /** @type {boolean} */ yes) => api(`/api/parent-links-second/${r.id}`, { method: "POST", body: { yes } }),
   title: (/** @type {any} */ r) => `Is ${r.parent} a parent of ${r.player}?`,
   facts: (/** @type {any} */ r) => `${r.player}${r.team ? `, ${r.team}` : ""}. ${r.parent} signs in as ${r.address}${r.worksAs.length ? ` and is here as ${r.worksAs.join(", ")}` : ""}. Linked by ${r.madeBy} on ${dayWords(r.madeOn)}.`,
-  check: "Check it against the school's own file. A yes opens what any parent reads: his health details, whom to ring, his matches.",
-  sure: "The link ends, and the office is told that you did not confirm it.",
-  button: "Yes, a parent",
+  check: () => "Check it against the school's own file. A yes opens what any parent reads: his health details, whom to ring, his matches.",
+  sure: () => "The link ends, and the office is told that you did not confirm it.",
+  button: () => "Yes, a parent",
   yes: (/** @type {any} */ r) => `Confirmed. ${r.parent} is ${r.player}'s parent on SCRBRD, and his other parents are told.`,
   no: (/** @type {any} */ r) => `Not confirmed. ${r.parent} is not linked to ${r.player}, and the office is told.`,
 });
+/** A page, or (`pin`, db/265) a new PIN that a boy with no parent on SCRBRD chose at the office. */
 const PAGE = Object.freeze({
-  say: (/** @type {string} */ id, /** @type {boolean} */ yes) => api(`/api/pupil-seconds/${id}`, { method: "POST", body: { yes } }),
-  title: (/** @type {any} */ r) => `Is ${r.address} ${r.player}'s own account?`,
-  facts: (/** @type {any} */ r) => `${r.player}${r.team ? `, ${r.team}` : ""}. ${r.firstBy} ${r.inPerson ? "said that he was there in person" : "added the account"} and recorded the signed form${r.signedBy ? `, signed by ${r.signedBy}` : ""}${r.signedOn ? ` on ${dayWords(r.signedOn)}` : ""}.`,
-  check: "See him and his phone yourself, and the form. A yes opens his own page to that account: his team, his matches, his record.",
-  sure: "The account opens nothing, and the office is told that you did not confirm it.",
-  button: "Yes, it is his",
-  yes: (/** @type {any} */ r) => `Confirmed. ${r.player}'s own page is open.`,
-  no: (/** @type {any} */ r) => `Not confirmed. Nothing of ${r.player}'s opened, and the office is told.`,
+  say: (/** @type {any} */ r, /** @type {boolean} */ yes) => api(`/api/pupil-seconds/${r.id}`, { method: "POST", body: { yes, ...(r.pin ? { pin: true } : {}) } }),
+  title: (/** @type {any} */ r) => (r.pin ? `Did ${r.player} choose a new PIN himself?` : `Is ${r.address} ${r.player}'s own account?`),
+  facts: (/** @type {any} */ r) => (r.pin
+    ? `${r.player}${r.team ? `, ${r.team}` : ""}. ${r.firstBy} said that he was at the office, and let him choose a new PIN on his phone. He saved it on ${dayWords(r.askedOn)} at ${r.askedTime}. No parent of his on SCRBRD can be told of it.`
+    : `${r.player}${r.team ? `, ${r.team}` : ""}. ${r.firstBy} ${r.inPerson ? "said that he was there in person" : "added the account"} and recorded the signed form${r.signedBy ? `, signed by ${r.signedBy}` : ""}${r.signedOn ? ` on ${dayWords(r.signedOn)}` : ""}.`),
+  check: (/** @type {any} */ r) => (r.pin ? "Ask him yourself, with his phone in his hand. Never ask what the PIN is. A yes makes it open his page."
+    : "See him and his phone yourself, and the form. A yes opens his own page to that account: his team, his matches, his record."),
+  sure: (/** @type {any} */ r) => (r.pin ? "His phone stays locked, and the office is told that you did not confirm it." : "The account opens nothing, and the office is told that you did not confirm it."),
+  button: (/** @type {any} */ r) => (r.pin ? "Yes, he did" : "Yes, it is his"),
+  yes: (/** @type {any} */ r) => (r.pin ? `Confirmed. ${r.player}'s phone opens with his new PIN.` : `Confirmed. ${r.player}'s own page is open.`),
+  no: (/** @type {any} */ r) => (r.pin ? `Not confirmed. ${r.player}'s phone is locked, and the office is told.` : `Not confirmed. Nothing of ${r.player}'s opened, and the office is told.`),
 });
 
 /** @param {{ school: string }} p */
