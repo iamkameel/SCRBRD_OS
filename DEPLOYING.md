@@ -6609,6 +6609,27 @@ In this order:
 3. **The web app**, straight after the API: until it is live, a finished match's charts are drawn empty for whoever may not have them.
 <!-- ── end db/262 ── -->
 
+<!-- ── db/263: pages that stay quick when a school has history ── -->
+#### Pages that stay quick when a school has history (db/263)
+
+`db/263_quick_pages.sql`. Not pasted yet. With a season's matches on file, a profile, the coach's page, Today and the match list asked the
+same questions at every match and every ball. Each is asked once now, or its answer kept. Nobody reads anything more or less, and no figure
+changes.
+
+- **A match's result is kept beside what it was worked out from**, and given only while that is still so: a corrected ball, an award, a
+  match conceded or a new playing condition is in the next answer.
+- **match_read keeps its three questions and asks the quickest first.** The log's pin holds that policy's text, so its number moves too.
+- It adds one closed table (`match_result_kept`), two views and no capability. Its proof is db/99 §242.
+- **If an earlier file is pasted again after it, paste this one again.** The answers are the same without it, and slow.
+
+In this order:
+
+1. **Paste it after db/262, as the schema owner, as one transaction**, with no match live: it works out every finished match once, which
+   takes up to a minute. It can be pasted twice. The app that is live goes on working, and is quicker already.
+2. **The API**, whose `services/api/expected-migrations.json` lists 263. Not before the paste: it reads what this adds.
+3. **The web app**, straight after: it asks the API's new line whether the server is up before it says there is no signal.
+<!-- ── end db/263 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

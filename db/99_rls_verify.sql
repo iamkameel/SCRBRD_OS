@@ -81508,8 +81508,10 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
       PERFORM _assert(t = '', format('§242 (aside): a ball at another school, %s: %s', r.z, t));
     END LOOP;
 
-    -- (boards)
+    -- (boards) §121's side, its matches finished; a rate board needs a minimum published.
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v212_do('DO $s$ DECLARE y jsonb; BEGIN IF EXISTS (SELECT 1 FROM match WHERE opponent = ''Verify 143 m1'') THEN RETURN; END IF; y := _v143_stage(); PERFORM _v143_finish((y ->> k)::uuid) FROM unnest(ARRAY[''m0'', ''m1'', ''m2'', ''m3'', ''m4'', ''m6'', ''m7'']) k; END $s$');
+    PERFORM _v212_do($q$INSERT INTO record_definition (school_id, metric, format, min_balls, set_by) SELECT m.school_id, q.k, m.format, 3, _v212_id('qkdos') FROM (SELECT DISTINCT school_id, format FROM match WHERE opponent ~ '^(V263|Verify 143)') m, unnest(ARRAY['best_strike_rate', 'best_economy']) q(k) ON CONFLICT DO NOTHING$q$);
     v := _v212_sql($q$SELECT string_agg(s.name || ' ' || g.n, ', ') FROM (SELECT DISTINCT school_id, team_code FROM match) y JOIN school s ON s.id = y.school_id CROSS JOIN LATERAL (
         SELECT count(*) AS n FROM ((SELECT to_jsonb(l) FROM record_lines(y.school_id, y.team_code) l EXCEPT ALL SELECT to_jsonb(l) FROM _v263_record_lines(y.school_id, y.team_code) l)
                              UNION ALL (SELECT to_jsonb(l) FROM _v263_record_lines(y.school_id, y.team_code) l EXCEPT ALL SELECT to_jsonb(l) FROM record_lines(y.school_id, y.team_code) l)) e) g WHERE g.n > 0$q$);
@@ -81522,7 +81524,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
 
     -- (fixture) app_can() names the fixture in these places and no other: a pad's, an umpire's own, an assignment for one match, and itself over again
     SELECT string_agg(btrim(z.l), ' ~ ' ORDER BY z.o) INTO t FROM pg_proc p CROSS JOIN LATERAL regexp_split_to_table(p.prosrc, '\n') WITH ORDINALITY z(l, o) WHERE p.oid = 'app_can(text,uuid,text,uuid,uuid)'::regprocedure AND z.l ~ 'p_fixture';
-    PERFORM _assert(md5(t) = 'FIXTUREMD5', '§242 (fixture): what app_can() makes of the fixture has changed: see that app_can_minds_the_fixture() says yes wherever its answer can turn on it, and write its new number here: ' || md5(t) || ' ' || t);
+    PERFORM _assert(md5(t) = '06686b506bcfc8d53a7fbcc39b79d840', '§242 (fixture): what app_can() makes of the fixture has changed: see that app_can_minds_the_fixture() says yes wherever its answer can turn on it, and write its new number here: ' || md5(t) || ' ' || t);
 
     -- (policy)
     PERFORM _assert(position('40f2cc662799d7e8ea5e4a9f5220d3b6' IN pg_get_functiondef('ball_log_policies_unpinned()'::regprocedure)) > 0 AND _v212_sql('SELECT ball_log_text_pinned()') = 'true', '§242 (policy): match_read is not the text the log is pinned to');

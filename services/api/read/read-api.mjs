@@ -4645,17 +4645,15 @@ function ratingsQuery() {
                   and (${d}_a.anchor is null or dn.observed_on >= ${d}_a.anchor)
              ) ${d}_n on true`);
   });
-  // THE EVIDENCE, IN ONE PASS OVER THE LOG (SCRBRD-097). This was one
+  // THE EVIDENCE, A MATCH AT A TIME (SCRBRD-097, db/263). What a boy did in a
+  // match is kept (db/255), so a match whose log is all after his assessment is
+  // read from that line, one all before it is not read, and only the match the
+  // assessment falls INSIDE is read ball by ball (`ev`, materialized, so the
+  // planner cannot turn it back into a scan per player). `lines` is career_line,
+  // which asks who is reading, and holds nothing of a match he may not open.
   // player_batting_since(), player_dismissals_since() and
-  // player_bowling_since() call per player, each its own scan of
-  // ball_event_live, and none of their per-player predicates is leakproof —
-  // so ball_event's policy, app_can('fixture.read', …), ran on every ball for
-  // every player, three times over. It is now db/49's shape: the deliveries
-  // this reader may see are read ONCE (`ev`, materialized, so the planner
-  // cannot turn it back into a scan per player), each row is attributed to
-  // the players it counts for, and the window is a predicate on the join to
-  // that player's own anchors. The functions are untouched and are the
-  // reference this is proved against (tools/bench-assessment.mjs --check).
+  // player_bowling_since() are untouched and are the reference this is proved
+  // against (tools/bench-assessment.mjs --check).
   //
   // Row for row what the three functions sum:
   //   bat   player_batting_since(): runs off the bat and balls faced come only

@@ -1,6 +1,40 @@
--- ═══════════════════════════════════════════════════════════════════════
+-- ══════════════════════════════════════════════════════════════════
 --  263 · Pages that stay quick when a school has history
--- ═══════════════════════════════════════════════════════════════════════
+-- ══════════════════════════════════════════════════════════════════
+--
+-- HAND-WRITTEN. With a season's matches on file, a boy's profile, his coach's
+-- page, Today and the match list asked the same dear question at every match,
+-- and some of them at every ball. Each is now asked once, or its answer kept.
+-- WHO MAY READ WHAT IS NOT TOUCHED, and no answer changes: the question that
+-- decides (app_can()) is the same text, asked fewer times.
+--
+--   ~ ball_log_pinned()          the log's pin, known by the catalogue's own rows (1)
+--   + match_result_work(match)   what match_result_compute() was, its body unchanged. A
+--                                later change to how a result is worked out goes HERE
+--   ~ match_result_compute(match)   what is kept, where match_result_inputs() is still what
+--                                it was worked out from; else worked out (2)
+--   + match_result_kept          closed: no policy, no grant
+--   + kept_score                 match_live_score's rows, for the reader who has the whole log (3)
+--   ~ my_child_fixtures(), my_own_sheet_fixtures(), my_own_side_fixtures(), my_fixture_ends()
+--                                app_can() asked once a side and boy, not once a fixture; what
+--                                each was is beside it as …_each(), and answers wherever the
+--                                fixture itself can matter (4)
+--   ~ career_line, team_cap, workload(), record_lines(), venue_par_pool(),
+--     shot_detail_matches(), app_can_list()   the same rows, asked once (5, 8)
+--   ~ match_read                 its three arms in another order (6)
+--   + career_line_when, player_age_groups(boys)   for the ratings and the player list (7, 8b)
+--
+-- NOTHING KEPT CAN GO STALE. A result is given only while everything it was
+-- worked out from, read again as it is asked for, is what it was: the match's
+-- row, its log, the balls put right, the decisions, the conditions, and the
+-- rules themselves. A trigger says what to keep again; if one never fired, the
+-- answer would be slower and not wrong.
+--
+-- TO PASTE: after db/262, as the schema owner, as ONE TRANSACTION. Safe to paste
+-- twice. It works out every finished match once, so it takes a minute where there
+-- are many. If an earlier file is pasted again after it, paste this one again:
+-- the answers are the same without it, and slow. Its proof is db/99 §242.
+
 SET lock_timeout = '10s';
 
 DO $guard$
