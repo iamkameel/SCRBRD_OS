@@ -33,6 +33,10 @@ g.window = { history, get location() { return url(); }, addEventListener: g.addE
 
 const S = await import("../src/lib/steps.js");
 const { navigate } = await import("../src/lib/route.js");
+const { onForgetReads } = await import("../src/lib/api.js");
+let forgot = 0; onForgetReads(() => { forgot++; });
+/** Did what `f` does forget the shared reads (lib/api.js readShared)? */
+const forgets = async (f) => { const was = forgot; await f(); return forgot > was; };
 const rest = (ms = 25) => new Promise((r) => setTimeout(r, ms));
 const back = async (f = history.back) => { f(); await rest(); };
 const here = () => `${S.stepNow()?.page} ${entries[at].url}`;
@@ -88,6 +92,28 @@ group("Arriving by a link");
   await back(); ok("a page's own address too", here() === "dashboard /app");
   tab("/app/platform"); begin({ first: "platform", page: "platform", arrive: { page: "platform", to: "/app/platform" } });
   ok("a link to the first screen itself has nothing behind it", here() === "platform /app/platform" && S.backSays() === null && entries.length === 2);
+}
+
+group("The platform's home, and My profile, at their own addresses");
+{
+  tab("/app/platform"); begin({ arrive: { page: "platform", to: "/app/platform" } });
+  ok("arriving on it opens it, for a reader who reaches it", here() === "platform /app/platform");
+  tab("/app/platform"); begin();
+  ok("...and one who does not is at his first screen, at /app", here() === "dashboard /app" && entries.length === 2, here());
+  S.stepTo("platform"); ok("open, the address says so", here() === "platform /app/platform");
+  S.stepTo("matches", null, "/app/matches/m1"); ok("...and it never writes over another page's own address", entries.slice(1).map((e) => e.url).join() === "/app,/app/platform,/app/matches/m1");
+  S.stepTo("me"); ok("My profile's too", here() === "me /app/me");
+  S.stepTo("squad"); ok("leaving it leaves the address", here() === "squad /app");
+}
+
+group("Every move of the page forgets the shared reads");
+{
+  tab("/app"); begin();
+  ok("to another page", await forgets(() => S.stepTo("matches")));
+  ok("Back", await forgets(() => back()));
+  ok("Forward", await forgets(() => back(history.forward)));
+  ok("sent elsewhere", await forgets(() => S.stepOver("news")));
+  ok("the page he is on, tapped again", await forgets(() => S.stepTo("news")));
 }
 
 group("A refresh");

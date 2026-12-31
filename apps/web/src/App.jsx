@@ -560,7 +560,7 @@ export default function SCRBRD_OS() {
     // What the set-up list learned from the screens is this account's: the next one to sign in here starts afresh.
     throwPageAway();
     setScorerOpen(false); setScorerResume(null); setScorerMatchId(null); setScorerPractice(false); setScorerEntry(null);
-    setRole("superadmin"); setUserName("Super Admin"); endSteps(); setPut({ page: "dashboard", section: null }); begins.current = {};
+    setRole("superadmin"); setUserName("Super Admin"); endSteps(); forgetReads(); setPut({ page: "dashboard", section: null }); begins.current = {};
     setAppState("login");
   };
 
