@@ -494,7 +494,8 @@ try {
   await tid(sq.page, "staff-find").fill("");
   await tid(sq.page, "staff-everyone").click({ timeout: 5000 });
   ok("...and everybody is one tap away", await sq.page.locator('[data-testid="staff-card"]').count() === shownNames.length);
-  ok("...and the whole page stays under 9,500 px (it was 20,000 and more)", folded < 9500, `${folded}px`);
+  // 9,500 until a pupil's request asked for the two words on his page, or that he is there in person (db/252).
+  ok("...and the whole page stays under 9,900 px (it was 20,000 and more)", folded < 9900, `${folded}px`);
   ok("...and is on the floors", staffPhone.small.length === 0 && staffPhone.taps.length === 0, staffPhone.small.concat(staffPhone.taps).slice(0, 5).join(" | "));
   ok("no console errors on Staff", sq.errors.length === 0, sq.errors.join(" | "));
   await sq.ctx.close();
