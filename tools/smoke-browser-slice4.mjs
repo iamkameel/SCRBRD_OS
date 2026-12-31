@@ -215,7 +215,7 @@ try {
 
   // ── 1. Q2: the pupil who scores ──────────────────────────────────
   group("1. A pupil appointed to score keeps his own four-item app (Q2)");
-  const toScore = await match({ startsAt: at(3), opponent: "Slice Four Scorers XI" });
+  const toScore = await match({ startsAt: at(1 / 3), opponent: "Slice Four Scorers XI" });   // its pad is open: 30 minutes before (db/253)
   const [sa] = await q(`insert into role_assignment (person_id, role, school_id, team_code, fixture_id) values ($1, 'scorer', $2, '1XI', $3) returning id`,
                        [pupilUser, HIL, toScore]);
   made.assignments.push(sa.id);
@@ -252,6 +252,8 @@ try {
     ok("...his side's fixture is on his Home, in the scorer's home's words", words === "Your side's fixture" && (await row.getAttribute("data-group").catch(() => "")) === "team", words);
     ok("...with the pad one tap away", (await tid(s.page, "appointed-open").count()) >= 1);
     await s.ctx.close();
+    // Out of the way: from here on the side's next fixture is the one with a sheet.
+    await q(`update match set starts_at = $2 where id = $1`, [toScore, at(72)]);
   }
 
   // ── 2. Q12: three balls ──────────────────────────────────────────

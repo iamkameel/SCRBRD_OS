@@ -248,7 +248,9 @@ try {
     if (await C.tid("story-half-keep").count()) { await C.tid("story-half-keep").first().click(); await C.page.waitForTimeout(500); }
     const said = (await C.text()).replace(/\s+/g, " ");
     const keptSays = (await C.tid("profile-kept").first().innerText().catch(() => "")).replace(/\s+/g, " ");
-    ok(`${who}'s page: one stumping, one innings kept`, /1/.test(keptSays) && /Stumping/i.test(said), keptSays || said.slice(0, 300));
+    // One whose board leads with his keeping has it on the flaps, "1 stumping in 1 innings", and it is not said again below.
+    const inAll = (await C.tid("profile-innings").first().innerText({ timeout: 500 }).catch(() => "")).trim();
+    ok(`${who}'s page: one stumping, one innings kept`, (/1/.test(keptSays) && /Stumping/i.test(said)) || (inAll === "1" && /1 stumping in 1 innings/.test(said)), keptSays || said.slice(0, 300));
     if (SHOTS) { await C.tid("profile-kept").first().evaluate((e) => e.scrollIntoView({ block: "center" })).catch(() => {}); await C.page.waitForTimeout(600); await C.page.screenshot({ path: join(SHOTS, `page-${id === CELE ? "first-keeper" : "took-over"}-390x844-dark.png`) }); }
   }
   const C = await at(`/app/matches/${MATCH}`);
