@@ -255,6 +255,8 @@ try {
   const Y = Number((await q(`select extract(year from sa_today())::int as y`))[0].y);
   const [{ id: mine }] = await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born) values ($1, 'U14A', 'P Walkfourteen', 61, 'batter', make_date($2, 3, 9)) returning id`, [HIL, Y - 14]);
   await q(`update player set born = make_date($2, 8, 23) where id = $1`, [HIM, Y - 17]);
+  // Thirteen until 9 March, fourteen from then: his age today, whatever day this runs.
+  const HIS_AGE = (await q(`select extract(year from age(sa_today(), born))::int as n from player where id = $1`, [mine]))[0].n;
   for (const [email, name, role] of [["lookup.u14@example.invalid", "U Fourteen", "coach"], ["lookup.u14mgr@example.invalid", "M Fourteen", "teammanager"]]) {
     await q(`with u as (insert into app_user (school_id, email, name, role, teams) values ($1, $2, $3, $4, '{U14A}') returning id)
              insert into role_assignment (person_id, role, school_id, team_code) select id, $4, $1, 'U14A' from u`, [HIL, email, name, role]);
@@ -270,7 +272,7 @@ try {
     await go(d.page, "squad");
     await d.page.locator(`[data-testid="squad-row-${mine}"] button`).first().click({ timeout: 6000 }).catch(() => {});
     await afterReads(d.page, 800);
-    ok("on Squad his own boy is his age", /Age\s*14|14\s*Age/i.test(await textOf(tid(d.page, "os-main"))), await textOf(tid(d.page, "os-main")));
+    ok("on Squad his own boy is his age", new RegExp(`Age\\s*${HIS_AGE}|${HIS_AGE}\\s*Age`, "i").test(await textOf(tid(d.page, "os-main"))), await textOf(tid(d.page, "os-main")));
     await shot(d.page, `dates-${who}-own-squad-390`);
     if (who === "manager") {                            // the coach has the one door instead, walked above
       await d.page.locator("button", { hasText: /^(?:1XI|1st XI)$/ }).first().click({ timeout: 4000 }).catch(() => {});

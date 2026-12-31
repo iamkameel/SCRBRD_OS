@@ -24,7 +24,7 @@ import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
 import { pilotOff, pilotOn, recordOn, startPilot } from "./pilot-walk.mjs";
-import { msIn, padOpensOn } from "./walk-fixture.mjs";
+import { msIn, padOpensOn, sqlAgo } from "./walk-fixture.mjs";
 
 // The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
 await padOpensOn("77777777-0000-0000-0000-000000000002", "77777777-0000-0000-0000-000000000003");
@@ -386,6 +386,8 @@ try {
   await two.fill("#login-email", "sarah@example.invalid");
   await two.locator("button", { hasText: /^Sign In$/ }).first().click({ timeout: 5000 });
   await afterReads(two, 2200);
+  // A run that began before midnight is on another day by now: the fixture is today's again, as at the start.
+  await dbq(`update match set starts_at = greatest(starts_at, ${sqlAgo("5 minutes")}) where school_id = $1 and opponent = $2`, [HIL, "Quarrymead College"]);
   ok("the second scorer opens the fixture", await openFixture("Quarrymead College", two), await text2());
   ok("...on the other-phone screen", await t2("other-phone").count() > 0, await text2());
   await on2("other-phone-code");
