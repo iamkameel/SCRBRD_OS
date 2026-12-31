@@ -15,7 +15,7 @@
  * is told, is the database's.
  */
 import { useEffect, useState } from "react";
-import { D } from "../design/tokens.js";
+import { D, T } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { HE_IS_HERE, LET_HIM, LET_HIM_FIRST, NO_PIN_YET, countdown, officeWords } from "../lib/boysPhone.js";
 import { longDate } from "../lib/family.js";
@@ -69,7 +69,7 @@ export function OfficePhone({ player }) {
         : s.phones > 0 && s.ownChild && <p style={line} data-testid="office-phone-own">{officeWords({ status: 403, code: "own_child" })}</p>}
       {tick && <>
           <label style={{ ...line, display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", fontWeight: 600 }}>
-            <input type="checkbox" checked={here} disabled={busy} onChange={(e) => { setHere(e.target.checked); setProblem(""); }} data-testid="office-phone-here" style={{ width: "22px", height: "22px", flex: "none" }}/>
+            <input type="checkbox" checked={here} disabled={busy} onChange={(e) => { setHere(e.target.checked); setProblem(""); }} data-testid="office-phone-here" style={{ width: "22px", height: "22px", flex: "none", accentColor: T.brand.accentText }}/>
             {HE_IS_HERE}
           </label>
           {asked.map((/** @type {any} */ a) => (

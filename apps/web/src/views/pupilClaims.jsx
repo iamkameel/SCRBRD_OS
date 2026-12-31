@@ -87,7 +87,7 @@ export function PupilClaimRow({ c, players, school, busy, onRecognise, onDecline
           </select></>}
           {!here && <TwoWords value={two} onChange={setTwo} disabled={busy} testid="pupil-claim-words"/>}
           <label style={{ ...sub(), display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", color: D.textPrimary, fontWeight: 600 }}>
-            <input type="checkbox" checked={here} onChange={(e) => setHere(e.target.checked)} data-testid="pupil-claim-here" style={{ width: "22px", height: "22px", flex: "none" }}/>
+            <input type="checkbox" checked={here} onChange={(e) => setHere(e.target.checked)} data-testid="pupil-claim-here" style={{ width: "22px", height: "22px", flex: "none", accentColor: T.brand.accentText }}/>
             He is here with me. The record keeps that you said so.
           </label>
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
