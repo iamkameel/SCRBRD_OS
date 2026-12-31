@@ -52,7 +52,7 @@
  *   GET  /api/family/signins              db/252: "Is this him?", of her own children: { rows }, and { opened }, the pages of the last 30 days
  *   POST /api/pupil-claims/:id/family-yes { words }   her yes to that request
  *   POST /api/pupil-claims/:id/family-not-him   her no: it ends, or the page shuts, and the safeguarding officers are told, naming nobody
- *                                         `asked: true` where she said it before of this boy, inside 90 days: the office looks, and nothing shuts
+ *                                         `asked: true` where she shut this account's page before, inside 90 days: the office looks, and nothing shuts
  *   GET  /api/pupil-seconds               db/252: the pages one person at the school did both halves of, for the second person: { rows }
  *   POST /api/pupil-seconds/:id { yes }   that person's yes, or no
  *   POST /api/pupil-claims/clear { schoolId }   the accounts past their 30 days: { removed }

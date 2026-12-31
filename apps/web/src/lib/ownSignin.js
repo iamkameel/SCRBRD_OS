@@ -130,8 +130,8 @@ export const SIGNIN_ASK = Object.freeze({
   opened: (name, r) => ({ title: `${name}'s own page opened on ${dayOf(r.openedOn)}${r.openedTime ? ` at ${r.openedTime}` : ""}`, line: `It opened for the account ${r.address}. Ask him whether his page opened ${r.openedOn === today() ? "today" : "that day"}. If it did, there is nothing to do. You can say "Not him" until ${dayOf(r.until)}.` }),
   sureOpened: (/** @type {string} */ name) => `This shuts ${name}'s page on that account at once, and tells the school office, its safeguarding officers and his other parents. If it is his, he starts again at the office.`,
   shut: (/** @type {string} */ name) => `Thank you. That account no longer opens ${name}'s page. The school has been told and should ring you today.`,
-  /** db/252: said again of the same boy inside 90 days. @param {string} name */
-  again: (name) => `You have said that of another account for ${name} within 90 days, so the school office looks at this one. Nothing was shut. If you don't know this account, ring the office today.`,
+  /** db/252: said again of an account whose page the same adult shut inside 90 days. @param {string} name */
+  again: (name) => `You shut this account's page within the last 90 days, and it was opened for ${name} again, so the school office looks at it now. Nothing was shut this time. If you don't know this account, ring the office today.`,
   gone: "This one has been answered already.",
   unread: "Couldn't check whether anybody has signed in as your child. Try again in a moment.",
 });

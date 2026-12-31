@@ -47,7 +47,8 @@
 --   them may say "Not him": it shuts at once, and the office, the safeguarding
 --   officers and his other parents are told. That address waits seven days, and the next
 --   request that matches the boy goes to the office first. Said again by the same adult of
---   the same boy inside 90 days, it asks the office and shuts nothing.
+--   the same account inside 90 days of shutting its open page, it asks the office and
+--   shuts nothing; of any other account it shuts at once, however many she turned away.
 --
 -- 6 · THE COACH'S YES. The coach of the side whose poster he came through may confirm
 --   him, with his two words, only where the record he picks is the one both the name and
@@ -113,6 +114,8 @@ ALTER TABLE pupil_claim ADD CONSTRAINT pupil_claim_known_how_check CHECK (known_
 
 -- Which request a yes was to. None: said in advance.
 ALTER TABLE pupil_signin_consent ADD COLUMN IF NOT EXISTS request uuid;
+-- The account whose open page a "Not him" shut; empty where nothing was open.
+ALTER TABLE pupil_signin_consent ADD COLUMN IF NOT EXISTS shut_account uuid;
 
 -- Every go at a boy's two words, right or wrong: who, when, and whether. Never what was typed.
 CREATE TABLE IF NOT EXISTS pupil_claim_go (
@@ -770,12 +773,13 @@ BEGIN
     RETURN QUERY SELECT false, 'not_permitted'::text; RETURN;
   END IF;
   v_who := coalesce((SELECT nullif(btrim(u.name), '') FROM app_user u WHERE u.id = v_me), 'A parent or guardian');
-  -- Said by the same adult about the same boy inside 90 days: a person at the school looks at this one, and nothing shuts.
-  IF EXISTS (SELECT 1 FROM pupil_signin_consent n WHERE n.player_id = v_boy AND n.answer = 'no' AND n.how = 'not_him' AND n.given_by = v_me AND n.given_at > now() - interval '90 days') THEN
+  -- She shut this same account's page inside 90 days, and it was opened again: a person at the school looks at this one, and nothing
+  -- shuts. Another account, or this one turned away before it had opened, uses up nothing.
+  IF EXISTS (SELECT 1 FROM pupil_signin_consent n WHERE n.player_id = v_boy AND n.answer = 'no' AND n.how = 'not_him' AND n.given_by = v_me AND n.shut_account = v_user AND n.given_at > now() - interval '90 days') THEN
     IF NOT EXISTS (SELECT 1 FROM pupil_claim_go g WHERE g.request = v_request AND g.person_id = v_me AND g.what = 'not_him') THEN
       INSERT INTO pupil_claim_go (request, school_id, person_id, as_who, what) VALUES (v_request, v_school, v_me, 'parent', 'not_him');
       PERFORM family_register_notice(v_school, 'A parent says again that an account is not his',
-        format('%s says that the account %s for %s is not his, and has said so of another within 90 days. Nothing was shut. Ring the family, see him and his phone, and take the account back if it is not his.',
+        format('%s says that the account %s for %s is not his, and shut the same account''s page within 90 days. Nothing was shut this time. Ring the family, see him and his phone, and take the account back if it is not his.',
                v_who, CASE WHEN v_open THEN 'open' ELSE 'waiting' END, family_register_child_words(v_boy)));
       PERFORM declined_claim_notice(v_school, 'A parent says again that an account is not his',
         v_who || ' said on ' || v_day || ' that an account is not their child''s, for the second time within 90 days. Nothing was shut, and the office has been asked to look. If anything about it concerns you, raise a concern.');
@@ -794,8 +798,8 @@ BEGIN
      WHERE g NOT IN (v_user, v_me) AND NOT person_is_pupil(g) AND EXISTS (SELECT 1 FROM ask_parents(g) a WHERE a.player_id = v_boy AND a.agreed);
   END IF;
   -- Every yes to this request goes with it; one given before he asked still says only that she expects him.
-  INSERT INTO pupil_signin_consent (player_id, answer, how, given_by, given_by_name, since)
-  VALUES (v_boy, 'no', 'not_him', v_me, left(v_who, 200), v_since)
+  INSERT INTO pupil_signin_consent (player_id, answer, how, given_by, given_by_name, since, shut_account)
+  VALUES (v_boy, 'no', 'not_him', v_me, left(v_who, 200), v_since, CASE WHEN v_open THEN v_user END)
   RETURNING id INTO v_id;
   UPDATE pupil_claim SET state = 'declined', decided_at = now(), decided_by = v_me WHERE id = p_claim;
   UPDATE pupil_added SET settled_at = coalesce(settled_at, now()), settled_how = 'not_him' WHERE id = p_claim;
@@ -954,7 +958,8 @@ END $$;
 CREATE OR REPLACE FUNCTION guardian_needs_second(p_person uuid, p_player uuid, p_by uuid, p_day date, p_assignment uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   -- He holds, or held this season, a staff or volunteer role at the boy's school, and the school's own list did not have his
-  -- address beside the boy: put there by somebody else than whoever makes the link (p_by), on a day before it (p_day).
+  -- address beside the boy: put there by somebody else than whoever makes the link (p_by), on a day before it (p_day). One he made
+  -- himself, by claiming it from the list, has only the list's one person behind it, and waits.
   -- One the officer has paused waits, whatever else has changed, until somebody says that it stands.
   SELECT coalesce((SELECT w.what = 'pause' FROM guardian_link_word w JOIN assignment_subject g ON g.id = w.link_id JOIN role_assignment a ON a.id = g.assignment_id
                     WHERE a.person_id = p_person AND g.player_id = p_player ORDER BY w.at DESC, w.id DESC LIMIT 1), false)
@@ -965,7 +970,7 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalo
        OR EXISTS (SELECT 1 FROM school_official o WHERE o.person_id = p_person AND o.school_id = p.school_id AND (o.retired_at IS NULL OR sa_date(o.retired_at) >= s.starts_on))
        OR EXISTS (SELECT 1 FROM match_first_aider f WHERE f.person_id = p_person AND f.school_id = p.school_id AND f.for_day >= s.starts_on))
        AND NOT EXISTS (SELECT 1 FROM family_register r WHERE r.school_id = p.school_id AND r.player_id = p.id AND r.kind = 'guardian' AND r.withdrawn_at IS NULL
-                          AND r.uploaded_by <> p_by AND r.uploaded_by <> p_person AND sa_date(r.uploaded_at) < p_day
+                          AND p_by <> p_person AND r.uploaded_by <> p_by AND r.uploaded_by <> p_person AND sa_date(r.uploaded_at) < p_day
                           AND (r.granted_assignment = p_assignment
                             OR (r.redacted_at IS NULL AND r.email IN (SELECT lower(btrim(u.email)) FROM app_user u WHERE u.id = p_person
                                           UNION SELECT lower(x.email_at_link) FROM auth_identity x WHERE x.user_id = p_person AND x.provider = 'google.com' AND x.revoked_at IS NULL)))))

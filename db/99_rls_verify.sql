@@ -17326,6 +17326,9 @@ BEGIN
          -- is one restrictive policy's predicate and asks the family's own read, so it only narrows.
          -- §189 (back), (doors) and (words) prove them.
          || 'my_lifts(),my_match_adult(),nominations_to_decide(),note_share_notice_reach(uuid,uuid),note_share_take_back(uuid,text),notification_named_to_me(uuid),page_second_say(uuid,boolean),pages_second(),passport_consent_writer_ok(uuid),player_born_confirm(uuid),player_born_own_child(uuid),'
+         -- db/261: player_hand_say() writes how a boy bats and bowls for the boy himself, or his parent where he has no sign-in;
+         -- own_hand_as() is its gate, and answers nobody else. §240 proves it.
+         || 'player_hand_say(uuid,text,text,jsonb),'
           -- db/236: player_join_may_decide() asks player_born_office() and app_can('guardian.link.manage'); app_user_id()
           -- only tells the asker from the decider, and stamps who. §216 (two) proves it.
           || 'player_join_decide(uuid,text,bytea,bytea,text,boolean,boolean),'
@@ -30332,7 +30335,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('trigger', 'Work given to an adult already linked as a parent by hand (db/252): his link waits for the second person, and nothing is returned.',
      'guardian_link_waits_again:5f5d85012365b50bafee3f95032cb76c'),
     ('internal', 'Whether a parent link needs the second person, and an account the school added by hand and whose it is, or is no longer (db/252). None answers a caller.',
-     'guardian_link_needs_second:39eebcf839bf3b3a1622861172368e74 guardian_needs_second:f5138fbddc2edbb1431f9db5c76a4b64 pupil_added_his:9ffc8b15d956c68247c1c30479c58514 pupil_account_taken_back:52505b849e883a0f2efdcb75b84840b3'),
+     'guardian_link_needs_second:39eebcf839bf3b3a1622861172368e74 guardian_needs_second:25c7aa1091e2467bd66b351f79039810 pupil_added_his:9ffc8b15d956c68247c1c30479c58514 pupil_account_taken_back:52505b849e883a0f2efdcb75b84840b3'),
     ('internal', 'What the caller is to a boy, and that boy''s own live account, for how he bats and bowls (db/261): yes, no or an id to player_hand() and player_hand_say(), which answer the boy, his family and his side''s staff.',
      'own_hand_as:ebbd5ed84be675481a0569519acd4772 own_hand_signin:735eb202bdd0b38501120cc6a8ccb633'),
     ('internal', 'A stop on an adult''s work (db/251): who may lift one, whether the school still has somebody who can give or end a role, and the weekly question to whoever may lift one that stands. The owner''s own: the officer''s doors ask safeguarding_authority() first.',
@@ -37317,8 +37320,12 @@ BEGIN
     -- it is safeguarding_manager()'s, whose capability no credential holds: under pad scope there is no such concern.
     -- pad_party (db/253): may the caller score this match or keep its check book, one boolean, the owner's own to call. By a
     -- credential it answers as scoring_pen_can() does, for its own match; pad_opening() then tells him only when that opens.
-    PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,app_can_held,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,first_aid_send,fixture_ground_name,ground_screen_names,ground_word_tell,match_conditions_fix,match_conditions_resolve,match_fold_context,match_no_live_score,'
-                             || 'match_playing_conditions,match_result_readable,match_scorers,my_alert_choices,my_child_fixtures,my_own_sheet_fixtures,my_own_side_fixtures,pad_party,pad_resume_issue,pad_resume_reclaim,pad_resume_toss,'
+    -- first_aider_put_on_pupil (db/254): writes the word on the one notice to his family. Who may call it is
+    -- first_aider_keeper()'s, which says no under pad scope before anything is read.
+    -- notice_follows_side (db/123, db/254): a restrictive policy's predicate, a boolean about one notice, so it only narrows
+    -- what the caller's own capabilities reach, a credential's among them.
+    PERFORM _assert(detail = 'app_can_but_player,app_can_but_scorer,app_can_held,ball_event_payload_seen,check_book_side_of,competition_entrant_reader,duty_status,duty_suspended,first_aid_send,first_aider_put_on_pupil,fixture_ground_name,ground_screen_names,ground_word_tell,match_conditions_fix,match_conditions_resolve,match_fold_context,match_no_live_score,'
+                             || 'match_playing_conditions,match_result_readable,match_scorers,my_alert_choices,my_child_fixtures,my_own_sheet_fixtures,my_own_side_fixtures,notice_follows_side,pad_party,pad_resume_issue,pad_resume_reclaim,pad_resume_toss,'
                              || 'result_official_notices,result_query_cleared_notice,result_staff,result_umpire_lapse_notices,safeguarding_concern_raise,safeguarding_suspend,scoring_arm_handover,scoring_away_pen_mine,scoring_claim,'
                              || 'scoring_claim_handover,scoring_lease_check,scoring_pen_can,scoring_release,scoring_sides,scoring_takeover,scoring_verify_takeover,sheet_captain_set,stop_tell,trip_driver_name,trip_fixture_driver_only,trip_manifest_state',
       format('db/50 (definers): the definer functions asking a pad capability by name are %s — a new one needs looking at', detail));
@@ -80739,7 +80746,17 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _v216_do(format('UPDATE player SET team_code = ''U14A'' WHERE id = %L', b->>'Office'));
     PERFORM _as((z->>'office')::uuid); PERFORM pupil_signin_retry((b->>'Office')::uuid);
     PERFORM _assert(_v252_his('again') = 'open!', '§235 (next): put in a side, and he could not be opened');
-    -- She said "Not him" of another account for this boy today: said again, the office is asked, and nothing shuts.
+    -- She said "Not him" of another account for this boy today, before it had opened: that uses up nothing, and this one shuts at once.
+    PERFORM _assert(_v212_sql(format('SELECT count(*) || '':'' || count(shut_account) FROM pupil_signin_consent WHERE player_id = %L AND how = ''not_him'' AND given_by = %L', b->>'Office', z->>'mum')) = '1:0', '§235 (opened): the stage: she has turned no other account away');
+    BEGIN
+      PERFORM _as((z->>'mum')::uuid);
+      PERFORM _assert((SELECT x.ok AND x.reason IS NULL FROM pupil_claim_family_not_him(_v252_claim('again')) x) AND _v252_his('again') = 'declined', '§235 (opened): one account turned away, and "Not him" of the next shuts nothing');
+      PERFORM _assert(_v212_sql(format('SELECT count(*) FROM pupil_signin_consent n JOIN pupil_claim c ON c.user_id = n.shut_account WHERE c.id = %L AND n.how = ''not_him''', _v252_claim('again'))) = '1', '§235 (opened): which account she shut is not kept');
+      RAISE EXCEPTION 'V252_UNDO';
+    EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'V252_UNDO' THEN RAISE; END IF; END;
+    PERFORM _assert(_v252_his('again') = 'open!', '§235 (opened): the stage was not put back');
+    -- She shut this same account's page before, and it was opened again: the office is asked, and nothing shuts.
+    PERFORM _v216_do(format('UPDATE pupil_signin_consent SET shut_account = (SELECT c.user_id FROM pupil_claim c WHERE c.id = %L) WHERE player_id = %L AND how = ''not_him''', _v252_claim('again'), b->>'Office'));
     FOR r IN SELECT * FROM (VALUES (1), (2)) v(i) LOOP
       PERFORM _as((z->>'mum')::uuid);
       SELECT x.ok || ':' || x.reason INTO got FROM pupil_claim_family_not_him(_v252_claim('again')) x;
@@ -80818,6 +80835,8 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
       got := _v252_adds('teacher', 'guardian', SCH, NULL, (b->>r.boy)::uuid);
       PERFORM _assert(got = r.want AND _v252_link('teacher', (b->>r.boy)::uuid) = CASE r.want WHEN 'ok' THEN 'verified' ELSE 'pending' END, format('§235 (second): on the list by %s, %s days ago, it is %s', r.who, r.ago, got));
     END LOOP;
+    -- One he claims from the list himself has the list's one person behind it, and waits.
+    PERFORM _assert(_v212_sql(format('SELECT guardian_needs_second(%1$L, %2$L, %3$L, sa_today(), NULL) || '':'' || guardian_needs_second(%1$L, %2$L, %1$L, sa_today(), NULL)', z->>'teacher', b->>'Twin2', z->>'office')) = 'false:true', '§235 (second): he claims it from the list himself, and nobody else is asked');
     -- The link first, and the role after it: it waits from then, and once somebody has said yes no later role asks again.
     FOR r IN SELECT * FROM (VALUES ('plain', 'Own', false), ('father', 'Twin', true)) v(k, boy, oneday) LOOP
       got := _v252_adds(r.k, 'guardian', SCH, NULL, (b->>r.boy)::uuid);

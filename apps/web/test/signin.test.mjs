@@ -330,7 +330,7 @@ group("A pupil under 18 says who he is (db/168, Q3): it asks for nothing and ope
     const by = signinAsked({ typedName: null, schoolHow: "added", address: "sip...@example.invalid", addedBy: "T Office", sentOn: "2027-02-04" }, "Sipho", "Test School");
     ok("an account the school added by hand: its address, who added it, and no words asked for", by.title === "Is sip...@example.invalid Sipho's own account?" && /T Office at Test School added it/.test(by.line) && !/words/.test(by.line));
     ok("...and what it waits for, in words", ["parent", "form", "second", "office"].every((k) => /Sipho/.test(ADDED_WAITS(k, "Sipho") ?? "")) && ADDED_WAITS(null, "Sipho") === null && heldWords("added_parent", "Sipho") === ADDED_WAITS("parent", "Sipho") && /a second says yes/.test(heldWords("second_person", "Sipho") ?? ""));
-    ok("\"Not him\" said again says that nothing was shut", /Nothing was shut/.test(SIGNIN_ASK.again("Sipho")) && /within 90 days/.test(SIGNIN_ASK.again("Sipho")));
+    ok("\"Not him\" said again says that nothing was shut", /Nothing was shut/.test(SIGNIN_ASK.again("Sipho")) && /within the last 90 days/.test(SIGNIN_ASK.again("Sipho")));
     ok("...her yes says whose turn it is: the school's, nobody's, or the office's last thing", /once the school has said yes too/.test(SIGNIN_ASK.yesSaid("Sipho", false, null)) && /is open on his phone/.test(SIGNIN_ASK.yesSaid("Sipho", true, null)) && /The school is next/.test(SIGNIN_ASK.yesSaid("Sipho", true, "waits")));
     // db/176: the recogniser no longer holds the right; the office finishes it.
     ok("db/176: a yes the office must finish says her answer is kept, naming nobody at the office",
