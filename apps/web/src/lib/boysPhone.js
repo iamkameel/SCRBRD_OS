@@ -30,11 +30,25 @@ const START = {
   phones_off: "A phone can't be set up this way just now. Ask your school office.",
   two_phones: "Two phones open your page already. Ask your parent to remove one first.",
   office_first: "Your school answers this one first. Go to the school office with your phone.",
+  page_closed: "Your own page is closed just now. A parent has to say yes to it under Family first.",
   too_many_today: "Your parent has shown four codes today. Try again tomorrow, or go to the school office.",
   rate_limited: WAIT,
 };
 /** Why his phone was not set up. @param {any} e */
 export const startWords = (e) => (e?.status == null ? NO_SIGNAL : START[e.code] ?? CODE_ENDED);
+/** @type {Record<string, string>} */
+const POSTER = {
+  poster_day: "This poster works only on the day printed on it. Ask your coach or the school office.",
+  poster_paused: "A lot of people have used this poster today, so it is paused. Go to the school office with your phone.",
+  a_parent_starts: "At your school a parent starts this. Go back and show them a code.",
+  sent_too_often: "You have sent a name from this phone four times today. Try again tomorrow, or go to the school office.",
+  name_required: "Type your first name and your surname.",
+  born_invalid: "Type the day you were born.",
+  phones_off: START.phones_off,
+  rate_limited: WAIT,
+};
+/** Why the poster's "No email address?" set nothing up. @param {any} e */
+export const posterWords = (e) => (e?.status == null ? NO_SIGNAL : POSTER[e.code] ?? "That did not go through. Try again, or go to the school office with your phone.");
 /** Refusals another tap cannot change: the button goes. @param {any} e */
 export const startOver = (e) => e?.status != null && e.code !== "rate_limited" && e.status < 500;
 
@@ -74,7 +88,8 @@ export const FORGOTTEN = "Forgotten it? Ask your parent for a new one, or go to 
 export function phoneStateWords(claim) {
   const at = claim.schoolName || "your school";
   if (claim.state === "with_office") {
-    if (claim.phone === "pin") return { title: "Your parent has said yes.", line: "Show these two words to the office at school.", how: null };
+    if (claim.phone === "pin") return { title: "Your parent has said yes.", line: "Show these two words to your coach, or to the office at school.", how: null };
+    if (claim.phone === "poster") return { title: "Show these two words to your coach or the school office.", line: "Tonight, show them to your mum or dad too. Don't send them to anybody.", how: null };
     if (claim.phone === "school_first") return { title: "Your school answers this one first.", line: `Go to the office at ${at} and show them these two words.`, how: null };
     return { title: "Show these two words to your mum or dad.", line: "Don't send them to anybody.", how: null };
   }
@@ -82,10 +97,10 @@ export function phoneStateWords(claim) {
   return null;
 }
 /** How long it is kept while nobody has answered. @param {string} until  the day, in words */
-export const phoneKeepWords = (until) => `If your own page has not opened by ${until}, this sign-in is removed and your parent starts again.`;
+export const phoneKeepWords = (until) => `If your own page has not opened by ${until}, this sign-in is removed, and you can start again with your parent or at school.`;
 export const PHONE_ACCOUNT = "Phone and PIN, no email";
 export const PHONE_ACCOUNT_HOW = "You open SCRBRD on this phone with your PIN. If you forget it, your parent chooses a new one with you, under Family, or you choose one at the school office.";
-export const PHONE_REMOVE_ASK = "Remove this account now? This phone's sign-in and the schools you follow go with it. Your parent can start again.";
+export const PHONE_REMOVE_ASK = "Remove this account now? This phone's sign-in and the schools you follow go with it. You can start again with your parent or at school.";
 
 // ── Hers ──
 export const READ_OFF = "Read them off his phone yourself. Never take them by message.";
@@ -103,6 +118,7 @@ const HERS = {
   too_many_today: () => "You have shown four codes today. Try again tomorrow, or go to the school office with him.",
   two_phones: () => "He has two phones. Remove one first.",
   office_first: () => "The school answers this one first. Take him and his phone to the school office.",
+  page_closed: (n) => `${n}'s page is closed until a parent says yes to his own sign-in, so no phone can be added yet.`,
   other_says: () => OTHERS_SAY,
   no_phone_account: () => "He has no phone set up yet.",
   no_such_phone: () => "That phone is not on his sign-in any more.",
@@ -121,7 +137,7 @@ export const missedWords = (r) => (r?.tries ? `Those aren't the words on his pho
 export const afterAdded = (name, pin) => `${name}'s page opens on this phone too, with his ${pin ? "new PIN" : "PIN"}. His other parents and the school office have been told.`;
 /** After her yes, what comes next. @param {string} name @param {boolean} open */
 export const afterYes = (name, open) => (open ? `The school has said yes too. ${name}'s own page is open: he types his PIN.`
-  : `The school has to see his phone too: ${name} shows his two words at the school office. We tell you when his page opens.`);
+  : `The school has to see his phone too: ${name} shows his two words to his coach, or at the school office. We tell you when his page opens.`);
 
 // ── The school office's (db/265) ──
 /** @type {Record<string, string>} */

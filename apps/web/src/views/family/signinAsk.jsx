@@ -120,7 +120,7 @@ export function SigninAsk({ kids }) {
           </Card>
         );
       })}
-      {phone && <Suspense fallback={null}><HisPhone player={{ id: phone.playerId }} name={nameOf(phone)} from="words" onClose={() => { setPhone(null); setNonce((n) => n + 1); }}/></Suspense>}
+      {phone && <Suspense fallback={null}><HisPhone player={{ id: phone.playerId }} name={nameOf(phone)} from="words" claim={phone.poster ? phone : null} onClose={() => { setPhone(null); setNonce((n) => n + 1); }}/></Suspense>}
     </>
   );
 }

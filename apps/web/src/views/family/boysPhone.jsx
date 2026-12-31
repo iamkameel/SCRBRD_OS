@@ -37,14 +37,15 @@ const button = (/** @type {any} */ look, /** @type {boolean} */ off) => ({ ...lo
 
 /**
  * The screen over the page.
- * @param {{ player: { id: string }, name: string, from: "ask" | "words", more?: boolean, onClose: () => void }} p  `from`: "words" where his phone is set up and waits for her; `more`: another phone, his page being open
+ * @param {{ player: { id: string }, name: string, from: "ask" | "words", more?: boolean, claim?: any, onClose: () => void }} p  `from`: "words" where his phone is set up and waits for her; `more`: another phone, his page being open;
+ *   `claim`: one he set up himself from the side's poster, which only her card names
  */
-export function HisPhone({ player, name, from, more = false, onClose }) {
+export function HisPhone({ player, name, from, more = false, claim = null, onClose }) {
   const [step, setStep] = useState(/** @type {"ask" | "google" | "code" | "words" | "done"} */ (more && from === "ask" ? "code" : from));
   const [keep, setKeep] = useState(true);   // his PIN as it is
   const [code, setCode] = useState(/** @type {{ url: string, ends: number } | null} */ (null));
   const [now, setNow] = useState(() => Date.now());
-  const [state, setState] = useState(/** @type {any} */ (null));
+  const [state, setState] = useState(/** @type {any} */ (claim && { claim: claim.id, tries: claim.tries }));
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
   const [two, setTwo] = useState(""), [pin, setPin] = useState(/** @type {string | null} */ (null)), [tries, setTries] = useState(/** @type {number | null} */ (null));
   const [open, setOpen] = useState(false);
@@ -99,7 +100,7 @@ export function HisPhone({ player, name, from, more = false, onClose }) {
     if (busy || !words || !ready) return;
     setBusy(true); setProblem("");
     try {
-      const r = await api(`/api/players/${player.id}/phone/yes`, { method: "POST", body: his ? { words } : { words, pin } });
+      const r = await api(`/api/players/${player.id}/phone/yes`, { method: "POST", body: { ...(claim ? { claim: claim.id } : {}), words, ...(his ? {} : { pin }) } });
       if (r?.ok === false) { setTwo(""); setTries(r.tries ?? 0); setProblem(missedWords(r)); }
       else { setOpen(r?.open === true); setKeep(his); setPin(null); setStep("done"); }
     } catch (e) { setProblem(herWords(e, name)); }
@@ -198,7 +199,7 @@ export function BoysPhone({ child, name, onChanged }) {
         </div>
       </>}
       {his && <>
-        {!s.opened && <Line testid="boys-phone-school-next">{s.schoolSaid ? "You and the school have both said yes. The office has one thing left to do before his page opens." : `You said yes. The school has to see his phone too: ${name} shows his two words at the school office.`}</Line>}
+        {!s.opened && <Line testid="boys-phone-school-next">{s.schoolSaid ? "You and the school have both said yes. The office has one thing left to do before his page opens." : `You said yes. The school has to see his phone too: ${name} shows his two words to his coach, or at the school office.`}</Line>}
         {s.locked && <Line strong testid="boys-phone-locked">Five wrong PINs were typed, so his phone is locked. Choose a new PIN with him.</Line>}
         {s.phones.length === 0
           ? <Line testid="boys-phone-gone">{s.opened ? "No phone opens his page now. Add one here, with him beside you." : "The phone you set up for him was removed."}</Line>

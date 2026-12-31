@@ -6,12 +6,16 @@
  *   POST /api/auth/phone/start { code, deviceId, stay: { jwk } } → { token, stay: { key } }
  *                                             or { stay: { key } } alone, where his page is open already and this is another
  *                                             phone of his: it opens nothing before she has read two words off it (db/265)
+ *   POST /api/auth/phone/poster { token, name, born, deviceId, stay: { jwk } } → { token, stay: { key } }
+ *                                             from his side's poster, on its day and no other: he says who he is, as a boy with
+ *                                             a Google account does there, and is answered the same whoever he says (db/265)
  * and from then on it is its own key that signs him in, with the PIN beside it (stay.mjs's renew).
  *
  * His parent, signed in:
  *   GET  /api/players/:id/phone               where it stands, and his phones
  *   POST /api/players/:id/phone/code          { code, until }: ten minutes, once, and kept nowhere
- *   POST /api/players/:id/phone/yes  { words, pin }   her yes to his request, and his PIN; to another phone, { words, pin? }
+ *   POST /api/players/:id/phone/yes  { words, pin }   her yes to his request, and his PIN; to another phone, { words, pin? };
+ *                                             to one that came by the poster, { claim, words, pin }
  *   POST /api/players/:id/phone/his  { key }          "This is his phone", where the parent who said so has a link that ended
  *   POST /api/players/:id/phone/pin  { pin }          New PIN, once his page has opened
  *   POST /api/players/:id/phone/remove { key }        this phone signs him in no more
@@ -33,6 +37,7 @@ import { AuthError, TOKEN, signToken } from "./auth.mjs";
 import { runAsPrincipal } from "./auth-db.mjs";
 import { publicJwkOf } from "./pad-resume.mjs";
 import { phoneName } from "./stay.mjs";
+import { CLAIM_MS } from "../write/pupil-claim-api.mjs";
 import { RateLimit, limitAddress, rateLimited } from "../public/public-api.mjs";
 import { safeErr } from "../log-safe.mjs";
 /** @import { RouteDeps, Handler, ExactHandler } from "../api-types.mjs" */
@@ -80,21 +85,25 @@ export const PHONE_STATUS = Object.freeze({
   code_ended: 409, code_used: 409, has_a_sign_in: 409, too_many_today: 429, phones_off: 409, not_at_a_school: 409,
   terms_not_agreed: 409, no_date_of_birth: 409, player_is_an_adult: 409, no_phone_account: 409, no_such_phone: 404,
   pin_required: 422, pin_weak: 422, words_required: 422, already_answered: 409,
-  own_child: 403, not_here: 422, no_phone: 409, phone_asked: 409, two_phones: 409, office_first: 409, other_says: 409,
+  poster_day: 409, poster_paused: 409, a_parent_starts: 403, sent_too_often: 429, name_required: 422, born_invalid: 422, request_cooldown: 409, no_such_school: 409,
+  own_child: 403, not_here: 422, no_phone: 409, phone_asked: 409, two_phones: 409, page_closed: 409, office_first: 409, other_says: 409,
 });
 /** A go at the words that is kept by the database, so it goes back as an answer (pupil-claim-api.mjs). */
 const KEPT = ["words_wrong", "words_used_up"];
 
 /**
- * @param {RouteDeps & { trustProxyHops?: number, now?: () => number, production?: boolean }} deps
- * @returns {{ look: ExactHandler, start: ExactHandler, state: Handler, code: Handler, yes: Handler, pin: Handler, remove: Handler, his: Handler, office: Handler, letHimChoose: Handler, officeHis: Handler }}
+ * @param {RouteDeps & { trustProxyHops?: number, now?: () => number, production?: boolean, claimMs?: number }} deps
+ * @returns {{ look: ExactHandler, start: ExactHandler, poster: ExactHandler, state: Handler, code: Handler, yes: Handler, pin: Handler, remove: Handler, his: Handler, office: Handler, letHimChoose: Handler, officeHis: Handler }}
  */
-export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production" }) {
+export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production", claimMs = CLAIM_MS }) {
   const err = (/** @type {string} */ code) => Object.assign(new Error(code), { code, status: PHONE_STATUS[code] ?? 409 });
   const byAddress = new RateLimit(now, PHONE_RATE), byCode = new RateLimit(now, PHONE_CODE_RATE);
-  const codeOf = (/** @type {any} */ body, /** @type {any} */ req) => {
+  const slowly = (/** @type {any} */ req) => {
     const address = limitAddress(req, trustProxyHops, production);
     if (address !== null && byAddress.take(address)) throw rateLimited();
+  };
+  const codeOf = (/** @type {any} */ body, /** @type {any} */ req) => {
+    slowly(req);
     const c = readPhoneCode(secret, body?.code);
     if (!c) throw err("code_ended");
     if (byCode.take(c.pair)) throw rateLimited();
@@ -122,10 +131,10 @@ export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.no
   };
   /** Another phone, once his page is open: why none can be added, the one that waits for her, and the ones somebody has to say are his. */
   const addOf = async (/** @type {any} */ client, /** @type {string} */ player) => (await client.query(`select refusal, waits, waits_name, tries, asked, asked_mine from phone_add_state($1)`, [player])).rows[0] ?? null;
-  /** The PIN she chose, as Postgres may hold it. Refused here where it is not one, or is easy to guess. */
-  const macOf = async (/** @type {any} */ client, /** @type {string} */ player, /** @type {unknown} */ pin) => {
+  /** The PIN she chose, as Postgres may hold it. Refused here where it is not one, or is easy to guess. `claim`: with a request from the poster. */
+  const macOf = async (/** @type {any} */ client, /** @type {string} */ player, /** @type {unknown} */ pin, /** @type {string | null} */ claim = null) => {
     if (typeof pin !== "string" || !isPin(pin)) throw err("pin_required");
-    const { rows: [b] } = await client.query(`select account_id, digits from phone_birth_digits($1)`, [player]);
+    const { rows: [b] } = claim ? await client.query(`select account_id, digits from phone_request_digits($1)`, [claim]) : await client.query(`select account_id, digits from phone_birth_digits($1)`, [player]);
     if (!b) throw err("not_permitted");
     if (pinIsWeak(pin, b.digits)) throw err("pin_weak");
     return pinMac(secret, b.account_id, pin);
@@ -155,6 +164,22 @@ export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.no
       if (!r?.ok) throw err(r?.reason ?? "code_ended");
       return { token: signToken({ userId: r.user_id, deviceId: device, sessionId: r.session_id, epoch: r.epoch }, secret), stay: { key: r.key_id } };
     },
+    poster: async (body, req) => {
+      slowly(req);
+      const jwk = publicJwkOf(body?.stay?.jwk), device = body?.deviceId;
+      if (typeof device !== "string" || !device.trim() || device.length > 200) throw new AuthError("missing_device");
+      if (!jwk) throw err("phones_off");
+      // The day he types is compared in the database and dropped, as /api/pupil/claim's is; one that is no day is none.
+      const born = typeof body.born === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.born) && !Number.isNaN(Date.parse(body.born)) && new Date(body.born).toISOString().startsWith(body.born) ? body.born : null;
+      const until = new Promise((done) => { setTimeout(done, claimMs); });
+      const said = pool.query(`select * from phone_poster_start($1, $2, $3, $4::date, $5, $6, $7, $8)`,
+        [String(body.token ?? "").slice(0, 100), typeof body.name === "string" ? body.name.slice(0, 200) : "", typeof body.year === "string" ? body.year.slice(0, 100) : null, born,
+          device, JSON.stringify(jwk), phoneName(req.headers?.["user-agent"]), TOKEN.ttlSec]);
+      // The same time for every answer, whoever he said he is.
+      const [{ rows: [r] }] = await Promise.all([said, until]);
+      if (!r?.ok) throw err(r?.reason ?? "poster_day");
+      return { token: signToken({ userId: r.user_id, deviceId: device, sessionId: r.session_id, epoch: r.epoch }, secret), stay: { key: r.key_id } };
+    },
 
     state: hers(async (client, player) => {
       const s = await stateOf(client, player);
@@ -175,7 +200,9 @@ export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.no
       return { code: phoneCode(secret, { pair: randomUUID(), player, by: me.id, until }), until: new Date(until * 1000).toISOString(), seconds: CODE_SEC };
     }),
     yes: hers(async (client, player, body) => {
-      const s = await stateOf(client, player);
+      // From the poster: she did not start it, so it is named by her card, and the database says whether it is hers to answer.
+      const claim = typeof body.claim === "string" && UUID.test(body.claim) ? body.claim : null;
+      const s = claim ? { claim_id: claim, opened: false } : await stateOf(client, player);
       if (!s.claim_id) throw err("not_permitted");
       if (s.opened) {
         // Another phone: his PIN stays as it is, unless she chose a new one with him.
@@ -184,7 +211,7 @@ export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.no
         if (KEPT.includes(y?.reason)) return { ok: false, reason: y.reason, tries: y.tries };
         return { ...verdict(y), open: true, held: null };
       }
-      const mac = await macOf(client, player, body.pin);
+      const mac = await macOf(client, player, body.pin, claim);
       const { rows: [r] } = await client.query(`select * from pupil_pin_yes($1, $2, $3)`, [s.claim_id, typeof body.words === "string" ? body.words.slice(0, 100) : null, mac]);
       if (KEPT.includes(r?.reason)) return { ok: false, reason: r.reason, ...(r.tries == null ? {} : { tries: r.tries }) };
       return { ...verdict(r), open: r.is_open === true, held: r.held ?? null };

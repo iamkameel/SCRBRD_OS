@@ -826,6 +826,7 @@ NO_STORE_ROUTES.add(pupilClaims.state);
 for (const h of [boysPhone.state, boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.remove, boysPhone.his, boysPhone.office, boysPhone.letHimChoose, boysPhone.officeHis]) NO_STORE_ROUTES.add(h);
 NO_STORE_ROUTES.add(pupilClaims.list);
 NO_STORE_ROUTES.add(pupilClaims.asked);
+NO_STORE_ROUTES.add(pupilClaims.coachPhones);
 NO_STORE_ROUTES.add(pupilClaims.seconds);
 NO_STORE_ROUTES.add(familyList.list);
 NO_STORE_ROUTES.add(invites.list);
@@ -911,6 +912,7 @@ const EXACT = {
   // A boy with no email: his phone, from his parent's code (db/264, auth/phone-pin.mjs).
   "POST /api/auth/phone/look": boysPhone.look,
   "POST /api/auth/phone/start": boysPhone.start,
+  "POST /api/auth/phone/poster": boysPhone.poster,
   // Sign-in with Google (SCRBRD-140): Google's signed statement, verified
   // here, exchanged for the same token a code ends in. Unauthenticated, rate
   // limited per address and per Google account; auth_identity_sign_in()
@@ -1309,6 +1311,7 @@ const PLAYER_ROUTES = [
   [/^\/api\/pupil-claims\/([^/]+)\/decline$/,        "POST", pupilClaims.decline],
   [/^\/api\/pupil-claims\/([^/]+)\/not-him$/,        "POST", pupilClaims.notHim],
   [/^\/api\/pupil-claims\/([^/]+)\/coach$/,          "POST", pupilClaims.coach],
+  [/^\/api\/schools\/([^/]+)\/sides\/([^/]+)\/phones$/, "GET",  pupilClaims.coachPhones],
   [/^\/api\/pupil-claims\/([^/]+)\/family-yes$/,     "POST", pupilClaims.familyYes],
   [/^\/api\/pupil-claims\/([^/]+)\/family-not-him$/, "POST", pupilClaims.familyNotHim],
   [/^\/api\/pupil-claims\/([^/]+)\/new-words$/,      "POST", pupilClaims.newWords],
@@ -2187,6 +2190,8 @@ const NOT_PLATFORM_LOGGED = new Set([
   // platform-wide key or a support hour (team_invite_may_for()); the join read
   // names a school and a side, never a child.
   invites.list, invites.requests, invites.pupils, invites.open, invites.join,
+  // The boys of his own side whose parent has set up a phone (db/265): to their coach, by the side he holds now.
+  pupilClaims.coachPhones,
   // Parent links (db/216): the school's own office, principal and DSO, a platform
   // key only inside a support session there (pupil_claim_office()). The week's
   // page writes its own row; the note is a mark and a date, and names nobody's parent.

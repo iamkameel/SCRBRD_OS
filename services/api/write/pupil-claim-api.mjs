@@ -46,6 +46,8 @@
  *   POST /api/pupil-claims/:id/not-him    db/169 (S10): "This account is not him", for a claim the office
  *                                         recognised (and a yes may have opened): its pupil roles end, its
  *                                         links go, the boy's yeses are closed, the claim is declined
+ *   GET  /api/schools/:id/sides/:team/phones   db/265: the boys of his own side whose parent has set up a phone, to their coach alone
+ *   POST /api/pupil-claims/:id/coach { words }            db/265: the coach's yes to one of those. Her code said which boy it is
  *   POST /api/pupil-claims/:id/coach { playerId, words }  db/252: the coach of the side whose poster he came through: three tries
  *                                         at the two words, then one go at who he is. Whatever does not match is
  *                                         `office_answers`, one answer for every reason
@@ -265,22 +267,33 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
 
     coach: evenly(handle(async (client, req) => {
       const id = idOf(req);
-      const player = String(req.body?.playerId ?? "");
+      if (req.body?.playerId == null) {
+        const { rows: [r] } = await client.query(`select * from phone_claim_coach_confirm($1, $2)`, [id, wordsOf(req.body?.words)]);
+        return went(r);
+      }
+      const player = String(req.body.playerId);
       if (!UUID.test(player)) throw err("player_required", 422);
       const { rows } = await client.query(`select * from pupil_claim_coach_confirm($1, $2, $3)`, [id, player, wordsOf(req.body?.words)]);
       return went(rows[0]);
     })),
+
+    coachPhones: handle(async (client, req) => {
+      const { rows } = await client.query(`select claim_id, player_name, sent_at, tries from phone_claims_for_coach($1, $2)`, [schoolOf(req.params?.id), String(req.params?.sub ?? "").slice(0, 12)]);
+      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.claim_id, name: r.player_name, sentAt: r.sent_at, tries: r.tries })) };
+    }),
 
     asked: handle(async (client) => {
       const { rows } = await client.query(`select claim_id, player_id, player_name, typed_name, typed_year, sent_on::text, school_said, school_how, you_said, tries, turned_away_on::text, address, added_by from pupil_signins_mine()`);
       // db/264: his phone and a PIN, with no email. needsPin: her yes has to choose it.
       const { rows: phones } = await client.query(`select claim_id, needs_pin from phone_requests()`);
       const pins = new Map(phones.map((/** @type {any} */ p) => [p.claim_id, p.needs_pin === true]));
+      // db/265: of those, the ones that came by the poster. The others she started herself.
+      const poster = new Set((await client.query(`select claim_id from phone_poster_requests()`)).rows.map((/** @type {any} */ p) => p.claim_id));
       const { rows: opened } = await client.query(`select claim_id, player_id, player_name, address, opened_on::text, opened_time, until::text from pupil_signins_opened()`);
       return { rows: rows.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, typedName: r.typed_name, typedYear: r.typed_year ?? null,
         sentOn: r.sent_on, schoolSaid: r.school_said === true, schoolHow: r.school_how ?? null,
         // Only of an account the school added by hand: which one, whole, and who added it.
-        ...(r.address ? { address: r.address, addedBy: r.added_by ?? null } : {}), youSaid: r.you_said === true, ...(pins.has(r.claim_id) ? { phone: true, needsPin: pins.get(r.claim_id) } : {}), tries: r.tries, turnedAwayOn: r.turned_away_on ?? null })),
+        ...(r.address ? { address: r.address, addedBy: r.added_by ?? null } : {}), youSaid: r.you_said === true, ...(pins.has(r.claim_id) ? { phone: true, needsPin: pins.get(r.claim_id), ...(poster.has(r.claim_id) ? { poster: true } : {}) } : {}), tries: r.tries, turnedAwayOn: r.turned_away_on ?? null })),
         opened: opened.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, address: r.address, openedOn: r.opened_on, openedTime: r.opened_time, until: r.until })) };
     }),
 

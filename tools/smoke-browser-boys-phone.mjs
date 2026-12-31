@@ -16,6 +16,9 @@
  *   7. SHE REMOVES the phone, and it opens nothing. THE OTHER ORDER: the school first, then her yes opens it.
  *   8. While phones can't stay signed in (db/220 off), she is told, and nothing is made.
  *   9. With no parent on SCRBRD to tell, the PIN he chose waits for a second person at the school.
+ *   10. FROM THE SIDE'S POSTER, on its day and no other: his name and date of birth, two words, his coach, and that evening his
+ *       mother's card asks for the words and his PIN together.
+ *   11. HIS COACH says yes to a phone his mother set up, by its two words. He was told that it waits.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-boys-phone.mjs      BOYS_PHONE_SHOTS=<dir> for pictures
@@ -124,9 +127,9 @@ try {
   await until(async () => (await fetch(`${API}/api/health`).then((r) => r.json())).db === "ok", 20000);
   if (SHOTS) await mkdir(SHOTS, { recursive: true });
   const boys = {};
-  for (const [k, first, no] of [["a", "Sipho", 191], ["b", "Thabo", 192]])
+  for (const [k, first, no] of [["a", "Sipho", 191], ["b", "Thabo", 192], ["c", "Lwazi", 193], ["d", "Andile", 194]])
     [boys[k]] = await q(`insert into player (school_id, team_code, full_name, surname, known_as, squad_no, playing_role, born)
-      values ($1, $2, $3, 'Phoneboy', $4, $5, 'batter', (sa_today() - make_interval(years => 13, days => $6))::date) returning id, full_name, to_char(born, 'DDMM') as easy`, [HIL, SIDE, `${first} Phoneboy`, first, no, 40 + (Date.now() % 280)]);
+      values ($1, $2, $3, 'Phoneboy', $4, $5, 'batter', (sa_today() - make_interval(years => 13, days => $6))::date) returning id, full_name, to_char(born, 'DDMM') as easy, born::text as born`, [HIL, SIDE, `${first} Phoneboy`, first, no, 40 + (Date.now() % 280)]);
   const [office] = await q("select id from app_user where email = 'registrar@example.invalid'");
   for (const k of ["mum", "dad"]) {
     const [u] = await q("insert into app_user (school_id, email, name, role) values ($1, $2, $3, 'guardian') returning id", [HIL, mail(k), k === "mum" ? "Nomsa Phoneboy" : "Vusi Phoneboy"]);
@@ -199,7 +202,7 @@ try {
   await look(H, '[data-testid="his-phone"]', "P4-her-yes-is-in");
   ok("the PIN is nowhere on her page", !(await H.content()).includes("4826"));
   await tap(H, "his-phone-close");
-  ok("her Family page lists his phone, and says who is next", await see(H, "boys-phone-row") && /Added by you/.test(await read(H, "boys-phone-row")) && /shows his two words at the school office/.test(await read(H, "boys-phone-school-next")), await text(H));
+  ok("her Family page lists his phone, and says who is next", await see(H, "boys-phone-row") && /Added by you/.test(await read(H, "boys-phone-row")) && /shows his two words to his coach, or at the school office/.test(await read(H, "boys-phone-school-next")), await text(H));
 
   group("4. He types his PIN");
   ok("his page asks for it by itself", await see(B, "pin-input", 40000) && (await read(B, "pin-title")) === "Your PIN?", await text(B));
@@ -332,6 +335,7 @@ try {
   await look(D, `[data-testid="own-signin-${boys.a.id}"]`, "P8-is-this-his-phone");
   const oldRow = tid(D, "boys-phone-row").first();
   ok("he says that one is his", await oldRow.getByTestId("boys-phone-his").click().then(() => says(D, "boys-phone-said", "That phone opens his page again."), () => false), await text(D));
+  ok("the yes to his page was hers alone, so his father says his own", /Until you say yes/.test(await read(D, `own-signin-${boys.a.id}`)) && await tap(D, "own-signin-allow") && await until(async () => (await tid(D, "own-signin-allow").count()) === 0), await text(D));
   const K = await sheet(boys.a);
   ok("the office is asked about the other, and presses nothing before the tick", (await tid(K, "office-phone-asked").count()) === 1 && /added by Nomsa Phoneboy/.test(await read(K, "office-phone-asked")) && await tid(K, "office-phone-his").isDisabled(), await text(K));
   await look(K, '[data-testid="office-phone"]', "O4-is-this-his-phone");
@@ -426,8 +430,70 @@ try {
   await look(P, '[data-testid="asks-mine"]', "S1-second-person");
   ok("the principal's yes", await wait.getByTestId("second-page-yes").click().then(() => see(P, "second-page-said"), () => false));
   ok("his phone asks for his PIN by itself, and the one he chose opens his page", await see(t.page, "pin-input", 40000) && await tid(t.page, "pin-input").fill("8053").then(() => see(t.page, "os-main", 20000)), await text(t.page));
+
+  group("10. From the side's poster, with no email address");
+  const reg = (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "registrar@example.invalid", deviceId: "poster-maker" }) }).then((r) => r.json())).token;
+  await q("delete from feature_grant where key = 'pupil_files_himself'");
+  const made = await fetch(`${API}/api/posters`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${reg}` }, body: JSON.stringify({ schoolId: HIL, teamCode: SIDE }) }).then((r) => r.json());
+  const [poster] = await q("select id, token from team_invite where id = $1", [made.id ?? null]);
+  const accounts = async () => (await q("select count(*)::int n from pupil_pin"))[0].n;
+  const move = (days) => q("update team_invite set works_on = sa_today() + $2::int, ends_on = sa_today() + $2::int where id = $1", [poster.id, days]);
+  const before = await accounts(), pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]), { kty, crv, x, y } = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  const asks = (over = {}) => fetch(`${API}/api/auth/phone/poster`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: poster.token, name: boys.c.full_name, born: boys.c.born, deviceId: "poster-off-day", stay: { jwk: { kty, crv, x, y } }, ...over }) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));
+  for (const d of [1, -1]) { await move(d); const r = await asks(); ok(`the day ${d > 0 ? "before" : "after"} it, the poster makes no account`, r.error === "poster_day" && await accounts() === before, JSON.stringify(r)); }
+  const early = await phone(`/j/${poster.token}?for=pupil`);
+  ok("and its page has no way to start one", await see(early.page, "join-link-words") && (await tid(early.page, "join-link-no-email").count()) === 0, await text(early.page));
+  await early.ctx.close(); await move(0);
+  ok("nor with no name, or no day he was born", (await asks({ name: "" })).error === "name_required" && (await asks({ born: "2013-02-31" })).error === "born_invalid" && await accounts() === before);
+  const p1 = await phone(`/j/${poster.token}?for=pupil`), L = p1.page;
+  ok("on its day the poster asks: no email address?", await see(L, "join-link-no-email"), await text(L));
+  await look(L, '[data-testid="join-link"]', "H1-poster");
+  ok("his name and the day he was born, and nothing else", await tap(L, "join-link-no-email") && await see(L, "poster-phone-go") && await L.locator('[data-testid="poster-phone"] input').count() === 2, await text(L));
+  await tid(L, "poster-phone-name").fill(boys.c.full_name.toLowerCase()); await tid(L, "poster-phone-born").fill(boys.c.born);
+  await look(L, '[data-testid="poster-phone"]', "H1-poster-who-are-you");
+  ok("Start: two words, for his coach or the office, and his parent tonight", await tap(L, "poster-phone-go") && await see(L, "pupil-words-two", 20000) && /Show these two words to your coach or the school office/.test(await read(L, "pupil-state")) && /Tonight, show them to your mum or dad too/.test(await text(L)), await text(L));
+  await look(L, '[data-testid="pupil-basic"]', "H2-poster-two-words");
+  const w4 = (await read(L, "pupil-words-two")).toLowerCase();
+  const [walker] = await q("insert into app_user (school_id, email, name, role) values ($1, $2, 'Walk Coach', 'coach') returning id", [HIL, mail("coach")]);
+  await q("insert into role_assignment (person_id, role, school_id, team_code, valid_from) values ($1, 'coach', $2, $3, sa_today() - 30)", [walker.id, HIL, SIDE]);
+  const coaching = async () => { const { page } = await phone("/app"); await signIn(page, mail("coach")); await go(page, "squad"); await tap(page, "squad-invite-open"); await see(page, "boys-to-confirm"); return page; };
+  const C = await coaching(), atC = C.locator('[data-testid^="boy-to-confirm-"]', { hasText: /lwazi/i });
+  ok("his coach finds him on the side's list", await atC.waitFor({ timeout: 15000 }).then(() => true, () => false), await text(C));
+  await atC.locator("input").first().fill(w4); await atC.locator("select").selectOption(boys.c.id);
+  ok("and says yes to his phone", await atC.locator('[data-testid^="boy-confirm-"]').click().then(() => says(C, "boy-confirm-said", "Confirmed."), () => false), await text(C));
+  ok("his page is not open: his parent is next", await says(L, "pupil-state", "Your school has said yes", 40000) && (await tid(L, "persona-bar").count()) === 0, await text(L));
+  await herAgain(); await see(H, "signin-ask");
+  const card = H.locator('[data-testid="signin-ask"]', { hasText: "Lwazi" });
+  ok("that evening his mother's card asks, and says how he signs in", /A phone was set up as lwazi phoneboy/i.test(await card.innerText()) && /no email address/.test(await card.innerText()), await text(H));
+  await look(H, '[data-testid="signin-ask"]', "P3-her-card-poster");
+  ok("one screen: his two words and his PIN together", await card.getByTestId("signin-ask-phone").click().then(() => see(H, "his-words"), () => false) && await see(H, "his-pin"), await text(H));
+  await answer(H, w4, boys.c.easy);
+  ok("his birthday is no PIN here either", await tap(H, "his-phone-yes") && await says(H, "his-phone-problem", "harder to guess"), await text(H));
+  await answer(H, w4, "7264");
+  ok("her yes and the PIN open his page", await tap(H, "his-phone-yes") && await says(H, "his-phone-done", "he types his PIN"), await text(H));
+  await tap(H, "his-phone-close");
+  ok("with his PIN, on his phone", await see(L, "pin-input", 40000) && await tid(L, "pin-input").fill("7264").then(() => see(L, "os-main", 20000)), await text(L));
+
+  group("11. His coach says yes to a phone his mother set up");
+  await q("delete from pupil_claim_wait"); await herAgain(); await panel(H, boys.d);
+  await tap(H, "boys-phone-give"); await tap(H, "his-phone-no-email"); await see(H, "his-phone-qr");
+  const u4 = new URL(await tid(H, "his-phone-qr").getAttribute("data-url")), p2 = await phone(u4.pathname + u4.hash), A = p2.page;
+  await tap(A, "phone-start-go"); await see(A, "pupil-words-two", 20000);
+  const w5 = (await read(A, "pupil-words-two")).toLowerCase();
+  await see(H, "his-words"); await answer(H, w5, "3951"); await tap(H, "his-phone-yes");
+  ok("her yes is in, and his coach is told that a phone waits, with no name", await says(H, "his-phone-done", "to his coach, or at the school office") && (await q("select count(*)::int n from notification where recipient_id = $1 and title = 'A boy has his phone to show you' and body not like '%Andile%'", [walker.id]))[0].n === 1, await text(H));
+  await tap(H, "his-phone-close");
+  const C2 = await coaching(), atD = C2.locator('[data-testid^="boy-to-confirm-"]', { hasText: "Andile" });
+  ok("he is on the coach's list, and there is nobody to pick", await atD.waitFor({ timeout: 15000 }).then(() => true, () => false) && await atD.locator("select").count() === 0 && /A parent of his set up his phone/.test(await atD.innerText()), await text(C2));
+  await look(C2, '[data-testid="boys-to-confirm"]', "C1-boys-to-confirm");
+  await atD.locator("input").first().fill(WORDS.filter((w) => !w5.includes(w)).slice(0, 2).join(" ")); await atD.locator('[data-testid^="boy-confirm-"]').click();
+  ok("other words are refused, and counted", await until(async () => /2 goes left/.test(await atD.innerText())), await text(C2));
+  await atD.locator("input").first().fill(w5); await atD.locator('[data-testid^="boy-confirm-"]').click();
+  ok("the right ones: he is confirmed", await says(C2, "boy-confirm-said", "Confirmed."), await text(C2));
+  ok("and his page opens with his PIN", await see(A, "pin-input", 40000) && await tid(A, "pin-input").fill("3951").then(() => see(A, "os-main", 20000)), await text(A));
+
   ok("her page says which account it opened for, in words", openedFor.some((x) => /It opened for the account on his phone, with a PIN and no email\./.test(x)), await text(H));
-  ok("no PIN was written down by the server", !/4826|7391|5820|6042|8053|5193/.test(said));
+  ok("no PIN was written down by the server", !/4826|7391|5820|6042|8053|5193|7264|3951/.test(said));
   ok("no page errors", errors.length === 0, errors.join(" | "));
 } catch (e) {
   ok("the walk ran to its end", false, e.stack);
