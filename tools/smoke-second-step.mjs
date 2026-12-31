@@ -42,8 +42,8 @@ const NOBODY = "00000000-0000-0000-0000-000000000000";
 const PILLAY = "aaaaaaaa-0000-0000-0000-000000000005";
 const STATE = "scrbrd-second-step", COVERED = "scrbrd-covered";
 
-/** The GET routes that answer without asking the database as the caller. */
-const UNASKED = ["/api/schools", "/api/join/:id", "/api/import/:id/template"];
+/** The GET routes that answer without asking the database as the caller. The demo's is the login page's own: nobody is signed in. */
+const UNASKED = ["/api/demo/match", "/api/schools", "/api/join/:id", "/api/import/:id/template"];
 
 let pass = 0, fail = 0;
 const ok = (n, c, detail = "") => { if (c) pass++; else { fail++; console.log("  ✗", n, detail ? `\n      ${String(detail).slice(0, 1500)}` : ""); } };
