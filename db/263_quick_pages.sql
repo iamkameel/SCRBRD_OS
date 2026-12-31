@@ -320,6 +320,76 @@ BEGIN
     FROM found f JOIN asked a ON a.yes AND a.school_id = f.school_id AND a.boy = f.boy AND a.ask_team IS NOT DISTINCT FROM f.ask_team;
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- The three lists ball_event's policy and ball_event_live ask, the same way:
+-- each as it stood kept beside it (…_each()), and asked where the fixture matters.
+DO $copy$
+DECLARE f text; v_def text;
+BEGIN
+  FOREACH f IN ARRAY ARRAY['my_child_fixtures', 'my_own_sheet_fixtures', 'my_own_side_fixtures'] LOOP
+    v_def := pg_get_functiondef((f || '()')::regprocedure);
+    IF position('_each' IN v_def) = 0 THEN EXECUTE replace(v_def, 'FUNCTION public.' || f || '(', 'FUNCTION public.' || f || '_each('); END IF;
+  END LOOP;
+END $copy$;
+
+CREATE OR REPLACE FUNCTION my_child_fixtures() RETURNS uuid[] AS $$
+BEGIN
+  IF app_can_minds_the_fixture('fixture.read') THEN RETURN my_child_fixtures_each(); END IF;
+  RETURN (
+    WITH linked AS MATERIALIZED (
+      SELECT DISTINCT p.id, p.school_id
+        FROM role_assignment a JOIN assignment_subject g ON g.assignment_id = a.id JOIN player p ON p.id = g.player_id
+       WHERE a.person_id = app_user_id() AND a.active AND g.verification_state = 'verified'
+    ), ends AS MATERIALIZED (
+      SELECT m.id, e.side, e.school_id, e.team_code, sa_date(m.starts_at) AS day
+        FROM match m CROSS JOIN LATERAL (VALUES ('home', m.school_id, m.team_code), ('away', m.away_school_id, m.away_team_code)) e(side, school_id, team_code)
+       WHERE e.school_id IN (SELECT l.school_id FROM linked l)
+    ), found AS MATERIALIZED (
+      SELECT e.id, e.school_id, e.team_code, l.id AS boy
+        FROM linked l JOIN ends e ON e.school_id = l.school_id
+        JOIN team_membership tm ON tm.player_id = l.id AND tm.school_id = e.school_id AND tm.sport = 'cricket' AND tm.team_code = e.team_code
+             AND tm.joined_on <= e.day AND (tm.left_on IS NULL OR tm.left_on >= e.day)
+       WHERE NOT EXISTS (SELECT 1 FROM player_departure d WHERE d.player_id = l.id AND d.returned_on IS NULL AND d.left_on <= sa_today())
+      UNION
+      SELECT e.id, e.school_id, e.team_code, l.id
+        FROM linked l JOIN ends e ON e.school_id = l.school_id
+        JOIN match_squad s ON s.match_id = e.id AND s.player_id = l.id AND s.side = e.side AND NOT s.withdrawn
+    ), asked AS MATERIALIZED (
+      SELECT f.school_id, f.team_code, f.boy, app_can('fixture.read', f.school_id, f.team_code, f.boy, min(f.id::text)::uuid) AS yes
+        FROM found f GROUP BY f.school_id, f.team_code, f.boy
+    )
+    SELECT coalesce(array_agg(DISTINCT f.id), '{}'::uuid[])
+      FROM found f JOIN asked a ON a.yes AND a.school_id = f.school_id AND a.boy = f.boy AND a.team_code IS NOT DISTINCT FROM f.team_code);
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION my_own_sheet_fixtures() RETURNS uuid[] AS $$
+BEGIN
+  IF app_can_minds_the_fixture('fixture.read') THEN RETURN my_own_sheet_fixtures_each(); END IF;
+  RETURN (
+    WITH own AS MATERIALIZED (
+      -- asked of the boy once: he answers for himself at his own side, whichever the fixture
+      SELECT p.id, p.school_id FROM player p
+       WHERE p.id = ANY (my_own_boy()) AND app_can('fixture.read', p.school_id, p.team_code, p.id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+    )
+    SELECT coalesce(array_agg(DISTINCT m.id), '{}'::uuid[])
+      FROM own p JOIN match_squad s ON s.player_id = p.id AND NOT s.withdrawn
+      JOIN match m ON m.id = s.match_id AND p.school_id = CASE WHEN s.side = 'home' THEN m.school_id ELSE m.away_school_id END);
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION my_own_side_fixtures() RETURNS uuid[] AS $$
+BEGIN
+  IF app_can_minds_the_fixture('fixture.read') THEN RETURN my_own_side_fixtures_each(); END IF;
+  RETURN (
+    WITH own AS MATERIALIZED (
+      SELECT p.id, p.school_id FROM player p
+       WHERE p.id = ANY (my_own_boy()) AND app_can('fixture.read', p.school_id, p.team_code, p.id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+         AND NOT EXISTS (SELECT 1 FROM player_departure d WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today())
+    )
+    SELECT coalesce(array_agg(DISTINCT m.id), '{}'::uuid[])
+      FROM own p JOIN team_membership tm ON tm.player_id = p.id AND tm.school_id = p.school_id AND tm.sport = 'cricket'
+      JOIN match m ON ((m.school_id = tm.school_id AND m.team_code = tm.team_code) OR (m.away_school_id = tm.school_id AND m.away_team_code = tm.team_code))
+                  AND tm.joined_on <= sa_date(m.starts_at) AND (tm.left_on IS NULL OR tm.left_on >= sa_date(m.starts_at)));
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 -- ── 5 · Whose lines, asked once ────────────────────────────────────
 -- career_line (db/255), its rows unchanged. Which matches' logs the caller
 -- reads is worked out once a statement and held; joined to a season it was
@@ -481,7 +551,8 @@ DO $grants$
 DECLARE
   f text; r text;
   -- match_scores() reads as its caller.
-  app_fns constant text[] := ARRAY['match_scores(uuid,jsonb)', 'match_kept_stands(uuid,text)', 'my_fixture_ends(text)', 'my_fixture_ends_each(text)', 'app_can_minds_the_fixture(text)'];
+  app_fns constant text[] := ARRAY['match_scores(uuid,jsonb)', 'match_kept_stands(uuid,text)', 'my_fixture_ends(text)', 'my_fixture_ends_each(text)', 'my_child_fixtures()', 'my_child_fixtures_each()',
+                                   'my_own_sheet_fixtures()', 'my_own_sheet_fixtures_each()', 'my_own_side_fixtures()', 'my_own_side_fixtures_each()', 'app_can_minds_the_fixture(text)'];
   own_fns constant text[] := ARRAY['ball_log_rows()', 'ball_log_repin()', 'match_result_work(uuid)', 'match_result_compute(uuid)', 'match_result_rules()',
                                    'match_result_inputs(uuid)', 'match_result_keep(uuid)', 'career_keep_match(uuid)'];
 BEGIN
