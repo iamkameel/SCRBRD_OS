@@ -9,8 +9,10 @@
  *   4. HE TYPES HIS PIN and reads whom he shows his words to next.
  *   5. THE OFFICE reads "Phone and PIN, no email" and which boy it is for, sees his phone, and says yes. His page opens.
  *   6. FIVE WRONG PINS lock his phone, his parents are told at three, and she chooses a new one with him.
+ *   6b. THE OFFICE LETS HIM CHOOSE a new PIN (db/265), with him there; both parents are told; he chooses it on his own phone.
  *   7. SHE REMOVES the phone, and it opens nothing. THE OTHER ORDER: the school first, then her yes opens it.
  *   8. While phones can't stay signed in (db/220 off), she is told, and nothing is made.
+ *   9. With no parent on SCRBRD to tell, the PIN he chose waits for a second person at the school.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-boys-phone.mjs      BOYS_PHONE_SHOTS=<dir> for pictures
@@ -25,7 +27,7 @@ import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
 import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { destLocator } from "./walk-nav.mjs";
+import { boyAction, destLocator } from "./walk-nav.mjs";
 import { qrMatrix, qrPath } from "../apps/web/src/lib/qr.js";
 import { WORDS } from "../apps/web/src/lib/twoWords.js";
 
@@ -248,6 +250,32 @@ try {
   await tid(B, "pin-input").fill("7391");
   ok("the new one opens his page", await see(B, "os-main", 20000), await text(B));
 
+  group("6b. The office lets him choose a new PIN, with him there");
+  /** The office signs in and opens one boy's sheet, at 390. */
+  const sheet = async (b) => {
+    const { page } = await phone("/app");
+    await signIn(page, "registrar@example.invalid"); await go(page, "squad"); await tap(page, `squad-team-${SIDE}`); await afterReads(page, 800);
+    await tap(page, `squad-open-${b.id}`); await afterReads(page, 1200);
+    await boyAction(page, "edit-profile").first().click({ timeout: 8000 }).catch(() => {}); await see(page, "office-phone");
+    return page;
+  };
+  const F = await sheet(boys.a);
+  ok("the office opens him on Squad: his phone and PIN", /He opens his page on his phone with a PIN\./.test(await read(F, "office-phone-words")), await text(F));
+  ok("nothing to press before she says that he is there", await tid(F, "office-phone-new-pin").isDisabled());
+  await tid(F, "office-phone").scrollIntoViewIfNeeded(); await look(F, '[data-testid="office-phone"]', "O3-is-he-here");
+  await tid(F, "office-phone-here").check();
+  ok("she ticks it and lets him: ten minutes, and his parents are told", await tap(F, "office-phone-new-pin") && await see(F, "office-phone-choosing") && /You don't see it\. His parents have been told that you did this, and when\. (10:00|9:5\d) left\./.test(await read(F, "office-phone-choosing")), await text(F));
+  await look(F, '[data-testid="office-phone"]', "O3-he-is-choosing");
+  ok("both of them, with who and when", await told("mum", "Your child is choosing a new PIN") === 1 && await told("dad", "Your child is choosing a new PIN") === 1);
+  await B.goto(`${WEB}/app`, { waitUntil: "networkidle" });
+  ok("his phone asks him to choose one only he knows", await see(B, "his-pin") && (await read(B, "pin-title")) === "Choose a PIN only you know" && (await tid(B, "os-main").count()) === 0, await text(B));
+  await look(B, '[data-testid="pin-screen"]', "H6-choose-a-pin");
+  const choose = async (page, a) => { await tid(page, "his-pin").fill(a); await tid(page, "his-pin-again").fill(a); return tap(page, "pin-save"); };
+  ok("his birthday is refused in words", await choose(B, boys.a.easy) && await says(B, "pin-says", "Choose one that is harder to guess: not your birthday, not 1234."), await text(B));
+  await look(B, '[data-testid="pin-screen"]', "H6-too-easy");
+  ok("his own opens his page", await choose(B, "6042") && await see(B, "os-main", 20000), await text(B));
+  ok("the office sees that it is done, and no PIN", await until(async () => /with a PIN\./.test(await read(F, "office-phone-words")) && (await tid(F, "office-phone-choosing").count()) === 0) && !(await F.content()).includes("6042"), await text(F));
+
   group("7. She removes his phone");
   ok("she is asked first", await tap(H, "boys-phone-remove") && await see(H, "boys-phone-remove-yes"));
   await look(H, `[data-testid="own-signin-${boys.a.id}"]`, "P5-remove");
@@ -294,9 +322,26 @@ try {
   await tid(t.page, "pin-input").fill("5820");
   ok("his PIN opens it again", await see(t.page, "os-main", 20000), await text(t.page));
   await herAgain(); await see(H, "signin-opened");
-  ok("her page says which account it opened for, in words", (await tid(H, "signin-opened").allInnerTexts()).some((x) => /It opened for the account on his phone, with a PIN and no email\./.test(x)), await text(H));
+  const openedFor = await tid(H, "signin-opened").allInnerTexts();
   await look(H, '[data-testid="signin-opened"]', "P6-opened");
-  ok("no PIN was written down by the server", !/4826|7391|5820/.test(said));
+
+  group("9. With no parent on SCRBRD to tell, a second person says yes to his new PIN");
+  const G = await sheet(boys.b); await tap(G, "office-own-signin-form"); await tid(G, "office-own-signin-signed-by").fill("Walk Guardian"); await tap(G, "office-own-signin-form-save"); await see(G, "office-own-signin-said");
+  await q("update assignment_subject set consent_state = 'pending', consent_at = null, consent_version = null where player_id = $1 and relationship = 'parent'", [boys.b.id]);
+  await tid(G, "office-phone-here").check();
+  ok("the office is told that somebody else has to say yes", await tap(G, "office-phone-new-pin") && await says(G, "office-phone-choosing", "a second person at the school says yes on Today before it works"), await text(G));
+  await t.page.goto(`${WEB}/app`, { waitUntil: "networkidle" });
+  ok("he chooses it, and it waits", await see(t.page, "his-pin") && await choose(t.page, "8053") && await says(t.page, "pin-says", "It works when a second person at your school has said yes to it."), await text(t.page));
+  await look(t.page, '[data-testid="pin-screen"]', "H6-waits-for-a-second");
+  const pr = await phone("/app"), P = pr.page;
+  ok("the principal is asked, on Today", await signIn(P, "principal@example.invalid") && await see(P, "ask-open-page_second", 15000) && await tap(P, "ask-open-page_second") && await see(P, "second-page-row"), await text(P));
+  const wait = P.locator('[data-testid="second-page-row"]', { hasText: boys.b.full_name });
+  ok("who let him, when, and why somebody else is asked", /Did Thabo Phoneboy.* choose a new PIN himself\?/.test(await wait.innerText()) && /said that he was at the office/.test(await wait.innerText()) && /Never ask what the PIN is/.test(await wait.innerText()), await wait.innerText());
+  await look(P, '[data-testid="asks-mine"]', "S1-second-person");
+  ok("the principal's yes", await wait.getByTestId("second-page-yes").click().then(() => see(P, "second-page-said"), () => false));
+  ok("his phone asks for his PIN by itself, and the one he chose opens his page", await see(t.page, "pin-input", 40000) && await tid(t.page, "pin-input").fill("8053").then(() => see(t.page, "os-main", 20000)), await text(t.page));
+  ok("her page says which account it opened for, in words", openedFor.some((x) => /It opened for the account on his phone, with a PIN and no email\./.test(x)), await text(H));
+  ok("no PIN was written down by the server", !/4826|7391|5820|6042|8053/.test(said));
   ok("no page errors", errors.length === 0, errors.join(" | "));
 } catch (e) {
   ok("the walk ran to its end", false, e.stack);
