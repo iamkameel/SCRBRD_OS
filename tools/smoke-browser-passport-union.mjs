@@ -337,7 +337,7 @@ try {
     ok("...his Settings has no Passport tab, and a row where it was", await go(b.page, "settings")
        && await tid(b.page, "own-settings").count() === 1 && await b.page.locator("#settings-tab-passport").count() === 0
        && await tid(b.page, "passport-tab").count() === 0 && await tid(b.page, "passport-moved").count() === 1
-       && /Where your record may travel is on your Me now\./.test(await inner(b.page, "passport-moved")));
+       && /Where your record may travel is on My profile now, under About me\./.test(await inner(b.page, "passport-moved")));
     const fr = await floors(b.page, '[data-testid="passport-moved"]');
     ok(`...the row at ${wide} wide: 12px (${fr.small.length}), 44px (${fr.tiny.length})`, fr.small.length === 0 && fr.tiny.length === 0, [...fr.small, ...fr.tiny].slice(0, 4).join(" · "));
     await tid(b.page, "passport-moved-open").click({ timeout: 6000 }).catch(() => {});

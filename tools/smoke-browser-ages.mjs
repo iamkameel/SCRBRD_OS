@@ -10,7 +10,7 @@
 import { seasonInHand } from "@scrbrd/policy/teams";
 import { walkKeys } from "./walk-keys.mjs";
 Object.assign(process.env, walkKeys());
-const { HIL, begin, finish, ok, group, q, tid, until, seen, text, tap, shows, job, padReady, onPurpose } = await import("./saturday-kit.mjs");
+const { HIL, begin, finish, ok, group, q, tid, until, seen, text, tap, shows, job, padReady, padTime, onPurpose } = await import("./saturday-kit.mjs");
 
 const { season: Y, ahead } = seasonInHand();
 const when = ahead ? "next year" : "this year", BORN = `${Y - 15}-06-14`;
@@ -89,6 +89,7 @@ try {
 
   group("The scorer");
   await q(`insert into match_squad (match_id, player_id, side, batting_no) select $1, p.id, 'home', row_number() over (order by p.squad_no)::int from player p where p.id = any($2)`, [S.M, S.boys.slice(0, 8)]);
+  await padTime();   // the pad opens 30 minutes before the match (db/253)
   await job("scorer", "opens the pad: nothing on it is about a boy's age", async (page) => {
     await tap("Start scoring");
     ok("scorer: the pad is ready", await padReady(page), await text(page));

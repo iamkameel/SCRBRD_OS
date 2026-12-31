@@ -19,7 +19,7 @@
  *   pnpm build && node tools/smoke-browser-first-screen.mjs
  *   SATURDAY_SHOTS=<dir>   a picture at the end of every job
  */
-import { HIL, PILLAY, M, now, begin, emailOf, finish, group, innings, job, ok, padReady, q, seen, shows, tap, text, tid, type, until } from "./saturday-kit.mjs";
+import { HIL, PILLAY, M, now, begin, emailOf, finish, group, innings, job, ok, padReady, padTime, q, seen, shows, tap, text, tid, type, until } from "./saturday-kit.mjs";
 
 const WES = "22222222-2222-2222-2222-222222222222", LEAGUE = "99999999-0000-0000-0000-000000000001";
 /** The dock's words. */
@@ -103,6 +103,7 @@ try {
     await page.keyboard.press("Escape");
   });
   group("The match, and what follows it");
+  await padTime();   // the pad opens 30 minutes before the match (db/253)
   await job("scorer", "scores it", async (page) => {
     await tap("Start scoring");
     ok("scorer: the pad is ready", await padReady(page));
