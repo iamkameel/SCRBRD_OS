@@ -26,6 +26,8 @@ import { Fold } from "../me/fold.jsx";
 import { fixtureDoorTo, fixturesOf, ownRecordId } from "../../lib/family.js";
 import { Action, Back, Card, Line, NoneOr, Page, Title } from "./parts.jsx";
 import { pageName } from "../../lib/backStack.js";
+import { openAgain, useBackCloses } from "../../lib/steps.js";
+import { againWords, useOpenAgain } from "./openAgain.js";
 import { readState } from "../../lib/readState.js";
 import { InjuryLine, LastMatchCard, LiveCard, NewsCard, NextFixtureCard, NoticesCard, SeasonCard, TrainingCard } from "./cards.jsx";
 import { ChildMatches, FixtureDetail, MatchFor } from "./matches.jsx";
@@ -83,6 +85,8 @@ export function PupilHome({ role, onNav, onOpenScorer }) {
   const matchesRead = useLive("matches", role, nonce);
   const { rows: matches } = matchesRead;
   const [open, setOpen] = useState(null);
+  useBackCloses(!!open && !!me, () => setOpen(null), { name: pageName("myhome"), again: open && me && againWords(open.kind, open.match, me) });
+  useOpenAgain(matches, me ? [me] : [], (match, _me, kind) => setOpen({ kind, match }));
   if (!me) return <NoSelf loading={loading} error={error} testid="pupil-home"/>;
   if (open?.kind === "match") {
     return (
@@ -200,7 +204,7 @@ const toMatch = (onNav) => (/** @type {string} */ id) => { fixtureDoorTo(id, nul
 export function PupilProfile({ role, onNav }) {
   const { me, loading, error } = useSelf(role);
   const { features } = useFeatures();
-  const [show, setShow] = useState(() => ({ about: takeAbout(), record: false, conduct: false, skills: false, compare: false }));
+  const [show, setShow] = useState(() => ({ about: takeAbout(), record: false, conduct: false, skills: openAgain() === "skills", compare: false }));
   // One answer, two places (as Settings → Me had it): the eighteen card and his own row redraw together.
   const [consentNonce, setConsentNonce] = useState(0);
   const consentChanged = () => setConsentNonce((n) => n + 1);
@@ -215,6 +219,7 @@ export function PupilProfile({ role, onNav }) {
   // Sent here for what is in it (his injury, his record's sharing): it is open, and in view.
   useEffect(() => { if (me && sent.current) { sent.current = false; aboutAt.current?.scrollIntoView({ block: "start" }); } }, [me]);
   const open = (/** @type {string} */ k, on = true) => setShow((s) => ({ ...s, [k]: on }));
+  useBackCloses(show.skills && !!me, () => open("skills", false), { name: pageName("me"), again: "skills" });
   // Until his row is in: who he is from the session, and the page's own shape. Never a line of text and a wait.
   if (!me && loading) return (
     <Page testid="pupil-me">

@@ -6,6 +6,7 @@ import { posterDay, posterUrl } from "../lib/invites.js";
 import { Logo } from "../ui/logo.jsx";
 import { QrCode } from "../ui/qrCode.jsx";
 import { Btn } from "../ui/primitives.jsx";
+import { useBackCloses } from "../lib/steps.js";
 
 // ══════════════════════════════════════════════════════
 //  THE BOYS' POSTER, ONE FOR EACH SIDE
@@ -74,6 +75,7 @@ const Steps = ({ words }) => <ol className="bp-steps">{words.steps.map((s, i) =>
  */
 export function InvitePoster({ schoolName, team, url, worksOn, parentStarts = false, onClose }) {
   const [hall, setHall] = useState(false);
+  useBackCloses(hall ? 2 : 1, () => (hall ? setHall(false) : onClose()));
   const sheet = useRef(/** @type {HTMLDivElement | null} */ (null)), wall = useRef(/** @type {HTMLDivElement | null} */ (null)), from = useRef(document.activeElement);
   const words = posterWords(parentStarts), code = posterUrl(url), side = teamLabel(team), day = `Works on ${posterDay(worksOn)} only`;
   useEffect(() => { sheet.current?.focus(); const was = from.current; return () => { if (was instanceof HTMLElement && was.isConnected) was.focus(); }; }, []);

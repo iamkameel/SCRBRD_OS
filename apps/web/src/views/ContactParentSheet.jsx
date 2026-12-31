@@ -3,6 +3,7 @@ import { T } from "../design/tokens.js";
 import { api, ApiError } from "../lib/api.js";
 import { AFTER_WORDS, REFUSAL_WORDS, contactMessage, hurtLead, hurtMessage, relationWords, sheetLead, smsHref, telHref, whatsappHref } from "../lib/contactParent.js";
 import { Modal } from "../ui/primitives.jsx";
+import { useBackCloses } from "../lib/steps.js";
 
 /**
  * "CONTACT THE PARENT": the sheet the queue's S7 row opens (lib/contactParent.js; PARENT_UNANSWERED §(c)).
@@ -24,6 +25,7 @@ import { Modal } from "../ui/primitives.jsx";
 export function ContactParentSheet({ matchId, boys, hurt = false, onClose }) {
   const [boyId, setBoyId] = useState(boys.length === 1 ? boys[0].id : null);
   const boy = boys.find((b) => b.id === boyId) ?? null;
+  useBackCloses(boys.length > 1 && !!boy, () => setBoyId(null));
   return (
     <Modal title={boys.length === 1 || boy ? "Contact the parent" : "Contact the parents"} onClose={onClose} width="460px">
       <div data-testid="contact-parent-sheet" style={{ display: "grid", gap: T.space.md }}>

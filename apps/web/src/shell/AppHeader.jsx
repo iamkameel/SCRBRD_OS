@@ -4,6 +4,7 @@ import { NAV_META, ROLES } from "../design/roles.js";
 import { useTurn } from "../ui/said.jsx";
 import { D, T } from "../design/tokens.js";
 import { useNotifications } from "../lib/notifications.js";
+import { goBack, useBackSays } from "../lib/steps.js";
 import { Icon } from "../ui/icons.jsx";
 import { Logo } from "../ui/logo.jsx";
 import { HeaderMenu, RoleOptions, headStyle, sheetStyle, useMenuKeys } from "./HeaderMenu.jsx";
@@ -14,6 +15,8 @@ const GlobalSearch = lazy(() => import("./GlobalSearch.jsx").then((m) => ({ defa
 /**
  * THE HEADER, one for everybody (DESIGN_DIRECTION §2.1, redesign slice 12): the staff application's, the family's
  * and the pupil's, signed in, on every screen. On a phone, left to right:
+ *   0. Back, wherever there is somewhere in the app to go back to (Kameel, 31 Dec 2026: "we're going to need to go
+ *      back button"): one step of the one history (lib/steps.js), as the phone's own Back is;
  *   1. the SCRBRD mark, which goes to the first screen;
  *   2. for staff, the search;
  *   3. the bell, with the one read count (the server's, lib/notifications.js), which opens the notices;
@@ -52,6 +55,7 @@ function AppHeader({ role, persona = null, wide = false, demo = false, home, onN
   const bellWord = NAV_META[bellTo].label;
   const name = (userName ?? "").trim() || ROLES[role]?.label || "You";
   const [menuOpen, setMenuOpen] = useState(false);
+  const back = useBackSays();
 
   // Closing the search gives focus back to the button that opened it.
   const closeSearch = () => { setSearchOpen(false); requestAnimationFrame(() => searchBtn.current?.focus()); };
@@ -73,9 +77,18 @@ function AppHeader({ role, persona = null, wide = false, demo = false, home, onN
     <>
       {searchOpen && <Suspense fallback={null}><GlobalSearch role={role} onNav={onNav} onClose={closeSearch} onOpen={onOpen}/></Suspense>}
       <header data-testid={persona ? "persona-bar" : "topbar"} data-wide={wide ? "true" : "false"}
-        className="os-glass os-hdr"
+        className="os-glass os-hdr" data-back={back ? (staff ? "staff" : "persona") : undefined}
         style={{ minHeight: "52px", borderRadius: 0, borderLeft: "none", borderRight: "none", borderTop: "none", display: "flex", alignItems: "center",
           padding: `0 ${T.space.lg}`, gap: "10px", flexShrink: 0, position: "sticky", top: 0, zIndex: menuOpen ? 450 : 100 /* its sheet lies over the dock, which is 400 */ }}>
+
+        {/* 0. Back. On a narrow phone the mark gives way to it: its word for its glyph, and at 200% zoom, where five
+            44px buttons are wider than the screen, the mark itself (the dock and the Menu both hold Home). */}
+        {back && <>
+          <style>{`@media(max-width:359px){.os-hdr[data-back] .os-hdr-mark-word{display:none}.os-hdr[data-back] .os-hdr-mark-glyph{display:flex}}
+@media(max-width:231px){.os-hdr[data-back="staff"] .os-hdr-mark{display:none!important}}`}</style>
+          <button type="button" onClick={goBack} className="pressBtn os-state" data-testid="header-back" aria-label={back} title={back}
+            style={{ ...quiet(false), color: T.content.primary, fontSize: "22px" }}><Icon name="chevron-left"/></button>
+        </>}
 
         {/* 1. The mark: the first screen. The rail carries it at 1366. */}
         {!wide && (

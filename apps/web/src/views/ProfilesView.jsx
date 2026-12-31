@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState, useEffect } from "react";
+import { Suspense, lazy, useState, useEffect, useRef } from "react";
 import { dayMonthYear } from "../lib/recognitionWords.js";
 import { roleColor, roleText, roleWord } from "../lib/playingRole.js";
 import { batWords, bowlWords } from "../lib/squadAnswers.js";
@@ -80,7 +80,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   // an honest "sign in" line rather than an invented figure.
   const DISMISSAL_BREAKDOWN = useLive("dismissal_breakdown", role, nonce);
   const [cat,     setCat]     = useState("players");   // players | coaches | staff
-  const [selId,   setSelId]   = useState(profileTarget || null);
+  const [selId,   setSelId]   = useState(profileTarget || addressed || null);
   // A boy's page opens on his Journey (Kameel, 3 Dec 2026); a coach's on its overview.
   const [tab,     setTab]     = useState("journey");
   const [teamF,   setTeamF]   = useState("all");
@@ -112,7 +112,12 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   const addressAnswered = ["ok", "empty"].includes(rosterRead.state);
   const addressRefused = !!addressed && addressAnswered && !selEntity && !PLAYERS.some((p) => p.id === addressed);
   // Back and forward between two players' addresses: the page follows the address.
-  useEffect(() => { if (addressed) setSelId(addressed); }, [addressed]);
+  // ...and gone from the address (Back, or the menu's own Players), he is closed: the list, as it was.
+  const wasNamed = useRef(addressed);
+  useEffect(() => {
+    const was = wasNamed.current; wasNamed.current = addressed;
+    if (addressed) setSelId(addressed); else if (was) setSelId((/** @type {any} */ id) => (id === was ? null : id));
+  }, [addressed]);
 
   // ── MiniSparkline ──
   const Spark = ({ data, color=D.emerald, height=28 }) => {

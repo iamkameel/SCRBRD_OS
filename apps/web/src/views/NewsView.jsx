@@ -11,6 +11,7 @@ import { BAND_LABEL, bandOf, deskOf, kickerOf, longWhenSa, bodyParagraphs, readS
 import { FILTER_EMPTY, filtersOf, readerOf, underFilter } from "../lib/newsFilters.js";
 import { holdsCapability } from "../rbac/index.js";
 import { backTo, useCameFrom } from "../lib/backStack.js";
+import { followAddress, stepNow, stepOut, stepTo } from "../lib/steps.js";
 import { clearReport, peekReport } from "../lib/firstDoors.js";
 
 /**
@@ -138,21 +139,14 @@ function NewsView({ role }) {
 
   // ── The full read, at #read-<id>: back (the button, or the phone's) closes it ──
   const [readingId, setReadingId] = useState(readingFromHash);
-  const [arrivedId] = useState(readingFromHash);
+  const [arrivedId] = useState(() => (stepNow()?.up == null ? readingFromHash() : null));
   const came = useCameFrom();
-  const pushed = useRef(false);
   const scrollWas = useRef(0);
   const returnTo = useRef(null);
   useEffect(() => {
-    const sync = () => { const id = readingFromHash(); pushed.current = pushed.current && !!id; setReadingId(id); };
-    window.addEventListener("popstate", sync);
-    window.addEventListener("hashchange", sync);
-    return () => {
-      window.removeEventListener("popstate", sync);
-      window.removeEventListener("hashchange", sync);
-      // Leaving the Newsfeed with a post open: the address forgets it.
-      try { if (readingFromHash()) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search); } catch { /* no history: nothing to tidy */ }
-    };
+    const sync = () => setReadingId(readingFromHash()), told = ["popstate", "hashchange", "scrbrd:navigate"];
+    told.forEach((e) => window.addEventListener(e, sync));
+    return () => told.forEach((e) => window.removeEventListener(e, sync));
   }, []);
   useEffect(() => { if (readingId) setOpened(store.mark([readingId])); }, [readingId, store]);
   useEffect(() => {
@@ -166,14 +160,9 @@ function NewsView({ role }) {
   const openPost = (id) => {
     scrollWas.current = scrollBox()?.scrollTop ?? 0;
     returnTo.current = id;
-    try { window.history.pushState(window.history.state, "", `#read-${id}`); pushed.current = true; } catch { pushed.current = false; }
-    setReadingId(id);
+    stepTo("news", null, `#read-${id}`);
   };
-  const closePost = () => {
-    if (pushed.current) { pushed.current = false; try { window.history.back(); return; } catch { /* fall through */ } }
-    try { window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search); } catch { /* nothing to tidy */ }
-    setReadingId(null);
-  };
+  const closePost = () => stepOut(() => stepTo("news"));
 
   // ── All, My school, My team: narrow what is on screen; never widen what the policy sent ──
   const [filter, setFilter] = useState("all");
@@ -201,7 +190,7 @@ function NewsView({ role }) {
       <div>
         {reading
           ? <NewsArticle n={reading} onBack={back.go} back={back} publicRow={publicRow(reading)} more={rows.filter(m => m.id !== reading.id && m.scope === reading.scope && m.teamCode === reading.teamCode && !m.draft).slice(0, 3)}
-                         onOpen={(id) => { returnTo.current = null; try { window.history.replaceState(window.history.state, "", `#read-${id}`); } catch { /* the post still opens */ } setReadingId(id); }}/>
+                         onOpen={(id) => { returnTo.current = null; followAddress(`#read-${id}`); }}/>
           : <NotInFeed loading={loading} onBack={back.go} back={back}/>}
       </div>
     );

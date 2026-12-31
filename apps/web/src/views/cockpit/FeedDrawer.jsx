@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { StaleLine } from "../matchcentre/corrected.jsx";
+import { useBackCloses } from "../../lib/steps.js";
 
 // The trail is fetched on the first "Where this comes from" (GA-I27 §5.1): the
 // cockpit's first lazy boundary. Named export, hence the adapter.
@@ -40,6 +41,7 @@ export function FeedDrawer({ feed, gate, onClose, openScreen = null, makePoint =
   const cards = showSeen ? feed.cards : feed.open;
 
   // The latest onClose, read when it is needed: an effect that followed it took the focus back at every redraw.
+  useBackCloses(true, onClose);
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
   useEffect(() => {

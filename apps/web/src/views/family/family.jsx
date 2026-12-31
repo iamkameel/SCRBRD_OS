@@ -30,6 +30,8 @@ import { agreedWords } from "../../lib/guardianLink.js";
 import { Action, AvailabilityBlock, Back, Card, ChildChips, ChildSwitcher, Line, NoneOr, OpenRow, Page, RetryBtn, Title } from "./parts.jsx";
 import { callName } from "../../lib/myWork.js";
 import { pageName } from "../../lib/backStack.js";
+import { openAgain, useBackCloses } from "../../lib/steps.js";
+import { againWords, useOpenAgain } from "./openAgain.js";
 import { readState } from "../../lib/readState.js";
 import { InjuryLine, LastMatchCard, LiveCard, NextFixtureCard, NoticesCard, SeasonCard } from "./cards.jsx";
 import { PersonalBests } from "./bests.jsx";
@@ -179,6 +181,8 @@ export function FamilyHome({ role, onNav, onOpenScorer }) {
   const countFor = useCallback((/** @type {string} */ id, /** @type {number | null} */ n) => setCounts((c) => (c[id] === n ? c : { ...c, [id]: n })), []);
   // A section to bring into view once it is drawn: a door from Family, or the way back from his fixture.
   // Both arrive without motion: the reader did not ask for a scroll, so none is played.
+  // A match he had open when he left is open again on the way back to it (lib/steps.js).
+  useOpenAgain(matches, kids, (match, kid, kind) => setOpen({ kind, match, child: kid }));
   const [jumpTo, setJumpTo] = useState(() => { const id = takeHomeDoor(); return id ? { id, still: true } : null; });
   const raise = onNav ? () => onNav("safeguarding") : null;
   const many = kids.length > 1;
@@ -193,12 +197,13 @@ export function FamilyHome({ role, onNav, onOpenScorer }) {
     if (there || !loading) setJumpTo(null);
   }, [jumpTo, open, many, loading]);
   useEffect(() => dropJump, []);
-  if (!child) return <NoChild loading={loading} error={error} testid="family-home" onRetry={retry} onRaise={raise} role={role} onOpenScorer={onOpenScorer} departed={departed}/>;
   // Judged on his link as read now, not as it was when the fixture opened: a link that has ended or gone
   // behind the terms since closes what was opened under it.
   const current = open ? kids.find((c) => c.id === open.child.id) : null;
-  const shown = current && !termsGated(current) ? { ...open, child: current } : null;
+  const shown = open && current && !termsGated(current) ? { ...open, child: current } : null;
   const back = () => { if (shown && many) setJumpTo({ id: shown.child.id, still: true }); setOpen(null); };
+  useBackCloses(!!shown, back, { name: pageName("children"), again: shown && againWords(shown.kind, shown.match, shown.child) });
+  if (!child) return <NoChild loading={loading} error={error} testid="family-home" onRetry={retry} onRaise={raise} role={role} onOpenScorer={onOpenScorer} departed={departed}/>;
   if (shown?.kind === "match") {
     return (
       <>
@@ -564,9 +569,10 @@ export function FamilyFile({ role, onNav }) {
   const links = useLinkLines(kids.length > 0);
   useForgetGated(kids);
   // One child's career, whole, in this page's place: the same page he has (views/me/career.jsx), by her own reads of him.
-  const [career, setCareer] = useState(() => careerDoor());
+  const [career, setCareer] = useState(() => careerDoor() ?? /^career (.+)$/.exec(openAgain() ?? "")?.[1] ?? null);
   const { rows: players } = useLive("players", role);
   const his = career ? kids.find((k) => k.id === career && !termsGated(k) && !hasLeft(k)) : null;
+  useBackCloses(!!his, () => setCareer(null), { name: pageName("family"), again: his && `career ${his.id}` });
   if (his) {
     const row = players.find((p) => p.id === his.id), open = (/** @type {string} */ id) => { fixtureDoorTo(id, his.id); onNav?.("fixtures"); };
     return (

@@ -43,7 +43,8 @@ import { ScorebookImportView, ScorebookPanel } from "./scorebook.jsx";
 import { clearCoach, peekCoach } from "../lib/cockpitNav.js";
 import { APP_MATCHES, appPath, parseAppPath } from "../lib/matchTabs.js";
 import { navigate, usePath } from "../lib/route.js";
-import { cameInto, backTo, openedInside, useCameFrom } from "../lib/backStack.js";
+import { stepNow, stepOut, useBackCloses } from "../lib/steps.js";
+import { cameInto, backTo, openedInside, pageName, useCameFrom } from "../lib/backStack.js";
 
 const FirstAiders = lazy(() => import("./firstaid/PutOn.jsx").then((m) => ({ default: m.FirstAiders })));
 
@@ -131,7 +132,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // arriving (Today's card, a notice, a To-resolve row, its address) names the page before it and goes back there;
   // one opened from this list names Matches and closes to it, and so does a direct link, which has no page before.
   const came = useCameFrom();
-  const [arrived, setArrived] = useState(() => cameInto("matches", route?.matchId ?? null, { door: !!peekCoach() }));
+  const [arrived, setArrived] = useState(() => stepNow()?.up == null && cameInto("matches", route?.matchId ?? null, { door: !!peekCoach() }));
   // An arrival forgets what the list opened on an earlier visit, so the pad closing over it finds it arrived again.
   useEffect(() => { if (arrived) openedInside("matches", null); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const setOpenM = (m, tab = null) => {
@@ -268,10 +269,12 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   // server to refuse it, so its role decides there.
   const scoresHere = (m) => (signedIn() ? mayEnterScoring(profile()?.assignments, m) : canScore(role) && ENTERABLE.includes(m.status));
   const teamResults = (label) => { setOpenM(null); setTeamFilter(label); setFilter("complete"); };
+  const closeBook = () => { setSbOpen(null); setMatchesNonce(n=>n+1); };
+  useBackCloses(!!sbOpen, closeBook, { name: pageName("matches") });
   if (sbOpen) {
     return (
       <ScorebookImportView importId={sbOpen.id} match={sbOpen.match}
-        onClose={()=>{ setSbOpen(null); setMatchesNonce(n=>n+1); }}/>
+        onClose={closeBook}/>
     );
   }
   if (openM) {
@@ -279,7 +282,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     // (a result, a new status) is the one the view shows.
     const fresh = MATCHES.find((m) => m.id === openM.id) ?? openM;
     const enters = scoresHere(fresh);
-    const back = backTo({ here: "matches", arrived, came, close: () => { setOpenM(null); setCoachOn(null); } });
+    const back = backTo({ here: "matches", arrived, came, close: () => { setCoachOn(null); stepOut(() => setOpenM(null)); } });
     const fold = foldOf(fresh);
     // The list rework (16 Dec 2026): the fixture's inspector, which a tap on its card opened beside the list, is
     // its page's Match details tab now, with the fixture's tools that followed it, unchanged. It draws no header and

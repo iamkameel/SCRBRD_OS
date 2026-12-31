@@ -524,7 +524,7 @@ function FanNews({ role, nonce, onNav }) {
             {onNav ? (
               // The post opens in the Newsfeed by its own address (#read-<id>, which that screen reads on opening).
               <button type="button" className="pressBtn" data-testid={`news-headline-open-${n.id}`} aria-label={`Read: ${n.title}`}
-                onClick={() => { try { window.location.hash = `read-${n.id}`; } catch { /* no address: the feed opens */ } onNav("news"); }}
+                onClick={() => onNav("news", null, `#read-${n.id}`)}
                 style={{ ...T.role.body, display: "block", width: "100%", minHeight: T.floor.target, textAlign: "left", padding: 0, border: "none", background: "transparent",
                   fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere", cursor: "pointer" }}>{n.title}</button>
             ) : <div style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere" }}>{n.title}</div>}

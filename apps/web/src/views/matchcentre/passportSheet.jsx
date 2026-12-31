@@ -6,6 +6,7 @@ import { useLive } from "../../lib/live.js";
 import { readState } from "../../lib/readState.js";
 import { humanDate } from "../../lib/format.js";
 import { scrollerOf } from "../../lib/toBall.js";
+import { useBackCloses } from "../../lib/steps.js";
 
 /**
  * A BOY'S PASSPORT, OVER THE SCORECARD (CRI-3.2, G13).
@@ -114,6 +115,7 @@ export default function PassportSheet({ player, role, onClose }) {
     };
   }, []);
 
+  useBackCloses(true, onClose);
   useEffect(() => {
     /** @param {KeyboardEvent} e */
     const onKey = (e) => {

@@ -1,5 +1,7 @@
 import { PAST_WORDS, kindOf, pastOf } from "../lib/matchDay.js";
 import { Suspense, lazy, useEffect, useState } from "react";
+import { pageName } from "../lib/backStack.js";
+import { useBackCloses } from "../lib/steps.js";
 import { humanDay } from "../lib/format.js";
 import { holdsCapability } from "../rbac/index.js";
 import { D, T, inkOn } from "../design/tokens.js";
@@ -86,6 +88,8 @@ function CompetitionsView({ role, homeBar = null }) {
     if (r?.competition?.id) setActive(r.competition.id);
     setMode(r?.planner ? { planner: r.planner } : null);
   };
+  // The wizard and the planner are screens of their own inside this page: the phone's Back closes them, as their own does.
+  useBackCloses(!!mode, () => (mode?.wizard ? closeWizard() : setMode(null)), { name: pageName("competitions"), harmless: !!mode?.planner });
   const canMake = holdsCapability(role,"competition.manage");
   const canPlan = holdsCapability(role,"competition.conditions.manage");
   // Read only for a manager looking at a live league, and only when signed in.

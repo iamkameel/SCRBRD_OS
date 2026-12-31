@@ -14,6 +14,7 @@ import { DragHandle, MoveButtons, dragCss, useDragOrder } from "../../ui/dragOrd
 import { LoadChip, LoadSentence } from "../../ui/loadChip.jsx";
 import { SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, CHECK_LIMIT, balanceWords, bowlingBalance, candidates, cannotPick, checkDraft, draftFrom, drop, emptyDraft, findOthers,
   move, moveBy, payload, pick, pickedWords, refusalWords, REFUSAL_WORDS, reserveGroups, setCaptain, setKeeper, setTwelfth } from "../../lib/pickSide.js";
+import { useBackCloses } from "../../lib/steps.js";
 
 /**
  * PICK THE SIDE (Stitch slice 29): the coach picks eleven from those who said
@@ -165,6 +166,7 @@ export function PickSide({ match, gate, onClose, onSaved }) {
   }, [focusId, added]);
 
   // The latest onClose, read when it is needed: an effect that followed it took the focus back at every redraw.
+  useBackCloses(true, onClose);
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
   useEffect(() => {

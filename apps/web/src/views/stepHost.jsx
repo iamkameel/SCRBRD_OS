@@ -4,6 +4,7 @@ import { lockedAct, onStep, setAsk, stepOf } from "../lib/secondStep.js";
 import { offerAsk, step } from "../lib/phoneStep.js";
 import { refresh } from "../lib/notifications.js";
 import { StepAsk, StepButton } from "../ui/stepAsk.jsx";
+import { useBackCloses } from "../lib/steps.js";
 
 /**
  * The second sign-in step beside the screens, for somebody whose role it is
@@ -19,6 +20,8 @@ import { StepAsk, StepButton } from "../ui/stepAsk.jsx";
 export function StepHost({ role, covered = false, onLocked }) {
   const [act, setAct] = useState(false), [away, setAway] = useState(false), [ready, setReady] = useState(false);
   const from = useRef(/** @type {HTMLElement | null} */ (null)), curtain = useRef(/** @type {HTMLDivElement | null} */ (null));
+  // Locked while he was away: the phone's Back takes nobody from under it.
+  useBackCloses(away && !covered, null);
   const locked = useRef(onLocked);
   locked.current = onLocked;
   useEffect(() => {

@@ -6,7 +6,7 @@
  * rbac/, never from the mock constants directly.
  */
 import { pastOf } from "./lib/matchDay.js";
-import { Suspense, lazy, useState, useEffect, useReducer, useRef, useSyncExternalStore } from "react";
+import { Suspense, lazy, useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { doorIn } from "./lib/doors.js";
 import { LoginPage } from "./auth/LoginPage.jsx";
 import { NAV_META, PERSONA_NAV, ROLES, navForRoles } from "./design/roles.js";
@@ -40,7 +40,8 @@ import { forgetPerson, profile, signOut, refreshProfile, resumeHere, stopKeys, s
 import { openPhoneNext, stepSignedOut, whoIsAsked } from "./lib/secondStep.js";
 import { primaryRole } from "./lib/primaryRole.js";
 import { ErrorBoundary } from "./ui/ErrorBoundary.jsx";
-import { BackContext, openedInside, pageName, startTrail, trailStep } from "./lib/backStack.js";
+import { BackContext, openedInside, pageName } from "./lib/backStack.js";
+import { backToPlace, beginSteps, cameFrom, endSteps, followAddress, forgetSteps, onSteps, keepWriting, leaveAsked, pagesOpen, rememberPlace, stepNow, stepOut, stepOver, stepTo } from "./lib/steps.js";
 import { StateLabel } from "./ui/stateLabel.jsx";
 
 // ── Route-level code splitting (SCRBRD-020) ─────────────────────────────
@@ -143,6 +144,9 @@ const Opening = lazy(() => import("./shell/Opening.jsx").then((m) => ({ default:
 // The demonstration's rows (rbac/demo.js), asked for at once where somebody chose the demo here: a refresh in it.
 // The sign-in page has fetched them before it lets anybody in (auth/LoginPage.jsx).
 if (inDemo()) void loadDemo();
+// If it cannot be fetched he stays where he is, with what he wrote.
+function StayHere() { useEffect(keepWriting, []); return null; }
+const LeaveAsk = lazy(() => import("./shell/LeaveAsk.jsx").then((m) => ({ default: m.LeaveAsk }), () => ({ default: StayHere })));
 const loadScorer = () => import("./scorer/index.jsx");
 const ScorerApp  = lazy(loadScorer);
 const OldMatchAsk = lazy(() => import("./views/pastMatch.jsx"));
@@ -208,6 +212,8 @@ function ViewChange({ page, title }) {
 function OffPageGuard({ page, home, onNav }) {
   const { features, ready } = useFeatures();
   const off = ready && page !== home && navOff(features, page);
+  // Nor does Back stop on one (lib/steps.js): it is stepped over.
+  useEffect(() => { pagesOpen((k) => !(ready && k !== home && navOff(features, k))); }, [ready, features, home]);
   useEffect(() => { if (off) onNav(home); }, [off, home, onNav]);
   return null;
 }
@@ -270,19 +276,27 @@ export default function SCRBRD_OS() {
   });
   const [role,      setRole]      = useState("superadmin");
   const [userName,  setUserName]  = useState("Super Admin");
-  // The page, the section a link named on it (GA-I30: "the ground schedule", not just "Logistics"), and the trail
-  // of pages behind it (lib/backStack.js, slice 12b): Back names where the person came from. The section is
-  // cleared by every move that does not name one, so a menu choice never opens a section a link asked for earlier.
-  const [here, moveStep] = useReducer(trailStep, "dashboard", startTrail);
-  // Every move (and a role switch, which forgets the trail) forgets the reads the last screen shared
-  // (lib/api.js readShared): a page opened is read afresh, as it always was.
+  // The page, and the section a link named on it (GA-I30: "the ground schedule", not just "Logistics"): the step the
+  // browser's history is at (lib/steps.js), so that every way back is one. Before anybody's steps begin, `put` holds
+  // them. The section is cleared by every move that does not name one, so a menu choice never opens a section a link
+  // asked for earlier.
+  const step = useSyncExternalStore(onSteps, stepNow, () => null);
+  const askLeave = useSyncExternalStore(onSteps, leaveAsked, () => null);
+  const [put, setPut] = useState({ page: "dashboard", section: /** @type {string | null} */ (null) });
+  const { page, section: pageSection } = step ?? put;
+  /** How his steps begin, where it is not simply a reload: a sign-in's first page, or what he asked for before they did. */
+  const begins = useRef(/** @type {{ first?: string, fresh?: boolean, go?: { page: string, section: string | null, to: string } | null }} */ ({}));
   // "passport" is My profile's older name (a saved session, an old link).
-  const moveTo = (/** @type {any} */ step) => { forgetReads(); moveStep(step.key === "passport" ? { ...step, key: "me" } : step); };
-  const page = here.page, pageSection = here.section;
-  /** The person moves on: where he was goes on the trail. */
-  const setPage = (k, section = null) => moveTo({ type: "go", key: k, section });
-  /** A move nobody made (a session restored, an address arrived on, a page switched off): nothing goes on the trail. */
-  const replacePage = (k, section = null) => moveTo({ type: "replace", key: k, section });
+  const move = (/** @type {(page: string, section: string | null, to: string | null) => boolean} */ by, /** @type {string} */ k, /** @type {string | null} */ section, /** @type {string | null} */ to) => {
+    const at = k === "passport" ? "me" : k;
+    if (by(at, section, to)) return;
+    forgetReads(); setPut({ page: at, section });
+    if (to) begins.current.go = { page: at, section, to };
+  };
+  /** The person moves on: one step. `to`: an address on the page. */
+  const setPage = (/** @type {string} */ k, /** @type {string | null} */ section = null, /** @type {string | null} */ to = null) => move(stepTo, k, section, to);
+  /** A move nobody made (a session restored, a page switched off): no step. */
+  const replacePage = (/** @type {string} */ k, /** @type {string | null} */ section = null) => move(stepOver, k, section, null);
   const [collapsed, setCollapsed] = useState(false);
   // Bumped by a lock: the page is drawn afresh, so what it had open is asked for again and kept shut.
   const [locks, setLocks] = useState(0);
@@ -312,9 +326,10 @@ export default function SCRBRD_OS() {
   // An old match somebody tapped to score, asked about before the pad opens (views/pastMatch.jsx).
   const [oldMatch, setOldMatch] = useState(/** @type {{match: any, asRole: string} | null} */ (null));
   const [profileTarget, setProfileTarget] = useState(null);
-  // The thing an address named (/app/players/:id, /app/teams/:id, /app/grounds/:id; lib/things.js), while its
+  // The thing the address names (/app/players/:id, /app/teams/:id, /app/grounds/:id; lib/things.js), while its
   // screen is open: { kind, id }, or null.
-  const [thing, setThing] = useState(/** @type {{kind: "players" | "teams" | "grounds", id: string} | null} */ (null));
+  const named = step && thingOf(window.location.pathname);
+  const thing = named && THING_PAGE[named.kind] === page ? named : null;
   const [scorerResume, setScorerResume] = useState(null);
   // The fixture the scorer is on, kept separately from `scorerResume` so it can
   // be persisted: the resume payload carries a whole seeded innings and has no
@@ -365,22 +380,24 @@ export default function SCRBRD_OS() {
   const as = useShownAs();
   const drawn = as?.key ?? role;
 
+  /** The steps behind him are over, and begin again at a page: another role, or somebody signing in. @param {string} k @param {string} [first] */
+  const beginAgain = (k, first) => { forgetSteps(); forgetReads(); begins.current = { fresh: true, first, go: null }; setPut({ page: k, section: null }); };
+
   const handleRoleChange = (r) => {
     setRole(r);
     // Fall back to the dashboard rather than to undefined: a role whose nav
     // does not contain the current page used to set `page` to nav[0], and an
     // unknown role made that undefined — a blank main area with no way back.
-    // A new role starts the trail again: Back never names a page of the role before.
-    moveTo({ type: "forget" });
+    // A new role's steps begin again: Back never names, or opens, a page of the role before.
     const menu = ROLES[r]?.nav || [];
-    if (!menu.includes(page)) replacePage(menu[0] ?? "dashboard");
+    beginAgain(menu.includes(page) ? page : menu[0] ?? "dashboard");
   };
 
   /** Laid out as one of his roles, or as everything (null), from that role's first page (lib/showAs.js). */
   const handleShow = (/** @type {string | null} */ key) => {
     showAs(key);
-    moveTo({ type: "forget" });
-    replacePage(landingFor(navForRoles(shownRoles())));
+    const to = landingFor(navForRoles(shownRoles()));
+    beginAgain(to, to);
   };
 
   // The door's hint is read once; it leaves the address so a reload or a
@@ -397,7 +414,7 @@ export default function SCRBRD_OS() {
   /** Nothing the last person left on the screens, or in them, is there for the next. */
   const throwPageAway = () => {
     drop(); forgetSetup();
-    setUsers([]); setUserEdits(false); setProfileTarget(null); setThing(null);
+    setUsers([]); setUserEdits(false); setProfileTarget(null); owed.current = null;
     setSitting((k) => k + 1);
   };
 
@@ -443,8 +460,8 @@ export default function SCRBRD_OS() {
     const menu = held.length ? navForRoles(held) : ROLES[r]?.nav || [];
     // Signed in: his first page, with nothing behind it (an address he arrived on may still move it, App below).
     // The platform's two roles land on the platform's home, not on Today (design/homes.js landingFor).
-    moveTo({ type: "forget" });
-    replacePage(landingFor(menu));
+    const to = landingFor(menu);
+    beginAgain(to, to); delete begins.current.go;
     setLoginForPad(false); setLastIn(true);
     setAppState("app");
   };
@@ -468,7 +485,8 @@ export default function SCRBRD_OS() {
     const s = wasOn.current, held = (p.assignments ?? []).map((/** @type {any} */ a) => a.role);
     const his = s?.who === p.user?.id && held.includes(s?.role);
     handleLogin(his ? s.role : primaryRole(p), p.user?.name || "User", p);
-    if (his && s.page) replacePage(s.page);
+    // His steps are as he left them, where this tab still holds them.
+    if (his && s.page) { begins.current.fresh = false; replacePage(s.page); }
   };
   useEffect(() => {
     if (!opening || opening === "asking") return undefined;
@@ -542,7 +560,7 @@ export default function SCRBRD_OS() {
     // What the set-up list learned from the screens is this account's: the next one to sign in here starts afresh.
     throwPageAway();
     setScorerOpen(false); setScorerResume(null); setScorerMatchId(null); setScorerPractice(false); setScorerEntry(null);
-    setRole("superadmin"); setUserName("Super Admin"); moveTo({ type: "forget" }); replacePage("dashboard");
+    setRole("superadmin"); setUserName("Super Admin"); endSteps(); setPut({ page: "dashboard", section: null }); begins.current = {};
     setAppState("login");
   };
 
@@ -554,6 +572,7 @@ export default function SCRBRD_OS() {
   // failed to reopen after a reload.
   const openScorer = (m, asRole = role, { restored = false, old = false } = {}) => {
     if (!canScore(asRole)) return;   // RBAC: scoring is a write capability
+    rememberPlace();
     // A match whose day has gone by is asked about first (Kameel, 26 Dec 2026). Not one the session brings back: he answered.
     if (!restored && !old && m && pastOf(m)) { setOldMatch({ match: m, asRole }); return; }
     setOldMatch(null);
@@ -610,6 +629,7 @@ export default function SCRBRD_OS() {
   // Pilot Match setup: the pad's own flows, entered at a step (scorer/engine.jsx `padEntry`).
   const openPad = (entry) => {
     if (!canScore(role)) return;
+    rememberPlace();
     setScorerResume(null);
     setScorerMatchId(null);
     setScorerEntry(entry ?? null);
@@ -639,9 +659,9 @@ export default function SCRBRD_OS() {
     // Nobody signed in under it (a refresh, or the time ran out): the sign-in page, with the way back to scoring on
     // it, so that a pad with no signal is never closed for good.
     // Still signed in and only waiting for a signal: the page that says so (`opening`), which has the same way back.
-    if (!inDemo() && !opening && (!signedIn() || ranOut())) { setPadLeft(true); setLoginForPad(appState === "pending" ? "pending" : "app"); setAppState("login"); return; }
+    if (!inDemo() && !opening && (!signedIn() || ranOut())) { setPadLeft(true); setLoginForPad(appState === "pending" ? "pending" : "app"); setAppState("login"); endSteps(); return; }
     // A pad reopened by the restore goes to the page its Back named: Home.
-    if (padDirect && appState === "app") replacePage(homeFor(drawn));
+    if (padDirect && appState === "app") beginAgain(homeFor(drawn), homeFor(drawn));
     setPadDirect(false);
     setScorerOpen(false); setScorerResume(null); setScorerEntry(null);
   };
@@ -828,71 +848,50 @@ export default function SCRBRD_OS() {
   const reachKey = reach.join(",");
   const reaches = (/** @type {string} */ k) => reach.includes(k);
   const atMatches = () => /^\/app\/matches(\/|$)/.test(window.location.pathname);
-  const toApp = () => window.history.replaceState(window.history.state, "", "/app" + window.location.search);
-  useEffect(() => {
-    if (!inApp) return undefined;
-    // Arriving on the address is no move of his (a link names the fixed parent, slice 12b); the back button is.
-    const go = (/** @type {boolean} */ arrive) => { if (atMatches()) reaches("matches") ? (arrive ? replacePage : setPage)("matches") : toApp(); };
-    const popped = () => go(false);
-    go(true);
-    window.addEventListener("popstate", popped);
-    return () => window.removeEventListener("popstate", popped);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inApp, role, reachKey]);
-  // The menu's own Match Centre, tapped while a match is open in it, goes back
-  // to the list: the open match is the address (/app/matches/<id>), and the page
-  // was already "matches", so the tap changed nothing and the coach stayed in
-  // the match. The route's own event (lib/route.js), written out for the same
-  // ceiling as above.
-  const navTo = (k, section = null) => {
-    if (k === "matches" && page === "matches" && atMatches() && window.location.pathname !== "/app/matches") {
-      window.history.pushState(null, "", "/app/matches" + window.location.search);
-      window.dispatchEvent(new Event("scrbrd:navigate"));
-    }
-    setPage(k, section);
+  /** What the address names, for him to arrive at: a pushed notice, a match, a boy, a side, a ground, or a page's own. */
+  const addressNames = () => {
+    const t = thingOf(window.location.pathname), own = pageAddress(), to = window.location.pathname + window.location.search;
+    if (noticeInAddress() && signedIn()) return { page: noticesPage, to };
+    if (atMatches()) return reaches("matches") ? { page: "matches", to } : null;
+    if (t) return reaches(THING_PAGE[t.kind]) ? { page: THING_PAGE[t.kind], to } : null;
+    return own && (own === "me" || reaches(own)) ? { page: own, to: `/app/${own}` } : null;
   };
+  const noticesPage = reach.includes("notices") ? "notices" : "notifications";
+  /** A notice opened on the pad: Notices comes when the pad closes. */
+  const owed = useRef(/** @type {string | null} */ (null));
+  // His steps begin once he is in (lib/steps.js): where he was, after a reload; the page he arrived at, one step on
+  // from his first screen; or that screen. The pad keeps its own entries, so it is waited for.
+  const who = signedIn() ? profile()?.user?.id ?? "" : "demo";
+  const asWhat = `${who} ${(profile()?.assignments ?? []).map((/** @type {any} */ a) => a.role).sort().join()} ${role} ${as?.key ?? ""}`;
+  const wasPad = useRef(false);
+  useEffect(() => {
+    const closed = wasPad.current; wasPad.current = padUp;
+    // A pushed notice waits for who it was sent to.
+    if (!inApp || padUp || (!signedIn() && noticeInAddress())) return;
+    if (!stepNow()) {
+      const b = begins.current; begins.current = {};
+      beginSteps({ who, key: asWhat, first: b.first ?? homeFor(drawn), page, section: pageSection, arrive: b.go === undefined ? addressNames() : b.go, asked: !!b.go, resumed: !b.fresh });
+    } else if (closed) backToPlace();
+    const id = owed.current; owed.current = null;
+    if (id) openNotice(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inApp, padUp, asWhat, !step]);
+  // The menu's own Match Centre, tapped while a match is open in it, goes back to the list, as any page's own entry
+  // does from one thing open on it: a step like any other (lib/steps.js stepTo).
+  const navTo = setPage;
   // Redesign slice 10 (DESIGN_DIRECTION §2.1: at most one row under the header): with a fixture open, its own page
   // has Back and its tools in one row, so the Matches bar's links do not sit above it. Its address, kept current
   // through the back button and the route's own event, written out for the ceiling above.
   const onFixture = useSyncExternalStore(onAddress, onFixtureAddress, () => false);
-  // Signing in is no leaving of it: a match refreshed, or a link to one, is still the address he signs in at.
-  const wasAt = useRef({ page, inApp });
-  useEffect(() => {
-    const was = wasAt.current;
-    wasAt.current = { page, inApp };
-    if (was.page === "matches" && page !== "matches" && !(inApp && !was.inApp) && atMatches()) toApp();
-  }, [page, inApp]);
 
-  // Q11: a player's, a team's and a ground's address (lib/things.js), by id only. Arriving on one, once the person
-  // is in, opens the screen that shows it (Team, Players; Team, the side; Fields) on that thing, for a reader whose
-  // menu reaches that screen; anyone else is left at /app. The screen asks its own read, which refuses the rest.
-  // Leaving the screen leaves the address, and the back button onto one is that thing again.
-  useEffect(() => {
-    if (!inApp) return undefined;
-    const go = (/** @type {boolean} */ arrive) => {
-      const t = thingOf(window.location.pathname);
-      if (!t) { setThing(null); return; }
-      if (!reaches(THING_PAGE[t.kind])) { setThing(null); toApp(); return; }
-      setThing(t);
-      if (t.kind === "players") setProfileTarget(t.id);
-      (arrive ? replacePage : setPage)(THING_PAGE[t.kind]);
-    };
-    const popped = () => go(false);
-    go(true);
-    window.addEventListener("popstate", popped);
-    return () => window.removeEventListener("popstate", popped);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inApp, role, reachKey]);
-  useEffect(() => {
-    if (thing && page !== THING_PAGE[thing.kind]) { setThing(null); if (thingOf(window.location.pathname)) toApp(); }
-  }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Q11: a player's, a team's and a ground's address (lib/things.js), by id only. The screen that shows it (Team,
+  // Players; Team, the side; Fields) opens on that thing, for a reader whose menu reaches that screen; anyone else is
+  // left at his first screen. The screen asks its own read, which refuses the rest.
   /** Open a thing from inside the app: its address, then its screen. @param {"players" | "teams" | "grounds"} kind @param {string} id */
   const openThing = (kind, id) => {
     const path = thingPath(kind, id);
-    if (path) window.history.pushState(null, "", path + window.location.search);
-    setThing(path ? { kind, id } : null);
-    if (kind === "players") setProfileTarget(id);
-    setPage(THING_PAGE[kind]);
+    if (!path && kind === "players") setProfileTarget(id);
+    setPage(THING_PAGE[kind], null, path);
   };
   /**
    * The header's search opening what a result names (Kameel, 17 Dec 2026): a boy, a side or a ground by its address
@@ -903,23 +902,17 @@ export default function SCRBRD_OS() {
    */
   const openFound = (kind, id) => {
     if (kind === "players" || kind === "teams" || kind === "grounds") { openThing(kind, id); return; }
-    if (thing) { setThing(null); if (thingOf(window.location.pathname)) toApp(); }
-    if (kind === "matches") {
-      const to = "/app/matches/" + encodeURIComponent(id);
-      if (window.location.pathname !== to) {
-        window.history.pushState(null, "", to + window.location.search);
-        window.dispatchEvent(new Event("scrbrd:navigate"));
-      }
-      setPage("matches");
-    } else if (kind === "staff") { setProfileTarget(id); setPage("profiles"); }
+    if (kind === "matches") setPage("matches", null, "/app/matches/" + encodeURIComponent(id));
+    else if (kind === "staff") { setProfileTarget(id); setPage("profiles"); }
     else if (kind === "competitions") setPage("competitions", "competitions");
   };
-  /** The thing in view changed on its own screen (another boy, another ground): the address follows, in place. */
+  /**
+   * The thing in view changed on its own screen: from the list to a boy or a ground is a step, and from one to another
+   * the address follows in place.
+   */
   const followThing = (/** @type {"players" | "grounds"} */ kind, /** @type {string} */ id) => {
     const path = thingPath(kind, id);
-    if (!path) return;
-    window.history.replaceState(window.history.state, "", path + window.location.search);
-    setThing({ kind, id });
+    if (path) thing ? followAddress(path) : setPage(THING_PAGE[kind], null, path);
   };
 
   // D16: a pushed notice opens /app?notice=<id> (firebase-messaging-sw.js). Arriving on it opens Notices, a parent's
@@ -928,17 +921,13 @@ export default function SCRBRD_OS() {
   // under it when it closes.
   useEffect(() => {
     if (appState !== "app" || scorerOpen || !noticeInAddress()) return;
-    if (opening) return;
-    if (!signedIn()) { setAppState("login"); return; }
-    (noticeKey ? setPage : replacePage)(reach.includes("notices") ? "notices" : "notifications");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appState, role, reachKey, scorerOpen, noticeKey, opening]);
+    if (!opening && !signedIn()) setAppState("login");
+  }, [appState, scorerOpen, opening]);
   /** The bar's Open, or a tap on a system notification with the app already open (shell/PushGate.jsx). */
   const openNotice = (/** @type {string} */ id) => {
-    if (thing) setThing(null);
-    window.history.pushState(null, "", "/app?notice=" + id);
-    window.dispatchEvent(new Event("scrbrd:navigate"));
+    if (padUp) { owed.current = id; return; }
     setNoticeKey((n) => n + 1);
+    setPage(noticesPage, null, "/app?notice=" + id);
   };
   // Alerts while the app is open. Fetched once the app is up; a phone that cannot fetch it goes without.
   const [Push, setPush] = useState(/** @type {any} */ (null));
@@ -947,25 +936,8 @@ export default function SCRBRD_OS() {
   }, [appState, Push]);
   const push = Push && <Push role={role} onPad={scorerOpen} onOpen={openNotice}/>;
 
-  // My profile answers at /app/me for everybody. PLATFORM_CONTROLS §7: the platform's home answers at /app/platform, as the Match Centre does at /app/matches.
-  // Arriving on it opens the home for a reader whose menu reaches it; anyone else is left at /app. While the home
-  // is open the address says so (written in place, never over another page's own address), and leaving it leaves
-  // the address. The back button onto it is the home again.
-  useEffect(() => {
-    if (!inApp) return undefined;
-    const go = (/** @type {boolean} */ arrive) => { const p = pageAddress(); if (p) p === "me" || reaches(p) ? (arrive ? replacePage : setPage)(p) : toApp(); };
-    const popped = () => go(false);
-    go(true);
-    window.addEventListener("popstate", popped);
-    return () => window.removeEventListener("popstate", popped);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inApp, role, reachKey]);
-  useEffect(() => {
-    if (appState !== "app") return;
-    const own = page === "platform" || page === "me", was = pageAddress();
-    if (own && (was || window.location.pathname === "/app")) { if (window.location.pathname !== `/app/${page}`) window.history.replaceState(window.history.state, "", `/app/${page}` + window.location.search); }
-    else if (was) toApp();
-  }, [appState, page]);
+  // My profile answers at /app/me for everybody. PLATFORM_CONTROLS §7: the platform's home answers at /app/platform, as
+  // the Match Centre does at /app/matches: a page's own address (lib/steps.js), honoured for a reader who reaches it.
 
   // Counted by the SERVER over the notices it agreed to send this person
   // (my_notifications, db/89), from the one store every badge reads. A badge
@@ -1053,8 +1025,7 @@ export default function SCRBRD_OS() {
               if (!id || !reaches("matches")) return;
               // From a pad opened on Matches, the match it opens is Matches' own: its Back is Matches (slice 12b).
               if (page === "matches" && !padDirect) openedInside("matches", id);
-              window.history.pushState(null, "", `/app/matches/${encodeURIComponent(id)}` + window.location.search);
-              setPage("matches");
+              setPage("matches", null, `/app/matches/${encodeURIComponent(id)}`);
             }}/>
         </Suspense>
       </div>
@@ -1131,7 +1102,7 @@ export default function SCRBRD_OS() {
                     onOpenPlayer={reaches("profiles") ? (id)=>openThing("players", id) : null}/>,
     profiles:     <ProfilesView      role={role} profileTarget={profileTarget} onClearTarget={()=>setProfileTarget(null)}
                     addressed={thing?.kind === "players" ? thing.id : null} onSelectPlayer={(id)=>followThing("players", id)}
-                    onClearAddress={()=>{ if (thing) { setThing(null); if (thingOf(window.location.pathname)) toApp(); } }}
+                    onClearAddress={()=>stepOut(()=>setPage("profiles"))}
                     onOpenMatch={(id)=>openFound("matches", id)}/>,
     analytics:    <AnalyticsView     role={role}/>,
     skills:       <SkillsView        role={role} onNav={setPage}/>,
@@ -1185,10 +1156,10 @@ export default function SCRBRD_OS() {
   // never the staff dashboard.
   const home = homeFor(drawn);
   const shown = VIEW_MAP[page] ? page : home;
-  // Where he came from (slice 12b): the trail's last page, if it is one this shell draws, and the move back to it.
+  // Where he came from (slice 12b): the last other page, if it is one this shell draws, and the way back to it.
   // Nothing on a direct link or a fresh load: each screen's Back then names its fixed parent (lib/backStack.js).
-  const last = here.trail[here.trail.length - 1] ?? null;
-  const came = { from: last && VIEW_MAP[last.key] && last.key !== shown ? last : null, back: () => moveTo({ type: "back" }) };
+  const last = cameFrom();
+  const came = last.from && VIEW_MAP[last.from.key] && last.from.key !== shown ? last : { from: null, back: null };
   // The phone's dock (slice 31; lib/dock.js): for everyone in the shell, the demonstration's spectator too. The
   // signed-out spectator never reaches the shell: his are the public pages, which draw none.
   const dock = isMobile;
@@ -1235,13 +1206,13 @@ export default function SCRBRD_OS() {
                     destination it came from, drawn only where this reader reaches it (design/homes.js). */}
                 {FRAMED.includes(homeOf(shown)) && !(shown === "matches" && onFixture) && (
                   <div className="os-home-frame" data-testid="home-frame">
-                    <HomeBar home={homeOf(shown)} role={role} section={shown} onSection={(k) => { if (thing) { setThing(null); toApp(); } navTo(k); }} onNav={navTo} scroll invites={invitesWaiting}/>
+                    <HomeBar home={homeOf(shown)} role={role} section={shown} onSection={(k) => navTo(k)} onNav={navTo} scroll invites={invitesWaiting}/>
                   </div>
                 )}
                 {as && shown === home && <Suspense fallback={null}><ShowingAs role={role} onShow={handleShow}/></Suspense>}
                 {stepAsked && shown === home && <Suspense fallback={null}><StepNotice onOpen={() => { openPhoneNext(); setPage("settings"); }}/></Suspense>}
                 {shown === home && home !== "myhome" && signedIn() && <Suspense fallback={null}><FirstAidDoor page role={role}/></Suspense>}
-                <ProfileDoor.Provider value={{ reach, go: setPage, player: (id) => openThing("players", id) }}><BackContext.Provider value={came}>{VIEW_MAP[shown] || VIEW_MAP.dashboard}</BackContext.Provider></ProfileDoor.Provider>
+                <ProfileDoor.Provider value={{ reach, go: setPage, player: (id) => openThing("players", id) }}><BackContext.Provider value={came}>{step ? VIEW_MAP[shown] || VIEW_MAP.dashboard : <Loading what="this page"/>}</BackContext.Provider></ProfileDoor.Provider>
               </ErrorBoundary>
             </Suspense>
           </main>
@@ -1250,6 +1221,7 @@ export default function SCRBRD_OS() {
             pad, which returned above as its own full screen, nor on a public page, which never draws the shell. */}
         {dock&&<Dock role={role} active={page} onNav={navTo} invites={invitesWaiting}/>}
         {push}
+        {askLeave && <Suspense fallback={null}><LeaveAsk/></Suspense>}
         {stepAsked && <Suspense fallback={null}><StepHost role={role} covered={covered} onLocked={() => { forgetReads(); setLocks((n) => n + 1); }}/></Suspense>}
       </div>
       {/* Over Today alone: from there the pad leaves nothing half typed behind it. */}
