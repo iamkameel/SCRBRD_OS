@@ -33,6 +33,7 @@ import { readState } from "../../lib/readState.js";
 import { InjuryLine, LastMatchCard, LiveCard, NextFixtureCard, NoticesCard, SeasonCard } from "./cards.jsx";
 import { PersonalBests } from "./bests.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
+import { TopScores } from "../topscores.jsx";
 import { ChildMatches, FixtureDetail, MatchFor, PastMatches } from "./matches.jsx";
 import { ChildFileCard, ClosedChildCard } from "./childfile.jsx";
 import { LiftDeclarationPanel, LiftsToday, useLiftDay } from "../lifts.jsx";
@@ -318,6 +319,8 @@ function FamilyHomeBody({ onNav, role, child, matches, matchesRead, matchesSaid,
         <SeasonTrend role={role} playerId={child.id} who={name} bare quietWhenNone
           frame={(panel) => <Card label="Innings by innings" testid="family-trend" weight="quiet">{panel}</Card>}/>
       )}
+      <TopScores role={role} playerId={child.id} testid="family-top-scores"
+        frame={(title, body) => <Card label={title} testid="family-top-scores-card" weight="quiet">{body}</Card>}/>
       {/* RECOGNITION R5 (D23): her child's own bests; no board, nobody else's child. */}
       <PersonalBests role={role} playerId={child.id} who={`${name}'s`} testid="family-bests" quietWhenNone weight="quiet"/>
       <NoticesCard child={child} role={role} onOpen={nav.includes("notices") ? () => onNav?.("notices") : null}/>

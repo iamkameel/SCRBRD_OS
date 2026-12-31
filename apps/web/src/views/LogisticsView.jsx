@@ -13,7 +13,7 @@ import { api, signedIn } from "../lib/api.js";
 import { combineReads, readState } from "../lib/readState.js";
 import { schoolsWhere } from "../lib/session.js";
 import { holdsCapability } from "../rbac/index.js";
-import { BookBus, CallOffTrip, ChangeTrip, NameDriver } from "./transportbook.jsx";
+import { BookBus, BusIsIn, CallOffTrip, ChangeTrip, NameDriver } from "./transportbook.jsx";
 import { ReturnTime } from "./tripreturn.jsx";
 import { WhoIsOnTheBus } from "./onthebus.jsx";
 import { textOn } from "../design/tokens.js";
@@ -169,9 +169,13 @@ function LogisticsView({ role, section = null, onNav }) {
                           <Avatar name={driver?.name??trip.driverName??"?"} size={32} color={D.lime}/>
                           <div>
                             <div style={{fontFamily:D.body,fontSize:"12px",fontWeight:600,color:D.textPrimary}}>
-                              {driver?.name??trip.driverName??(trip.driverId?"A driver is named, and his name isn't shown to this account":"No driver named yet")}
+                              {driver?.name??trip.driverName??(trip.driverId?"A driver is named, and his name isn't shown to this account":["under_way","arrived"].includes(trip.state)?"Nobody is down as its driver":"No driver named yet")}
                             </div>
-                            <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{driver?.phone??""}</div>
+                            {/* On the road, his number is on the trip for whoever runs transport (db/251), to be rung. */}
+                            {trip.driverPhone
+                              ? <a href={`tel:${String(trip.driverPhone).replace(/[^+\d]/g,"")}`} data-testid={`trip-ring-${trip.id}`} aria-label={`Ring the bus driver, ${trip.driverPhone}`}
+                                  style={{display:"inline-flex",alignItems:"center",minHeight:"44px",fontFamily:D.body,fontSize:"14px",fontWeight:600,color:textOn(D.sky)}}>{trip.driverPhone}</a>
+                              : <div style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}>{driver?.phone??""}</div>}
                           </div>
                         </div>
                         {/* Where the bus is, in the server's own word. */}
@@ -196,6 +200,7 @@ function LogisticsView({ role, section = null, onNav }) {
                       <>
                         {trip.state==="scheduled"&&<NameDriver trip={trip} role={role} onChanged={()=>setNonce(n=>n+1)}/>}
                         {trip.state==="scheduled"&&<ChangeTrip trip={trip} vehicles={VEHICLES} onChanged={()=>setNonce(n=>n+1)}/>}
+                        <BusIsIn trip={trip} onChanged={()=>setNonce(n=>n+1)}/>
                         {["scheduled","cancelled"].includes(trip.state)&&<CallOffTrip trip={trip} onChanged={()=>setNonce(n=>n+1)}/>}
                         <ReturnTime trip={trip} onChanged={()=>setNonce(n=>n+1)}/>
                       </>

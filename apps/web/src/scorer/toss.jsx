@@ -65,13 +65,22 @@ export function TossChoice({ home, away, wonBy, decision, onWonBy, onDecision })
 export function TossConfirm({ home, away, wonBy, decision, onConfirm }) {
   const batsFirst = battingFirst({ wonBy, decision });
   const name = (side) => (side === "home" ? home : away) || (side === "home" ? "Home" : "Away");
+  const words = batsFirst ? tossReadBack(name(batsFirst)) : TOSS_UNANSWERED;
+  // The coin lands once: the sentence turns over when both choices are first made, never where they
+  // were already made. The button is enabled and takes the tap the whole time.
+  const [coin, setCoin] = useState(() => ({ complete: !!batsFirst, turned: false, on: false }));
+  if (!coin.complete && batsFirst) setCoin({ complete: true, turned: true, on: true });
   return (
+    <>
     <Btn variant="primary" size="lg" full disabled={!batsFirst} data-testid="toss-confirm"
       onClick={() => batsFirst && onConfirm({ wonBy, decision, batsFirst })}
       // A side's full name can run past one line at 390: the read-back wraps, never clips.
       sx={{ borderRadius: D.md, whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.3 }}>
-      {batsFirst ? tossReadBack(name(batsFirst)) : TOSS_UNANSWERED}
+      <span className={coin.on ? "os-board-flip" : undefined} onAnimationEnd={() => setCoin((c) => ({ ...c, on: false }))}
+        style={{ display: "inline-block", maxWidth: "100%" }}>{words}</span>
     </Btn>
+    <span role="status" className="sr-only">{coin.turned && batsFirst ? words : ""}</span>
+    </>
   );
 }
 

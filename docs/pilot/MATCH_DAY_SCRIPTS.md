@@ -282,6 +282,7 @@ Tick: Medical, steps 3, 10.
 
 - *Step 7, transport.* On a lift, **Other (the DSO knows)** is the reason that sends a lift concern to you. Tap **Menu**, then **Raise a concern**. See **Inbox** is empty: "Nothing yet."
 - *Step 10, during play.* Rehearse the route as `parent.001`: tap **Menu** (three lines, top right), **Raise a concern**, pick a kind, and send it with **Send to the DSO**, using only an invented example. Then sign in as `dso.wes` and see it in **Inbox**. Close it with **Close the concern**.
+- *If a real concern is about an adult.* Open it in **Inbox**. **Stop an adult's work** says what stops and what doesn't before you press, and says plainly whether he is stopped. **Lift the stop** is on the same card, and on your own page. Nobody is told why.
 
 Tick: DSO, steps 7, 10.
 

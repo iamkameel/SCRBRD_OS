@@ -1,4 +1,5 @@
 import { NEEDED, isCovered } from "../lib/secondStep.js";
+import { drillColor, drillWord } from "../lib/playingRole.js";
 import { Fragment, useState } from "react";
 import { holdsCapability } from "../rbac/index.js";
 import { holdsAsHeld, onlyAsParentOf } from "../lib/held.js";
@@ -87,23 +88,21 @@ function TrainingView({ role }) {
   const [nsSaid, setNsSaid] = useState("");
 
   const DRILLS_LIBRARY = [
-    { id:"d1", name:"Throw-Downs",          category:"Batting",  duration:20, desc:"Coach delivers throw-downs to batters — front foot drives focus" },
-    { id:"d2", name:"Short-Pitch Defence",   category:"Batting",  duration:15, desc:"Back-foot technique against short ball" },
-    { id:"d3", name:"Target Bowling",        category:"Bowling",  duration:25, desc:"Cones placed at good length, bowlers aim for corridors" },
-    { id:"d4", name:"Reaction Catches",      category:"Fielding", duration:15, desc:"Coach feeds ball randomly, fielders react" },
-    { id:"d5", name:"Long Barrier Ground",   category:"Fielding", duration:20, desc:"Sliding long barrier practice on outfield" },
-    { id:"d6", name:"12-3-6 Fitness",        category:"Fitness",  duration:20, desc:"Sprint work — 12 sprints × 3 sets × 6 seconds each" },
-    { id:"d7", name:"Wrist Spin Variation",  category:"Bowling",  duration:30, desc:"Leggie/googly/flipper identification and execution drills" },
-    { id:"d8", name:"Running Between Wickets",category:"Batting", duration:15, desc:"Calling, turning, sliding — team drill" },
-    { id:"d9", name:"Slips Cordon",          category:"Fielding", duration:20, desc:"Edge catching off the catching cradle" },
-    { id:"d10",name:"Strength & Conditioning",category:"Fitness", duration:45, desc:"Full S&C programme — gym-based or field-based" },
+    { id:"d1", name:"Throw-Downs",          category:"batting",  duration:20, desc:"Coach delivers throw-downs to batters — front foot drives focus" },
+    { id:"d2", name:"Short-Pitch Defence",   category:"batting",  duration:15, desc:"Back-foot technique against short ball" },
+    { id:"d3", name:"Target Bowling",        category:"bowling",  duration:25, desc:"Cones placed at good length, bowlers aim for corridors" },
+    { id:"d4", name:"Reaction Catches",      category:"fielding", duration:15, desc:"Coach feeds ball randomly, fielders react" },
+    { id:"d5", name:"Long Barrier Ground",   category:"fielding", duration:20, desc:"Sliding long barrier practice on outfield" },
+    { id:"d6", name:"12-3-6 Fitness",        category:"fitness",  duration:20, desc:"Sprint work — 12 sprints × 3 sets × 6 seconds each" },
+    { id:"d7", name:"Wrist Spin Variation",  category:"bowling",  duration:30, desc:"Leggie/googly/flipper identification and execution drills" },
+    { id:"d8", name:"Running Between Wickets",category:"batting", duration:15, desc:"Calling, turning, sliding — team drill" },
+    { id:"d9", name:"Slips Cordon",          category:"fielding", duration:20, desc:"Edge catching off the catching cradle" },
+    { id:"d10",name:"Strength & Conditioning",category:"fitness", duration:45, desc:"Full S&C programme — gym-based or field-based" },
   ];
 
   // The next session on the schedule this person was sent: today's or later, and not one called off.
   const next = TRAINING_SESSIONS.filter((s) => !s.cancelled && s.date >= dateStr(today))
     .sort((a, b) => `${a.date} ${a.time ?? ""}`.localeCompare(`${b.date} ${b.time ?? ""}`))[0] ?? null;
-
-  const typeColor = t => t==="Batting"?D.sky:t==="Bowling"?D.violet:t==="Fielding"?D.emerald:t==="fitness"?D.amber:D.orange;
 
   return (
     <div className="os-page">
@@ -207,11 +206,11 @@ function TrainingView({ role }) {
               <Card key={d.id} sx={{padding:"14px"}}>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:"8px"}}>
                   <span style={{fontFamily:D.head,fontSize:"13px",fontWeight:700,color:D.textPrimary}}>{d.name}</span>
-                  <Badge color={typeColor(d.category)}>{d.category}</Badge>
+                  <Badge color={drillColor(d.category)}>{drillWord(d.category)}</Badge>
                 </div>
                 <p style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,lineHeight:1.5,marginBottom:"10px"}}>{d.desc}</p>
                 <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-                  <Pill color={typeColor(d.category)}><Icon name="timer"/> {d.duration}min</Pill>
+                  <Pill color={drillColor(d.category)}><Icon name="timer"/> {d.duration}min</Pill>
                   {canEdit&&<button style={{background:"none",border:"none",cursor:"pointer",fontFamily:D.body,fontSize:"12px",color:T.brand.accentText}}>Add to session</button>}
                 </div>
               </Card>

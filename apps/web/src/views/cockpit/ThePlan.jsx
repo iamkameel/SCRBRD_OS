@@ -35,6 +35,7 @@ import { startMs } from "../../lib/cockpit.js";
 import { sidesOf } from "../../lib/matchCentre.js";
 import { Action, Card, Line } from "../family/parts.jsx";
 import { PlanBlock } from "../family/plan.jsx";
+import { Said, useTurn } from "../../ui/said.jsx";
 
 const PlanComposer = lazy(() => import("./PlanComposer.jsx"));
 
@@ -50,6 +51,7 @@ export function ThePlan({ match, role, gate, sheet }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState(/** @type {string | null} */ (null));
+  const turn = useTurn(said ?? "");
   const [problem, setProblem] = useState(/** @type {null | { message: string, words: { word: string }[] }} */ (null));
   const writeBtn = useRef(/** @type {HTMLButtonElement | null} */ (null));
   const wasComposing = useRef(false);
@@ -86,7 +88,8 @@ export function ThePlan({ match, role, gate, sheet }) {
       )}
     </div>
   );
-  const status = said && <p role="status" data-testid="plan-said" style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, margin: 0 }}>{said}</p>;
+  // The turn is this block's, not the line's: after the composer the line is drawn anew, and turns once.
+  const status = <Said text={said ?? ""} turn={turn} testid="plan-said" style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, margin: 0 }}/>;
 
   if (composing) {
     return (

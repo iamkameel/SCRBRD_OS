@@ -61,7 +61,7 @@ export function peopleWithRoles(users, assignments, today) {
     const roles = held?.length
       ? held.map((a) => ({ key: a.id, role: a.role, team: a.team ?? null, school: a.school ?? null, state: roleState(a, today),
                            endedOn: endDayOf(a), from: a.validFrom ?? null, until: a.validUntil ?? null,
-                           origin: registerOrigin(a.grantedNote) }))
+                           origin: registerOrigin(a.grantedNote), stoppedSince: a.stoppedSince ?? null }))
       : [{ key: `${u.id}:${u.role}`, role: u.role, team: null, school: u.school ?? null, state: "live", endedOn: null, from: null, until: null }];
     // Array.prototype.sort is stable: the read's own order survives inside a rank.
     roles.sort((x, y) => rank[x.state] - rank[y.state]);
@@ -71,6 +71,14 @@ export function peopleWithRoles(users, assignments, today) {
 
 /** The roles somebody holds NOW — what a person is, as opposed to what they once were. */
 export const liveRoles = (p) => p.roles.filter((r) => r.state === "live" || r.state === "paused");
+/**
+ * "Suspended by the DSO since 30 Dec 2026." (db/251, decided Q5), once for each school it is so at; none where the
+ * server told this reader nothing. Never why: the server sends no more than the time. @param {any} p @returns {string[]}
+ */
+export function stopLines(p) {
+  const at = new Map(p.roles.filter((r) => r.stoppedSince).map((r) => [r.school, r.stoppedSince]));
+  return [...new Set([...at.values()].map((t) => `Suspended by the DSO since ${new Date(t).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" })}`))];
+}
 /** Holds a parent's role: never given a sign-in code (db/198). */
 export const isParent = (p) => liveRoles(p).some((r) => r.role === "guardian");
 

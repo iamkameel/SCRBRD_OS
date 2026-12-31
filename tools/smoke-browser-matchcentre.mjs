@@ -601,9 +601,19 @@ try {
   ok(`the total bar: ${inn1.runs}/${inn1.wickets} (10 overs)`, /Total/i.test(await tid(p, "mc-total").innerText())
      && (await tid(p, "mc-total").innerText()).includes(`${inn1.runs}/${inn1.wickets}`) && (await tid(p, "mc-total").innerText()).includes("(10 overs)"));
   ok("the bowling, a row per bowler", await tid(p, "mc-bowling").locator('[role="row"]').count() === inn1.bowlers.length + 1);
-  const fowShown = await tid(p, "mc-fow-line").allInnerTexts();
-  const fowWant = inn1.fow.map((f) => `${f.runs}/${f.wickets} · ${f.batsman} · ${f.overs}`);
-  ok(`the fall of wickets as "${fowWant[2] ?? fowWant[0]}"`, JSON.stringify(fowShown.map((s) => s.trim())) === JSON.stringify(fowWant), fowShown.join(" | "));
+  // Kameel, 28 Dec 2026: every figure of the bowling card in the row, and the fall of wickets as one strip.
+  const bowlShown = (await tid(p, "mc-bowl-row").allInnerTexts()).map((s) => s.replace(/\s+/g, " ").trim());
+  const bowlWant = inn1.bowlers.map((w) => [w.name, w.balls % 6 ? `${Math.floor(w.balls / 6)}.${w.balls % 6}` : w.balls / 6, w.maidens, w.runs, w.wickets].join(" "));
+  ok("...overs, maidens, runs and wickets in every row", bowlShown.length > 0 && bowlWant.every((w, i) => bowlShown[i]?.startsWith(w)), `${bowlShown.join(" | ")} // ${bowlWant.join(" | ")}`);
+  const fowShown = [];
+  const ringsHidden = !(await tid(p, "mc-fow").innerText()).includes(inn1.fow[0]?.batsman ?? "?");
+  for (let i = 0; i < await tid(p, "mc-fow-place").count(); i++) {
+    const b = tid(p, "mc-fow-place").nth(i).locator("button");
+    await b.click();
+    fowShown.push(`${(await b.innerText()).trim().split(/\s+/).join(" ")} · ${(await tid(p, "mc-fow-who").innerText()).split(",")[0].trim()}`);
+  }
+  const fowWant = inn1.fow.map((f) => `${f.wickets} ${f.runs} ${f.overs} · ${f.batsman}`);
+  ok(`the fall of wickets, a place each: "${fowWant[2] ?? fowWant[0]}", who it was on a tap`, ringsHidden && JSON.stringify(fowShown) === JSON.stringify(fowWant), fowShown.join(" | "));
 
   group("SCRBRD-126: the wicket-keeper's † on the card");
   // G Nel kept for Westville in the first innings, T Bekker for Hilton in
@@ -725,6 +735,10 @@ try {
   const stands = inn1.partnerships.length + (inn1.striker && inn1.nonStriker ? 1 : 0);
   ok(`a row per stand of the first innings, the last unbroken (${stands})`, await tid(p, "mc-partnership").count() === stands
      && /unbroken/i.test(await tid(p, "mc-partnership").last().innerText()));
+  const added = (await tid(p, "mc-partnership").allInnerTexts()).map((t) => t.split("\n").map((x) => x.trim()).filter(Boolean))
+    .map((x) => ({ all: x, nums: x.filter((y) => /^\d+$/.test(y)).map(Number), extras: Number(x.find((y) => /^\d+ extras?$/.test(y))?.split(" ")[0] ?? 0) }));
+  ok("...and on each, the two boys' runs and the extras add to the stand", added.length === stands && added.every((a) => a.nums.length === 3 && a.nums[0] + a.nums[2] + a.extras === a.nums[1]), JSON.stringify(added));
+  ok("...with extras, overs and the total under them", (await tid(p, "stands-foot").innerText()).includes(`${inn1.runs}/${inn1.wickets}`), await tid(p, "stands-foot").innerText());
   await tab(p, "analytics");
   ok("the analytics draw", await tid(p, "mc-analytics").count() === 1);
 
@@ -1869,10 +1883,10 @@ try {
       role: h.getAttribute("role"), cells: [...h.children].map((c) => c.getAttribute("role")), bg: getComputedStyle(h).backgroundColor,
       names: [...h.children].slice(1).map((c) => c.getAttribute("aria-label")) })));
     const heads = await headsOf();
-    // Slice 24b: under 600 the batting keeps R and B beside the name, the bowling O, R and W; the rest open in the row.
-    ok("the batting and the bowling each have a header row: role=row, role=columnheader cells, folded on a phone (Batting R B; Bowling O R W)", heads.length === 2
+    // Slice 24b: under 600 the batting keeps R and B beside the name, the rest open in the row; the bowling keeps all five (28 Dec 2026).
+    ok("the batting and the bowling each have a header row: role=row, role=columnheader cells, folded on a phone (Batting R B; Bowling O M R W Econ)", heads.length === 2
        && heads.every((h) => h.role === "row" && h.cells.every((c) => c === "columnheader"))
-       && heads[0].names.join() === "Runs,Balls faced" && heads[1].names.join() === "Overs,Runs conceded,Wickets", JSON.stringify(heads));
+       && heads[0].names.join() === "Runs,Balls faced" && heads[1].names.join() === "Overs,Maidens,Runs conceded,Wickets,Economy rate", JSON.stringify(heads));
     ok("...each opaque, so no row shows through it", heads.every((h) => h.bg !== "rgba(0, 0, 0, 0)"), JSON.stringify(heads));
     // Scroll the batting table's head out of view, its rows still on screen.
     const into = (/** @type {number} */ by) => P6.evaluate(async (by) => {

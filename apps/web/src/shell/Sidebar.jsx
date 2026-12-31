@@ -7,6 +7,7 @@ import { D, T, inkOn, px } from "../design/tokens.js";
 import { invitationsWords } from "../lib/invitationCount.js";
 import { SportSwitcher } from "./MobileNav.jsx";
 import { LockNow } from "../ui/lockNow.jsx";
+import { useTurn } from "../ui/said.jsx";
 import { LookAndRole } from "./HeaderMenu.jsx";
 import { Icon } from "../ui/icons.jsx";
 
@@ -14,6 +15,7 @@ import { Icon } from "../ui/icons.jsx";
 //  SIDEBAR
 // ══════════════════════════════════════════════════════
 function Sidebar({ role, active, onNav, collapsed, onToggle, notifCount, invites = 0, userName, onSignOut, persona = null, home = "dashboard", onShow = () => {} }) {
+  const bell = useTurn(notifCount);   // null while uncounted: a first count is not a change
   // The role's destinations, narrowed by the modules this school has on.
   // Narrowed only — useMenuItems() (useNav, with each home drawn once) cannot add a destination the role did not hold.
   // `active` is the open page; the entry lit is its home's (design/homes.js entryFor).
@@ -114,7 +116,7 @@ function Sidebar({ role, active, onNav, collapsed, onToggle, notifCount, invites
                 }}>
                   <span style={{fontSize:"15px",textAlign:"center",width:collapsed?"100%":"auto",color:isActive?T.content.primary:T.content.secondary}}><Icon name={m.icon}/></span>
                   {!collapsed&&<span style={{fontFamily:T.type.body,fontSize:"12px",fontWeight:isActive?600:400,color:isActive?T.content.primary:T.content.secondary}}>{m.label}</span>}
-                  {isBell&&notifCount>0&&<span data-testid="nav-alerts-badge" style={{marginLeft:"auto",background:T.semantic.critical,color:T.surface.canvas,borderRadius:T.radius.pill,padding:"1px 6px",fontFamily:T.type.mono,fontSize:"12px",fontWeight:700}}>{notifCount}</span>}
+                  {isBell&&notifCount>0&&<span key={bell.n} className={bell.on?"os-board-flip":undefined} onAnimationEnd={bell.done} data-testid="nav-alerts-badge" style={{marginLeft:"auto",background:T.semantic.critical,color:T.surface.canvas,borderRadius:T.radius.pill,padding:"1px 6px",fontFamily:T.type.mono,fontSize:"12px",fontWeight:700}}>{notifCount}</span>}
                   {waiting>0&&<span data-testid="nav-invites-badge" aria-hidden="true" style={{marginLeft:collapsed?0:"auto",position:collapsed?"absolute":"static",top:"2px",right:"2px",background:T.semantic.warning,color:inkOn(T.semantic.warning),borderRadius:T.radius.pill,padding:"1px 6px",fontFamily:T.type.mono,fontSize:"12px",fontWeight:700}}>{waiting}</span>}
                 </button>
               );

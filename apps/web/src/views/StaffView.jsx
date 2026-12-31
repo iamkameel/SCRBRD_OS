@@ -145,6 +145,7 @@ function StaffView({ role }) {
                     <span style={{ ...T.role.body, fontWeight: 700 }} data-testid="staff-name">{s.name}</span>
                   </span>
                   <span style={{ display: "flex", gap: T.space.xs, flexWrap: "wrap" }}>{s.roles.map(roleBadge)}</span>
+                  {s.stops.map((x) => <span key={x} data-testid="work-stopped-since" style={{ display: "block", marginTop: T.space.sm, ...T.role.body, fontSize: "13px", fontWeight: 700 }}>{x}</span>)}
                 </button>
               </li>
             ))}
@@ -163,6 +164,7 @@ function StaffView({ role }) {
                 </button>
               </div>
               <div style={{ display: "flex", gap: T.space.xs, flexWrap: "wrap", marginBottom: T.space.md }}>{sel.roles.map(roleBadge)}</div>
+              {sel.stops.map((x) => <p key={x} style={{ ...T.role.body, fontWeight: 700, color: T.content.primary, margin: `0 0 ${T.space.md}` }}>{x}</p>)}
               <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "auto 1fr", gap: `${T.space.xs} ${T.space.lg}`, ...T.role.body }}>
                 <dt style={{ color: T.content.secondary }}>Email</dt>
                 <dd style={{ margin: 0, color: T.content.primary, wordBreak: "break-all" }}>{sel.email ?? "Not shown to you"}</dd>

@@ -22,7 +22,7 @@ import { runAsPrincipal } from "../auth/auth-db.mjs";
 
 const err = (/** @type {string} */ code, status = 400) => Object.assign(new Error(code), { status });
 /** @type {Record<string, number>} */
-const STATUS = { not_permitted: 403, school_unknown: 404, no_such_access: 404 };
+const STATUS = { not_permitted: 403, school_unknown: 404, no_such_access: 404, not_at_present: 409 };
 
 /** @param {ApiResponse} res @param {CaughtError} e */
 const fail = (res, e) => {

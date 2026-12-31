@@ -122,6 +122,11 @@ try {
     body: { playerId: "aaaaaaaa-0000-0000-0000-000000000001", injuryType: "Side strain", severity: "minor",
             dateInjured: new Date().toISOString().slice(0, 10), nextReviewOn: inAWeek } });
   ok("...and records no injury", recordUnder.status === 403 && recordUnder.body?.error === "not_under_support");
+  const styleOf = async () => (await q(`select batting_style, bowling_arm from player where id = 'aaaaaaaa-0000-0000-0000-000000000001'`))[0];
+  const styleWas = await styleOf();
+  const styleUnder = await api("/api/players/aaaaaaaa-0000-0000-0000-000000000001/style", { method: "POST", token: plat, body: { battingStyle: "L" } });
+  ok("...and changes no boy's batting hand", styleUnder.status === 403 && styleUnder.body?.error === "not_under_support"
+     && JSON.stringify(await styleOf()) === JSON.stringify(styleWas), JSON.stringify(styleUnder));
   await read("matches", plat);
   const twice = await begin(plat, { schoolId: HIL, role: "directorofsport", reason: REASON });
   ok("the same session cannot be issued twice", twice.status === 422 && twice.body?.error === "already_live");

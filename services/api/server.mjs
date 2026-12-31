@@ -65,6 +65,7 @@
  *   POST /api/news/:id/edit · /delete             change an unsent plan; throw away one never sent (db/110)
  *   GET/POST /api/players/:id/public-name      a child's public-name consent (and …/never-public, the mark)
  *   POST /api/schools/:id/safeguarding-phone  the number a union publishes for safeguarding (db/213)
+ *   GET/POST /api/safeguarding/concerns/:id/stops · GET /safeguarding/stops · POST /safeguarding/stops/:id/lift  the DSO stops an adult, and lifts it (db/251)
  *   GET/POST /api/schools/:id/public-names     a school's names-off switch per age group
  *   GET  /api/public/…, /live/:id, /scorecard/:id  the signed-out pages (off unless
  *                                         PUBLIC_PAGES=on — public/public-api.mjs)
@@ -1120,6 +1121,7 @@ const PLAYER_ROUTES = [
   // Correcting his name. Writes only player.full_name, under player_update
   // (db/09, player.profile.manage); see roster-api.mjs rename.
   [/^\/api\/players\/([^/]+)\/name$/,           "POST", roster.rename],
+  [/^\/api\/players\/([^/]+)\/style$/,          "POST", rosterAdd.style],
   // A pupil leaving the school, and coming back (db/180, ACCOUNT_LIFECYCLE
   // D7): the office's two doors, player_leave() and player_return().
   [/^\/api\/players\/([^/]+)\/leave$/,          "POST", roster.leave],
@@ -1629,6 +1631,10 @@ const SAFEGUARDING_ROUTES = [
   [/^\/api\/safeguarding\/concerns\/([^/]+)\/assign$/,   "POST", safeguarding.assign],
   [/^\/api\/safeguarding\/concerns\/([^/]+)\/shares$/,   "POST", safeguarding.share],
   [/^\/api\/safeguarding\/concerns\/([^/]+)\/close$/,    "POST", safeguarding.close],
+  [/^\/api\/safeguarding\/concerns\/([^/]+)\/stops$/,    "GET",  safeguarding.stopCard],
+  [/^\/api\/safeguarding\/concerns\/([^/]+)\/stops$/,    "POST", safeguarding.stop],
+  [/^\/api\/safeguarding\/stops$/,                       "GET",  safeguarding.stops],
+  [/^\/api\/safeguarding\/stops\/([^/]+)\/lift$/,        "POST", safeguarding.stopLift],
   [/^\/api\/safeguarding\/shares$/,                      "GET",  safeguarding.shares],
   [/^\/api\/safeguarding\/shares\/([^/]+)$/,             "GET",  safeguarding.shareOpen],
   [/^\/api\/safeguarding\/shares\/([^/]+)\/revoke$/,     "POST", safeguarding.shareRevoke],
@@ -2081,7 +2087,7 @@ const NOT_PLATFORM_LOGGED = new Set([
   results.standings, results.progression, results.bracket,
   rain.groundVenuePar, rain.matchVenuePar, rain.matchDls, rain.matchPar, rain.dlsTables,
   safeguarding.contacts, safeguarding.receipts, safeguarding.inbox, safeguarding.open, safeguarding.family,
-  safeguarding.shares, safeguarding.shareOpen,
+  safeguarding.shares, safeguarding.shareOpen, safeguarding.stopCard, safeguarding.stops,
   lifts.standing, lifts.policy, lifts.offers, lifts.summary, lifts.passengers, lifts.contacts,
   lifts.day, lifts.expected, lifts.exceptions, lifts.mine, lifts.requestsMine, lifts.purgeDue,
   pilotMatch.status, pilotMatch.mine, follows.list, follows.today,

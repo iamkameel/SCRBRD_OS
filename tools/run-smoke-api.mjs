@@ -339,6 +339,9 @@ const WALKS = [
   // reference; the DSO, and nobody else, reads it — and the log says so to
   // nobody else either.
   "safeguarding",
+  // The officer stops an adult (db/251): the scorer mid-match, the coach, the driver and a teacher with a child there, each
+  // on the phone already signed in; what everybody else sees of it, which is nothing; and everything back when it is lifted.
+  "dso-stop",
   // How a boy is out, and how a bowler takes wickets, by method rather than
   // as a single count.
   "dismissals",
@@ -446,6 +449,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-new-school",
   // The owner's own phone, from the button that was refused to the thing done, in one sitting (views/phoneFirst.jsx).
   "browser-own-phone",
+  // The officer stops an adult (db/251), on the phones it happens on: hers, the scorer's mid-match, the coach's with names
+  // open, a mother's who works there, and the school's, which finds somebody else without being told why.
+  "browser-dso-stop",
   // The school's own sides (db/242): added several at once, a coach named, an empty side picked, one retired and brought back.
   "browser-sides",
   // The age rule (db/240): the office moves a boy over his side's group, the coach is refused one in words, the pad says nothing.
@@ -1030,7 +1036,7 @@ const WEIGHTS = {
   "browser-office": 330, "browser-check-book": 290, "browser-lifts": 260, "browser-padfeel": 250,
   "browser-scorer-missing": 250, "browser-stay": 240, "browser-push": 230, "browser-queue": 230,
   "browser-pad-steps": 220, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220,
-  "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-own-phone": 40, "browser-scorebook": 200, "browser-team-page": 200,
+  "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-own-phone": 40, "browser-dso-stop": 200, "browser-scorebook": 200, "browser-team-page": 200,
   "browser-whole-match": 200, "browser-saturday-more": 190, "browser-first-run": 180, "browser-league": 180,
   "browser-menu": 180, "browser-saturday-signal": 180, "browser-deck": 170, "browser-scorer-home": 170,
   "browser-skills-history": 170, "browser-injuries": 160, "browser-management": 160, "browser-pick-side": 160,
