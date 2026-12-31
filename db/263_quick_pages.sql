@@ -365,6 +365,20 @@ BEGIN
 END $pin$;
 SELECT ball_log_repin() AS log_pinned;
 
+-- ── 7 · When a line's match was bowled ─────────────────────────────
+-- A rating counts a boy's figures from the day his coach last assessed him.
+-- career_line says what he made in a match; this says beside it when the
+-- match's log runs from and to, so that a match wholly on one side of the day
+-- is read from what is kept, and only one the day falls inside goes ball by
+-- ball. The lines are career_line's own, so it shows nobody a match more.
+CREATE OR REPLACE VIEW career_line_when WITH (security_invoker = false, security_barrier = true) AS
+SELECT l.player_id, l.match_id, l.innings, l.card, l.bat, l.runs, l.balls, l.outs, l.bowl, l.conceded, l.legal_balls, l.wickets,
+       s.log_from, s.log_to
+  FROM career_line l
+  JOIN (SELECT e.match_id, min(e.server_ts) AS log_from, max(e.server_ts) AS log_to FROM ball_event e GROUP BY e.match_id) s ON s.match_id = l.match_id;
+COMMENT ON VIEW career_line_when IS
+  'db/263: career_line with the first and last moment of its match''s log. Read by the ratings read.';
+
 -- ── 9 · Who may call what, and what there is, worked out ───────────
 DO $grants$
 DECLARE
@@ -376,10 +390,10 @@ DECLARE
 BEGIN
   FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
     CONTINUE WHEN r <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
-    EXECUTE format('REVOKE ALL ON match_result_kept, kept_score FROM %s', r);
+    EXECUTE format('REVOKE ALL ON match_result_kept, kept_score, career_line_when FROM %s', r);
     FOREACH f IN ARRAY own_fns || app_fns LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %s', f, r); END LOOP;
   END LOOP;
-  GRANT SELECT ON kept_score TO scrbrd_app;
+  GRANT SELECT ON kept_score, career_line_when TO scrbrd_app;
   FOREACH f IN ARRAY app_fns LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO scrbrd_app', f); END LOOP;
 END $grants$;
 

@@ -1696,9 +1696,12 @@ export const READ_QUERIES = {
                select u.player_id from app_user u where u.id = app_user_id()),
              players as materialized (
                select count(*)::int as n from player_masked),
+             fixtures as materialized (
+               select m.starts_at, m.status from match m),
+             -- His kept figures (db/255), as /read/career has them.
              car as materialized (
-               select c.player_id, c.runs, c.balls_faced from player_batting_career c
-                where c.player_id = (select me.player_id from me))
+               select c.runs, c.balls_faced, c.dismissals, c.runs_without_balls from kept_career c
+                where c.player_id = (select me.player_id from me) and c.bat_matches > 0)
            select
              (select p.n from players p)                                  as active_players,
              -- NULL WHEN THE MODULE IS OFF, not zero.
@@ -1724,8 +1727,8 @@ export const READ_QUERIES = {
                           where starts_at >= date_trunc('week', now())
                             and starts_at <  date_trunc('week', now()) + interval '7 days' and not cancelled)
               end)                                                        as sessions_this_week,
-             (select count(*)::int from match where status = 'scheduled') as upcoming_matches,
-             (select count(*)::int from match)                            as scope_matches,
+             (select count(*)::int from fixtures where status = 'scheduled') as upcoming_matches,
+             (select count(*)::int from fixtures)                         as scope_matches,
              (select p.n from players p)                                  as scope_players,
              -- Played and won come from the same scoped rows, so the rate is
              -- computed over exactly the competitions this reader may see.
@@ -1735,7 +1738,7 @@ export const READ_QUERIES = {
              (select case when coalesce(sum(e.played), 0) = 0 then null
                           else round(100.0 * sum(e.won) / sum(e.played))::int end
                 from competition_entrant e)                               as win_rate_pct,
-             (select min(m.starts_at) from match m
+             (select min(m.starts_at) from fixtures m
                where m.starts_at > now() and m.status = 'scheduled')      as next_match_at,
              -- The viewer's OWN figures, when the viewer is a player. These
              -- replaced hard-coded "48.2" and "135" on the player and parent
@@ -1748,24 +1751,17 @@ export const READ_QUERIES = {
              -- account resolves to NULL here and the card shows an em dash
              -- rather than somebody else's average.
              (select c.runs from car c)                                   as my_runs,
-             (select case when coalesce(d.dismissals, 0) = 0 then null
-                          else round(c.runs::numeric / d.dismissals, 1) end
-                from car c
-                left join player_dismissals d on d.player_id = c.player_id
-                                             and d.player_id = (select me.player_id from me))
+             (select case when coalesce(c.dismissals, 0) = 0 then null
+                          else round(c.runs::numeric / c.dismissals, 1) end
+                from car c)
                                                                           as my_batting_average,
              -- Over the innings whose balls were recorded (SCRBRD-120 D12): an
              -- innings imported from a scorebook that has no balls column adds
              -- its runs to my_runs but not to this rate, which would else be
              -- overstated. NULL when no ball is recorded at all.
              (select case when coalesce(c.balls_faced, 0) = 0 then null
-                          else round(100.0 * (c.runs - coalesce(uf.runs_without_balls, 0)) / c.balls_faced) end
-                from car c
-                left join (select f.player_id, sum(f.runs_without_balls) as runs_without_balls
-                             from player_unrecorded_figures f
-                            where f.player_id = (select me.player_id from me)
-                            group by f.player_id) uf
-                       on uf.player_id = c.player_id)                     as my_strike_rate`,
+                          else round(100.0 * (c.runs - c.runs_without_balls) / c.balls_faced) end
+                from car c)                                               as my_strike_rate`,
   },
 
   /**
@@ -3560,7 +3556,24 @@ export const READ_QUERIES = {
    * spin. The captaincy adds nothing here.
    */
   matchups: {
-    text: `with ${REACH_SELF_CTES}
+    text: `with ${REACH_SELF_CTES},
+           -- The balls asked about, then each boy in them once: joined ball by
+           -- ball, player's own policy was asked again of every ball. The one
+           -- before a wicket is looked up here (db/186's after_no_ball), only
+           -- for a wicket a free hit would save.
+           log as materialized (
+             select c.striker_id, c.bowler_id, c.ball_type, c.value, c.payload, c.dismissal, c.dismissed_id,
+                    c.dismissal is not null
+                      and ball_wicket_stands_after(c.match_id, c.kind, c.ball_type, c.dismissal, c.after_no_ball) as stands
+               -- The career log (db/71): a super over is no matchup's evidence.
+               from ball_event_career_free_hit c
+              where c.kind = 'ball'
+                and ($1::uuid is null or c.striker_id = $1)
+                and ($2::uuid is null or c.bowler_id  = $2)
+                and c.striker_id is not null and c.bowler_id is not null),
+           boys as materialized (
+             select y.id, y.full_name, y.bowling_style from player y
+              where y.id in (select l.striker_id from log l union select l.bowler_id from log l))
            select b.striker_id                          as batter_id,
                   bat.full_name                         as batter_name,
                   b.bowler_id,
@@ -3605,15 +3618,11 @@ export const READ_QUERIES = {
                     where b.dismissal is not null
                       and b.dismissal not in (${NOT_THE_BOWLERS})
                       and ball_dismissed_batter(b.striker_id, b.dismissed_id, b.payload) = b.striker_id
-                      and ball_wicket_stands(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.dismissal)
+                      and b.stands
                   )::int                                                       as dismissals
-             -- The career log (db/71): a super over is no matchup's evidence.
-             from ball_event_career b
-             join player bat  on bat.id  = b.striker_id
-             join player bowl on bowl.id = b.bowler_id
-            where b.kind = 'ball'
-              and ($1::uuid is null or b.striker_id = $1)
-              and ($2::uuid is null or b.bowler_id  = $2)
+             from log b
+             join boys bat  on bat.id  = b.striker_id
+             join boys bowl on bowl.id = b.bowler_id
             group by b.striker_id, bat.full_name, b.bowler_id, bowl.full_name, bowl.bowling_style
            having exists (select 1 from player p where p.id = b.striker_id
                              and (${REACH_FAMILY_OR_STAFF} or ${reachOneMate(1)}))
@@ -4663,7 +4672,7 @@ function ratingsQuery() {
   // the functions' always-one-row answer did. Ties in full_name are broken by
   // id, where before they came out in whatever order the plan met them.
   //
-  // ball_wicket_stands() is asked ONCE per delivery (`s`, fenced by OFFSET 0
+  // ball_wicket_stands_after() (db/186) is asked ONCE per delivery (`s`, fenced by OFFSET 0
   // so the planner cannot copy the call into each arm that reads it): on a
   // wicket whose method a free hit would save it looks up the ball before,
   // under the reader's policy, and the three arms that need the answer would
@@ -4688,11 +4697,26 @@ function ratingsQuery() {
               where app_can('player.development.read', p.school_id, p.team_code, p.id,
                             '00000000-0000-0000-0000-000000000000'::uuid)
            ),
+           -- The first moment his figures count from: the anchor day's SA midnight, as development_since()
+           -- opens (db/104); the UTC midnight dropped the balls of 00:00 to 02:00 SAST on that day.
+           since as materialized (
+             select r.player_id, w.fam, w.anchor::timestamp at time zone 'Africa/Johannesburg' as at
+               from r cross join lateral (values ('bat', r.batting_anchor), ('bowl', r.bowling_anchor)) w(fam, anchor)
+           ),
+           -- What he did in a match, as kept (db/255, db/263), a scorebook's card aside: whole where the
+           -- match's log is all on or after that moment, nothing where it is all before it.
+           lines as materialized (
+             select l.*, s.fam, s.at, s.at is null or l.log_from >= s.at as whole
+               from career_line_when l
+               join since s on s.player_id = l.player_id and case s.fam when 'bat' then l.bat else l.bowl end
+              where not l.card and (s.at is null or l.log_to >= s.at)
+           ),
+           -- The matches that moment falls inside, ball by ball.
            ev as materialized (
              select who.player_id, who.fam, b.server_ts, who.runs, who.balls, who.wickets
                -- The career log (db/71), as the three functions it is held to read it.
-               from ball_event_career b
-               cross join lateral (select ball_wicket_stands(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.dismissal)
+               from ball_event_career_free_hit b
+               cross join lateral (select ball_wicket_stands_after(b.match_id, b.kind, b.ball_type, b.dismissal, b.after_no_ball)
                                             as stands offset 0) s
                cross join lateral (values
                  ('bat',  case when b.kind = 'ball' then b.striker_id end,
@@ -4710,25 +4734,33 @@ function ratingsQuery() {
                                 and s.stands then 1 else 0 end)
                ) as who(fam, player_id, runs, balls, wickets)
               where who.player_id is not null
-                -- Only the boys \`r\` kept: no fold of balls nobody is rated on.
-                and who.player_id in (select r.player_id from r)
+                and b.match_id in (select l.match_id from lines l where not l.whole)
+                and (who.player_id, b.match_id) in (select l.player_id, l.match_id from lines l
+                                                     where not l.whole and l.fam = case who.fam when 'bowl' then 'bowl' else 'bat' end)
            ),
            f as (
-             select e.player_id,
-                    sum(e.runs)    filter (where e.fam = 'bat')  as runs,
-                    sum(e.balls)   filter (where e.fam = 'bat')  as balls_faced,
-                    count(*)       filter (where e.fam = 'out')  as dismissals,
-                    sum(e.runs)    filter (where e.fam = 'bowl') as runs_conceded,
-                    sum(e.balls)   filter (where e.fam = 'bowl') as legal_balls,
-                    sum(e.wickets) filter (where e.fam = 'bowl') as wickets
-               from ev e
-               join r on r.player_id = e.player_id
-              where (case when e.fam = 'bowl' then r.bowling_anchor else r.batting_anchor end) is null
-                 -- from the anchor day's SA midnight, as development_since() opens (db/104):
-                 -- the UTC midnight dropped the balls of 00:00 to 02:00 SAST on that day
-                 or e.server_ts >= ((case when e.fam = 'bowl' then r.bowling_anchor else r.batting_anchor end)::timestamp
-                                    at time zone 'Africa/Johannesburg')
-              group by e.player_id
+             select x.player_id, sum(x.runs) as runs, sum(x.balls) as balls_faced, sum(x.outs) as dismissals,
+                    sum(x.conceded) as runs_conceded, sum(x.legal_balls) as legal_balls, sum(x.wickets) as wickets
+               from (select l.player_id,
+                            case when l.fam = 'bat'  then l.runs end as runs,
+                            case when l.fam = 'bat'  then l.balls end as balls,
+                            case when l.fam = 'bat'  then l.outs end as outs,
+                            case when l.fam = 'bowl' then l.conceded end as conceded,
+                            case when l.fam = 'bowl' then l.legal_balls end as legal_balls,
+                            case when l.fam = 'bowl' then l.wickets end as wickets
+                       from lines l where l.whole
+                     union all
+                     select e.player_id,
+                            case when e.fam = 'bat'  then e.runs end,
+                            case when e.fam = 'bat'  then e.balls end,
+                            case when e.fam = 'out'  then 1 end,
+                            case when e.fam = 'bowl' then e.runs end,
+                            case when e.fam = 'bowl' then e.balls end,
+                            case when e.fam = 'bowl' then e.wickets end
+                       from ev e
+                       join since s on s.player_id = e.player_id and s.fam = case e.fam when 'bowl' then 'bowl' else 'bat' end
+                      where e.server_ts >= s.at) x
+              group by x.player_id
            )
            select r.*,
                   coalesce(f.runs, 0)          as runs,
