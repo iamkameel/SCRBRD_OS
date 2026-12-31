@@ -81719,6 +81719,10 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
       PERFORM _assert(got = 'not_permitted' AND _v264_pin(a->>'user') = '0 none', format('§243 (asked): %s answers it, or chooses his PIN: %s', w, got));
     END LOOP;
 
+    -- The coach's own yes is for the poster's boys: with his very words it does not answer this one.
+    PERFORM _as(_v264_id('coach'));
+    PERFORM _assert((SELECT NOT x.ok AND x.reason IS NOT NULL FROM pupil_claim_coach_confirm(_v264_claim(a->>'user'), S, _v264_words(a->>'user')) x) AND _v212_sql(format('SELECT state FROM pupil_claim WHERE user_id = %L', a->>'user')) = 'with_office',
+      '§243 (asked): his coach confirms it');
     PERFORM _as((a->>'user')::uuid); PERFORM _assert(my_phone_signin() = 'words', '§243 (asked): his page does not send him to his parent');
     PERFORM _as(_v264_id('mum')); PERFORM _assert(my_phone_signin() IS NULL, '§243 (asked): hers says it of herself');
 

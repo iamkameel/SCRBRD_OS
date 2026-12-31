@@ -275,6 +275,15 @@ try {
   ok("his phone asks for the PIN", await see(t.page, "pin-input", 40000), await text(t.page));
   await tid(t.page, "pin-input").fill("5820");
   ok("and his page is open", await see(t.page, "os-main", 20000), await text(t.page));
+  {
+    // Four goes at once, each on its own connection: every one is counted.
+    const [k] = await q("select k.id from auth_device_key k join pupil_claim c on c.user_id = k.user_id where c.player_id = $1 and k.ended_at is null", [boys.b.id]);
+    const hash = (i) => String(i).repeat(64), none = "0".repeat(64);
+    for (const i of [1, 2, 3, 4]) await q("insert into stay_challenge (hash, key_id, expires_at) values ($1, $2, now() + interval '1 minute')", [hash(i), k.id]);
+    const goes = await Promise.all([1, 2, 3, 4].map((i) => q("select reason, tries from pupil_pin_try($1, $2, $3)", [k.id, hash(i), none])));
+    const n = goes.map((g) => g[0].tries).sort().join();
+    ok("four wrong PINs at the same moment are four, not one", n === "1,2,3,4" && goes.every((g) => g[0].reason === "pin_wrong"), JSON.stringify(goes));
+  }
   // Signing out on a phone that opens with a PIN shuts it, and gives nothing back but the PIN. A reload soon after his PIN asks for nothing.
   await t.page.reload({ waitUntil: "networkidle" });
   ok("opened again soon after, he is on his page with nothing to type", await see(t.page, "os-main", 20000) && (await tid(t.page, "pin-screen").count()) === 0, await text(t.page));
