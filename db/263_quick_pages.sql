@@ -337,6 +337,34 @@ SELECT f.*, m.starts_at
             WHEN NOT c.stale THEN false
             ELSE c.mixed OR EXISTS (SELECT 1 FROM open o WHERE o.match_id = c.match_id) END;
 
+-- ── 6 · The match policy, its cheap question first ─────────────────
+-- match_read as db/129 left it, its three arms the same and in another order:
+-- the fixtures a person's own links reach (one list, §4) before the two that
+-- ask app_can() of the row. An OR's order changes no answer; a boy or a parent
+-- was asked twice and more of every fixture before the list was looked at.
+-- ball_event_live holds match_read's text by its hash, so the hash moves with
+-- it and the pin is taken again; the view's own question is untouched.
+ALTER POLICY match_read ON match USING (
+     id IN (SELECT r.match_id FROM my_fixture_ends('fixture.read') r)
+  OR (app_can('fixture.read', school_id, team_code, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid, id)
+      AND ((NOT (SELECT app_reader_is_pupil())) OR pupil_side_on('fixture.read', school_id, team_code, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid, id)))
+  OR (away_school_id IS NOT NULL
+      AND (app_can('fixture.read', away_school_id, away_team_code, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid, id)
+           AND ((NOT (SELECT app_reader_is_pupil())) OR pupil_side_on('fixture.read', away_school_id, away_team_code, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid, id)))));
+DO $pin$
+DECLARE
+  v_def text := pg_get_functiondef('ball_log_policies_unpinned()'::regprocedure);
+  v_new text := (SELECT md5(ball_log_norm(pg_get_expr(polqual, polrelid))) FROM pg_policy WHERE polrelid = 'match'::regclass AND polname = 'match_read');
+BEGIN
+  IF v_new <> '40f2cc662799d7e8ea5e4a9f5220d3b6' THEN RAISE EXCEPTION 'db/263: match_read came out as %, not the text this file writes', v_new; END IF;
+  IF position('33a31e3efc91b9a2ec4bbad234ff1e64' IN v_def) > 0 THEN
+    EXECUTE replace(v_def, '33a31e3efc91b9a2ec4bbad234ff1e64', v_new);
+  ELSIF position(v_new IN v_def) = 0 THEN
+    RAISE EXCEPTION 'db/263: ball_log_policies_unpinned() holds neither match_read''s old text nor its new one';
+  END IF;
+END $pin$;
+SELECT ball_log_repin() AS log_pinned;
+
 -- ── 9 · Who may call what, and what there is, worked out ───────────
 DO $grants$
 DECLARE
