@@ -19,6 +19,9 @@ const SUITES = [
   ["pool-errors", "services/api/pool-errors.test.mjs"],
   // Dev login starts only on the pilot seed's database, never production's (17 Dec 2026).
   ["dev-login-guard", "services/api/dev-login-guard.test.mjs"],
+  // The demo copy's invented history.
+  ["demo-history", "tools/demo/history.test.mjs"],
+  ["demo-api", "services/api/write/demo-api.test.mjs"],
   // A remote database is reached encrypted and its certificate checked, whatever the string says (db-tls.mjs).
   ["db-tls", "services/api/db-tls.test.mjs"],
   // Browser protections (17 Dec 2026): HSTS, framing, nosniff, the CSP report-only, firebase.json the same.
@@ -375,6 +378,7 @@ const SUITES = [
   ["person-profile", "apps/web/test/person-profile.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Redesign slice 24c: a player's page, as a page and as the 320 panel; the shared "You can't see this page".
   ["player-page", "apps/web/test/player-page.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["profile-kept", "apps/web/test/profile-kept.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // RECOGNITION R9: school record boards — holders, joint and former, the
   // spec's empty states, the staff-only season list and none for a pupil.
   ["records", "apps/web/test/records.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
@@ -471,6 +475,11 @@ const SUITES = [
   // GA-I23 slice 2 (B2): one boy's season innings by innings, from
   // innings_by_season: the rolling five, the 6-innings and 30-ball floors,
   // not-outs, did not bat, scorebook innings, the table and spoken summary.
+  ["profile-charts", "apps/web/test/profile-charts.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["my-work", "apps/web/test/my-work.test.mjs"],
+  ["own-hand-web", "apps/web/test/own-hand.test.mjs"],
+  ["career-page", "apps/web/test/career-page.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["career-story", "apps/web/test/career-story.test.mjs"],
   ["season-trend", "apps/web/test/season-trend.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The three solo-test screens, over routes that already existed: the office
   // verifying a parent's link and recording the family's agreement, booking a
@@ -560,6 +569,10 @@ const SUITES = [
   ["scorer-day", "apps/web/test/scorer-day.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Where "Start scoring" opens the pad, for one fixture: the demonstration's sample at the toss (Kameel, 17 Dec 2026).
   ["pad-open", "apps/web/test/pad-open.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // The pad opens 30 minutes before the match (db/253): the words, the clock, and nothing lost when it is refused.
+  ["pad-opens", "apps/web/test/pad-opens.test.mjs"],
+  // Kameel, 30 Dec 2026: when the keeper bowls, who has the gloves; and is he back behind the stumps?
+  ["gloves", "apps/web/test/gloves.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Redesign slice 22: the pad's menu by what happened, one pure function of the innings state, each handler pinned.
   ["tap-sound", "apps/web/test/tap-sound.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["match-day", "apps/web/test/match-day.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
@@ -650,6 +663,7 @@ const SUITES = [
   ["push-api", "services/api/notify/push-api.test.mjs"],
   // db/178 (PLATFORM_CONTROLS slice 1): the lapse notices' hourly sweep.
   ["lapse-sweep", "services/api/notify/lapse-sweep.test.mjs"],
+  ["career-keeper", "services/api/read/career-keeper.test.mjs"],
   ["result-ack-sweep", "services/api/notify/result-ack-sweep.test.mjs"],
   ["availability-sweep", "services/api/notify/availability-sweep.test.mjs"],
   ["asks-sweep", "services/api/notify/asks-sweep.test.mjs"],
@@ -661,10 +675,12 @@ const SUITES = [
   ["register-api", "services/api/write/register-api.test.mjs"],
   // Correcting a player's name: the rule, and full_name the only column written.
   ["roster-rename", "services/api/write/roster-rename.test.mjs"],
+  ["own-hand", "services/api/write/own-hand-api.test.mjs"],
   // Correcting an adult's name (db/203): the name rule and the route.
   ["account-rename", "services/api/write/account-rename.test.mjs"],
   ["player-name", "apps/web/test/player-name.test.mjs"],
   ["playing-role", "apps/web/test/playing-role.test.mjs"],
+  ["words-codes", "apps/web/test/words-codes.test.mjs"],
   // A pupil leaving the school and coming back (db/180): the routes and the screen's words.
   ["roster-leave", "services/api/write/roster-leave.test.mjs"],
   ["player-leave", "apps/web/test/player-leave.test.mjs"],

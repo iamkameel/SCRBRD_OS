@@ -400,9 +400,9 @@ try {
   const p = await open({ phone: true });
   ok("the pupil signs in", await signIn(p.page, "pillay@example.invalid"));
   ok("...to his own app, with no Analytics", await tid(p.page, "mnav-analytics").count() === 0 && await tid(p.page, "nav-analytics").count() === 0);
-  ok("Passport opens", await go(p.page, "passport"));
+  ok("My profile opens", await go(p.page, "me"));
   const pFrom = p.asked.length;
-  await tid(p.page, "passport-tab-compare").click({ timeout: 5000 }).catch(() => {});
+  await tid(p.page, "profile-compare-open").click({ timeout: 5000 }).catch(() => {});
   ok("the roster read behind his picker answers", await answered(p.page));
   ok("the card is his: 'Me v a team-mate'", await tid(p.page, "compare").getAttribute("data-mode") === "pupil" && /Me v a team-mate/i.test(await inner(p.page, "compare-head")));
   ok("HE IS THE LEFT COLUMN, and not a choice", /R Pillay/.test(await inner(p.page, "compare-self")) && await tid(p.page, "compare-pick-a").count() === 0);
@@ -439,7 +439,7 @@ try {
   ok("no forbidden word on his card", !NEVER_WORDS.test(await inner(p.page, "compare")), (await inner(p.page, "compare")).match(NEVER_WORDS)?.[0]);
   ok("...nor the team-mate's fitness word or birthday anywhere in the page", !/rehab/i.test(await p.page.$eval("body", (b) => b.innerText)) && !SECRET_VALUES.test(await p.page.content()));
   ok("...and no read of a team-mate's health, load or conduct", p.asked.slice(pFrom).filter((x) => NEVER_READS.test(x)).length === 0, p.asked.slice(pFrom).filter((x) => NEVER_READS.test(x)).join(" "));
-  const fp = await floors(p.page, '[data-testid="compare"], [data-testid="pupil-passport"] [role="tablist"]');
+  const fp = await floors(p.page, '[data-testid="compare"], [data-testid="profile-jumps"]');
   ok(`at 390 wide: nothing read under 12px (${fp.small.length}), nothing tapped under 44px (${fp.tiny.length})`, fp.small.length === 0 && fp.tiny.length === 0, [...fp.small, ...fp.tiny].slice(0, 4).join(" · "));
   await shot(p.page, "compare-pupil-390");
   const keptP = await stores(p.page);

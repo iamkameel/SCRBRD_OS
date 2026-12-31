@@ -12,6 +12,7 @@ import { GroundOffers } from "./groundoffers.jsx";
 import { VenueParCard } from "./venuePar.jsx";   // SCRBRD-130 R3
 import { PutGroundRight, RetiredGrounds } from "./grounds/PutGroundRight.jsx";
 import { AddGroundButton, AddGroundForm } from "./addground.jsx";
+import { takeAddGround } from "../lib/arrangeNav.js";
 import { PageBand } from "../ui/pageBand.jsx";
 import { HomeBar } from "../shell/HomeBar.jsx";   // GA-I30
 import { sidesOf } from "../lib/matchCentre.js";
@@ -24,6 +25,8 @@ import { GroundStripsCard } from "./grounds/strips.jsx";   // the strips of the 
 import { GroundRoutineCard } from "./grounds/routine.jsx";   // the ground staff's own routine, and what stops the work (db/247)
 import { GroundLogCard } from "./grounds/logcard.jsx";   // what the ground staff did, when and by whom (db/231)
 import { KeepOffLine } from "../ui/groundWordLine.jsx";
+import { SURFACES } from "../lib/groundStrips.js";
+import { plainCode } from "../lib/words.js";
 
 // The cracks on a strip's drawing are decoration, fixed by the strip's number:
 // the same strip draws the same cracks every time. They used to be
@@ -77,7 +80,7 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
   const canEdit = holdsCapability(role,"facility.manage");
   // Add ground: offered where this person holds facility.manage at a school.
   // POST /api/grounds decides again, under the ground table's own policy.
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(takeAddGround);
   const addSchools = signedIn() ? schoolsWhere("facility.manage") : [];
   const addControl = addSchools.length > 0 && <AddGroundButton open={adding} onClick={()=>setAdding(a=>!a)}/>;
   const addForm = adding && addSchools.length > 0 && (
@@ -160,11 +163,13 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
   // became asynchronous.
   if (!selGround) return (
     <div className="os-page">
-      <PageBand picture="groundstaff" title="Fields" line="Grounds and pitches" more={addControl}/>
+      <PageBand picture="groundstaff" title="Fields" line="Grounds and pitches"/>
       <HomeBar home="fields" role={role} onNav={onNav}/>
       {addForm}
       {addSchools.length>0&&<RetiredGrounds role={role} nonce={groundsNonce} onDone={()=>setGroundsNonce(n=>n+1)}/>}
-      <EmptyState loading={loading} error={error} what="the grounds" onRetry={()=>setGroundsNonce(n=>n+1)} icon="ground" message={addSchools.length>0 ? "No grounds yet." : "No grounds are in scope for you."} />
+      <Card><EmptyState loading={loading} error={error} what="the grounds" onRetry={()=>setGroundsNonce(n=>n+1)} icon="ground" title="No grounds yet."
+        sub={addSchools.length>0 ? "Add the school's ground. Its pitches and reports go under it." : "The school office or the groundskeeper adds them."}
+        action={addSchools.length>0 ? <Btn data-testid="add-ground-open" aria-expanded={adding} onClick={()=>setAdding(a=>!a)}>Add ground</Btn> : null} /></Card>
     </div>
   );
 
@@ -364,7 +369,7 @@ function FieldsView({ role, onNav, groundId = null, onSelectGround = null }) {
                     <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",marginBottom:"10px"}}>PITCH SUMMARY</div>
                     {strips.map((p,i)=>(
                       <div key={i} style={{padding:"7px 0",borderBottom:`1px solid ${D.border}`,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-                        <span style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Strip {p.num} — {p.surface}</span>
+                        <span style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Strip {p.num} — {SURFACES.find((s)=>s.value===p.surface)?.word ?? plainCode(p.surface)}</span>
                         <Badge color={condC(p.condition)}>{p.condition}</Badge>
                       </div>
                     ))}

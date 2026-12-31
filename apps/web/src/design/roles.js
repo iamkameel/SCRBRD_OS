@@ -279,11 +279,11 @@ const NAV_CAPABILITY = {
   fixtures:      "fixture.read",
   notices:       "news.read",
   family:        "player.profile.read",
-  // The pupil's: Home, Matches, Passport, Me. "Me" is his own file, which
-  // only `selfaccess` reaches: a `player` alone holds no player.pii.read.
+  // The pupil's: Home, Matches, My profile. On his bar `me` is his own file,
+  // which only `selfaccess` reaches. The page itself is everybody's: the card
+  // first in every menu opens it (shell/MyCard.jsx; Kameel, 30 Dec 2026).
   myhome:        "fixture.read",
   mymatches:     "fixture.read",
-  passport:      "player.performance.read",
   me:            "player.pii.read",
 };
 
@@ -316,7 +316,7 @@ const NAV_GROUPS = [
   // persona's own rail, and — the family's Home and Family only — as a
   // section of the staff menu of somebody who is also a parent.
   { key:"family",  label:"Family",     items:["children","fixtures","notices","family"] },
-  { key:"pupil",   label:"Yours",      items:["myhome","mymatches","passport","me"] },
+  { key:"pupil",   label:"Yours",      items:["myhome","mymatches","me"] },
   { key:"you",     label:"You",        items:["notifications","safeguarding","settings","rulebook"] },
 ];
 
@@ -338,7 +338,7 @@ const groupNav = (keys) =>
 
 /* ── The persona menus (G12, step 4 §2.0) ───────────────────────────
    A parent and a pupil are not a staff application with the staff parts
-   removed. Each gets a fixed bar of four, drawn here and still checked
+   removed. Each gets a fixed bar (four, and three), drawn here and still checked
    against capabilities (a destination whose read the roles cannot make is
    left out), so a persona's menu is only ever narrower than the capability
    map, never wider. Four items and no "More": the bell, raising a concern
@@ -366,12 +366,12 @@ const PERSONA_NAV = {
   family: { roles:["guardian"], needs:["guardian"], keeps:PERSONA_KEEPS,
             bar:["children","fixtures","notices","family"], alongside:["children","family"] },
   pupil:  { roles:["player","selfaccess"], needs:["player","selfaccess"], keeps:PERSONA_KEEPS,
-            bar:["myhome","mymatches","passport","me"], alongside:[] },
+            bar:["myhome","mymatches","me"], alongside:[] },
 };
 /** Destinations that belong to a persona's app and never to a staff menu on capability alone. */
 const PERSONA_ONLY = new Set(Object.values(PERSONA_NAV).flatMap((p) => p.bar));
 /** Screens a persona reaches from its header rather than its bar (§2.0): under its name, and its concern button. */
-const PERSONA_ASIDE = ["settings", "safeguarding"];
+const PERSONA_ASIDE = ["settings", "safeguarding", "me"];
 
 /** "family", "pupil", or null for everybody else — from the SET of roles held. */
 const personaFor = (roles) => {
@@ -545,8 +545,7 @@ const NAV_META = {
   family:       { icon:"users-round", label:"Family"       },
   myhome:       { icon:"house", label:"Home"         },
   mymatches:    { icon:"stumps", label:"Matches"      },
-  passport:     { icon:"award", label:"Passport"     },
-  me:           { icon:"id-card", label:"Me"           },
+  me:           { icon:"id-card", label:"My profile"   },
 };
 
 export { NAV_NOT_AS_PARENT, NAV_META, NAV_GROUPS, NAV_GROUP, NAV_ORDER, PERSONA_ASIDE, PERSONA_KEEPS, PERSONA_NAV, PERSONA_ONLY, ROLES, ROLE_DAYLIGHT, ROLE_IDENTITY, ROLE_FAMILIES, NAV_ACTS, NAV_ALSO, NAV_CAPABILITY, canonicalRole, groupNav, navFor, navForRoles, navGrants, personaFor };

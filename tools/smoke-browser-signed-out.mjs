@@ -26,6 +26,10 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { padOpensOn } from "./walk-fixture.mjs";
+
+// The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
+await padOpensOn("77777777-0000-0000-0000-000000000002");
 
 refuseUnlessLocal("smoke-browser-signed-out");
 const WEB_PORT = port(4511), API_PORT = port(8961);
@@ -206,7 +210,7 @@ const openFixture = async () => {
     const isBtn = (b) => /Start Scoring|Open Live Scorer|Resume Scoring/i.test(b.textContent || "");
     for (const b of [...document.querySelectorAll("button")].filter(isBtn)) {
       let card = b;
-      while (card.parentElement && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
+      while (card.parentElement && card.getAttribute("role") !== "listitem" && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
       if (/Michaelhouse/i.test(card.textContent || "")) { b.click(); return true; }
     }
     return false;
@@ -291,7 +295,7 @@ try {
   await open(); await signIn(SCORER);
   ok("the fixture opens", await openFixture());
   await until(async () => (await tid("toss-sheet").count()) === 1, 8000);
-  await tap("toss-anyway"); await tap("toss-won-home"); await tap("toss-decision-bat"); await tap("toss-confirm"); await afterReads(page, 800);
+  await tap("toss-won-home"); await tap("toss-decision-bat"); await tap("toss-confirm"); await afterReads(page, 800);
   ok("the scorer is on the pad", await onPad());
   let balls = 0;
   const ball = async (what) => { const was = await board(); const went = await score("1"); if (went) balls++; ok(`${what}: a ball goes on the board`, went && !(await tid("signin-cover").count()), `${was} / ${await board()}`); };

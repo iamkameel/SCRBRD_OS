@@ -443,6 +443,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-hurt-told",
   // A first-aider for one match (db/239): the officer's page, the keeper's part, his own screen with and without signal, the end of his hours.
   "browser-first-aid",
+  // Who stands where on a match day (db/254): a pupil with the bag, the adult beside him, and who looks after the side while its coach umpires.
+  "browser-matchday-people",
   // The same on a phone at 390: the parent, the office, the physio, the director and the owner.
   "browser-asks",
   // A school asked for becomes a school (db/241): the owner adds it, its first office person signs in with the code.
@@ -584,6 +586,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // Balls send themselves: keyed with no signal, the pad closed, sent from
   // Today when it returns; two matches, a moved pen, a signed-out phone, two tabs.
   "browser-self-send",
+  // The pad opens 30 minutes before the match (db/253): the words, the button by itself, no signal, and a fast phone clock.
+  "browser-pad-opens",
   // Kameel's Today and Matches of 17 Dec: Start scoring opens the fixture, Needs an outcome, To confirm, one of
   // each on Today, Unfinished on this phone with a Discard that asks, the DSO card's links; demo and signed in.
   "browser-scorer-today",
@@ -708,6 +712,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // themes and the floors; his answer, his form linking to its match; another school's coach and an id that names
   // nobody draw the same "You can't see this page"; a parent's reads hold his own child and no other.
   "browser-profile",
+  // My profile, for everybody, and a player's whole career on one page (Kameel, 30 Dec 2026).
+  "browser-my-profile",
+  // A boy says how he bats and bowls, his coach reads it, the office corrects it, a parent where he has no sign-in (db/261).
+  "browser-own-hand",
   // Stitch slice 28: Squad at a desk. The list beside the chosen boy's page panel at 1366 in both themes, the phone
   // unchanged at 390, each panel action only where the reader may already do it, "Left the school" the office's
   // alone and under the list, and a parent never reaching Squad.
@@ -877,6 +885,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // on by itself. Nothing scrolls, nothing at the foot moves on any frame, a
   // double tap counts once, and Undo, Escape and Back go back one step.
   "browser-pad-steps",
+  // Kameel, 30 Dec 2026: when the keeper bowls, who has the gloves; back behind the stumps; both boys' figures.
+  "browser-keeper-bowls",
   // Swipes on the pad with real touches: back and on a step, drawing the shot, and the tap straight after each one counted once.
   "browser-pad-swipes",
   // The last ball on the board: seen, opened, walked through the over; its shot and place put right on the pad, signal or none, and read in the Match Centre.
@@ -981,7 +991,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // of MATCH_DAY_SCRIPTS.md): every role in a browser of its own, each act's
   // outcome and its effect where the next role reads it, the public page and
   // every view agreeing on the result, and matchday-check ready at the end.
-  "browser-matchday-kit"];
+  "browser-matchday-kit",
+  // The demonstration copy: three seasons of history pasted, a career read, and a match at one tap.
+  "browser-demo-start"];
 /** THE TOUR, a set of its own (`--tour`): CI runs it at night and by hand, never on a pull request, where its fourteen
  *  parts added about twenty minutes to each browser group. tools/check-doors.mjs still runs on every one. */
 const TOUR_WALKS = [
@@ -1032,11 +1044,11 @@ const DEFAULT_COST = 110;
 const WEIGHTS = {
   "browser-read": 1170, "browser-field-tap": 910, "browser-matchcentre": 720, "browser-cockpit": 590,
   "browser-narrow": 510, "browser-second-step": 490, "browser-boarding": 470, "browser-pupil": 420,
-  "browser-opening-back": 410, "browser-display": 490, "browser-tv-graphics": 70, "browser-homes": 390, "browser-matchday-kit": 380,
+  "browser-opening-back": 410, "browser-display": 490, "browser-tv-graphics": 70, "browser-homes": 390, "browser-matchday-kit": 380, "browser-demo-start": 120,
   "browser-office": 330, "browser-check-book": 290, "browser-lifts": 260, "browser-padfeel": 250,
   "browser-scorer-missing": 250, "browser-stay": 240, "browser-push": 230, "browser-queue": 230,
-  "browser-pad-steps": 220, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220,
-  "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-own-phone": 40, "browser-dso-stop": 200, "browser-scorebook": 200, "browser-team-page": 200,
+  "browser-pad-steps": 220, "browser-keeper-bowls": 200, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220, "browser-pad-opens": 260,
+  "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-own-phone": 40, "browser-own-hand": 70, "browser-dso-stop": 200, "browser-scorebook": 200, "browser-team-page": 200,
   "browser-whole-match": 200, "browser-saturday-more": 190, "browser-first-run": 180, "browser-league": 180,
   "browser-menu": 180, "browser-saturday-signal": 180, "browser-deck": 170, "browser-scorer-home": 170,
   "browser-skills-history": 170, "browser-injuries": 160, "browser-management": 160, "browser-pick-side": 160,

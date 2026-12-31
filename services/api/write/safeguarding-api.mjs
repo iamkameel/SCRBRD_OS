@@ -224,15 +224,26 @@ export function safeguardingRoutes({ pool, secret }) {
       const { rows } = await client.query(`select * from safeguarding_stops_open()`);
       const row = (/** @type {any} */ r) => ({ id: r.id, personId: r.person_id, name: r.name, schoolId: r.school_id,
                                  schoolName: r.school_name, since: r.since, by: r.set_by_name });
+      // The parent links he holds by hand (db/252), for whoever may lift his stop.
+      const { rows: links } = await client.query(`select z.id, stop_links(z.id) as links from unnest($1::uuid[]) z(id)`, [rows.map((/** @type {any} */ r) => r.id)]);
       // The province's officer: every stop at the schools under her, open and
       // lifted, with the lift's note. Never the concern. Empty for anybody else.
       const { rows: under } = await client.query(`select * from safeguarding_stops_under()`);
-      return { rows: rows.map(row), under: under.map((/** @type {any} */ r) => ({ ...row(r), liftedAt: r.lifted_at, liftedBy: r.lifted_by_name, note: r.note })) };
+      return { rows: rows.map((/** @type {any} */ r) => ({ ...row(r), links: links.find((/** @type {any} */ l) => l.id === r.id)?.links ?? [] })), under: under.map((/** @type {any} */ r) => ({ ...row(r), liftedAt: r.lifted_at, liftedBy: r.lifted_by_name, note: r.note })) };
     }),
 
     // POST /api/safeguarding/stops/:id/lift { note } — everything he held counts again.
     stopLift: handle(async (client, req) => {
       const { rows } = await client.query(`select * from safeguarding_suspension_lift($1, $2)`, [req.params.id, text(req.body?.note)]);
+      verdict(rows[0]);
+      return { ok: true };
+    }),
+
+    // POST /api/safeguarding/parent-links/:id { stands } — db/252: a parent's link somebody made by hand, of an
+    // adult she has stopped: paused, or let stand. The stop itself leaves it as it is.
+    linkSay: handle(async (client, req) => {
+      if (typeof req.body?.stands !== "boolean") throw err("answer_required", 422);
+      const { rows } = await client.query(`select * from guardian_link_officer_say($1, $2)`, [req.params.id, req.body.stands]);
       verdict(rows[0]);
       return { ok: true };
     }),

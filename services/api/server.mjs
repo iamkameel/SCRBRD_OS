@@ -98,6 +98,7 @@ import { importRoutes } from "./io/import-api.mjs";
 import { eventRoutes, amendmentRoutes, quarantineRoutes, correctionRoutes, squadRoutes, tossRoutes, conditionsRoutes, officialRoutes, availabilityRoutes, transportRoutes } from "./write/events-api.mjs";
 import { secondAccountRoutes } from "./write/second-account.mjs";
 import { checkBookRoutes, checkBookBatch, appendCheckEvents } from "./write/check-book-api.mjs";
+import { padNotOpenBody } from "./write/pad-opens.mjs";
 import { scoutingRoutes, featureRoutes, drsRoutes, broadcastRoutes, sponsorRoutes, moduleAdminRoutes } from "./write/scouting-api.mjs";
 import { assessmentRoutes, accessRequestRoutes, developmentNoteRoutes, guardianLinkRoutes, developmentCorrectionRoutes } from "./write/assessment-api.mjs";
 import { guardianEndingRoutes } from "./write/guardian-ending-api.mjs";
@@ -147,6 +148,7 @@ import { loadRoutes } from "./write/load-api.mjs";
 import { injuryRoutes } from "./write/injury-api.mjs";
 import { firstAidRoutes } from "./write/first-aid-api.mjs";
 import { rosterAddRoutes } from "./write/roster-add-api.mjs";
+import { ownHandRoutes } from "./write/own-hand-api.mjs";
 import { keyRingLine, readKeyRing } from "./crypto/key-ring.mjs";
 import { identityKeeper, identityNumberRoutes, lapseIdentityNumbers } from "./write/identity-number-api.mjs";
 import { playerJoinRoutes } from "./write/player-join-api.mjs";
@@ -157,6 +159,7 @@ import { sheetRoutes } from "./read/sheet-api.mjs";
 import { logPlatformRead, isPlatformReader } from "./read/platform-reads.mjs";
 import { groundNamesRoutes } from "./read/ground-names-api.mjs";
 import { listingRoutes } from "./write/listing-api.mjs";
+import { demoRoutes } from "./write/demo-api.mjs";
 import { platformPublicRoutes } from "./write/platform-public-api.mjs";
 import { controlLogRoutes } from "./read/control-log-api.mjs";
 import { publicNameRoutes } from "./write/public-name-api.mjs";
@@ -187,6 +190,7 @@ import { safeErr } from "./log-safe.mjs";
 import { devLoginRefusal } from "./dev-login-guard.mjs";
 import { dbConfig, dbPlace, lineState, tlsRefusal, checkIsOff } from "./db-tls.mjs";
 import { startLapseSweep } from "./notify/lapse-sweep.mjs";
+import { startCareerKeeper } from "./read/career-keeper.mjs";
 import { tellWaitingConcerns } from "./notify/waiting-concern.mjs";
 import { tellUnreadLinks } from "./notify/unread-links.mjs";
 import { startResultAckSweep } from "./notify/result-ack-sweep.mjs";
@@ -612,6 +616,8 @@ const appendEventsOrCheck = async (req, res) => {
   try {
     res.json(await appendCheckEvents(pool, SECRET, req.headers?.authorization, req.params.id, req.body.events));
   } catch (/** @type {any} */ e) {
+    const early = padNotOpenBody(e);
+    if (early) return res.status(409).json(early);
     if (e.code === "42501") return res.status(403).json({ error: "not_permitted" });
     res.status(e.status || 500).json({ error: e.status ? e.message : (e.code || "error") });
   }
@@ -756,6 +762,7 @@ const load = loadRoutes({ pool, secret: SECRET });
 const injuries = injuryRoutes({ pool, secret: SECRET });
 const firstAid = firstAidRoutes({ pool, secret: SECRET });
 const rosterAdd = rosterAddRoutes({ pool, secret: SECRET, numbers });
+const ownHand = ownHandRoutes({ pool, secret: SECRET });
 const training = trainingRoutes({ pool, secret: SECRET });
 // A publish or withdrawal drops the public cache's entry before it answers,
 // not when db/59's notification arrives (publication-api.mjs).
@@ -768,6 +775,9 @@ const groundNames = groundNamesRoutes({ pool, secret: SECRET, initials: PUBLIC_I
  */
 const NO_STORE_ROUTES = new Set([groundNames.read, contactParent.open]);
 const listing = listingRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
+// The login page's "Start a demo match now": refused unless dev login is on and no account is a real one.
+const demo = demoRoutes({ pool, devLoginOn: () => DEV && process.env.ALLOW_DEV_LOGIN === "1",
+  onChange: (note) => publicSite.changed(note) });
 // The platform's two public switches (db/179): the pages, and one school's hold.
 const platformPublic = platformPublicRoutes({ pool, secret: SECRET, variable: PUBLIC_ON,
   onSwitch: () => afterCommit(() => publicSite.switchChanged()),
@@ -812,14 +822,21 @@ NO_STORE_ROUTES.add(follows.list);
 NO_STORE_ROUTES.add(follows.today);
 NO_STORE_ROUTES.add(pupilClaims.state);
 NO_STORE_ROUTES.add(pupilClaims.list);
+NO_STORE_ROUTES.add(pupilClaims.asked);
+NO_STORE_ROUTES.add(pupilClaims.seconds);
 NO_STORE_ROUTES.add(familyList.list);
 NO_STORE_ROUTES.add(invites.list);
 NO_STORE_ROUTES.add(invites.requests);
+NO_STORE_ROUTES.add(invites.pupils);
 NO_STORE_ROUTES.add(invites.join);
 NO_STORE_ROUTES.add(familyList.redactDue);
 NO_STORE_ROUTES.add(parentLinks.note);
 NO_STORE_ROUTES.add(parentLinks.links);
 NO_STORE_ROUTES.add(ownSignin.state);
+NO_STORE_ROUTES.add(ownHand.read);
+NO_STORE_ROUTES.add(firstAid.mine);
+NO_STORE_ROUTES.add(firstAid.pupils);
+NO_STORE_ROUTES.add(firstAid.adultChoices);
 // A new school's first office person: a code once, and an address (db/241).
 NO_STORE_ROUTES.add(requests.schoolAccept);
 NO_STORE_ROUTES.add(requests.schoolStarts);
@@ -862,6 +879,8 @@ async function devLogin(body, agent) {
 /** @type {Record<string, ExactHandler>} */
 const EXACT = {
   "POST /api/auth/dev-login": async (body, req) => devLogin(body, req.headers?.["user-agent"]),
+  "GET /api/demo/match": async () => demo.read(),
+  "POST /api/demo/match": async (body) => demo.start(body),
 
   // The owner's own way back in — see owner-recovery-api.mjs. Off by
   // default (501) until OWNER_RECOVERY_SECRET is set on this server.
@@ -1122,6 +1141,9 @@ const PLAYER_ROUTES = [
   // (db/09, player.profile.manage); see roster-api.mjs rename.
   [/^\/api\/players\/([^/]+)\/name$/,           "POST", roster.rename],
   [/^\/api\/players\/([^/]+)\/style$/,          "POST", rosterAdd.style],
+  // He says it himself, or a parent of a boy with no sign-in (db/261, own-hand-api.mjs).
+  [/^\/api\/players\/([^/]+)\/hand$/,           "GET",  ownHand.read],
+  [/^\/api\/players\/([^/]+)\/hand$/,           "POST", ownHand.say],
   // A pupil leaving the school, and coming back (db/180, ACCOUNT_LIFECYCLE
   // D7): the office's two doors, player_leave() and player_return().
   [/^\/api\/players\/([^/]+)\/leave$/,          "POST", roster.leave],
@@ -1280,6 +1302,13 @@ const PLAYER_ROUTES = [
   [/^\/api\/pupil-claims\/([^/]+)\/recognise$/,      "POST", pupilClaims.recognise],
   [/^\/api\/pupil-claims\/([^/]+)\/decline$/,        "POST", pupilClaims.decline],
   [/^\/api\/pupil-claims\/([^/]+)\/not-him$/,        "POST", pupilClaims.notHim],
+  [/^\/api\/pupil-claims\/([^/]+)\/coach$/,          "POST", pupilClaims.coach],
+  [/^\/api\/pupil-claims\/([^/]+)\/family-yes$/,     "POST", pupilClaims.familyYes],
+  [/^\/api\/pupil-claims\/([^/]+)\/family-not-him$/, "POST", pupilClaims.familyNotHim],
+  [/^\/api\/pupil-claims\/([^/]+)\/new-words$/,      "POST", pupilClaims.newWords],
+  [/^\/api\/family\/signins$/,                      "GET",  pupilClaims.asked],
+  [/^\/api\/pupil-seconds$/,                       "GET",  pupilClaims.seconds],
+  [/^\/api\/pupil-seconds\/([^/]+)$/,              "POST", pupilClaims.secondSay],
   // db/169: a boy's own sign-in, the family's yes or no and the office's form on
   // file. Every decision is a db/169 definer's, under the caller.
   [/^\/api\/players\/([^/]+)\/own-signin$/,          "GET",  ownSignin.state],
@@ -1306,6 +1335,8 @@ const PLAYER_ROUTES = [
   // request (POST /api/requests with `born`) is what claims a row.
   // Team invite links (db/196). /api/join/:token is signed out.
   [/^\/api\/invites$/,                              "POST", invites.make],
+  [/^\/api\/posters$/,                              "POST", invites.poster],
+  [/^\/api\/invites\/([^/]+)\/pupils$/,             "GET",  invites.pupils],
   [/^\/api\/invites\/([^/]+)\/renew$/,              "POST", invites.renew],
   [/^\/api\/invites\/([^/]+)\/withdraw$/,           "POST", invites.withdraw],
   [/^\/api\/invites\/([^/]+)\/resume$/,             "POST", invites.resume],
@@ -1318,6 +1349,8 @@ const PLAYER_ROUTES = [
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/follow$/,   "POST", invites.follow],
   [/^\/api\/players\/([^/]+)\/parent-links-note$/,  "GET",  parentLinks.note],
   [/^\/api\/players\/([^/]+)\/parent-links-mark$/,  "POST", parentLinks.mark],
+  [/^\/api\/parent-links-second$/,                "GET",  parentLinks.second],
+  [/^\/api\/parent-links-second\/([^/]+)$/,       "POST", parentLinks.secondSay],
   [/^\/api\/parent-links\/([^/]+)$/,               "GET",  parentLinks.links],
   [/^\/api\/parent-links\/([^/]+)\/read$/,         "POST", parentLinks.read],
   [/^\/api\/family-list\/([0-9a-f-]{36})$/,          "POST", familyList.upload],
@@ -1382,7 +1415,15 @@ const PLAYER_ROUTES = [
   [/^\/api\/first-aiders\/([^/]+)\/take-off$/,        "POST", firstAid.takeOff],
   [/^\/api\/first-aiders\/([^/]+)\/put-right$/,       "POST", firstAid.putRight],
   [/^\/api\/matches\/([^/]+)\/first-aiders$/,         "GET",  firstAid.school],
+  [/^\/api\/matches\/([^/]+)\/first-aider-here$/,     "GET",  firstAid.here],
   [/^\/api\/matches\/([^/]+)\/first-aiders$/,         "POST", firstAid.putOn],
+  // db/254: a pupil with the bag, his parents' word on it, and the adult off the field.
+  [/^\/api\/matches\/([^/]+)\/first-aider-pupils$/,   "GET",  firstAid.pupils],
+  [/^\/api\/first-aiders\/([^/]+)\/adult$/,           "POST", firstAid.adult],
+  [/^\/api\/first-aid\/family$/,                      "POST", firstAid.familySay],
+  [/^\/api\/match-adults\/([^/]+)\/leave$/,           "POST", firstAid.adultLeave],
+  [/^\/api\/matches\/([^/]+)\/adult-choices$/,        "GET",  firstAid.adultChoices],
+  [/^\/api\/matches\/([^/]+)\/side-adult$/,           "POST", firstAid.sideAdultSay],
   [/^\/api\/schools\/([^/]+)\/first-aid-page$/,       "GET",  firstAid.page],
   [/^\/api\/schools\/([^/]+)\/first-aid-page$/,       "POST", firstAid.answer],
   // A boy joins the roster one at a time, under the same authority as the
@@ -1635,6 +1676,7 @@ const SAFEGUARDING_ROUTES = [
   [/^\/api\/safeguarding\/concerns\/([^/]+)\/stops$/,    "POST", safeguarding.stop],
   [/^\/api\/safeguarding\/stops$/,                       "GET",  safeguarding.stops],
   [/^\/api\/safeguarding\/stops\/([^/]+)\/lift$/,        "POST", safeguarding.stopLift],
+  [/^\/api\/safeguarding\/parent-links\/([^/]+)$/,         "POST", safeguarding.linkSay],
   [/^\/api\/safeguarding\/shares$/,                      "GET",  safeguarding.shares],
   [/^\/api\/safeguarding\/shares\/([^/]+)$/,             "GET",  safeguarding.shareOpen],
   [/^\/api\/safeguarding\/shares\/([^/]+)\/revoke$/,     "POST", safeguarding.shareRevoke],
@@ -2015,6 +2057,8 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   // Migration B (db/169): a boy's own sign-in, yes or no and who gave it, read by
   // his family and the office (neither door answers the key; logged all the same).
   [ownSignin.state,           { resource: "pupil_own_signin" }],
+  // db/261: how a boy bats and bowls and who set it, to himself, his family and his side's staff.
+  [ownHand.read,              { resource: "player_hand" }],
   [signIn.accountSignIns,     { resource: "account_sign_ins",    subject: "account" }],
   [signIn.preview,            { resource: "account_preview",     subject: "account" }],
   [signIn.namePreview,        { resource: "account_name",        subject: "account" }],
@@ -2027,6 +2071,10 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   [firstAid.mine,             { resource: "first_aid_mine" }],
   [firstAid.sheet,            { resource: "first_aid_sheet",     subject: "match" }],
   [firstAid.school,           { resource: "first_aiders",        subject: "match" }],
+  [firstAid.here,             { resource: "first_aider_here",    subject: "match" }],
+  // db/254: which pupils could be first-aider, a parent's own child, the names on the sheet to the adult off the field, and the staff who could be.
+  [firstAid.pupils,           { resource: "first_aider_pupils",  subject: "match" }],
+  [firstAid.adultChoices,     { resource: "match_adult_choices", subject: "match" }],
   [firstAid.page,             { resource: "first_aid_page",      subject: "school" }],
   [results.toConfirm,         { resource: "results_to_confirm" }],
   // The cards' results and scorecard lines: a row per card that carries anything, its match the subject, so each
@@ -2067,7 +2115,7 @@ const NOT_PLATFORM_LOGGED = new Set([
   // The owner's switch for staying signed in (db/220): on or off, and a count of phones; no child.
   signIn.stayState,
   // The caller's own claim state: his own account, not a child he reads.
-  pupilClaims.state,
+  pupilClaims.state, pupilClaims.asked, pupilClaims.seconds,
   // The check book's state (db/183): may I, is one open; no child.
   checkBook.state,
   // Am I this match's captain of the day (db/194): the caller about himself,
@@ -2116,11 +2164,13 @@ const NOT_PLATFORM_LOGGED = new Set([
   // Team invite links (db/196): the side's holders at the school only, never a
   // platform-wide key or a support hour (team_invite_may_for()); the join read
   // names a school and a side, never a child.
-  invites.list, invites.requests, invites.open, invites.join,
+  invites.list, invites.requests, invites.pupils, invites.open, invites.join,
   // Parent links (db/216): the school's own office, principal and DSO, a platform
   // key only inside a support session there (pupil_claim_office()). The week's
   // page writes its own row; the note is a mark and a date, and names nobody's parent.
   parentLinks.note, parentLinks.links,
+  // The parents who wait for a second person (db/252): the school's own safeguarding officer or principal, by name.
+  parentLinks.second,
   // The second step (db/212): the caller's own key, and the staff whose keys she may confirm; no child.
   step.key, step.waiting,
   // The boarding house (db/233): the school's own office, never a platform-wide key or
@@ -2437,6 +2487,10 @@ await assertSchemaCurrent();
 // owner of a parent link nobody has read in fourteen (db/216, notify/unread-links.mjs).
 const lapseSweep = startLapseSweep(pool, { also: async () => { await tellWaitingConcerns(pool); await tellUnreadLinks(pool); await lapseIdentityNumbers(pool); } });
 server.on("close", () => lapseSweep.stop());
+// db/255 (Kameel 30 Dec 2026): each match's figures kept, so that a career opens at once
+// (read/career-keeper.mjs). A read is right whether or not this has run.
+const careerKeeper = startCareerKeeper(pool);
+server.on("close", () => careerKeeper.stop());
 // db/182 (Kameel, 2 Dec 2026): the director's reminder of results outstanding
 // 48 hours after the finish, then each morning from 08:00; the database writes
 // it (result_ack_reminders(), idempotent), this asks at boot and hourly.

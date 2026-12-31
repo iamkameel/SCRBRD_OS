@@ -17,6 +17,7 @@
  * here filters the list: what the server sent is what is drawn.
  */
 import { saClock, saDate } from "./saTime.js";
+import { askAbout } from "./meDoor.js";
 import { humanDate, humanDay } from "./format.js";
 import { asksIfHurt, confirmsResult } from "./notifications.js";
 import { profile } from "./session.js";
@@ -183,6 +184,7 @@ export function followSubject(link, onNav) {
   if (link.to === "matches" && link.match) requestResult(link.match);
   if ((link.to === "fixtures" || link.to === "mymatches") && link.match) fixtureDoorTo(link.match, link.child ?? null);
   if (link.door) doorTo(link.door.child, link.door.panel);
+  if (link.to === "me" && !link.find) askAbout();   // his health, folded under About me
   if (link.find) requestFix({ page: link.to, find: [link.find] });
   const fix = link.fix ? fixFor(link.fix) : null;
   if (fix) requestFix(fix);

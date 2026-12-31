@@ -11,6 +11,7 @@
  * input to layout. If a view uses it to gate a fetch, that is an optimisation
  * for the person's own benefit — the server refuses regardless.
  */
+import { forgetKeptSides } from "./persist.js";
 import { READ_TIMEOUT_MS, api, setToken, apiStatus, resetApi, getToken, signInLine } from "./api.js";
 import { leftDemo } from "./standing.js";
 import { setWho } from "./secondStep.js";
@@ -20,7 +21,7 @@ import { resetFeatures, resetSports } from "./features.js";
 import { resetNotifications } from "./notifications.js";
 import { showAs } from "./showAs.js";
 import { SECOND_STEP } from "@scrbrd/policy/capabilities";
-import { SECOND_STEP_EXEMPT, roleConfirmsResult, roleGrants } from "@scrbrd/policy/roles";
+import { SECOND_STEP_EXEMPT, matchOnly, roleConfirmsResult, roleGrants } from "@scrbrd/policy/roles";
 import { deviceId } from "./device.js";
 
 let _profile = null;
@@ -215,8 +216,9 @@ export function forgetPerson() {
   resetNotifications();
 }
 
-/** The names a first-aider's screen keeps for a ground with no signal (lib/firstAid.js). */
+/** The names kept for a ground with no signal: a first-aider's screen (lib/firstAid.js), and the sides of a match this phone was to score (scorer/keptSides.js). */
 function forgetNames() {
+  void forgetKeptSides();
   try { for (const k of Object.keys(localStorage)) if (k.startsWith("scrbrd:first-aid:")) localStorage.removeItem(k); } catch { /* no store */ }
 }
 
@@ -357,6 +359,21 @@ export function couldConfirmResult(schoolId, teamCode) {
     roleConfirmsResult(a.role) &&
     (a.school == null || a.school === schoolId) &&
     (a.team == null || a.team === teamCode));
+}
+
+/**
+ * What this person may do AT THIS MATCH, for a capability an umpire holds only at a match he is on (db/254;
+ * packages/policy MATCH_ONLY): he sees the school's others and is offered nothing there. A courtesy like the rest:
+ * app_can() decides, and ends it when the result is official.
+ * @param {string} capability @param {string} matchId
+ */
+export function couldAtMatch(capability, matchId) {
+  return (_profile?.assignments ?? []).some((a) => roleGrants(a.role, capability) && (matchOnly(a.role, capability) || a.fixture ? a.fixture === matchId : true));
+}
+
+/** Does he hold it there as the match's umpire, and in no other way? @param {string} capability @param {string} matchId */
+export function onlyAsUmpire(capability, matchId) {
+  return couldAtMatch(capability, matchId) && !(_profile?.assignments ?? []).some((a) => roleGrants(a.role, capability) && !matchOnly(a.role, capability));
 }
 
 /**

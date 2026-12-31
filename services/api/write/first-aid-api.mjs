@@ -1,7 +1,8 @@
 /**
  * SCRBRD — a first-aider for one match (db/239; docs/design/FIRST_AIDER.md, slice 1).
  *
- *   GET  /api/first-aid/mine                 my_first_aid()            what the caller himself is down for
+ *   GET  /api/first-aid/mine                 my_first_aid()            what the caller himself is down for; my_match_adult(), what he is the adult off
+ *                                            the field for; side_adults_mine(), the sides he is asked about; family_first_aid(), his own child who is one
  *   GET  /api/matches/:id/first-aid          first_aid_sheet()         his screen, inside his hours; 403 in one word otherwise
  *   POST /api/matches/:id/first-aid          first_aid_say()           { key, playerId, word, heldMs }
  *   POST /api/first-aid/steps/:id/take-back  first_aid_take_back()     { heldMs }
@@ -9,7 +10,16 @@
  *   POST /api/first-aiders/:id/take-off      first_aider_take_off()
  *   POST /api/first-aiders/:id/put-right    first_aider_put_right()   the safeguarding officer's: he may be put on again
  *   GET  /api/matches/:id/first-aiders       first_aiders_sheet()      who is down, to whoever puts one on; and how SCRBRD reminds each (db/243)
- *   POST /api/matches/:id/first-aiders       first_aider_put_on()      { schoolId, name, email, adult, reference?, issued?, expires?, seen? }
+ *   POST /api/matches/:id/first-aiders       first_aider_put_on()      { schoolId, name, email, adult, day?, reference?, issued?, expires?, seen? }
+ *                                            day: first_aider_put_on_day(), every match of the school's that day (db/254)
+ *                                            with playerId, and adultId beside him (null: somebody not on SCRBRD): first_aider_put_on_pupil() (db/254)
+ *   GET  /api/matches/:id/first-aider-pupils first_aider_pupils()      ?schoolId: the pupils who could be put on, to whoever puts one on
+ *   POST /api/first-aiders/:id/adult         first_aider_adult_set()   { adultId | null }: another adult beside a pupil who is down
+ *   POST /api/first-aid/family               first_aid_family_say()    { playerId, yes }
+ *   POST /api/match-adults/:id/leave         match_adult_leave()       "I can't do it"
+ *   GET  /api/matches/:id/adult-choices      match_adult_choices()     ?schoolId, ?day=1: who could be named
+ *   POST /api/matches/:id/side-adult         side_adult_say()          { schoolId, team, personId | null }: null is somebody not on SCRBRD
+ *   GET  /api/matches/:id/first-aider-here   first_aiders_here()       who it is, by name, to whoever picks a side of that school's in it
  *   GET  /api/schools/:id/first-aid-page     first_aid_page()          the safeguarding officer's page
  *   POST /api/schools/:id/first-aid-page     first_aid_page_answer()   { season, version, agree, sentence? }
  *
@@ -31,7 +41,7 @@ const id = (/** @type {unknown} */ v) => { const s = String(v ?? ""); if (!UUID.
 /** @type {Record<string, number>} */
 const STATUS = {
   not_permitted: 403, cannot: 403, not_yours: 403, already_down: 409, two_down: 409, match_over: 409, page_not_agreed: 409, injuries_off: 409,
-  page_changed: 409, nothing_standing: 409, too_late: 409, closed: 409, enough: 409,
+  adult_cannot: 409, family_no: 409, page_changed: 409, nothing_standing: 409, too_late: 409, closed: 409, enough: 409,
 };
 
 /** @param {RouteDeps} deps @returns {Record<string, Handler>} */
@@ -55,8 +65,19 @@ export function firstAidRoutes({ pool, secret }) {
   });
 
   return {
-    mine: handle(async (client) => ({ rows: (await client.query(
-      `select id, match_id as "matchId", school, sides, starts_at as "startsAt", ground, opens_at as "opensAt", closes_at as "closesAt", understood, state from my_first_aid()`)).rows })),
+    // All that his Home draws of a match day, in one read: what he is first-aider for, what he is the adult off the field for, the
+    // sides he is asked about, and his own child who is one.
+    mine: handle(async (client) => {
+      const read = async (/** @type {string} */ sql) => (await client.query(sql)).rows;
+      return {
+        rows: await read(`select a.id, a.match_id as "matchId", a.school, a.sides, a.starts_at as "startsAt", a.ground, a.opens_at as "opensAt", a.closes_at as "closesAt", a.understood, a.state,
+              d.day_id as "dayId", coalesce(d.playing, false) as playing, coalesce(d.pupil, false) as pupil, d.adult from my_first_aid() a left join my_first_aid_day() d on d.id = a.id`),
+        adult: await read(`select id, kind, match_id as "matchId", team, aider, sides, starts_at as "startsAt", ground, opens_at as "opensAt", closes_at as "closesAt", state, playing, boys, theirs from my_match_adult()`),
+        sides: await read(`select kind, match_id as "matchId", school_id as "schoolId", team, line_id as "lineId", sides, starts_at as "startsAt", ground, why, whole_day as "wholeDay", adult, not_here as "notHere", grown, aider from side_adults_mine()`),
+        family: await read(`select player_id as "playerId", name, what, starts_at as "startsAt", adult, said_no as "saidNo", mine from family_first_aid()`),
+      };
+    }),
+    here: handle(async (client, req) => ({ rows: (await client.query(`select school_id as "schoolId", name, whole_day as "wholeDay", adult from first_aiders_here($1)`, [id(req.params.id)])).rows })),
     sheet: doc("select first_aid_sheet($1) as d"),
     say: handle(async (client, req) => {
       const b = req.body || {};
@@ -89,10 +110,41 @@ export function firstAidRoutes({ pool, secret }) {
     }),
     putOn: handle(async (client, req) => {
       const b = req.body || {};
-      const r = (await client.query("select code, line_id from first_aider_put_on($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      if (b.playerId) {
+        const p = (await client.query("select code, line_id from first_aider_put_on_pupil($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+          [id(req.params.id), id(b.schoolId), id(b.playerId), b.adultId ? id(b.adultId) : null, b.adultId === null, b.day === true, text(b.reference), day(b.issued), day(b.expires), b.seen === true])).rows[0];
+        return p.code === "done" ? { ok: true, id: p.line_id } : { ok: false, error: p.code };
+      }
+      const r = (await client.query(`select code, line_id from ${b.day === true ? "first_aider_put_on_day" : "first_aider_put_on"}($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [id(req.params.id), id(b.schoolId), text(b.name), text(b.email), b.adult === true, text(b.reference), day(b.issued), day(b.expires), b.seen === true])).rows[0];
       // Asked in the same transaction as the refusal, so an answer and not an error: the officer's notice stands.
       return r.code === "done" ? { ok: true, id: r.line_id } : { ok: false, error: r.code };
+    }),
+    pupils: handle(async (client, req) => ({ rows: (await client.query(`select id, name, team, minor, certified, family_no as "familyNo", busy, playing from first_aider_pupils($1, $2)`,
+      [id(req.params.id), id(req.query?.schoolId)])).rows })),
+    adult: handle(async (client, req) => {
+      const adult = req.body?.adultId;
+      if (adult === undefined) throw err("bad_request");
+      said((await client.query("select first_aider_adult_set($1, $2) as code", [id(req.params.id), adult === null ? null : id(adult)])).rows[0].code);
+      return { ok: true };
+    }),
+    familySay: handle(async (client, req) => {
+      const yes = req.body?.yes;
+      if (typeof yes !== "boolean") throw err("bad_request");
+      said((await client.query("select first_aid_family_say($1, $2) as code", [id(req.body?.playerId), yes])).rows[0].code);
+      return { ok: true };
+    }),
+    adultLeave: handle(async (client, req) => {
+      said((await client.query("select match_adult_leave($1) as code", [id(req.params.id)])).rows[0].code);
+      return { ok: true };
+    }),
+    adultChoices: handle(async (client, req) => ({ rows: (await client.query("select id, name, role from match_adult_choices($1, $2, $3)",
+      [id(req.params.id), id(req.query?.schoolId), req.query?.day === "1"])).rows })),
+    sideAdultSay: handle(async (client, req) => {
+      const b = req.body || {};
+      if (b.personId === undefined) throw err("bad_request");
+      said((await client.query("select side_adult_say($1, $2, $3, $4) as code", [id(req.params.id), id(b.schoolId), text(b.team), b.personId === null ? null : id(b.personId)])).rows[0].code);
+      return { ok: true };
     }),
     page: doc("select first_aid_page($1) as d"),
     answer: handle(async (client, req) => {

@@ -29,6 +29,7 @@ import { personaOf } from "../../lib/features.js";
 import { humanDay, humanWhen } from "../../lib/format.js";
 import { SCORE_CAPABILITY, scorerFixtures } from "../../lib/scorerHome.js";
 import { sidesLine } from "../../lib/matchCentre.js";
+import { PadGate } from "../../ui/padGate.jsx";
 import { Action, Card, Line } from "./parts.jsx";
 
 /** The fixtures the person signed in may score, today's and the next, appointed first. Null when he holds no scoring role. */
@@ -63,7 +64,7 @@ function Appointed({ item, onOpenScorer, testid }) {
       <Line quiet>{humanWhen(m.date, m.time)}{m.venue ? ` · ${m.venue}` : ""}</Line>
       {a?.paused
         ? <Line testid={`${testid}-paused`}>The school office has paused your appointment to this match. They can tell you more.</Line>
-        : onOpenScorer && <div><Action primary testid={`${testid}-open`} label={`Open the pad: ${sidesLine(m)}`} onClick={() => onOpenScorer(m)}>Open the pad</Action></div>}
+        : onOpenScorer && <div><PadGate match={m} testid={`${testid}-open`}><Action primary testid={`${testid}-open`} label={`Open the pad: ${sidesLine(m)}`} onClick={() => onOpenScorer(m)}>Open the pad</Action></PadGate></div>}
     </div>
   );
 }

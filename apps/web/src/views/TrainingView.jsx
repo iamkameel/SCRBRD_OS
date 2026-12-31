@@ -8,7 +8,7 @@ import { PlanList, PlanEditor, RegisterSheet } from "./training/PlanRegister.jsx
 import { ChangeSession } from "./training/ChangeSession.jsx";
 import { D, T, px, textOn } from "../design/tokens.js";
 import { dateStr, humanDay, humanWhen, today } from "../lib/format.js";
-import { Avatar, Badge, Btn, Card, Input, Modal, Pill, ReadState, Select } from "../ui/primitives.jsx";
+import { Avatar, Badge, Btn, Card, EmptyState, Input, Modal, Pill, ReadState, Select } from "../ui/primitives.jsx";
 import { PageBand } from "../ui/pageBand.jsx";
 import { useLive, useRows } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
@@ -18,6 +18,7 @@ import { useSideChoices } from "../lib/useSides.js";
 import { Icon } from "../ui/icons.jsx";
 import { LoadChip, LoadSentence } from "../ui/loadChip.jsx";
 import { LOAD_NEEDS_STATUS, loadMarks, mayReadStatus, restrictedWords, trainingLoadOrder } from "../lib/loadChip.js";
+import { sessionTypeWord } from "../lib/words.js";
 
 // ══════════════════════════════════════════════════════
 //  TRAINING VIEW (Stitch slice 33)
@@ -108,7 +109,7 @@ function TrainingView({ role }) {
     <div className="os-page">
       <datalist id="training-places">{[...new Set(GROUNDS.map(g=>g.name))].map(n=><option key={n} value={n}/>)}</datalist>
       <PageBand picture={view === "drills" ? "coaching" : "training"} title="Training" line={next ? humanWhen(next.date, next.time || null) : null}
-        action={canEdit&&<Btn onClick={()=>setAddModal(true)}>Plan a session</Btn>}/>
+        action={canEdit&&!(view==="schedule"&&scheduleSaid.state==="empty")&&<Btn onClick={()=>setAddModal(true)}>Plan a session</Btn>}/>
       <div role="group" aria-label="Training" data-testid="training-parts" style={{display:"flex",width:"fit-content",flexWrap:"wrap",marginBottom:"16px",background:D.surf2,borderRadius:"26px",padding:"3px",border:`1px solid ${D.border}`}}>
         {parts.map(v=>(
           <button key={v} type="button" onClick={()=>setView(v)} className="pressBtn" aria-pressed={view===v} data-testid={`training-part-${v}`} style={{
@@ -123,7 +124,15 @@ function TrainingView({ role }) {
 
       {view==="schedule"&&LOAD.length>0&&<LoadPanel rows={LOAD} role={role}/>}
 
-      {view==="schedule"&&scheduleSaid.state!=="ok"&&(
+      {view==="schedule"&&scheduleSaid.state==="empty"&&(
+        <Card data-testid="training-empty">
+          <EmptyState title="No training planned yet."
+            sub={canEdit ? "Plan the first session and the side sees when and where." : "A session shows here when a coach plans it."}
+            action={canEdit&&<Btn onClick={()=>setAddModal(true)}>Plan a session</Btn>}/>
+        </Card>
+      )}
+
+      {view==="schedule"&&!["ok","empty"].includes(scheduleSaid.state)&&(
         <Card sx={{marginBottom:"12px"}}><ReadState read={scheduleSaid} icon="calendar" testId="training-read-state" onRetry={()=>setSessionNonce(n=>n+1)}/></Card>
       )}
 
@@ -155,7 +164,7 @@ function TrainingView({ role }) {
                       <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"8px",marginBottom:"3px"}}>
                         <span style={{fontFamily:D.head,fontSize:"14px",fontWeight:700,color:D.textPrimary}}>{s.title}</span>
                         {isToday&&<Badge color={D.emerald}>Today</Badge>}
-                        <Badge color={typeCol}>{s.type}</Badge>
+                        <Badge color={typeCol}>{sessionTypeWord(s.type)}</Badge>
                         {s.cancelled&&<Badge color={D.rose}>Cancelled</Badge>}
                       </div>
                       <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>
@@ -236,7 +245,7 @@ function TrainingView({ role }) {
           <Input label="Session Title" value={ns.title} onChange={(v)=>setNs(x=>({...x,title:v}))} placeholder="e.g. Pre-Match Batting Practice"/>
           <div style={{display:"grid",gridTemplateColumns:"var(--g-2,1fr 1fr)",gap:"12px"}}>
             <Select label="Team" value={ns.teamCode} onChange={(v)=>setNs(x=>({...x,teamCode:v}))} options={nsSides.map((c)=>({value:c.code,label:c.label}))}/>
-            <Select label="Type" value={ns.sessionType} onChange={(v)=>setNs(x=>({...x,sessionType:v}))} options={["batting","bowling","fielding","fitness","skills","technical"]}/>
+            <Select label="Type" value={ns.sessionType} onChange={(v)=>setNs(x=>({...x,sessionType:v}))} options={["batting","bowling","fielding","fitness","skills","technical"].map((v)=>({value:v,label:sessionTypeWord(v)}))}/>
             <Input label="Date" value={ns.date} onChange={(v)=>setNs(x=>({...x,date:v}))} type="date"/>
             <Input label="Time" value={ns.time} onChange={(v)=>setNs(x=>({...x,time:v}))} type="time"/>
             <Input label="Duration (min)" value={ns.durationMin} onChange={(v)=>setNs(x=>({...x,durationMin:v}))} type="number" placeholder="90"/>

@@ -6386,6 +6386,205 @@ In this order:
 2. **The API and the app,** whose `services/api/expected-migrations.json` lists 251. The app before it goes on working.
 <!-- ── end db/251 ── -->
 
+<!-- ── db/252: the poster's own link, his two words, and who says yes ── -->
+#### Sign-up day: the poster's own link, his two words, and who says yes (db/252)
+
+`db/252_sign_up_day.sql`. The office makes a poster for a side and a day. It has its own link, which opens on that day and
+ends by itself that night; the side's own link is untouched. A pupil's request keeps which one record on the school's list
+his name and date of birth both match, and never the date. Each request has two plain words that only his own page shows, and
+a parent, the side's coach or the office gives them to say yes. A parent's yes and the school's yes to the same request open
+his page in either order; one given in advance opens nothing by itself. Every linked parent is told when it opens, and may shut
+it for 30 days, which the other parents are told. An account added by hand for a boy under 18 opens on his parent's yes to that
+account, or, with no parent on SCRBRD, on the signed form and a second person at the school. Where one person gave both the
+in-person yes and the form, a second person confirms too. A parent who works at the school, linked by hand, waits for the
+safeguarding officer or the principal, whichever came first, the link or the work. Suspending an adult leaves his own child's
+link as it is, and the officer may pause it. Somebody asking for a school to be added is asked about daily, of the owner.
+
+- **Needs:** db/251. Paste it **before** the API that calls it. Between the two, the office's Recognise and a parent's yes
+  answer that they need the two words, and nothing opens: paste and deploy together, with no sign-up day running.
+- **What is waiting when it is pasted:** each request gets two words, and the parent and the school are asked by them. A yes
+  given before stays on record as expected, and is asked for again. A page already open stays open. A year typed freely becomes
+  one of the list, or is left off. An account added by hand that has not opened yet waits as above, and one already open
+  stays open. A parent's link already read from is not paused by the paste.
+- **Safe to paste twice.** It stops, changing nothing, if a body it edits is not the one it was written against.
+- **Adds five closed tables** (`pupil_claim_go`, `pupil_claim_wait`, `pupil_added`, `pupil_second_said`, `guardian_link_word`:
+  no policy, no privilege) **and changes no capability, role or policy.** Its proof is db/99 §235.
+<!-- ── end db/252 ── -->
+
+<!-- ── db/253: the pad opens 30 minutes before the match ── -->
+#### The pad opens 30 minutes before the match (db/253)
+
+`db/253_pad_opens.sql`. Kameel, 30 Dec 2026: "scorers should only be allowed to enter a match 30 minutes before the match.
+never earlier!"
+
+- **For everybody,** with no setting and no way round, by this database's clock: the claim, a take-over, a handover, the toss,
+  the check book, the away side's pen, and every ball. A Practice Match and a Pilot Match start when their scorer starts them.
+- **A match that has begun is never shut:** a ball in its log, or a toss on the day it is played. A toss made for a day the
+  match was then moved from opens nothing early.
+- **A match really played earlier** has its time changed first, by whoever may change the fixture. The pad then opens by the
+  new time, by itself.
+- It adds one question to eight functions as they stand, and stops with a message, having changed nothing, if one of them does
+  not read as it expects. **A later file that replaces one of them keeps the question;** db/99 §231 fails otherwise.
+
+In this order:
+
+1. **Paste it after db/251 (and db/252, where that is in the release), as the schema owner, as one transaction.** It can be
+   pasted twice.
+2. **The API and the app,** whose `services/api/expected-migrations.json` lists 253. The app before it is refused early with a
+   word it does not know, and keeps every ball; so send the app the same hour.
+<!-- ── end db/253 ── -->
+
+<!-- ── db/254: who stands where at a school match ── -->
+#### Who stands where at a school match (db/254)
+
+`db/254_matchday_people.sql`. Not pasted yet. Every umpire a school has said yes to sees its matches, live scores and
+scorecards, and acts as umpire only at a match he is put on, until its result is official. One first-aider may cover the
+school's match day; a pupil with a certificate may be one, with an adult beside him; and where a side's staff are all
+umpiring or scoring, SCRBRD asks who looks after it.
+
+- **Umpires already there:** one with the role for the whole school goes on the school's list of umpires, and one on the
+  list with an account is given the role. What anybody filed is untouched.
+- **A later file that replaces app_can(), app_can_held(), app_can_but_player(), app_can_but_scorer() or app_holds()**
+  carries the db/254 line (`services/api/rls/generate-rls.mjs`); db/99 §230 and `rls.test.mjs` hold the two alike.
+- **The first-aider page is version 2.** A yes to version 1 counts no longer: nobody is first-aider at a school until its
+  safeguarding officer has read the page again. The paste asks her. The API before it still sends version 1, and is told
+  "This page has changed".
+- **Two new tables,** `match_adult` and `pupil_first_aid_certificate`, both closed to the application. The second is a
+  child's: `packages/policy/src/public.mjs` and `tools/access-request-pack.sql` name it.
+- **`notice_follows_side()` is written again here** (db/123's): a side's own notice (`news.read`, `fixture.read`) asks for
+  `team.read` or `news.team.read`, and a match's also lets in whoever keeps the ground. Pasting db/123 again needs this one after.
+- Its proof is db/99 §233.
+
+In this order:
+
+1. **Paste it after db/253, as the schema owner, as one transaction.** It can be pasted twice.
+2. **The API and the app,** whose `services/api/expected-migrations.json` lists 254.
+<!-- ── end db/254 ── -->
+
+<!-- ── db/255: careers kept ── -->
+#### Careers kept (db/255)
+
+`db/255_careers_kept.sql`. Not pasted yet. A player's career, seasons, innings, ways out, bests and milestones open at once: each
+match's figures are worked out once and kept, instead of from every ball each time somebody looks.
+
+- **The same figures, to the same people.** The kept rows are nobody's to read. They reach exactly whoever reads that match's balls.
+  The old views stay, untouched, and db/99 §234 holds the two to the same rows for each kind of reader.
+- **A ball never waits for it.** Saving a ball marks its match. The API keeps it again within fifteen seconds
+  (`services/api/read/career-keeper.mjs`); until then whoever looks has that one match worked out on the spot.
+- **A later file that changes what a figure is** (a wicket, a run off the bat, a free hit, `ball_event_live`) changes `career_fold()`
+  with it and ends with `SELECT career_keep_all();`. db/99 §234 (rules) fails if it is forgotten. One that changes who reads a match's
+  balls changes `match_log_open` as it changes `ball_event_live`; until it does, nothing kept is used and the reads are only slower.
+- It rewrites one line each in `player_best()`, `player_best_context()` and `recognition()`, and stops with a message if one of them
+  is not the body it expects.
+- Its proof is db/99 §234.
+
+In this order:
+
+1. **Paste it after db/251, as the schema owner, as one transaction.** It can be pasted twice. It works out every match there is as it
+   goes, up to a second for each finished match on a small server, and holds the ball log while it does: choose an hour with no match live.
+   The app that is live goes on working.
+2. **The API,** whose `services/api/expected-migrations.json` lists 255. Without the paste the API refuses to start.
+<!-- ── end db/255 ── -->
+
+<!-- ── db/257: one boy, quickly ── -->
+#### One boy, quickly (db/257)
+
+`db/257_one_boy_quickly.sql`. Not pasted yet. Four things that still worked one boy out from every ball read what db/255 keeps: the
+check for a milestone when a ball is saved or undone, a coach's look-up, the passport, and the honours.
+
+- **Scoring is quicker, and stays so as matches add up.** Saving a run off the bat asked for every ball in the log. The same marks are
+  raised and taken back at the same ball, and the family is sent the same words.
+- **The same rows, to the same people,** and the same looks are logged. No table, column, capability or policy changes.
+- Its proof is db/99 §236, which scores one day twice, as it is and as it was.
+
+In this order:
+
+1. **Paste it after db/255, as the schema owner, as one transaction,** with no match live. It can be pasted twice. It stops with a
+   message, having changed nothing, if a function it edits is not the one it expects. The app that is live goes on working.
+2. **The API,** whose `services/api/expected-migrations.json` lists 257.
+<!-- ── end db/257 ── -->
+
+<!-- ── db/258: kinds of bowling ── -->
+#### Kinds of bowling (db/258)
+
+`db/258_kinds_of_bowling.sql`. Not pasted yet. A boy's page draws his batting against pace, medium and spin. It was empty against another
+school, whose bowlers are nobody the reader may read. One new function answers the kind, the balls, the runs and the times out, and names
+no bowler, no school and no match.
+
+- **Who may ask is who reads that boy's career figures now:** himself, his family and the staff who may. Nobody new.
+- No table, column, capability or policy changes, and no existing function.
+- Its proof is db/99 §237.
+
+In this order:
+
+1. **Paste it after db/257, as the schema owner, as one transaction.** It can be pasted twice. The app that is live goes on working.
+2. **The API,** whose `services/api/expected-migrations.json` lists 258.
+<!-- ── end db/258 ── -->
+
+<!-- ── db/259: when the keeper bowls ── -->
+#### When the keeper bowls, somebody else has the gloves (db/259)
+
+`db/259_keeper_who_bowls.sql`. Not pasted yet. A keeper named to bowl stayed the keeper on the record, so a stumping or a catch behind off
+his own bowling was his as keeper too. Now nobody keeps and bowls at once: from the change of bowler there is no keeper until somebody is
+named, and an innings kept is one in which he had the gloves for a ball.
+
+- **Stored balls are not touched.** They read by the rule, and every match is worked out again at the end of the paste (about a fortieth
+  of a second each). Its last notice says how many matches read differently: none of the demonstration's 72.
+- No table, column, capability, policy or trigger is added. One function is, for the application, as its caller.
+- An old phone's ball is never refused for this. A bowler named as the keeper in his own over is, in words.
+- Its proof is db/99 §238.
+
+In this order:
+
+1. **Paste it after db/258, as the schema owner, as one transaction,** with no match live. It can be pasted twice. It stops with a message,
+   having changed nothing, if a function or view it edits is not the one it expects. The app that is live goes on working.
+2. **The API,** whose `services/api/expected-migrations.json` lists 259.
+3. **The web app,** which asks who is keeping when the keeper is picked to bowl.
+<!-- ── end db/259 ── -->
+
+<!-- ── db/260: a coach reads the birth dates of his own side ── -->
+#### A coach reads the birth dates of his own side (db/260)
+
+`db/260_birth_dates_own_side.sql`. Not pasted yet. A coach, an assistant coach and a team manager read the exact date of birth of the
+boys of the sides they work with now, and the age group of every other boy at the school (Kameel, 30 Dec 2026: "Yes, own side only.").
+
+- **Everybody else reads what they read before:** the family, the office, the principal, the director of sport, the sports administrator
+  and medical staff. The safeguarding officer still reads none.
+- **Who may play for a side does not change.** A sheet that refuses a boy says his group, "is U15 for 2027 and cannot play U14A", and no
+  longer his age on a day.
+- No table, column or policy changes. It rebuilds one view (`player_masked`), replaces two functions and one list by an exact, checked
+  change, and adds two functions. It stops with a message, having changed nothing, if one of them does not read as it expects.
+- **db/47, db/58, db/216 and db/240 are not to be pasted again after it.** Each would undo part of it; paste this one again if one is.
+- Its proof is db/99 §239.
+
+In this order:
+
+1. **Paste it after db/251, as the schema owner, as one transaction.** It needs nothing of db/251's, and can be pasted twice. The app
+   that is live goes on working: another side's boy has no date on it, and no group until step 3.
+2. **The API**, whose `services/api/expected-migrations.json` lists 260. Not before the paste: it reads a function this adds.
+3. **The web app.**
+<!-- ── end db/260 ── -->
+
+<!-- ── db/261: a player says how he bats and bowls ── -->
+#### A player says how he bats and bowls (db/261)
+
+`db/261_own_hand.sql`. Not pasted yet. A player says for himself which hand he bats with, what he bowls and with which arm (Kameel, 30 Dec
+2026). Where he has no sign-in of his own, a parent whose link to him is live says it; the day he has one, it is his.
+
+- **db/256 is unused.** There is no such file, and nothing is missing.
+- It moves three columns of `player` and no other. Nobody else is given anything: the office, the director of sport and the sports
+  administrator put it right as they do now, and a coach still can't.
+- **Who said it, and when, is kept from now on,** in one new closed table (`player_hand_change`), whoever changed it: a change by the
+  school was kept nowhere until now. "I don't bowl" is kept there too, so he isn't asked again.
+- It adds one table, one trigger on `player` and six functions, and changes nothing that is there. Its proof is db/99 §240.
+
+In this order:
+
+1. **Paste it after db/260, as the schema owner, as one transaction.** It can be pasted twice. The app that is live goes on working.
+2. **The API**, whose `services/api/expected-migrations.json` lists 261. Not before the paste: it reads a function this adds.
+3. **The web app**, which asks him on My profile.
+<!-- ── end db/261 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

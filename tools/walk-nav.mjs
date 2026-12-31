@@ -157,7 +157,8 @@ export async function openSettingsPart(page, tab, wait = 900) {
  * @param {import("playwright-core").Page} page @param {RegExp | string} label
  */
 export async function destByWord(page, label) {
-  const l = page.locator("nav button", { hasText: label }).first();
+  // A boy's page has links to its own parts, "Skills" among them: those are not the way to a screen.
+  const l = page.locator('nav:not([data-testid="profile-jumps"]) button', { hasText: label }).first();
   if (await l.count()) return l;
   const re = label instanceof RegExp ? label : new RegExp(String(label));
   const hit = OLD_WORDS.find(([w]) => re.test(w));
@@ -183,4 +184,12 @@ export async function openSettingsRow(page, id, wait = 600) {
   const opened = await page.locator(`[data-testid="settings-page-${id}"]`).first().waitFor({ timeout: 6000 }).then(() => true).catch(() => false);
   await page.waitForTimeout(wait);
   return opened;
+}
+
+/** On My profile, open "About me", where a pupil's health, record, conduct and consents are folded. Opened already, it is left open. */
+export async function openAbout(page) {
+  const b = page.locator('[data-testid="me-about-open"]').first();
+  await b.waitFor({ timeout: 12000 }).catch(() => {});
+  if (await b.getAttribute("aria-expanded").catch(() => null) === "false") await b.click({ timeout: 6000 }).catch(() => {});
+  await page.waitForTimeout(600);
 }

@@ -321,8 +321,8 @@ const sentence = (s) => { const t = s.trim(); return t ? `${t.charAt(0).toUpperC
 
 /**
  * Which boy a trigger's message names. The age rule and the registration rule
- * both put his name in the sentence ("B Khumalo is 14 on 1 January and cannot
- * play U13A: the limit is 13"; "cannot select B Khumalo: not registered to
+ * both put his name in the sentence ("B Khumalo is U14 for 2027 and cannot
+ * play U13A"; "cannot select B Khumalo: not registered to
  * play"). The longest name found wins, so "T Bekker" is not taken for "T
  * Bekkers". Null when it names nobody (a band the database cannot check).
  * @param {string | null | undefined} detail @param {{id: string, name: string}[]} boys
@@ -360,8 +360,8 @@ export function refusalWords(e, boys) {
     const waits = /^cannot select (.+): not registered to play/.exec(String(e?.detail ?? ""));
     if (waits) return { words: `${waits[1]} can't be picked yet: no parent or guardian has agreed to the school's terms for him. A parent agrees in SCRBRD, or the office records a signed form. Nothing was saved.`, boyId: boyNamed(e?.detail, boys) };
     const words = sentence(String(e?.detail ?? "")) || "The database would not accept this side.";
-    // db/240's words, and who can put it right.
-    const way = / on 31 December \d{4}, so he /.test(words) ? " The school office can move him, or correct his date of birth." : "";
+    // db/260's words, or db/240's, and who can put it right.
+    const way = / is (?:U\d+|over U19) for \d{4} and cannot play | on 31 December \d{4}, so he /.test(words) ? " The school office can move him, or correct his date of birth." : "";
     return { words: `${words} Nothing was saved.${way}`, boyId: boyNamed(e?.detail, boys) };
   }
   if (e?.status === 409) return { words: RACE_WORDS, boyId: null };

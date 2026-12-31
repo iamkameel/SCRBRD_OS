@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { ReadState } from "./primitives.jsx";
 import { readState } from "../lib/readState.js";
 import { GroundWordLine } from "./groundWordLine.jsx";
-import { MatchCardCore, UpdatedAgo, cardFrame } from "./matchCardCore.jsx";
+import { ActionButton, MatchCardCore, UpdatedAgo, cardFrame } from "./matchCardCore.jsx";
+import { PadGate } from "./padGate.jsx";
 
 export { UpdatedAgo };
 
@@ -35,6 +36,9 @@ function StateTurn({ id, kind, children }) {
   );
 }
 
+/** An action that opens a fixture's pad (`a.pad`, the fixture) says, until it does, when it will. @param {any} a @param {boolean} primary */
+const padWaits = (a, primary) => (a?.pad ? <PadGate match={a.pad} testid={a.testid}><ActionButton a={a} primary={primary}/></PadGate> : a);
+
 /**
  * THE MATCH CARD (redesign slice 1; DESIGN_DIRECTION §2.2), as every
  * signed-in screen imports it: ./matchCardCore.jsx's drawing, and, in its
@@ -56,5 +60,6 @@ export function MatchCard({ loading = false, error = false, onRetry = null, ...c
     );
   }
   return <MatchCardCore ground={<GroundWordLine match={card.match}/>}
-    stateAs={(kind, words) => <StateTurn id={card.match.id} kind={kind}>{words}</StateTurn>} {...card}/>;
+    stateAs={(kind, words) => <StateTurn id={card.match.id} kind={kind}>{words}</StateTurn>} {...card}
+    action={padWaits(card.action, card.actionPrimary ?? card.size !== "row")} also={padWaits(card.also, false)}/>;
 }

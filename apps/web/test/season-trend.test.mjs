@@ -248,10 +248,10 @@ group("The family screens are quiet with no innings at all (review S4)");
   ok("loading: drawn, saying so", quietWhenEmpty({ loading: true, error: null, rows: [] }) === false);
   ok("failed: drawn, saying so", quietWhenEmpty({ loading: false, error: "unreachable", rows: [] }) === false);
   ok("innings: drawn", quietWhenEmpty({ loading: false, error: null, rows: [{}] }) === false);
-  const fam = read("../src/views/family/family.jsx"), pup = read("../src/views/family/pupil.jsx"), v = read("../src/views/seasontrend.jsx");
-  ok("the parent's Home and the Passport ask for it, the card inside the frame so none is left empty",
+  const fam = read("../src/views/family/family.jsx"), pup = read("../src/views/me/career.jsx"), v = read("../src/views/seasontrend.jsx");
+  ok("the parent's Home and My profile ask for it, the card inside the frame so none is left empty",
      /quietWhenNone\s+frame=\{\(panel\) => <Card label="Innings by innings" testid="family-trend"( weight="quiet")?>/.test(fam)
-     && /quietWhenNone\s+frame=\{\(panel\) => <Card label="Innings by innings" testid="passport-trend">/.test(pup));
+     && /quietWhenNone counts\s+frame=\{\(panel\) => <Card label="This season, innings by innings" testid="passport-trend">/.test(pup));
   ok("...and the panel returns nothing, frame and all, when quiet", /if \(quietWhenNone && quietWhenEmpty\(read\)\) return null;/.test(v));
   ok("Analytics does not: there a staff reader picked the boy, and the careful words stay", !/quietWhenNone/.test(read("../src/views/AnalyticsView.jsx"))
      && !/<SeasonTrend key=\{who\.id\}[^>]*quietWhenNone/.test(v));
@@ -347,8 +347,9 @@ group("The floors, the style lock, and who it is for");
      && an.indexOf("<AnalyticsSeasonTrend") > an.indexOf('subView==="performance"') && an.indexOf("<AnalyticsSeasonTrend") < an.indexOf('subView==="phases"'));
   const fam = read("../src/views/family/family.jsx");
   ok("the parent's Home draws her child's, read for him alone (Q8)", /<SeasonTrend role=\{role\} playerId=\{child\.id\}/.test(fam));
-  const pup = read("../src/views/family/pupil.jsx");
-  ok("the pupil's Passport draws his own, and only his (Q7)", /<SeasonTrend role=\{role\} playerId=\{me\.id\} who="You" self/.test(pup)
+  const pup = read("../src/views/me/career.jsx"), own = read("../src/views/family/pupil.jsx");
+  ok("My profile draws his own, and only his (Q7): the page is handed one boy, and his own page hands it himself",
+     /<SeasonTrend role=\{role\} playerId=\{boy\.id\} who=\{self \? "You" : first\} self=\{self\}/.test(pup) && (own.match(/<CareerPage /g) ?? []).length === 1 && /<CareerPage boy=\{me\} role=\{role\} self /.test(own)
      && (pup.match(/<SeasonTrend /g) ?? []).length === 1);
   ok("no public page imports it", !/seasontrend/.test(read("../src/public/PublicMatch.jsx")));
 }

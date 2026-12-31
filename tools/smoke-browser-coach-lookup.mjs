@@ -17,6 +17,10 @@
  *   - a boy nobody has rated, a read that failed (and Try again), and a boy the server does not open each say so
  *   - on Skills he is not listed as "Not assessed yet"
  *   - the boy's own coach opens the full page, as before
+ *
+ * Whose birth dates a coach reads (db/260; Kameel, 30 Dec 2026: "Yes, own side only."), on the same phone, as the
+ * U14A's coach and its team manager: a boy of the 1XI is "Under 17" and no date or age, on his page, on his card and
+ * in what the server sends; a boy of their own is his date of birth.
  * Floors: 12px, 44px, and nothing wider than the phone at 320. SHOTS=<dir> keeps pictures at 390 and 320.
  *
  *   node tools/migrate.mjs --reset --seed
@@ -246,6 +250,51 @@ try {
   await shot(b.page, "refused-320-light");
   ok("no error on the way", b.errors.length === 0, b.errors.join(" | "));
   await b.ctx.close();
+
+  group("Whose birth dates: the U14A's coach, and its team manager");
+  const Y = Number((await q(`select extract(year from sa_today())::int as y`))[0].y);
+  const [{ id: mine }] = await q(`insert into player (school_id, team_code, full_name, squad_no, playing_role, born) values ($1, 'U14A', 'P Walkfourteen', 61, 'batter', make_date($2, 3, 9)) returning id`, [HIL, Y - 14]);
+  await q(`update player set born = make_date($2, 8, 23) where id = $1`, [HIM, Y - 17]);
+  for (const [email, name, role] of [["lookup.u14@example.invalid", "U Fourteen", "coach"], ["lookup.u14mgr@example.invalid", "M Fourteen", "teammanager"]]) {
+    await q(`with u as (insert into app_user (school_id, email, name, role, teams) values ($1, $2, $3, $4, '{U14A}') returning id)
+             insert into role_assignment (person_id, role, school_id, team_code) select id, $4, $1, 'U14A' from u`, [HIL, email, name, role]);
+  }
+  const overview = async (page) => { await page.locator("button, [role=tab]", { hasText: /^overview$/i }).first().click({ timeout: 4000 }).catch(() => {}); await afterReads(page, 600); };
+  const DATE = /23 Aug|\b(?:19|20)\d\d-\d\d|\bage \d|\bborn\b/i;
+  for (const [email, who] of [["lookup.u14@example.invalid", "coach"], ["lookup.u14mgr@example.invalid", "manager"]]) {
+    const rows = (await call("/api/read/players", { token: await login(email) })).body.rows, his = rows.find((r) => r.id === HIM), own14 = rows.find((r) => r.id === mine);
+    ok(`the U14A's ${who} is sent the 1XI boy's group and no date`, his?.born == null && his?.age_group === 17, JSON.stringify(his));
+    ok("...his own boy's date, and no other side's", own14?.born != null && rows.every((r) => r.team_code === "U14A" || r.born == null), JSON.stringify(own14));
+    const d = await open();
+    ok(`the ${who} signs in`, await signIn(d.page, email));
+    await go(d.page, "squad");
+    await d.page.locator(`[data-testid="squad-row-${mine}"] button`).first().click({ timeout: 6000 }).catch(() => {});
+    await afterReads(d.page, 800);
+    ok("on Squad his own boy is his age", /Age\s*14|14\s*Age/i.test(await textOf(tid(d.page, "os-main"))), await textOf(tid(d.page, "os-main")));
+    await shot(d.page, `dates-${who}-own-squad-390`);
+    if (who === "manager") {                            // the coach has the one door instead, walked above
+      await d.page.locator("button", { hasText: /^(?:1XI|1st XI)$/ }).first().click({ timeout: 4000 }).catch(() => {});
+      await afterReads(d.page, 800);
+      await d.page.locator(`[data-testid="squad-row-${HIM}"] button`).first().click({ timeout: 6000 }).catch(() => {});
+      await tid(d.page, "squad-panel").waitFor({ timeout: 6000 }).catch(() => {});
+      const card = await textOf(tid(d.page, "squad-panel"));
+      ok("...and a 1XI boy's card says \"Under 17\", with no date or age", /Under 17/.test(card) && !DATE.test(card) && !/hidden|not allowed|restricted/i.test(card), card);
+      await shot(d.page, "dates-manager-other-squad-390");
+    }
+    await find(d.page, "walkfourteen");
+    await overview(d.page);
+    ok("on his own boy's page, the date he was born", new RegExp(`9 Mar(?:ch)? ${Y - 14}`).test(await textOf(tid(d.page, "os-main"))), await textOf(tid(d.page, "os-main")));
+    await shot(d.page, `dates-${who}-own-page-390`);
+    await find(d.page, "bekker");
+    if (who === "manager") await overview(d.page);
+    const seen = await textOf(tid(d.page, "os-main"));
+    ok("on the 1XI boy's page, \"Under 17\"", /Bekker/.test(seen) && /Under 17/.test(seen), seen);
+    ok("...and no date, year or age, and nothing that says there is one", !DATE.test(seen) && !new RegExp(String(Y - 17)).test(seen) && !/hidden|not allowed|restricted/i.test(seen), seen);
+    ok("...nothing wider than the phone", (await d.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)) === true);
+    await shot(d.page, `dates-${who}-other-page-390`);
+    ok("no error on the way", d.errors.length === 0, d.errors.join(" | "));
+    await d.ctx.close();
+  }
 
   group("His own coach");
   const c = await open();

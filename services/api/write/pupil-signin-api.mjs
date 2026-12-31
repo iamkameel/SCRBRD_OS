@@ -109,6 +109,16 @@ export async function recordFormOnFile(client, player, form) {
   throw Object.assign(new Error(`form_${code}`), { code: `form_${code}`, status: OWN_SIGNIN_STATUS[code] ?? 422 });
 }
 
+/**
+ * What an account the school added by hand still waits for (db/252): a parent's yes to it, the signed form, a second
+ * person at the school, or the office's own hand. Nothing where it waits for nothing.
+ * @param {any} client @param {string} player @returns {Promise<{ pageWaits?: string }>}
+ */
+export async function pageWaits(client, player) {
+  const { rows: [r] } = await client.query(`select pupil_account_waits($1) as waits`, [player]);
+  return r?.waits ? { pageWaits: String(r.waits) } : {};
+}
+
 /** @param {RouteDeps} deps @returns {Record<string, Handler>} */
 export function pupilSigninRoutes({ pool, secret }) {
   const err = (/** @type {string} */ code, /** @type {number} */ status) => Object.assign(new Error(code), { code, status });
@@ -148,7 +158,7 @@ export function pupilSigninRoutes({ pool, secret }) {
       const { rows: [a] } = await client.query(
         `select typed_name, typed_year, to_char(recognised_on, 'YYYY-MM-DD') as recognised_on
            from pupil_signin_account($1)`, [playerOf(req)]);
-      return { ownSignIn: ownSigninState(rows[0]),
+      return { ownSignIn: ownSigninState(rows[0]), ...await pageWaits(client, playerOf(req)),
                account: a ? { typedName: a.typed_name, typedYear: a.typed_year ?? null, recognisedOn: a.recognised_on } : null };
     }),
 

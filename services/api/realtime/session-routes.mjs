@@ -12,6 +12,7 @@
  */
 import { runAsPrincipal, who } from "../auth/auth-db.mjs";
 import { EVENT_COLUMNS, matchFoldContext } from "../write/events-api.mjs";
+import { withOpening } from "../write/pad-opens.mjs";
 /** @import { Pool, IdHandler } from "../api-types.mjs" */
 /** @import { MatchHub } from "./realtime.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs).
@@ -24,7 +25,8 @@ import { EVENT_COLUMNS, matchFoldContext } from "../write/events-api.mjs";
 async function callFn(pool, secret, bearer, sql, params) {
   return runAsPrincipal(pool, secret, bearer, async client => {
     const { rows } = await client.query(sql, params);
-    return rows[0] || {};
+    // params[0] is always the match: a refusal before the pad opens says when it does (db/253).
+    return withOpening(client, String(params[0]), rows[0] || {});
   });
 }
 
@@ -67,7 +69,7 @@ export function sessionRoutes({ pool, secret, hub }) {
       try {
         const r = await runAsPrincipal(pool, secret, b, async (client, principal) => {
           if (principal.scope === "pad")
-            return (await client.query(`select * from pad_resume_reclaim($1)`, [id])).rows[0] || {};
+            return withOpening(client, id, (await client.query(`select * from pad_resume_reclaim($1)`, [id])).rows[0] || {});
           const named = typeof req.body?.device === "string" ? req.body.device.trim() : "";
           if (named && named !== principal.deviceId) {
             // Capability first, as scoring_claim() asks it (db/33): a caller
@@ -81,9 +83,9 @@ export function sessionRoutes({ pool, secret, hub }) {
           // device's lapsed lease. Only over the generation they were shown;
           // anything else is answered as a plain claim would be.
           if (req.body?.takeover === true)
-            return (await client.query(`select * from scoring_takeover($1,$2,$3)`,
-                                       [id, req.body?.device, Number.isInteger(req.body?.epoch) ? req.body.epoch : null])).rows[0] || {};
-          return (await client.query(`select * from scoring_claim($1,$2)`, [id, req.body?.device])).rows[0] || {};
+            return withOpening(client, id, (await client.query(`select * from scoring_takeover($1,$2,$3)`,
+                                       [id, req.body?.device, Number.isInteger(req.body?.epoch) ? req.body.epoch : null])).rows[0] || {});
+          return withOpening(client, id, (await client.query(`select * from scoring_claim($1,$2)`, [id, req.body?.device])).rows[0] || {});
         });
         res.json(await withBroadcast(id, b, r));
       } catch (/** @type {any} */ e) { res.status(e.status || 500).json({ error: e.code || e.message }); }

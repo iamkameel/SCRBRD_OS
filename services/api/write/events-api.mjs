@@ -35,6 +35,7 @@ import { standingRows } from "./rejudge.mjs";
 // fold; the release route here asks it where a held ball would go. Neither
 // uses the other at import time.
 import { readAccounts, rowOf, releaseRefusal } from "./second-account.mjs";
+import { refuseWhileShut, padNotOpenBody } from "./pad-opens.mjs";
 /** @import { Pool, Db, ApiRequest, ApiResponse, Handler, IdHandler, IdRequest, RouteDeps, DressedError } from "../api-types.mjs" */
 // A caught error is `any` to the checker (CaughtError in api-types.mjs): pg's
 // carry a SQLSTATE `code` (and `table`, `constraint`, `detail`), this
@@ -241,6 +242,8 @@ const CHECK_REASON = {
   // db/68's door: what the Laws refuse at commit (Law 39, SCRBRD-126), for a
   // row that reaches the table another way — a held event released.
   ball_event_stumped_by_keeper: "stumped_not_keeper",
+  // db/259: nobody keeps and bowls at once.
+  ball_event_keeper_is_bowling: "keeper_is_bowling",
   // db/151: a Pilot Match's own screen, raised from inside the write itself
   // (pilot_insert, pilot_hold) when a caller stepped round the API's.
   name_in_event: "name_in_event",
@@ -341,6 +344,9 @@ export async function appendEvents(pool, secret, bearer, matchId, events, sentAt
   const behind = typeof sentAt === "number" && Number.isFinite(sentAt) && events.some((ev) => ev.payload?.kind === "retire") ? Math.round(Date.now() - sentAt) : null;
   return runAsPrincipal(pool, secret, bearer, async (client, principal) => {
     if (behind !== null) await client.query("select set_config('app.sender_behind_ms', $1, true)", [String(behind)]);
+    // db/253: a pad whose clock runs fast sends before the match opens. The whole batch is turned away, so nothing is
+    // refused ball by ball or set aside: the phone keeps it and sends it when the pad opens.
+    await refuseWhileShut(client, matchId);
     return appendBatch(client, principal, FIXTURE_STORE, matchId, events);
   });
 }
@@ -814,6 +820,8 @@ export function eventRoutes({ pool, secret }) {
         const out = await appendEvents(pool, secret, who(req), req.params.id, req.body?.events || [], req.body?.sentAt);
         res.json(out);
       } catch (/** @type {any} */ e) {
+        const early = padNotOpenBody(e);
+        if (early) return res.status(409).json(early);
         // 42501: the database refused the caller (no scoring.edit here). Every
         // other route in this file answers that 403 not_permitted; this one
         // answered 500 and logged it as unexpected.
@@ -1492,8 +1500,10 @@ export function whyNot(e) {
   if (e.constraint === "player_joined") return "joined";
   if (/: not registered to play/.test(said)) return "terms";
   if (/: no date of birth on record/.test(said)) return "no_birthday";
-  // From 2027 "was 14 on 31 December 2026, so he is U15 and cannot play U14A" (db/240); a 2026 sheet keeps db/08's words.
-  if (/ on (?:31 December \d{4}, so he(?: is U\d+ and)?|1 January and) cannot play /.test(said)) return "too_old";
+  // "is U15 for 2027 and cannot play U14A", and of a 2026 sheet "is too old to play U14A in 2026" (db/260); the second
+  // line is what a database without db/260 says.
+  if (/ is (?:(?:U\d+|over U19) for \d{4} and cannot play|too old to play) /.test(said)
+      || / on (?:31 December \d{4}, so he(?: is U\d+ and)?|1 January and) cannot play /.test(said)) return "too_old";
   return "other";
 }
 
@@ -1514,7 +1524,7 @@ export function whyNot(e) {
  * of six.
  *
  * The trigger's own message is returned verbatim. It names the boy and the
- * reason — "is 14 on 1 January and cannot play U13A: the limit is 13" — and a
+ * reason — "is U14 for 2027 and cannot play U13A", his group and never an age — and a
  * coach who is told only "invalid" has to guess which of eleven names is the
  * problem.
  * @param {RouteDeps} deps @returns {Record<string, IdHandler>}  /matches/:id/squad
@@ -1780,6 +1790,7 @@ export function tossRoutes({ pool, secret }) {
         if (decision !== "bat" && decision !== "bowl") throw err("decision_must_be_bat_or_bowl");
 
         const out = await runAsPrincipal(pool, secret, who(req), async (client, principal) => {
+          await refuseWhileShut(client, req.params.id);   // db/253: no toss before the pad opens
           // Under the pad's resume credential (SCRBRD-078; db/126, Kameel
           // 30 Oct 2026): the toss queued on a pad with no signal is sent
           // after the thirty-minute sign-in may have run out. The credential
@@ -1827,6 +1838,8 @@ export function tossRoutes({ pool, secret }) {
         });
         res.json(out);
       } catch (/** @type {any} */ e) {
+        const early = padNotOpenBody(e);
+        if (early) return res.status(409).json(early);
         // 23514 is the freeze trigger — play has started. Its message says so
         // and names the amendment route, which is the only way through.
         if (e.code === "23514") return res.status(409).json({ error: "toss_locked", detail: e.message });

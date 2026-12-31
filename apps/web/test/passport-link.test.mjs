@@ -211,7 +211,7 @@ group("4 · The wiring: the Match Centre asks, the public page has nothing, the 
   ok("N2: the boys who get a link are decided once per change of the card or the roster, not per row",
      /\}, \[cardIds, PLAYERS, log\.demo\]\);/.test(mv) && !/PLAYERS\.find\(\(x\) => x\.id === id\)/.test(mv.split("const linkable")[1] ?? ""));
   ok("N1: the bowler link's › is hidden from a screen reader; the batter's button is named with his name",
-     /Passport <span aria-hidden="true">›<\/span>/.test(mv) && /aria-label=\{`Passport, \$\{name\}`\}/.test(mv));
+     /Profile <span aria-hidden="true">›<\/span>/.test(mv) && /aria-label=\{`Profile, \$\{name\}`\}/.test(mv));
   ok("...the sheet is a lazy import there, and nowhere statically",
      /const PassportSheet = lazy\(\(\) => import\("\.\/passportSheet\.jsx"\)\)/.test(mv) && !/import [^;]*from "\.\/passportSheet\.jsx"/.test(mv));
   ok("the scorecard has no link of its own: none unless handed passportOf", /passportOf = \(\) => null/.test(sc) && !/import[^;]*passport(Link|Sheet)/.test(sc));
@@ -243,8 +243,8 @@ group("4 · The wiring: the Match Centre asks, the public page has nothing, the 
   const answered = (rows) => ({ rows, loading: false, error: null, status: null, live: true });
   const line = { family: "career", label: "Batting", value: "34 runs in 1 innings" };
   const refused = sheetState(answered([]), answered([{ name: null }]));
-  ok("the read refuses him (passport_name null): \"You can't open his passport now.\", no retry, no lines",
-     refused.state === "refused" && refused.sentence === "You can't open his passport now." && !refused.retry, refused);
+  ok("the read refuses him (passport_name null): \"You can't open his profile now.\", no retry, no lines",
+     refused.state === "refused" && refused.sentence === "You can't open his profile now." && !refused.retry, refused);
   ok("...even if passport() had somehow answered lines, they are not drawn (the door decides)",
      sheetState(answered([line]), answered([{ name: null }])).state === "refused");
   ok("...a door that answered no row at all is shut, not open", sheetState(answered([]), answered([])).state === "refused");

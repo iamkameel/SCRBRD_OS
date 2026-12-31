@@ -83,18 +83,18 @@ function WormChart({innings,match,events=null}){
             <text key={v} x={xScale(v*6)} y={ch+16} textAnchor="middle" fill={D.textMuted} fontSize={9} fontFamily={D.mono}>{v}</text>
           ))}
           {/* Worm lines */}
-          {w1.length>1&&<path d={mkPath(w1)} fill="none" stroke={D.sky} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" opacity={0.9}
+          {w1.length>1&&<path d={mkPath(w1)} fill="none" stroke={D.cyan} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" opacity={0.9}
             data-testid="worm-line" data-innings={0} data-end-runs={w1[w1.length-1].runs} data-end-balls={w1[w1.length-1].ball}/>}
           {w2.length>1&&<path d={mkPath(w2)} fill="none" stroke={D.amber} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" opacity={0.9}
             data-testid="worm-line" data-innings={1} data-end-runs={w2[w2.length-1].runs} data-end-balls={w2[w2.length-1].ball}/>}
           {/* Area fills */}
-          {w1.length>1&&<path d={mkPath(w1)+"L"+xScale(w1[w1.length-1].ball)+","+ch+"L0,"+ch+"Z"} fill={D.sky} opacity={0.06}/>}
+          {w1.length>1&&<path d={mkPath(w1)+"L"+xScale(w1[w1.length-1].ball)+","+ch+"L0,"+ch+"Z"} fill={D.cyan} opacity={0.06}/>}
           {w2.length>1&&<path d={mkPath(w2)+"L"+xScale(w2[w2.length-1].ball)+","+ch+"L0,"+ch+"Z"} fill={D.amber} opacity={0.06}/>}
           {/* Axes */}
           <line x1={0} y1={0} x2={0} y2={ch} stroke={D.border} strokeWidth={1}/>
           <line x1={0} y1={ch} x2={cw} y2={ch} stroke={D.border} strokeWidth={1}/>
           {/* Wicket markers — drop-line to the over axis + labelled node */}
-          {[[wk1,D.sky],[wk2,D.amber]].map(([wk,col],gi)=>wk.map((m,i)=>(
+          {[[wk1,D.cyan],[wk2,D.amber]].map(([wk,col],gi)=>wk.map((m,i)=>(
             <g key={gi+"-"+i}>
               <line x1={xScale(m.ball)} y1={yScale(m.runs)} x2={xScale(m.ball)} y2={ch} stroke={D.rose} strokeWidth={1} strokeDasharray="2 3" opacity={0.4}/>
               <circle cx={xScale(m.ball)} cy={yScale(m.runs)} r={4.5} fill={D.rose} stroke={col} strokeWidth={1.5}>
@@ -106,7 +106,7 @@ function WormChart({innings,match,events=null}){
       </svg>
       <div style={{display:"flex",flexWrap:"wrap",gap:"4px 16px",marginTop:"8px"}}>
         {inn1&&<div style={{display:"flex",alignItems:"center",gap:"5px"}}>
-          <div style={{width:"18px",height:"2px",background:D.sky,borderRadius:"1px"}}/>
+          <div style={{width:"18px",height:"2px",background:D.cyan,borderRadius:"1px"}}/>
           <span style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{nameSide(inn1.battingTeam)}</span>
         </div>}
         {inn2&&w2.length>1&&<div style={{display:"flex",alignItems:"center",gap:"5px"}}>
@@ -152,7 +152,7 @@ function ManhattanChart({inn,match,events=null,projection=null,onOver=null}){
   // with a wicket, with its W written above the bar as well. Run bands in
   // separate hues put amber beside the wicket red, which colour-blind
   // readers could not tell apart (dataviz CVD check, daylight ΔE 2.2).
-  const barColor=(r,w)=>w>0?D.rose:D.sky;
+  const barColor=(r,w)=>w>0?D.rose:D.cyan;
   const live=!inn?.complete;
   const best=ovData.reduce((a,o)=>o.runs>a.runs?o:a,ovData[0]);
   const manLabel=`Runs per over: ${ovData.length} over${ovData.length===1?"":"s"}, the most ${best.runs} in over ${best.over+1}, ${p.total} run${p.total===1?"":"s"} in all.`;
@@ -194,7 +194,7 @@ function ManhattanChart({inn,match,events=null,projection=null,onOver=null}){
         <p data-testid="manhattan-unplaced" style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,margin:"6px 0 0"}}>{"Plus "+unplaced+" penalty run"+(Math.abs(unplaced)===1?"":"s")+" not placed in an over."}</p>
       )}
       <div style={{display:"flex",gap:"12px",marginTop:"6px",flexWrap:"wrap"}}>
-        {[{c:D.sky,l:"Runs in the over"},{c:D.rose,l:"Over with a wicket (W)"}].map(({c,l})=>(
+        {[{c:D.cyan,l:"Runs in the over"},{c:D.rose,l:"Over with a wicket (W)"}].map(({c,l})=>(
           <div key={l} style={{display:"flex",alignItems:"center",gap:"4px"}}>
             <div style={{width:"10px",height:"10px",borderRadius:"2px",background:c,opacity:.85}}/>
             <span style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{l}</span>
@@ -295,7 +295,7 @@ function BatsmanChart({inn}){
         {batters.map((b,i)=>{
           const pct=b.runs/maxR;
           const sr=b.balls>0?(b.runs/b.balls*100).toFixed(0):0;
-          const col=i===0?D.amber:i===1?D.sky:D.indigo;
+          const col=i===0?D.amber:i===1?D.cyan:D.indigo;
           return (
             <div key={b.id}>
               <div style={{display:"flex",justifyContent:"space-between",marginBottom:"3px"}}>
@@ -303,7 +303,7 @@ function BatsmanChart({inn}){
                 <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textPrimary}}>{b.runs}<span style={{color:D.textMuted,fontSize:"12px"}}> ({b.balls}b · SR {sr})</span></span>
               </div>
               <div style={{height:"6px",borderRadius:"3px",background:D.surf2,overflow:"hidden"}}>
-                <div style={{height:"100%",width:(pct*100)+"%",borderRadius:"3px",background:col,transition:"width .5s ease"}}/>
+                <div style={{height:"100%",width:(pct*100)+"%",borderRadius:"3px",background:col,transition:"width .28s ease"}}/>
               </div>
             </div>
           );
@@ -607,8 +607,10 @@ function ShotSpider({inn,playerId=null,title="Reach by direction"}){
         <span style={{marginLeft:"auto",fontFamily:D.mono,fontSize:"12px",color:D.textSecondary}}>{p.n} placed</span>
       </div>
       {p.n===0?<NothingHere mine={mine} ev={ev} declared={declaredOf(inn,mine)}/>:(
-        <div style={{width:"100%",maxWidth:"280px",margin:"0 auto",aspectRatio:"1"}}>
-          <svg viewBox="0 0 300 300" style={{width:"100%",height:"100%",display:"block"}} role="img"
+        <div style={{width:"100%",maxWidth:"460px",margin:"0 auto"}}>
+          {/* The names stand outside the ground in lines of a word or two, sized so they read at 12px on a phone 390 or 320 wide. */}
+          <style>{`.spider-name{font-size:16.4px}@media (max-width:380px){.spider-name{font-size:20.6px}}`}</style>
+          <svg viewBox="-70 -46 440 396" style={{width:"100%",height:"auto",display:"block",overflow:"visible"}} role="img"
             aria-label={`Reach by direction: ${p.n} placed shots, strongest ${p.strongest?.replace(/_/g," ")}`}>
             <circle cx={CX} cy={CY} r={R_BND} fill={T.field.ground} stroke={`${D.amber}30`} strokeWidth="1"/>
             <circle cx={CX} cy={CY} r={R_MID} fill="none" stroke={T.field.rule} strokeWidth="1" strokeDasharray="4 3"/>
@@ -618,14 +620,15 @@ function ShotSpider({inn,playerId=null,title="Reach by direction"}){
             <polygon className="spider-shape" points={pts.map(q=>q.join(",")).join(" ")}
               fill={`${D.indigo}30`} stroke={D.indigo} strokeWidth="1.5" strokeLinejoin="round"/>
             {p.directions.map((d,i)=>{
-              const[x,y]=pts[i];const[lx,ly]=at(d.mid,R_BND+15);
+              const[x,y]=pts[i];const[lx,ly]=at(d.mid,R_BND+15);const side=(lx-CX)/(R_BND+15),down=(ly-CY)/(R_BND+15);
+              const lines=[...d.label.replace(/^backward /,"backward|").split("|"),...(d.shots?[String(d.shots)]:[])];
               return(<g key={d.key} data-testid={`spider-axis-${d.key}`} data-shots={d.shots} data-reach={d.reach==null?"":d.reach.toFixed(2)} data-x={lx.toFixed(1)}>
                 {d.shots>0&&<circle cx={x} cy={y} r="3.5" fill={D.indigo} stroke={T.field.ground} strokeWidth="1.5">
                   <title>{`${d.label}: ${d.shots} shot${d.shots===1?"":"s"}, reach ${Math.round(d.reach*100)}% of the rope, ${d.runs} run${d.runs===1?"":"s"}`}</title>
                 </circle>}
-                <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" fontSize="7" fontFamily={D.body}
+                <text className="spider-name" y={ly} textAnchor={side>0.2?"start":side<-0.2?"end":"middle"} dominantBaseline="middle" fontFamily={D.body}
                   fill={d.shots?D.textSecondary:D.textMuted} fontWeight={d.key===p.strongest?700:400}>
-                  {d.label}{d.shots?` ${d.shots}`:""}
+                  {lines.map((w,k)=><tspan key={k} x={lx} dy={k?"1.15em":`${(((down-1)/2)*(lines.length-1)*1.15).toFixed(2)}em`}>{w}</tspan>)}
                 </text>
               </g>);
             })}
@@ -705,7 +708,7 @@ function AnalysisDashboard({inn,match,curIn,innings,events=null}){
                 <div style={{display:"flex",flexDirection:"column",gap:"13px"}}>
                   <SignalBar label="Pressure" value={sig.pressure+"%"} pct={sig.pressure} color={sig.pressureColor}/>
                   <SignalBar label="Momentum" value={sig.momLabel} pct={50+sig.mom/2} color={sig.momColor} center/>
-                  <SignalBar label="Run Rate" value={sig.rr} pct={Math.min(100,sig.rr/18*100)} color={D.sky}/>
+                  <SignalBar label="Run Rate" value={sig.rr} pct={Math.min(100,sig.rr/18*100)} color={D.cyan}/>
                   <SignalBar label="Dots / 6" value={sig.dotsL6} pct={sig.dotsL6/6*100} color={sig.dotsL6>=4?D.rose:D.textSecondary}/>
                   <SignalBar label="Bnds / 12" value={sig.bndsL12} pct={sig.bndsL12/6*100} color={D.amber}/>
                   <SignalBar label="Wkts / 12" value={sig.wktsL12} pct={sig.wktsL12/3*100} color={sig.wktsL12>=2?D.rose:D.textSecondary}/>

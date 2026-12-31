@@ -2,10 +2,10 @@ import { sameNameSaid } from "../lib/sameName.js";
 import { SameName } from "./samename.jsx";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { D, T, textOn } from "../design/tokens.js";
-import { ageOn, humanDay, humanDob, stat } from "../lib/format.js";
+import { ageGroupWords, ageOn, humanDay, humanDob, stat } from "../lib/format.js";
 import { SR } from "../scorer/format.js";
 import { rowRate } from "../lib/compare.js";
-import { Avatar, Badge, Btn, Card, Input, Modal, ReadState, Select } from "../ui/primitives.jsx";
+import { EmptyState, Avatar, Badge, Btn, Card, Input, Modal, ReadState, Select } from "../ui/primitives.jsx";
 import { PageBand } from "../ui/pageBand.jsx";
 import { OverallRadar } from "../ui/overallRadar.jsx";
 import { readLive, useLive, usePlayersWithCareerState, useSkills } from "../lib/live.js";
@@ -25,8 +25,9 @@ import { injuredLine } from "../lib/injury.js";
 import { requestCoach } from "../lib/cockpitNav.js";
 import { requestFamilyRow } from "../lib/familyNav.js";
 import { roleWords, rowExtras, seesStatusTier, squadBoard } from "../lib/squadAnswers.js";
-import { heldTeams, holdsAsHeld, holdsForPlayer, onlyLooksUp } from "../lib/held.js";
+import { heldTeams, holdsAsHeld, holdsAtSide, holdsForPlayer, onlyLooksUp } from "../lib/held.js";
 import { roleColor, roleWord } from "../lib/playingRole.js";
+import { mayConfirmAt } from "../lib/invites.js";
 import { pickTeam, teamsOf } from "../lib/teamContext.js";
 import { PlayerAvailability, useUpcoming } from "./availability.jsx";
 import { SidesList } from "./sidesList.jsx";
@@ -143,7 +144,7 @@ function InviteSection({ role, team, players, schoolId }) {
       <h2 id="squad-invite-h" style={{...T.role.title.md,color:T.content.primary,margin:0}}>Invite parents</h2>
       {!open&&(
         <div><button type="button" className="pressBtn os-state" data-testid="squad-invite-open" onClick={()=>setOpen(true)} style={{minHeight:"44px",padding:`0 ${T.space.lg}`,borderRadius:T.radius.pill,cursor:"pointer",
-          border:`1px solid ${T.line.strong}`,background:"transparent",...T.role.control,fontWeight:600,color:T.content.primary}}>{team}'s link and QR</button></div>
+          border:`1px solid ${T.line.strong}`,background:"transparent",...T.role.control,fontWeight:600,color:T.content.primary}}>{mayConfirmAt(profile()?.assignments ?? [], schoolId, team) ? `${team}'s link, poster and boys to confirm` : `${team}'s link and poster`}</button></div>
       )}
       {open&&(
         <Suspense fallback={<p role="status" style={{...T.role.body,color:T.content.secondary}}>Loading…</p>}>
@@ -289,8 +290,10 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
     (p) => p.team === npTeam && String(p.squadNo ?? "") === String(np.squadNo) && p.squadNo != null);
 
   // The boy's panel, opened from his row and drawn under it (until slice 24 gives him a page).
-  // The demo's boys carry an age; a boy on record carries his date of birth, where the reader may read it.
+  // The demo's boys carry an age; a boy on record carries his date of birth, where the reader may read it, and
+  // his age group to another side's people (db/260).
   const age = selected?.age ?? ageOn(selected?.born);
+  const under = hasAge(age) ? null : ageGroupWords(selected?.ageGroup);
   // A boy of another side of the coach's school (db/250): who he is, and the one door to his figures and ratings.
   const lookup = selected && onlyLooksUp(selected) ? (
     <Suspense fallback={<ReadState read={{state:"loading",sentence:"Reading…"}} compact/>}>
@@ -304,7 +307,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
                 <Avatar name={selected.name} size={48} color={roleColor(selected.role)}/>
                 <div>
                   <div style={{fontFamily:D.head,fontSize:"14px",fontWeight:700,color:D.textPrimary}}>{selected.name}</div>
-                  <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{selected.team}{hasAge(age)?` · Age ${age}`:""}</div>
+                  <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted}}>{[selected.team, hasAge(age)?`Age ${age}`:under].filter(Boolean).join(" · ")}</div>
                 </div>
               </div>
               <button type="button" onClick={()=>setSelected(null)} aria-label={`Close ${selected.name}'s panel`} data-testid="squad-panel-close" className="pressBtn" style={{background:"none",border:"none",cursor:"pointer",color:D.textMuted,fontSize:"16px",minWidth:"44px",minHeight:"44px",margin:"-10px -10px 0 0"}}>✕</button>
@@ -319,7 +322,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
             <div style={{marginBottom:"14px"}}>
               <div style={{fontFamily:D.head,fontSize:"12px",fontWeight:700,color:D.textMuted,letterSpacing:"0.08em",marginBottom:"8px"}}>SEASON STATS</div>
               <div style={{display:"grid",gridTemplateColumns:"var(--g-3,1fr 1fr 1fr)",gap:"6px"}}>
-                {[["AVG",rowRate(selected,"avg").text,D.sky],["SR",rowRate(selected,"sr").text,D.amber],["WKTS",stat(selected.wkts),D.violet],["ECON",rowRate(selected,"econ").text,D.emerald],["AGE",hasAge(age)?age:"—",D.textMuted],[selected.cap?"ROLE":"",(selected.cap||"").toUpperCase()||"-",D.amber]].filter(([l])=>l).map(([l,v,c])=>(
+                {[["AVG",rowRate(selected,"avg").text,D.sky],["SR",rowRate(selected,"sr").text,D.amber],["WKTS",stat(selected.wkts),D.violet],["ECON",rowRate(selected,"econ").text,D.emerald],[under?"AGE GROUP":"AGE",hasAge(age)?age:under??"—",D.textMuted],[selected.cap?"ROLE":"",(selected.cap||"").toUpperCase()||"-",D.amber]].filter(([l])=>l).map(([l,v,c])=>(
                   <div key={l} style={{textAlign:"center",padding:"7px 4px",background:D.surf2,borderRadius:D.sm}}>
                     <div style={{fontFamily:D.mono,fontSize:"14px",fontWeight:500,color:c}}>{v}</div>
                     <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginTop:"2px"}}>{l}</div>
@@ -425,11 +428,11 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   const notNow = useCallback(() => setAdded(null), []);
   const openAdd = () => { setNp(n=>({...n,teamCode:""})); setAddModal(true); };
   // Quiet at the head of the list; the filled button only when the side is empty.
-  const addButton = canEdit ? (
+  const addButton = canEdit ? (sideEmpty ? <div><Btn data-testid="squad-add" onClick={openAdd}>Add a player</Btn></div> :
     <div><button type="button" className="pressBtn os-state" data-testid="squad-add" onClick={openAdd} style={{
       minHeight:"44px",padding:`0 ${T.space.lg}`,borderRadius:T.radius.pill,cursor:"pointer",...T.role.control,
-      background:sideEmpty?T.content.primary:"transparent",color:sideEmpty?T.surface.canvas:T.content.primary,
-      border:`1px solid ${sideEmpty?T.content.primary:T.line.strong}`,fontWeight:sideEmpty?700:500}}>Add a player</button></div>
+      background:"transparent",color:T.content.primary,
+      border:`1px solid ${T.line.strong}`,fontWeight:500}}>Add a player</button></div>
   ) : null;
   const side = onOpenTeam && team ? sideSchool(PLAYERS, team, profile()?.assignments ?? []) : null;
 
@@ -452,7 +455,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
         </section>
       )}
       {/* INVITE_LINKS D4: the coach and team manager make their own side's link; the office does it in Management. */}
-      {team&&holdsAsHeld(role,"team.invite")&&signedIn()&&sideSchool(PLAYERS,team,profile()?.assignments??[])&&(
+      {team&&signedIn()&&holdsAtSide(role,"team.invite",sideSchool(PLAYERS,team,profile()?.assignments??[]),team)&&sideSchool(PLAYERS,team,profile()?.assignments??[])&&(
         <InviteSection key={`invite-${team}`} role={role} team={team} players={PLAYERS} schoolId={sideSchool(PLAYERS,team,profile()?.assignments??[])}/>
       )}
       {/* RECOGNITION R8 (db/146): the side's coach nominates for Colours here,
@@ -541,8 +544,14 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
         )}
         {sideEmpty&&(
           <div data-testid="squad-empty" style={{display:"grid",gap:T.space.md}}>
-            <p style={{...T.role.body,color:T.content.secondary,margin:0}}>{PLAYERS.length===0&&!addButton?"No player is shown to this account. A side's names are for its coaches, its families and the school's office.":"No players in this side yet"}</p>
-            {addButton}
+            <Card>
+              {!addButton&&!holdsCapability(role,"player.profile.read")
+                ? <EmptyState title="No names to show you." sub="A side's names are for its coaches, its families and the school's office."/>
+                : <EmptyState title="No players in this side yet."
+                    sub={addButton ? "Add the first one here, or bring in the school's list under School, then People."
+                      : "The school office or the director of sport adds them."}
+                    action={addButton}/>}
+            </Card>
           </div>
         )}
         <div className="os-squad">

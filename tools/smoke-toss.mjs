@@ -67,7 +67,7 @@ try {
 
   const newMatch = async (team = "1XI") => (await q(
     `insert into match (school_id, team_code, opponent, starts_at, format, overs, status)
-     values ($1,$2,'Michaelhouse', now() + interval '1 day','T20',20,'scheduled') returning id`,
+     values ($1,$2,'Michaelhouse', now() + interval '20 minutes','T20',20,'scheduled') returning id`,
     [HIL, team]))[0].id;
 
   const m = await newMatch();
@@ -106,6 +106,33 @@ try {
   ok("the correction is accepted", fixed.status === 200);
   ok("and it is the correction that stands", fixed.body?.batsFirst === "home");
   ok("still one row", (await q(`select 1 from match_toss where match_id = $1`, [m])).length === 1);
+
+  group("Not before the pad opens, 30 minutes before the match (db/253)");
+  const early = await newMatch();
+  const startsIn = (/** @type {string} */ t) => q(`update match set starts_at = now() + $2::interval where id = $1`, [early, t]);
+  const claim = async (/** @type {string} */ token) => (await api(`/api/matches/${early}/session/claim`, { method: "POST", token, body: { device: "device-toss" } })).body;
+  const written = async () => (await q(`select (select count(*) from match_toss where match_id = $1) + (select count(*) from scoring_session where match_id = $1) + (select count(*) from ball_event where match_id = $1) as n`, [early]))[0].n;
+  await startsIn("31 minutes");
+  const shutToss = await callToss(early, scorer, "home", "bat");
+  ok("31 minutes before, the toss is refused and says when", shutToss.status === 409 && shutToss.body?.error === "pad_not_open" && shutToss.body?.opensInMs > 0 && shutToss.body?.opensInMs <= 60e3);
+  const shutPen = await claim(scorer);
+  ok("...and so is the pen", shutPen?.ok === false && shutPen?.reason === "pad_not_open" && !!shutPen?.opensAt);
+  const told = await claim(parent);
+  ok("a parent is refused as ever, and not told the time", told?.ok !== true && told?.reason !== "pad_not_open" && !told?.opensAt);
+  ok("nothing is written", Number(await written()) === 0);
+  await startsIn("29 minutes");
+  ok("29 minutes before, both are taken", (await claim(scorer))?.ok === true && (await callToss(early, scorer, "home", "bat")).status === 200);
+  await startsIn("7 days");
+  ok("moved a week on, it is shut again", (await callToss(early, scorer, "home", "bowl")).body?.error === "pad_not_open");
+  await startsIn("20 minutes");
+  const penNow = await claim(scorer);
+  const bowled = await api(`/api/matches/${early}/events`, { method: "POST", token: scorer, body: { events: [
+    { kind: "innings_start", battingTeam: "1XI", squad: [1, 2, 3].map((n) => ({ id: `h${n}`, name: `h${n}` })), bowlingSquad: [1, 2, 3].map((n) => ({ id: `a${n}`, name: `a${n}` })), overs: 1 },
+    { kind: "batters", striker: "h1", nonStriker: "h2" }, { kind: "bowler", bowler: "a1" }, { kind: "ball", type: "run", value: 1 },
+  ].map((payload, i) => ({ epoch: penNow?.epoch, innings: 0, clientSeq: i + 1, idempotencyKey: `early-${early}-${i}`, clientTs: Date.now(), deviceId: "device-toss", payload })) } });
+  ok("a ball is bowled", bowled.body?.accepted?.length === 4);
+  await startsIn("7 days");
+  ok("a match that has begun is never shut", (await claim(scorer))?.ok === true);
 
   group("Once play starts the toss is settled");
   // The precondition is a delivery in the log, inserted directly: this is
@@ -295,6 +322,10 @@ try {
                                           "milestone_family_notice", "recognition_audit", "ball_log_pin",
                                           "pupil_claim", "pupil_signin_consent", "player_born_change",
                                           "family_register",
+                                          // db/252: each go at a boy's two words, and the addresses that wait, as hashes: db/252's definers alone.
+                                          "pupil_claim_go", "pupil_claim_wait",
+                                          // ...an account added by hand, the second person's yes to a page or to a link, and a link paused.
+                                          "pupil_added", "pupil_second_said", "guardian_link_word",
                                           // db/173: who wrote an ID number and when, never the number; the trigger's alone.
                                           "player_id_number_change",
                                           // db/175: every agreement of a guardian's terms; the trigger's and the owner's alone.
@@ -356,6 +387,10 @@ try {
                                           "match_first_aider", "hurt_off_step", "safeguarding_register",
                                           // db/243: when a first-aider was reminded, how, and of what: db/243's definers alone.
                                           "first_aid_reminder",
+                                          // db/254: the adult off the field, and a pupil's first-aid certificate: db/254's definers alone.
+                                          "match_adult", "pupil_first_aid_certificate",
+                                          // db/261: who said how a boy bats and bowls, and when: db/261's definers alone.
+                                          "player_hand_change",
                                           // db/230: an email address put right, and from what: its own functions and the audit log's.
                                           "account_address_change",
                                           // db/232: a child's identity number, sealed, and who used it: db/232's definers alone.
@@ -375,7 +410,11 @@ try {
                                           "second_step_switch", "second_step_key", "second_step_confirmation",
                                           // db/212: its challenges, printed codes and wrong tries, every one a hash or a
                                           // count: RLS on, nothing granted to scrbrd_app, db/212's definers alone.
-                                          "second_step_challenge", "second_step_code", "second_step_try"]);
+                                          "second_step_challenge", "second_step_code", "second_step_try",
+                                          // db/255: each match's figures, worked out once, and whether they still stand: RLS on,
+                                          // nothing granted to scrbrd_app, written by db/255's triggers and career_keep(), read
+                                          // only through career_line, by whoever reads the match's balls.
+                                          "career_kept", "career_match"]);
   const policyless = (await q(
     `select c.relname, count(p.polname)::int as policies
        from pg_class c

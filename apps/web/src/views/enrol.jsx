@@ -1,6 +1,6 @@
 import { lockedAct } from "../lib/secondStep.js";
 import { useEffect, useId, useState } from "react";
-import { GRANTABLE_ROLES, NO_CODE_ROLES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
+import { GRANTABLE_ROLES, NO_CODE_ROLES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES, roleGrants } from "@scrbrd/policy/roles";
 import { useSideChoices } from "../lib/useSides.js";
 import { ROLES, canonicalRole } from "../design/roles.js";
 import { D, T } from "../design/tokens.js";
@@ -76,6 +76,7 @@ export const ENROL_MESSAGE = {
   // db/197 (16 Dec 2026): nobody gives himself a role at a school.
   own_request: "You cannot give yourself a role. Somebody else at the school does it.",
   // db/197: an account with no school yet, which signed up by itself, asks from its own account.
+  answer_his_request: "This account's own request is waiting under Pupil claims. Recognise him there, with the two words on his phone.",
   asks_from_own_account: "This person needs to ask for this role from their own account. Their request then waits in Requests for you.",
   // db/198 (Kameel, 17 Dec 2026): a guardian always signs in with her own Google account.
   guardian_signs_in_with_google: GUARDIAN_NO_CODE,
@@ -325,6 +326,11 @@ export function EnrolModal({ role, players = [], accountless, initial = {}, fixe
                    data-testid="enrol-role"
                    options={[{ value: "", label: "Choose a role…" },
                              ...grantable.map((v) => ({ value: v, label: ROLES[v]?.label ?? v }))]}/>
+      {roleGrants(f.role, "officiating.report") && (
+        <p data-testid="enrol-umpire" style={{ fontFamily: D.body, fontSize: "14px", lineHeight: 1.45, color: D.textSecondary, margin: "0 0 12px" }}>
+          Goes on your list of umpires, for adults. He sees all your matches and their scores. He umpires or scores only a match he is put on, under Umpires and scorer.
+        </p>
+      )}
       {teamScoped && (
         <SelectField label="Which side" value={f.team} onChange={set("team")} data-testid="enrol-team"
                      options={[{ value: "", label: "Choose a side…" }, ...teams.map((t) => ({ value: t.code, label: t.label }))]}/>

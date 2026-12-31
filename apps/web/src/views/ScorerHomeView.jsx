@@ -5,6 +5,7 @@ import { api, signedIn } from "../lib/api.js";
 import { profile } from "../lib/session.js";
 import { useDutyCoverage, useLive } from "../lib/live.js";
 import { combineReads, readState } from "../lib/readState.js";
+import { keptMatches } from "../scorer/keptSides.js";
 import { humanDay, humanWhen } from "../lib/format.js";
 import { saClock, saDate } from "../lib/saTime.js";
 import { onHeldSent, sendsAlone, whyOfItem } from "../lib/oneSender.js";
@@ -27,6 +28,7 @@ import { MatchCard } from "../ui/matchCard.jsx";
 import { decidedOn, demoScores } from "../lib/matchCard.js";
 import { useLiveFolds, useResultsSaid } from "../lib/liveFolds.js";
 import { Icon } from "../ui/icons.jsx";
+import { DownFor } from "./downFor.jsx";
 import { PageBand } from "../ui/pageBand.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
 import { todayLine } from "../lib/otherPhone.js";
@@ -187,7 +189,17 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30e3); return () => clearInterval(t); }, []);
 
   const live = signedIn();
-  const matchesRead = useLive("matches", role, nonce);
+  const answered = useLive("matches", role, nonce);
+  // No signal, and no list: the matches this phone kept for him (scorer/keptSides.js), so that he can still open the pad.
+  const [kept, setKept] = useState(/** @type {any[]} */ ([]));
+  const noList = !!answered.error && !answered.rows.length;
+  useEffect(() => {
+    if (!noList) { setKept([]); return undefined; }
+    let off = false;
+    keptMatches().then((k) => { if (!off) setKept(k.map((x) => x.match)); }).catch(() => {});
+    return () => { off = true; };
+  }, [noList, nonce]);
+  const matchesRead = useMemo(() => (noList && kept.length ? { ...answered, rows: kept } : answered), [answered, noList, kept]);
   const officialsRead = useLive("officials", role, nonce);
   const me = profile();
   // Null in the demonstration: lib/scorerHome.js then lists the client-scoped fixtures as they are.
@@ -413,6 +425,8 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
 
       <Bento>
         {/* Now: what this phone is scoring, on the one Board. */}
+        {/* db/254: the umpire who scores lands here, and his umpiring and his yes to the result come first. */}
+        <DownFor role={role} besides="scorer" onNav={onNav} onOpenScorer={onOpenScorer}/>
         <BentoCard level="a" title="Now" data-testid="scorer-resume">
           {phoneRead.state === "loading" || phoneRead.state === "failed"
             ? <ReadState read={phoneRead} onRetry={retry} compact testId="scorer-resume-read"/>
@@ -430,7 +444,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
                   const held = todayLine(state, holder);
                   // Decided on the pad (slice 4): provisional, the coach confirms, and no pad or take-over is offered.
                   const act = w?.action
-                    ? { label: "Open the pad", aria: `Open the pad: ${sidesLine(m)}`, testid: `now-live-${m.id}-open`, onClick: () => open(m) }
+                    ? { label: "Open the pad", aria: `Open the pad: ${sidesLine(m)}`, testid: `now-live-${m.id}-open`, pad: m, onClick: () => open(m) }
                     : { label: "Match Centre", aria: `Match Centre: ${sidesLine(m)}`, testid: `now-live-${m.id}-centre`, onClick: () => onNav && onNav("matches") };
                   // The card's state line says "Live": this line only what it does not (17 Dec 2026).
                   const said = held ?? (w?.label ? `${w.label}${w.note ? `. ${w.note}` : ""}` : w?.note ?? null);
@@ -548,7 +562,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
                     const w = STATE_WORDS[state];
                     const held = todayLine(state, holder);
                     const act = w.action
-                      ? { label: w.action, aria: `${w.action}: ${sidesLine(m)}`, testid: `fixture-${m.id}-open`, onClick: () => open(m) }
+                      ? { label: w.action, aria: `${w.action}: ${sidesLine(m)}`, testid: `fixture-${m.id}-open`, pad: m, onClick: () => open(m) }
                       : { label: "Match Centre", aria: `Match Centre: ${sidesLine(m)}`, testid: `fixture-${m.id}-centre`, onClick: () => onNav && onNav("matches") };
                     return (
                       // The match card's row (slice 1): the day, both sides, where it stands, then his part in it.

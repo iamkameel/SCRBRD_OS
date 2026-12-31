@@ -42,6 +42,7 @@ import { ballLine } from "../../lib/correctionEffect.js";
 import { CorrectedChip, StaleLine } from "./corrected.jsx";
 import { CorrectionsSheet, pendingWords } from "./corrections.jsx";
 import { StateLabel } from "../../ui/stateLabel.jsx";
+import { PadGate } from "../../ui/padGate.jsx";
 import { TabStrip, panelLabel } from "./tabStrip.jsx";
 import { NARROW_PX, homeTab, tabOr } from "../../lib/matchTabs.js";
 import { scoresItHere } from "../../lib/enterScoring.js";
@@ -61,8 +62,8 @@ const PassportSheet = lazy(() => import("./passportSheet.jsx"));
  * CRI-3.2: the link on a scorecard row to a boy's passport, drawn here and not
  * in the scorecard the public page shares (its bundle pays for nothing it
  * cannot draw). With `label` (a bowler's name) the name itself is the link, one
- * tap; without (a batter's opened row) it is a Passport button beside Open profile,
- * named "Passport, {his name}" for a screen reader, the name the scorecard shows.
+ * tap; without (a batter's opened row) it is a Profile button,
+ * named "Profile, {his name}" for a screen reader, the name the scorecard shows.
  * @param {{onOpen: (e: any) => void, name: string, label?: any}} p
  */
 function PassportLink({ onOpen, name, label = null }) {
@@ -70,15 +71,15 @@ function PassportLink({ onOpen, name, label = null }) {
     <button type="button" onClick={onOpen} data-testid="mc-passport-open" className="os-state"
       style={{ minHeight: "44px", minWidth: 0, padding: 0, display: "flex", alignItems: "center", gap: T.space.xs, flexWrap: "wrap",
         cursor: "pointer", background: "transparent", border: "none", borderRadius: T.radius.sm, color: "inherit", font: "inherit", textAlign: "left" }}>
-      {label}<span style={{ fontSize: "13px", fontWeight: 500, color: T.content.secondary, whiteSpace: "nowrap" }}>Passport <span aria-hidden="true">›</span></span>
+      {label}<span style={{ fontSize: "13px", fontWeight: 500, color: T.content.secondary, whiteSpace: "nowrap" }}>Profile <span aria-hidden="true">›</span></span>
     </button>
   );
   return (
-    <button type="button" onClick={onOpen} data-testid="mc-passport-open" className="pressBtn os-state" aria-label={`Passport, ${name}`}
+    <button type="button" onClick={onOpen} data-testid="mc-passport-open" className="pressBtn os-state" aria-label={`Profile, ${name}`}
       style={{ minHeight: "44px", padding: `0 ${T.space.lg}`, cursor: "pointer", background: "transparent",
         border: `1px solid ${T.line.normal}`, borderRadius: T.radius.pill,
         color: T.content.primary, fontFamily: T.type.body, fontSize: "14px", fontWeight: 500 }}>
-      Passport
+      Profile
     </button>
   );
 }
@@ -765,6 +766,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
             (question 7) it is narrower still: "Open scorer", only where he is the one scoring (scoresItHere), and
             quiet, since his page's lead is the Coach tab. */}
         {opensPen && (
+          <PadGate match={match} testid="mc-enter-scoring">
           <button type="button" onClick={() => onOpenScorer(match)} className="pressBtn os-state" data-testid="mc-enter-scoring"
             style={staff
               ? { minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
@@ -775,6 +777,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
                 border: "none", borderRadius: T.radius.pill, cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 }}>
             <Icon name="pencil"/> {opensScorer ? (staff ? "Open scorer" : "Enter scoring") : scorersRead?.awayPenMine ? "Open the pen" : "Take the pen"}
           </button>
+          </PadGate>
         )}
         {takesPen && !scorersRead?.awayPenMine && (
           <span data-testid="mc-take-pen-why" style={{ fontFamily: T.type.body, fontSize: "13px", color: T.content.secondary }}>
@@ -782,12 +785,14 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
           </span>
         )}
         {keepsCheck && !scorersRead?.awayPenMine && (
+          <PadGate match={match} testid="mc-keep-check-book">
           <button type="button" onClick={keepCheck} className="pressBtn os-state" data-testid="mc-keep-check-book"
             style={{ minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
               background: "transparent", color: T.content.primary, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.pill,
               cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 }}>
             <Icon name="scorebook"/> {checkMay?.mine ? "Open the check book" : "Keep the check book"}
           </button>
+          </PadGate>
         )}
         {checkError && <span role="alert" data-testid="mc-check-book-error" style={{ fontFamily: T.type.body, fontSize: "14px", color: T.content.primary }}>{checkError}</span>}
         <PageTools phone={phone} big={bigOffered ? () => setBig(true) : null}

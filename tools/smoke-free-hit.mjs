@@ -49,6 +49,7 @@ import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import {
   MatchFold, deriveInnings, toRow, fromRow, isLegal, normaliseDismissal, chargedToBowler, standsOnFreeHit,
 } from "@scrbrd/scoring";
+import { keptDiffers } from "./kept-same.mjs";
 
 const PORT = port(8871);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -490,6 +491,10 @@ try {
     .map((r) => [`${r.player_id}|${r.innings}`, Number(r.completed_at_seq)]));
   const hatBad = differences(e.hatTrick, hats);
   ok(`every hat-trick, and the ball that completed it (${e.hatTrick.size})`, hatBad.length === 0, hatBad.slice(0, 5).join("; "));
+
+  group("What is kept (db/255) is what the views say, on this log");
+  const keptBad = await keptDiffers(q, PLAYERS);
+  ok("careers, innings, ways out and fielding, worked out on the spot and kept", keptBad.length === 0, keptBad.slice(0, 5).join("; "));
 
   group("Per batter per innings: player_innings.out");
   const outs = new Set((await q(`select player_id, innings from player_innings where match_id = $1 and out`, [MATCH]))

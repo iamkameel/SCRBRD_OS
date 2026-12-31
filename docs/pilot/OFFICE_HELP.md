@@ -16,7 +16,7 @@ Hand (`batting_style`) and arm (`bowling_arm`): R or L. Bowling (`bowling_style`
 
 ## People
 
-**School**, then **People**. Under **Accounts**, tap **Enrol a person**. Fill in **Full name**, **Email** and **Role**. A coach or team manager also needs **Which side**. A parent's or pupil's account needs **Which child**, chosen from the roster. Tick **Issue a sign-in code now** if the person signs in this week, then tap **Enrol**.
+**School**, then **People**. Under **Accounts**, tap **Enrol a person**. Fill in **Full name**, **Email** and **Role**. A coach or team manager also needs **Which side**. A parent's or pupil's account needs **Which child**. Umpires see every match, act in their own. Tick **Issue a sign-in code now** if the person signs in this week, then tap **Enrol**.
 
 The window **Sign-in code** shows the code once. Hand it over in person or by phone, never by email. For a new one, tap **Sign-in code** on their row.
 

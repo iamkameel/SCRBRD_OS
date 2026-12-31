@@ -251,7 +251,7 @@ try {
     ok("the form: nothing under 12px, nothing under 44px", fl.small.length === 0 && fl.tiny.length === 0, [...fl.small, ...fl.tiny].join(" | "));
     h.bodies.length = 0;
     await tid(P, "join-pupil-name").fill("Sipho Walker");
-    await tid(P, "join-pupil-year").fill("Grade 9");
+    await tid(P, "join-pupil-year").selectOption("Grade 9");
     await tid(P, "join-pupil-send").click();
     await P.waitForSelector('[data-testid="pupil-thanks"]', { timeout: 8000 }).catch(() => {});
     ok("sent: his thanks, and nothing said of whether anybody was found", /Your school and your parent will check\. Nothing opens until they do\./.test(await bodyText(P)) && !/Walker|Grade 9|recognised|found|list/i.test(await bodyText(P)), (await bodyText(P)).slice(0, 300));
@@ -316,10 +316,11 @@ try {
     ok("he follows Hilton's public matches", (await tid(P, "followed-school-HIL").count()) === 1);
     await holdsTheTable(P, { recognised: false, label: "with the office" });
     const api = [...new Set(h.requests.filter((r) => /^(GET|POST|DELETE) \/api\//.test(r)).map((r) => r.replace(/\/[0-9a-f-]{36}/g, "/:id")))];
+    // demo/match is the sign-in page's, asked before he signs in and only where development sign-in is on.
     // The shell's own, for any account: its unread count (read/summary), its waiting competition
     // invitations and its own Pilot grant (the scoring block). Each answers about the account alone,
     // and smoke-signup (9) proves every read resource answers him empty.
-    const allowed = /^(GET|POST) \/api\/(health|session|schools|pupil\/state|pupil\/claim|follows(\/today)?|safeguarding\/contacts|auth\/firebase|competition-invitations|pilot\/status|read\/(my_sign_ins|role_requests|school_add_requests|my_links|notifications|summary))$/;
+    const allowed = /^(GET|POST) \/api\/(health|session|schools|demo\/match|pupil\/state|pupil\/claim|follows(\/today)?|safeguarding\/contacts|auth\/firebase|competition-invitations|pilot\/status|read\/(my_sign_ins|role_requests|school_add_requests|my_links|notifications|summary))$/;
     ok("what the screen asked the server is his own and the public's only", api.every((r) => allowed.test(r)), api.filter((r) => !allowed.test(r)));
     ok("...and no analytics event left the page", !h.requests.some((r) => /google-analytics|googletagmanager|firebaselogging|app-measurement/.test(r)), h.requests.filter((r) => /analytics|measurement/.test(r)));
     // The same reads, as his token: nothing but his own.
@@ -352,6 +353,8 @@ try {
     ok("...and the office is told recognising opens nothing", /opens nothing/.test(await tid(o.page, "pupil-claims").innerText()));
     await row.locator('[data-testid="pupil-claim-search"]').fill("Rosterboy");
     await row.locator('[data-testid="pupil-claim-pick"]').selectOption(BOY);
+    ok("with no words of his, there is nothing to press", await row.locator('[data-testid="pupil-claim-recognise"]').isDisabled());
+    await row.locator('[data-testid="pupil-claim-here"]').check();
     await row.locator('[data-testid="pupil-claim-recognise"]').click();
     await o.page.waitForSelector('[data-testid="pupil-claims-done"]', { timeout: 6000 }).catch(() => {});
     ok("recognised, in words", /Recognised Sipho Walker\. Nothing about him is opened by it\./.test(await tid(o.page, "pupil-claims-done").innerText().catch(() => "")));

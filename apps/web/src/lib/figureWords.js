@@ -234,6 +234,23 @@ export function rateWords(kind, row) {
   return { label, text: twoPlaces(r.text), why: null, from, held: false, words: `${label} ${twoPlaces(r.text)} · ${from}` };
 }
 
+/** The balls a rate starts from, said once where the figures are explained (Kameel, 30 Dec 2026: "a guide, not a figure" is a sentence in a number's place). */
+export const RATES_START = "An average, a strike rate and an economy start from 30 balls, faced for batting and bowled for bowling; until then the count stands in their place.";
+/**
+ * What stands in a figure's place on a board: the rate, or under the floor a count that is true, with its own name. The
+ * economy gives way to his overs, the average to the times he was out, the strike rate to the balls he faced, the bowling
+ * average to the runs he gave away. Balls a scorebook did not keep are no count, and are said as they were.
+ * @param {"avg" | "sr" | "econ" | "bowlAvg"} kind  @param {Record<string, any>} row
+ * @returns {{ label: string, text: string, words: boolean, count: boolean, none: boolean }}  `words`: a reason, not a figure. `count`: a count in the rate's place. `none`: not a ball for it to rest on, so nothing to draw
+ */
+export function rateOrCount(kind, row) {
+  const r = rateWords(kind, row), balls = Number((kind === "econ" || kind === "bowlAvg" ? row?.ballsBowled : row?.ballsFaced) ?? 0);
+  if (!r.held || /not recorded/.test(r.text)) return { label: r.label, text: r.why ?? r.text, words: !!r.why || /not recorded/.test(r.text), count: false, none: false };
+  const [label, text] = kind === "econ" ? [balls === 6 ? "Over" : "Overs", oversWords(balls)] : kind === "avg" ? [Number(row?.dismissals ?? 0) === 1 ? "Time out" : "Times out", String(Number(row?.dismissals ?? 0))]
+    : kind === "sr" ? [balls === 1 ? "Ball faced" : "Balls faced", String(balls)] : [Number(row?.runsConceded ?? 0) === 1 ? "Run conceded" : "Runs conceded", String(Number(row?.runsConceded ?? 0))];
+  return { label, text, words: false, count: true, none: balls === 0 };
+}
+
 /** A rate's words inside a sentence: "average 23.00 · …" (Kameel, 9 Dec, as he wrote the season line). @param {string} w */
 const inSentence = (w) => w.charAt(0).toLowerCase() + w.slice(1);
 
@@ -248,12 +265,13 @@ const counted = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
  *   this season, self    "You have made …", "You have taken …"
  *   a past season        "He made …", "You took …": it is finished
  * Under thirty balls the average is the count and the floor's words: "· average (8 balls: a guide, not a figure)".
+ * `plain` (My profile): under thirty balls the sentence leaves the rate out, and `econ` is null.
  * A scorebook average keeps its decided words ("· average 34.00 · 1 inns, 1 out · balls not recorded").
  * Null for a part he has nothing in. The coach's cards keep their own form (§3's coach column).
  * @param {Record<string, any> | null | undefined} row  a season row (lib/live.js asCareer)  @param {"self" | "family"} voice
  * @returns {{bat: string | null, bowl: string | null, econ: string | null}}  econ: the economy's words, for a screen that draws it
  */
-export function seasonLine(row, voice) {
+export function seasonLine(row, voice, { plain = false } = {}) {
   const who = voice === "self" ? "You" : "He";
   const now = !!row?.currentSeason;
   const [made, took] = now ? [voice === "self" ? "have made" : "has made", voice === "self" ? "have taken" : "has taken"] : ["made", "took"];
@@ -263,11 +281,11 @@ export function seasonLine(row, voice) {
     const avg = rateWords("avg", /** @type {any} */ (row));
     // The innings are said in the sentence, so the rate carries its balls alone (said once).
     const rate = avg.from ? `average ${avg.text} · from ${avg.from.replace(/^from \d+ innings, /, "")}` : inSentence(avg.words);
-    bat = `${who} ${made} ${counted(Number(row?.runs ?? 0), "run")} in ${innings} innings · ${rate}`;
+    bat = `${who} ${made} ${counted(Number(row?.runs ?? 0), "run")} in ${innings} innings${plain && avg.held ? "" : ` · ${rate}`}`;
   }
   const bowled = Number(row?.ballsBowled ?? 0) > 0;
   const bowl = bowled ? `${who} ${took} ${counted(wkts, "wicket")}` : null;
-  const econ = bowled ? inSentence(rateWords("econ", /** @type {any} */ (row)).words) : null;
+  const e = bowled ? rateWords("econ", /** @type {any} */ (row)) : null, econ = !e || (plain && e.held) ? null : inSentence(e.words);
   return { bat, bowl, econ };
 }
 

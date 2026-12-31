@@ -443,7 +443,12 @@ const BUNDLES = {
            // SCRBRD-120: the match he scored on paper, typed in from its
            // photos; confirmed by somebody else (scoring.import.confirm).
            "scoring.import.read", "scoring.import.write"],
-  official: ["fixture.read", "team.read", "news.read", "officiating.report", "discipline.write"],
+  // Kameel, 30 Dec 2026 (db/254): every umpire the school said yes to holds
+  // this for the whole school and sees its matches, live scores and
+  // scorecards, as a spectator does. The last two are MATCH_ONLY, below. No
+  // team.read: training, a side's own posts, drills, kit and caps are nothing
+  // a match needs.
+  official: ["fixture.read", "news.read", "officiating.report", "discipline.write"],
 
   // ── The people the data is about ──
   // NO medical.status.read — not even WHO is out and until when (K3, db/55).
@@ -817,6 +822,17 @@ export function penRefusal({ role, side, started = false, homePenHeld = false, l
   if (logBegun) return "log_begun";
   return null;
 }
+
+/**
+ * What a role may do only at a match it is appointed to (db/254, app_can()'s
+ * umpire_acts()). "Umpires should see all matches but only be able to score or
+ * umpire matches they're assigned to" (Kameel, 30 Dec 2026). The database also
+ * ends it when the result is official, which an assignment does not say.
+ */
+export const MATCH_ONLY = Object.freeze({ official: Object.freeze(["officiating.report", "discipline.write"]) });
+
+/** Is this capability this role's only at a match of its own? @param {string} role @param {string} capability */
+export const matchOnly = (role, capability) => (/** @type {Record<string, readonly string[]>} */ (MATCH_ONLY)[role] ?? []).includes(capability);
 
 /** Every capability named by some role but not defined. Guards typos. */
 export function unknownCapabilities() {

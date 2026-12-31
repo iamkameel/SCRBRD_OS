@@ -16,7 +16,7 @@
  */
 import {
   HIL, BEKKER, PILLAY, PEOPLE, M, now, begin, finish, ok, group, q, tid, until, seen, text, tap, choose, type,
-  shows, home, job, balls, legal, padReady,
+  shows, home, job, balls, legal, padReady, padTime,
 } from "./saturday-kit.mjs";
 import { afterReads } from "./walk-wait.mjs";
 
@@ -172,6 +172,7 @@ try {
   });
 
   group("The match");
+  await padTime();
   await job("scorer", "says the toss wrong, and puts it right", async (page) => {
     await tap("Start scoring");
     await tap("#toss-won-away"); await tap("#toss-decision-bat"); await tap("#toss-confirm");

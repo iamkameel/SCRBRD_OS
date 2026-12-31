@@ -90,7 +90,7 @@ wins:
 | | Spec §9 / §12.4 | As built |
 |---|---|---|
 | Coach → injuries | "R summary", never clinical notes | **Full record for their own side** |
-| `born` | Restricted, coaches denied | **`player.age.read`, coaches hold it** |
+| `born` | Restricted, coaches denied | **`player.age.read`, coaches hold it for their own side** (Kameel, 30 Dec 2026; db/260); another side's boy is his age group |
 
 The coach change is bounded by SCOPE rather than by tier: a coach assignment
 must name a team, and the injury policy anchors through the player's current

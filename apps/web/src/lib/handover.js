@@ -89,6 +89,8 @@ export const REFUSAL_WORDS = {
   // db/133 (Kameel, 4 Nov 2026): called off before play, to be replayed. It
   // is scored once the office gives it a new date.
   match_postponed: "This match is postponed. It can be scored once the school gives it a new date.",
+  // db/253 (Kameel, 30 Dec 2026): where the time is known the pad says it (padOpens.js opensWords).
+  pad_not_open: "The pad opens 30 minutes before the match.",
   lease_active: "Someone else is scoring this match on another device right now.",
   handover_pending: "A handover is waiting — enter the code from the outgoing scorer.",
   verifying: "A handover is being confirmed on another device.",

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { D, T, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { holdsCapability } from "../rbac/index.js";
-import { profile } from "../lib/session.js";
+import { couldAtMatch } from "../lib/session.js";
 import { Btn, Card, EmptyState } from "../ui/primitives.jsx";
 import { DISMISSAL_LABEL } from "@scrbrd/scoring";
 import { SECOND_ACCOUNT_REFUSALS } from "../lib/settleBooks.js";
@@ -86,8 +86,8 @@ const smallText = () => ({ fontFamily: D.body, fontSize: "12px", lineHeight: 1.4
 function QuarantinePanel({ matchId, role }) {
   // SECOND_SCORER Q3 (db/183): the umpire appointed to the fixture decides
   // the check book's differences, so an official is offered the panel too.
-  const canApprove = holdsCapability(role, "scoring.amend.approve") || holdsCapability(role, "officiating.report")
-    || (profile()?.assignments ?? []).some((a) => holdsCapability(a.role, "officiating.report"));
+  // One who only sees this match (db/254) is not.
+  const canApprove = holdsCapability(role, "scoring.amend.approve") || couldAtMatch("officiating.report", matchId);
   const [nonce, setNonce] = useState(0);
   const [state, setState] = useState({ data: null, loading: true, error: null });
   const [busy, setBusy] = useState(null);

@@ -48,7 +48,7 @@ The evening before, Kameel takes a backup on SCRBRD's Mac: [MATCH_DAY_BACKUP.md]
 1. Charge both scorers' phones and restart them.
 2. Each scorer opens `https://app.scrbrd.co.za/app` on their own phone (the home page at `https://app.scrbrd.co.za` has a **Log in** link to it). They tap **Continue with Google**. That is the way in: it is checked for both scorers at the visit, and again at the gate. If it fails, Kameel or the school's named person (see Who to call) gives a code: they type their email and the code in **Sign-in code** and tap **Sign In**. A code works once and expires.
 3. If the screen says **Waiting for your school**, the office has not linked that account yet. Ask the school office.
-4. Tap **Matches** (in the menu, or on the bottom bar of a phone). The fixture must be listed. While it is upcoming its button reads **Start scoring**; once live it reads **Resume scoring**. If there is no button, that account is not offered scoring: tell the school office.
+4. Tap **Matches** (in the menu, or on the bottom bar of a phone). The fixture must be listed. The pad opens 30 minutes before the start, never earlier: until then the fixture says when, and has no button. Then its button reads **Start scoring**; once live it reads **Resume scoring**. If it says neither, that account is not offered scoring: tell the school office.
 5. Rehearse on a practice match, not the real fixture: **Practice match** on Matches, then **Start practice match**. A ball is three steps, and the pad moves on by itself: **Shot**, **Field** (where it went), **Runs**. Tap a step to change it, or to skip one. Score a few balls, a **Wicket** and an **Undo**. A practice match stays on the phone and is never counted. To hear each ball read back, switch on **Say each ball** in the **Pad menu**: it says the ball and the score, never a name. The speaker button at the top of the screen is the same choice: **Off**, **Taps** (a sound for each ball), or **Taps and voice**. The voice is downloaded once, the first time it is chosen, so choose it on the school's wifi before the day; after that it needs no signal. Try it on the phone that will score: **Play a test sound** and **Say something** are there, and say why a phone is silent.
 6. **Do not** score balls on the real fixture before the match.
 
@@ -57,6 +57,10 @@ The evening before, Kameel takes a backup on SCRBRD's Mac: [MATCH_DAY_BACKUP.md]
 Only if the school wants one. The director of sport or sports administrator puts an adult on, two at most. Where the school has only one of those two, or none, the principal may too. Injuries must be switched on, and the safeguarding officer must first agree to one page, under **Safeguarding**: **Read the page**, with the school's own sentence on a knock to the head.
 
 On the fixture's **Match details** tab: **First-aider**, then **Put one on**. It needs a name, the email they sign in with, and a first-aid certificate the school has seen that covers the day. Their screen opens two hours before the start and shuts two hours after play. They read both team sheets and record a boy of your school who is hurt. No phone numbers, no health details.
+
+A pupil may be one, playing or not: **A pupil with a first-aid certificate**, with their own sign-in open. While they play, the adult with them has the phone. Under eighteen, choose **The adult with them, off the field**, who can't be umpiring or scoring. The parents are told, and can say no on their Home. Without that adult the pupil's screen stays shut.
+
+Where a side's only coach is down to umpire or score, SCRBRD asks the coach and you, the day before: who looks after the side? Tap a name on Today, or **Somebody who isn't on SCRBRD**. That adult records a boy who is hurt.
 
 ### Pavilion screen
 

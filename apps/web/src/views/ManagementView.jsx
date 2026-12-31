@@ -9,11 +9,11 @@ import { useLive } from "../lib/live.js";
 import { isOff, useFeatures } from "../lib/features.js";
 import { api, signedIn } from "../lib/api.js";
 import { humanDate } from "../lib/format.js";
-import { decideWords, decidedWords } from "../lib/decideWords.js";
+import { SECOND_PERSON, decideWords, decidedWords } from "../lib/decideWords.js";
 import { Icon } from "../ui/icons.jsx";
 import { PeoplePanel } from "./people.jsx";
 import { ColoursPanel } from "./colours.jsx";
-import { FORM_ON_FILE, formReady } from "../lib/ownSignin.js";
+import { ADDED_WAITS, FORM_ON_FILE, formReady } from "../lib/ownSignin.js";
 import { FormOnFileFields } from "./enrol.jsx";
 import { familyLineWords } from "../lib/familyList.js";
 import { linkNoteWords } from "../lib/parentLinks.js";
@@ -379,9 +379,9 @@ function RequestsPanel({ role, players }) {
     setBusy(r.id);
     setSaid((m) => { const { [r.id]: _dropped, ...rest } = m; return rest; });
     try {
-      await api(`/api/requests/${r.id}/decide`, { method: "POST", body: { grant, playerId: pick[r.id] || r.playerId || null, teamCode: sides[0] ?? null, ...(grant && sides.length > 1 ? { teamCodes: sides } : {}),
+      const out = await api(`/api/requests/${r.id}/decide`, { method: "POST", body: { grant, playerId: pick[r.id] || r.playerId || null, teamCode: sides[0] ?? null, ...(grant && sides.length > 1 ? { teamCodes: sides } : {}),
         ...(grant && form[r.id]?.on === true ? { formOnFile: true, formSignedBy: (form[r.id].by ?? "").trim() || undefined, formSignedOn: form[r.id].date || undefined } : {}) } });
-      setSaid((m) => ({ ...m, [r.id]: { ok: true, text: decidedWords(grant, label, sides) } }));
+      setSaid((m) => ({ ...m, [r.id]: { ok: true, text: out?.waits ? SECOND_PERSON : ADDED_WAITS(out?.pageWaits, r.name ?? "him") ?? decidedWords(grant, label, sides) } }));
     } catch (e) {
       setSaid((m) => ({ ...m, [r.id]: { ok: false, text: decideWords(e) } }));
       // Refused for want of the second sign-in step alone: the row, and what was chosen on it, stay.
@@ -416,7 +416,7 @@ function RequestsPanel({ role, players }) {
             {/* REACH R-G (Kameel, 4 Nov 2026): what granting a follower opens, in one line. By the
                 bundle, not the role's name (§21.1): the role that reads every side's posts. */}
             {roleGrants(r.role, "news.team.read")&&<div data-testid={`request-spectator-reach-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>He'll see every match and every team's posts, but no player's stats or passport.</div>}
-            {roleGrants(r.role, "officiating.report")&&<div data-testid={`request-umpire-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Granting puts him on your list of umpires. He sees only the matches he is put on. Grant it if you know him and he is 18 or older.</div>}
+            {roleGrants(r.role, "officiating.report")&&<div data-testid={`request-umpire-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>Granting puts him on your list of umpires. He sees all your matches and their scores, and umpires or scores only a match he is put on. Grant it if you know him and he is 18 or older.</div>}
             {/* db/174: what the family list found, for the office. Never the date she typed. */}
             {familyLineWords(r.familyLine)&&<div data-testid={`request-family-line-${r.id}`} style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary}}>{familyLineWords(r.familyLine)}</div>}
             {/* db/216: the boy the request names is linked by the office only, or a link to him ended before. Never why. */}

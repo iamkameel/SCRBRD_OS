@@ -18,7 +18,7 @@
  *   pnpm build && node tools/smoke-browser-dso-stop.mjs      SATURDAY_SHOTS=<dir> for pictures
  */
 import { join } from "node:path";
-import { BASE, BEKKER, HIL, balls, begin, choose, finish, group, job, legal, now, ok, onPurpose, padReady, q, seen, shows, tap, text, tid, type, until } from "./saturday-kit.mjs";
+import { BASE, BEKKER, HIL, balls, begin, choose, finish, group, job, legal, now, ok, onPurpose, padReady, padTime, q, seen, shows, tap, text, tid, type, until } from "./saturday-kit.mjs";
 import { afterReads } from "./walk-wait.mjs";
 
 const SHOTS = process.env.SATURDAY_SHOTS;
@@ -74,6 +74,7 @@ try {
   onPurpose.push(/^scorer: 403 POST /, /^scorer: 404 POST /);
 
   group("Saturday, before anything");
+  await padTime();   // the pad opens 30 minutes before the match (db/253)
   await job("scorer", "starts scoring", async (page) => {
     await tap("Start scoring"); await seen(page, "toss-sheet"); await padReady(page);
     for (const k of ["run-4", "run-1"]) { const n = legal(await balls(), 0); await padReady(page); await tid(page, k).first().click({ timeout: 5000 }); await until(async () => legal(await balls(), 0) > n); }

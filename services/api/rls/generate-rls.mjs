@@ -47,7 +47,7 @@
  * given argument set rather than once per row.
  */
 
-import { GRANTABLE_ROLES, ROLE_CAPABILITIES, ROLES, SCORING_ROLES, SECOND_STEP_EXEMPT, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES, unknownCapabilities } from "@scrbrd/policy/roles";
+import { GRANTABLE_ROLES, MATCH_ONLY, ROLE_CAPABILITIES, ROLES, SCORING_ROLES, SECOND_STEP_EXEMPT, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES, unknownCapabilities } from "@scrbrd/policy/roles";
 import { TABLES, isCapabilityExpression } from "@scrbrd/policy/tables";
 import { teamCodeCheck } from "@scrbrd/policy/teams";
 import { ALL_CAPABILITIES, PLATFORM_ONLY, SECOND_STEP, SECOND_STEP_ACTS } from "@scrbrd/policy/capabilities";
@@ -369,6 +369,10 @@ GRANT EXECUTE ON FUNCTION app_holds(text) TO PUBLIC;
  */
 const DECISIONS = ["app_can", "app_holds", "app_may_grant"];
 const PAUSED = "WHERE s.assignment_id = a.id AND s.lifted_at IS NULL)";
+const ASKED = "AND rc.capability = p_capability";
+/** @param {string} at */
+const ownMatch = (at) => `\n       -- db/254: an umpire acts at a match he is on, until its result is official.\n${Object.entries(MATCH_ONLY)
+  .map(([role, caps]) => `       AND (a.role <> '${role}' OR rc.capability NOT IN (${caps.map((c) => `'${c}'`).join(", ")}) OR ${at})`).join("\n")}`;
 const AGREED = "AND (a.role <> 'guardian' OR g.consent_state = 'granted' OR (g.consent_state = 'withdrawn' AND g.consent_at IS NOT NULL) OR g.relationship IN ('self', 'enquiry'))";
 const NOBODY = ANY.uuid;
 /** @type {{ by: string, in: string[], from: string, to: string }[]} */
@@ -435,6 +439,9 @@ export const RUNNING_SINCE_35 = [
   { by: "db/251", in: ["app_can"], from: PAUSED,
     to: `${PAUSED} AND (a.role IN ('guardian', 'selfaccess', 'player', 'superadmin') OR coalesce(a.school_id, p_school) IS NULL OR coalesce(a.school_id, p_school) <> ALL (ARRAY(SELECT z.school_id FROM safeguarding_suspension z WHERE z.person_id = app_user_id() AND z.lifted_at IS NULL)))` },
   { by: "db/251", in: ["app_holds", "app_may_grant"], from: PAUSED, to: `${PAUSED} AND NOT safeguarding_stops(a.person_id, a.school_id, a.role)` },
+  // What an umpire may do only at a match of his own (roles.mjs MATCH_ONLY).
+  { by: "db/254", in: ["app_can"], from: ASKED, to: `${ASKED}${ownMatch("umpire_acts(a.fixture_id, p_fixture)")}` },
+  { by: "db/254", in: ["app_holds"], from: ASKED, to: `${ASKED}${ownMatch("a.fixture_id IS NOT NULL")}` },
 ];
 
 /** One function's body, as the catalog keeps it (pg_proc.prosrc). @param {string} sql @param {string} fn */
@@ -558,6 +565,8 @@ export const WITHDRAWN_SINCE_01 = {
   // READERS_child_data (Kameel, 21 Oct 2026); db/116 withdraws all three.
   // Q16: a child's own ID number is never drawn on his screen.
   selfaccess: [{ after: "player.age.read", capability: "player.identity.read" }],
+  // An umpire sees matches, and nothing of a side that a match does not need (Kameel, 30 Dec 2026); db/254.
+  official: [{ after: "fixture.read", capability: "team.read" }],
   // Q12: the coordinator reads a trip's manifest on the day, through
   // trip_contacts() and transport.manifest.read, never the school's contacts.
   transportcoordinator: [{ after: "transport.manage", capability: "player.emergency.read" }],
@@ -957,11 +966,23 @@ export const REANCHOR_FILE = "39_match_anchor_helpers.sql";
  * subqueries they were, whatever tables.mjs says today.
  * @param {string} table @param {TableDef} def @returns {TableDef}
  */
-const asShippedIn09 = (table, def) => withoutLaterMasks(table, REANCHORED_IN_39.includes(table)
+const asShippedIn09 = (table, def) => bornAnySide(table, withoutLaterMasks(table, REANCHORED_IN_39.includes(table)
   ? { ...def, anchors: { ...def.anchors,
       school: `(SELECT m.school_id FROM match m WHERE m.id = ${table}.match_id)`,
       team:   `(SELECT m.team_code FROM match m WHERE m.id = ${table}.match_id)` } }
-  : def);
+  : def));
+
+/**
+ * db/09 shipped a boy's date of birth to every coach at his school. Since
+ * db/260 it is his own side's (Kameel, 30 Dec 2026), as tables.mjs says, and
+ * db/09 is still emitted as it shipped. Never retires.
+ * @param {string} table @param {TableDef} def @returns {TableDef}
+ */
+function bornAnySide(table, def) {
+  if (table !== "player") return def;
+  const { "player.age.read": born, ...masked } = def.masked ?? {};
+  return { ...def, masked, maskedAnyTeam: { "player.age.read": born } };
+}
 
 /**
  * Fixture-anchored tables whose anchor follows the row's SIDE since a later
@@ -1027,7 +1048,8 @@ export function sidedPolicies(file) {
  * @type {Readonly<Record<string, { file: string, masked: Record<string, string[]> }>>}
  */
 export const MASKED_SINCE_09 = Object.freeze({
-  player: { file: "58_player_fitness_masked.sql", masked: { "medical.status.read": ["fitness"] } },
+  // db/58 masked it; db/260 is the file that rebuilds the view now.
+  player: { file: "260_birth_dates_own_side.sql", masked: { "medical.status.read": ["fitness"] } },
   // GA-I19 (db/111): the injury row's four new sensitive columns, each on the
   // tier D3 places it. db/111 rebuilds injury_masked with db/09's five and
   // these, so a column the table gains never reaches a reader unmasked.
@@ -1207,10 +1229,8 @@ function tablePolicies() {
  *   masked        — anchored to the row's own team. A coach unmasks their
  *                   own squad and nothing else.
  *   maskedAnyTeam — the team dimension does not apply. Anyone holding the
- *                   capability anywhere in the school reads it, which is
- *                   what a school-wide roster needs: every coach can see
- *                   how old a boy is, and only his own coach can see his
- *                   home address.
+ *                   capability anywhere in the school reads it. (How db/09
+ *                   shipped a boy's date of birth; his own side's since db/260.)
  *
  * Exported for rls.test.mjs, which holds a hand-written rebuild of a view
  * (MASKED_SINCE_09) to the table's current list, verbatim.

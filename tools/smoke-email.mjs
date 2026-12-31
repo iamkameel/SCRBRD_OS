@@ -299,7 +299,7 @@ try {
   await q(`insert into ground (school_id, name) values ($1, 'Walk Oval')`, [HIL]);
   const [aidMatch] = await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status, ground_id)
     select $1, '1XI', 'Walk Visitors', ((sa_today() + 1)::text || ' 14:00')::timestamp at time zone 'Africa/Johannesburg', 'cricket', 'T20', 20, 'scheduled', g.id from ground g where g.name = 'Walk Oval' returning id, school_season_of(starts_at) as season`, [HIL]);
-  await q(`insert into safeguarding_register (school_id, kind, season, version, agreed, body, signed_by) values ($1, 'first_aider_page', $2, 1, true, 'Walk: he does not go back on.', $3)`, [HIL, aidMatch.season, dso]);
+  await q(`insert into safeguarding_register (school_id, kind, season, version, agreed, body, signed_by) values ($1, 'first_aider_page', $2, 2, true, 'Walk: he does not go back on.', $3)`, [HIL, aidMatch.season, dso]);
   await q(`insert into match_first_aider (match_id, school_id, full_name, email, for_day, put_on_by, cert_reference, cert_issued, cert_expires)
     values ($1, $2, 'Walk Aider', 'walk.firstaid@example.invalid', sa_today() + 1, $3, 'WALK-1', sa_today() - 9, sa_today() + 300)`, [aidMatch.id, HIL, director]);
   const aids = () => box.filter((m) => m.To === "walk.firstaid@example.invalid");

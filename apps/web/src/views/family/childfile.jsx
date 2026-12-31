@@ -36,7 +36,7 @@ import { useTodo } from "./todo.jsx";
 import { BoardsAt } from "./boards.jsx";
 import { SeasonTrend } from "../seasontrend.jsx";
 import { TopScores } from "../topscores.jsx";
-import { OWN_SIGNIN_REFUSALS, accountWords, heldWords, ownSigninWords } from "../../lib/ownSignin.js";
+import { ADDED_WAITS, OWN_SIGNIN_REFUSALS, accountWords, heldWords, ownSigninWords } from "../../lib/ownSignin.js";
 import { correctedWords } from "@scrbrd/policy/date-of-birth";
 import { HurtSteps } from "../firstaid/HurtSteps.jsx";
 import { HurtPast } from "../firstaid/HurtPast.jsx";
@@ -77,7 +77,7 @@ export function useCorrectedOn(playerId) {
   return on;
 }
 
-export function ChildFileCard({ child, role, w, todo = null, onAgreed }) {
+export function ChildFileCard({ child, role, w, todo = null, onAgreed, onCareer = null }) {
   // A door from his Home's To-do list (GA-I20 A1) opens one panel here, once.
   const [panel, setPanel] = useState(() => takeDoor(child.id));
   const opened = useRef(/** @type {HTMLDivElement | null} */ (null));
@@ -108,6 +108,12 @@ export function ChildFileCard({ child, role, w, todo = null, onAgreed }) {
       {/* Q16: health monitoring's one-time ask, on his own file (it was Settings → Me's). */}
       <HealthConsentPrompt role={role} playerId={child.id} onChanged={() => setConsentNonce((n) => n + 1)}/>
       <div ref={opened} style={{ display: "grid", gap: T.space.xs }}>
+        {onCareer && hers && (
+          <OpenRow onClick={onCareer} testid={`family-open-career-${child.id}`}>
+            <span style={{ ...T.role.body, fontWeight: 600 }}>{name}&apos;s career</span>
+            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>Every season, every innings, every wicket</span>
+          </OpenRow>
+        )}
         {/* GA-I20 A2 (N6, D7): the terms, read whole and agreed for her own link; agreed, the record's words. */}
         <OpenRow onClick={() => toggle("terms")} testid={`family-open-terms-${child.id}`}>
           <span style={{ ...T.role.body, fontWeight: 600 }}>{child.consent === "granted" ? `The ${w.place}'s terms`
@@ -218,8 +224,8 @@ export function ClosedChildCard({ child, role, w, kids, onAgreed }) {
             </>
           )}
           <OpenRow onClick={() => toggle("passport")} testid={`family-closed-open-passport-${child.id}`}>
-            <span style={{ ...T.role.body, fontWeight: 600 }}>Passport</span>
-            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{name}&apos;s record, made to outlive a school</span>
+            <span style={{ ...T.role.body, fontWeight: 600 }}>Share his record</span>
+            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{name}&apos;s cricket record, and who may see it after this school</span>
           </OpenRow>
           {panel === "passport" && <PassportTab role={role} only={[child]}/>}
           <OpenRow onClick={() => toggle("consents")} testid={`family-closed-open-consents-${child.id}`}>
@@ -495,14 +501,14 @@ export function Consents({ child, role, nonce = 0, onChanged }) {
  */
 export function OwnSignIn({ child, name, w }) {
   const [state, setState] = useState(/** @type {any} */ (undefined));
-  const [account, setAccount] = useState(/** @type {any} */ (null));
+  const [account, setAccount] = useState(/** @type {any} */ (null)), [waits, setWaits] = useState(/** @type {string | null} */ (null));
   const [nonce, setNonce] = useState(0);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
   useEffect(() => {
     let off = false;
     api(`/api/players/${child.id}/own-signin`)
-      .then((r) => { if (!off) { setState(r?.ownSignIn ?? null); setAccount(r?.account ?? null); } })
+      .then((r) => { if (!off) { setState(r?.ownSignIn ?? null); setAccount(r?.account ?? null); setWaits(r?.pageWaits ?? null); } })
       .catch(() => { if (!off) setState(null); });
     return () => { off = true; };
   }, [child.id, nonce]);
@@ -526,11 +532,12 @@ export function OwnSignIn({ child, name, w }) {
             <Line quiet>Until you say yes, {name} sees only the public pages and his school&apos;s safeguarding contacts. You may stop it at any time, and from eighteen it is his.</Line>
           )}
           {state.held && !said && <Line testid="own-signin-held">{heldWords(true, name)}</Line>}
-          {state.canAllow && !state.inForce && accountWords(account, w.place) && (
+          {waits && <Line testid="own-signin-added">{ADDED_WAITS(waits, name)}</Line>}
+          {state.canAllow && accountWords(account, w.place) && (
             <Line testid="own-signin-account">{accountWords(account, w.place)}</Line>
           )}
           <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
-            {state.canAllow && <Action primary disabled={busy} onClick={() => answer(true)} testid="own-signin-allow">{state.yours && state.held ? "Try opening his account again" : "Allow his own sign-in"}</Action>}
+            {state.canAllow && !account && !(state.yours && state.held) && <Action primary disabled={busy} onClick={() => answer(true)} testid="own-signin-allow">Allow his own sign-in</Action>}
             {state.canStop && <Action disabled={busy} onClick={() => answer(false)} testid="own-signin-stop">Stop his own sign-in</Action>}
           </div>
         </>

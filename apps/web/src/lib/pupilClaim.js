@@ -35,6 +35,7 @@
  */
 import { LOCKED_ACT } from "./secondStep.js";
 import { bornField } from "./joinSchool.js";
+import { missWords } from "./twoWords.js";
 
 export const NAME_MAX = 80;
 export const YEAR_MAX = 20;
@@ -75,6 +76,7 @@ export const CLAIM_WORDS = Object.freeze({
   year_too_long: "Keep your year or team to 20 letters or fewer.",
   born_invalid: "That date of birth cannot be a pupil's. Check it, or leave it out.",
   no_such_school: "That school could not be chosen. Choose it again from the list.",
+  sent_too_often: "You have sent this four times today. Try again tomorrow, or ask the school office.",
   request_cooldown: "This account can't send anything to a school yet. Ask the school office.",
   ask_your_school_office: "This account cannot send a pupil's claim. Ask your school office.",
   already_recognised: "Your school already knows this is you.",
@@ -102,6 +104,9 @@ export function dayWords(/** @type {string | null | undefined} */ day) {
   return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}`;
 }
 
+/** The states a later answer can move on: his phone asks again while he is in one (auth/NoSchool.jsx). */
+export const CLAIM_WAITS = Object.freeze(["with_office", "recognised", "school_next", "closed"]);
+
 /**
  * His state in one true sentence, and how a yes comes (§3.3's left column).
  * @param {{ state: string, schoolName?: string } | null} claim
@@ -114,11 +119,14 @@ export function stateWords(claim) {
       return { title: "Sent to the school", line: `Somebody at ${at} will answer.`, how: null };
     case "recognised":
       return { title: "Your school knows this is you.", line: "A parent or guardian needs to say yes before your own page opens.",
-               how: `Ask a parent or guardian to say yes under Family in SCRBRD, or to give the office at ${at} the school's signed consent form.` };
+               how: `Show a parent or guardian your two words: they say yes under Family in SCRBRD. Or they give the office at ${at} the school's signed consent form.` };
+    // db/252: both have said yes, and what is left is the school's.
+    case "school_next":
+      return { title: "Your parent said yes. The school is next.", line: `The office at ${at} has one thing left to do before your own page opens. SCRBRD reminds it every day.`, how: null };
     case "declined":
       return { title: "The school has answered", line: "Your own page will not open from this claim. If you think that is wrong, ask the school office.", how: null };
     case "open":
-      return { title: "Your own page is open", line: "Sign out, then sign in again, to see it.", how: null };
+      return { title: "Your own page is open", line: "Your school and your parent have both said yes.", how: null };
     // db/169: no yes is in force: one was taken back (a parent's "Stop his own
     // sign-in", her withdrawal, her link ending, the office's record), or none
     // was ever given (enrolled without the form, N8). He is not signed out. No
@@ -163,6 +171,10 @@ export const OFFICE_STATE_WORDS = Object.freeze({
   closed: "Closed: the yes for his own sign-in was taken back",
   // db/176: a parent's yes is in force and his account waits for the office to open it.
   yes_waits: "A parent's yes is in: his account waits for you to open it",
+  // db/252: another account says it is the same boy; and a parent has used her three goes at his two words.
+  two_ask: "A parent's yes is in, but another account is waiting in his name: decline the one that is not him",
+  words_out: "His parents gave the wrong two words three times each: see him, then give him two new words",
+  second_person: "One person here said he was there and recorded the form: a second person says yes next, and SCRBRD has asked them",
 });
 
 /** db/176: the office's button on a claim whose yes is in force, and what it says after. */
@@ -172,8 +184,9 @@ export const OPEN_WAITING = Object.freeze({
 });
 
 /** What the office is told before it decides. */
-export const OFFICE_INTRO = "A pupil under 18 signed in with Google and said he is at this school. Recognising him matches his account to his place on your list: it opens nothing, not his team, his matches or his record. His own page opens when a parent or guardian says yes in SCRBRD, or when you record that the school has their signed consent form. If you do not know him, decline: the school's safeguarding officers are told that a claim was declined, without his name. An account is kept 30 days from its last claim, or from your answer.";
+export const OFFICE_INTRO = "A pupil under 18 signed in with Google and said he is at this school. His own page shows two words: ask him for them, there or on the phone and never by message, or tap \"He is here with me\". Recognising him matches his account to his place on your list: it opens nothing, not his team, his matches or his record. His own page opens when a parent or guardian says yes in SCRBRD, or when you record that the school has their signed consent form. If you do not know him, decline: the school's safeguarding officers are told that a claim was declined, without his name. An account is kept 30 days from its last claim, or from your answer.";
 
+const OFFICE_FALLBACK = "That did not go through. Try again.";
 /** Each refusal of recognise and decline, in the office's words. */
 export const OFFICE_WORDS = Object.freeze({
   second_step_needed: LOCKED_ACT,
@@ -183,8 +196,21 @@ export const OFFICE_WORDS = Object.freeze({
   player_has_an_account: "That pupil already has an account, or another claim is recognised as him. Nothing here joins two accounts: if he is signing in with Google, his own account's request is on the Google sign-ins list.",
   player_is_an_adult: "By the school's list that pupil is 18 or older, so he needs no parent's yes. Enrol his account from People with the address shown here.",
   player_required: "Choose his place on the school's list first.",
+  words_required: "Type the two words on his phone, or tap \"He is here with me\".",
   not_recognised: "This claim names nobody on your list. Decline it instead.",
 });
+
+/** What the office says of a go at his two words, or null. @param {any} r */
+export const officeMiss = (r) => (r?.ok === false ? missWords(r, "office") ?? OFFICE_FALLBACK : null);
+
+/** db/252: the office's two new words for him. */
+export const NEW_WORDS = Object.freeze({
+  button: "Give him two new words",
+  done: "His page shows two new words now. His parents are asked again.",
+});
+
+/** The list his form offers, and no other (db/252 pupil_year()): his grade, or his side. @param {string | null | undefined} side */
+export const yearChoices = (side) => [...(side ? [side] : []), ...Array.from({ length: 12 }, (_, i) => `Grade ${i + 1}`)];
 
 /** db/169 (S10): "This account is not him", asked first, and said after. */
 export const NOT_HIM = Object.freeze({
@@ -193,7 +219,6 @@ export const NOT_HIM = Object.freeze({
   confirm: "Take it off his record",
   done: "Taken off his record. The safeguarding officers have been told, without his name.",
 });
-const OFFICE_FALLBACK = "That did not go through. Try again.";
 
 /** @param {any} e */
 export function officeWords(e) {

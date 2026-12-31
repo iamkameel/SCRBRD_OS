@@ -32,7 +32,7 @@ Sensitivity is `capabilities.mjs:487-600`'s scale: 0 public, 1 internal, 2 restr
 | # | class | what it holds | level | table (capability) |
 |---|---|---|---|---|
 | A | **Roster identity** | name, team, playing role, styles, age group | 1 | `player` masked row (`player.profile.read`; roster-wide under `player.roster.read`, `tables.mjs:124-139`) |
-| A2 | **Date of birth** | `born`, exact age | 2 | `player.born` (`player.age.read`) |
+| A2 | **Date of birth** | `born`, exact age | 2 | `player.born` (`player.age.read`, on the boy's own side; db/260) |
 | A3 | **ID number** | `id_number` | 4 | `player.id_number` (`player.identity.read`) |
 | A4 | **Contact and home** | email, phone, address, guardian text, hometown, boarding house | 2 | `player.*` (`player.pii.read`) |
 | A5 | **Body measures** | height, weight | 3 | `player.height/weight` (`player.biometric.read`) |
@@ -84,7 +84,7 @@ Sensitivity is `capabilities.mjs:487-600`'s scale: 0 public, 1 internal, 2 restr
 | **Analyst** | `analyst`, school-wide | roster and figures; no judgement, no health, no age |
 | **Media** | `media`, school-wide | roster and figures; publishes news |
 | **Scorer** | `scorer`, usually one fixture; may be a pupil | the sheet and the sporting profile behind it, nothing else (`roles.mjs:306-321`) |
-| **Official / umpire** | `official` | the fixture; writes the umpire's report |
+| **Official / umpire** | `official` | **sees** every match of a school that has said yes to him, its live score and its scorecard, as a spectator does (Kameel, 30 Dec 2026; db/254): no squad record, health, rating, note, load, contact, date of birth or conduct record, and no training or side's post. **Writes** the umpire's report, and a boy's conduct, only at a match he is put on, until its result is official; he does not read what he filed back. One from the union's panel holds the one fixture |
 | **Spectator** | `spectator` | fixtures, results, the signed-in scorecard, posts; never a boy as a person |
 | **Enquiry** | `enquiry`, one named boy, time-boxed | a coach-to-coach grant: profile and status (`roles.mjs:365`) |
 | **The other school** | no role: `match.away_school_id` on `match` and `ball_event` | their own people read our fixture's log and scorecard; staff read our squad through the dossier in the window, logged |
@@ -126,10 +126,13 @@ Nobody else. Agreed everywhere.
 | parent | yes, all four | her own child (`player.pii/age/identity/biometric.read`) | `roles.mjs:401-416` |
 | pupil | yes, all four | himself through `selfaccess`; **not** his own emergency contacts (L) | `roles.mjs:386-396`; `STEP4_parent_pupil.md:643` |
 | office | yes, all four | school-wide; the only staff reader of the ID number | `roles.mjs:214-215`; `tables.mjs:147-152` |
-| coach, assistant, manager, director, principal, sportsadmin | DOB only | `player.age.read`; roster-wide for selection | `tables.mjs:164-168` |
+| coach, assistant, manager | DOB only | a boy of a side they work with now. Of any other boy at the school, his age group (U13 … U19, over U19) and nothing that gives his age: no date, year or age in years | `tables.mjs` (`player.born`); `player_age_groups()`, db/260 |
+| director, principal, sportsadmin | DOB only | `player.age.read`, held for the whole school | `tables.mjs` (`player.born`) |
 | physio, S&C | DOB and body measures | clinical inputs | `roles.mjs:436-439, 458-460` |
 | DSO | **no**, by standing | reaches a family only through `safeguarding_family()` on an open concern, logged; the age band is computed inside the referral | `SAFEGUARDING_DSO.md:142-148, 499-505`; `roles.mjs:517-519` |
 | other school, analyst, media, scorer, spectator, public | never | N1, N4 | `PUBLIC_DATA.md:73-78`; `SCRBRD-136-137_away_visibility.md:154` |
+
+**30 Dec 2026, Kameel · whose birth dates a coach reads.** Asked "Should a coach see exact birth dates only for his own side's boys?", the answer was "Yes, own side only." A coach, an assistant coach and a team manager read the date of birth of the boys of the sides they work with now, and of nobody else: of any other boy at the school they read his age group. It starts the day they are given the side and stops the day they leave it, and a boy who moves side takes his date with him. A boy lent to another side for a match stays on his own: that match's coach reads his group. A boy too old for a side is still said to be too old, by his group ("is U15 for 2027 and cannot play U14A"), so picking a side needs no date. Nobody else changed: the family, the office, the principal, the director of sport, the sports administrator and medical staff read what they read before, and the Safeguarding Officer none.
 
 **A corrected date of birth, and what followed it** (`player_born_change`, db/172; the item table, `player_born_change_item`, db/188). Both tables are closed: read only through the doors named here. REDATING §3.5.
 
@@ -143,6 +146,10 @@ Nobody else. Agreed everywhere.
 | another family, other school, scorer, public | never | never | never |
 
 The pack never names who corrected it (redating-calls Q7).
+
+**How he bats and bowls, and who said so** (`player_hand_change`, db/261; closed, read only through `player_hand()`). He says it
+himself; a parent whose link is live, only while he has no sign-in of his own. Who set it is one word, never a name, and the day:
+read by him, that parent, whoever may put it right, and those who pick his side. Never public.
 
 Agreed everywhere. One thing undecided: the pupil reading his **own** ID number on his phone (G12).
 
@@ -185,6 +192,8 @@ What the log never carries about a boy: age, limit, injury, reason, note (`SCRBR
 | staff | his side's boys | `player.roster.read` or `analytics.read` about the boy's own side or the side he played for, with no fixture: coach, assistant coach, team manager (their side); director of sport, principal, office (schooladmin), sportsadmin, analyst (school-wide); superadmin (logged platform-wide). A member of staff of another side who is also a parent reads his own boy's line and no team-mate's | §B5; `read.test.mjs` holds the exact set |
 | scorer, medical, fitness, media, scout, enquiry, spectator, official | never | none holds either capability, or holds it only on a fixture | `read.test.mjs` |
 | other school, public | never | other school fails both arms; no token, no public route | §B5 |
+
+**How he was out, and what he bowled, innings by innings (`innings_figures`; My profile, 30 Dec 2026).** Exactly the readers of `innings_by_season` above: one boy named per read, the same gate word for word (`read.test.mjs` holds the texts equal; `tools/smoke-trend.mjs` asks both as every reader). It gives the way he was out alone ("caught") and his balls, runs and wickets with the ball; no bowler's, catcher's or other child's name, and nothing of where a ball went or how it was met. Every reader of it already reads the same on the match's scorecard and in his season's figures.
 
 `side_season` is team-level: a side's completed limited-overs matches, for and against, for anyone signed in who may read the side's fixtures (a reader at the other school gets only the fixtures his side played against this one); never public (Q10).
 
@@ -258,6 +267,12 @@ The citation is read by team-mates and is public only when the boy is named (`RE
 
 Agreed except the two rows marked.
 
+*30 Dec 2026 (Kameel; `db/254`, `FIRST_AIDER.md` §0):* that a boy **came off hurt** (`hurt_off`, no diagnosis) is read on
+the day by two more: a **pupil first-aider**, of the boys who are off now or whom he recorded, and never whether their
+parents were told; and the **adult off the field**, of the one side or match they are named for, from two hours before to
+twelve after. Neither reads an `injury` row. A pupil's own **first-aid certificate** (`pupil_first_aid_certificate`) is read
+by whoever puts a first-aider on at his school, by function alone.
+
 ### G · Workload (overs, nets band, breaches) and G2 · Wellness (check-ins, flags, tests, guidelines)
 
 | reader | load (G) | wellness (G2) | condition | source |
@@ -304,7 +319,7 @@ Agreed everywhere. A coaching point never reaches a pupil or a parent (`GA-I27_c
 | parent | **no** | `guardian` holds no `discipline.read`; the school tells parents by letter (STEP4 Q5, "not in step 4") | `STEP4_parent_pupil.md:641` |
 | director, principal, office | yes | school-wide | `roles.mjs:166, 188, 218` |
 | coach, assistant, manager | **no** | | `SCRBRD-136-137_coach_cockpit_and_feed.md:197`; `roles.mjs:257-304` |
-| umpire | writes the report | `discipline.write` | `roles.mjs:322` |
+| umpire | writes the report, at a match he is put on, until its result is official (db/254) | `discipline.write` | `roles.mjs:322` |
 | league organiser | **holds `discipline.read`**; no design says what it reads (G1) | | `roles.mjs:544` |
 | *league organiser, 28 Oct 2026 (R2)* | its own competitions' records only, logged (Q10) | `competition.discipline.read` at the competition's organiser; **a platform-wide caller reads none**, and a competition with no organiser opens to nobody (db/118) | `db/118_privacy_followups.sql` §5 |
 | DSO | no | | `roles.mjs:520` |
@@ -627,6 +642,28 @@ Decided 29 Oct 2026 (Kameel, through the Build Board), on the questions db/118 a
   office then. Beside it, for the same readers and the office: the boys she is linked to, by name and side, as each reader
   already reads them, who listed her and on what day. A boy's other guardians and the school read part of the address
   (n...@gmail.com) in the notice.
+
+- **Sign-up day · Kameel: "his coach too once the birth-date check is built".** (db/252). The coach of the side a boy came
+  through on its poster's day reads the name and the year or side the boy typed, for as long as his request waits and the coach
+  has not used his goes at it. This screen gives him no address, no date of birth, and not whether or why anything matched:
+  whatever does not match reads the same sentence. A date of birth is not news to him, though: a coach already reads the full
+  name and the date of birth of every boy at his school (`player.age.read`, and A2 above), on Squad and on a profile. The boy's
+  two words are read on the boy's own page alone; whoever says yes types them, and neither the words nor what was typed is on any
+  other screen, in a notice or in a log. Every go is kept, with who and whether it was right, and three misses in a day tell the
+  office, naming the coach and no boy.
+  A parent linked to the one record it matches, whose terms are agreed, reads the same typed name, the day it was sent, and
+  whether the school has said yes. When his page opens, every parent linked to him reads the account it opened for, by three letters of its
+  address, and the time, for 30 days, whoever opened it. If one of them shuts it the others are told that a parent or guardian
+  did, and not which; the office and the safeguarding officers read who.
+  Of an account the school added by hand, a linked parent reads part of the address and who added it. A second person at the
+  school who is asked reads the boy's name and side, part of the address, who did the first half, and who signed the form.
+  The office is told of each boy a coach confirms.
+- **A parent who works at the school · Kameel, 30 Dec 2026: "Yes, a second person".** (db/252). A link made by hand for an adult
+  who holds, or held this season, a staff or volunteer role at the boy's school gives him nothing to read until the safeguarding
+  officer, or the principal where there is none or she made it, has confirmed it, whichever came first, the link or the work. Whoever confirms reads the boy's name and side,
+  the adult's name, what he does at the school, his address, masked, and who made the link. An officer who suspends an adult
+  reads the parent links he holds that somebody made by hand. The stop itself leaves them alone; one she pauses reads nothing
+  until she lets it stand, and who did either, and when, is kept.
 
 ---
 

@@ -148,6 +148,8 @@ function asPlayer(r) {
     bowlStyle: r.bowling_style,
     fitness: r.fitness,
     born: r.born,
+    // His age group this year, 15 for U15 and 20 for over U19: all that is sent of his age outside his own side (db/260).
+    ageGroup: r.age_group ?? null,
     hometown: r.hometown,
     // The two the family's own record screen draws (step 4 P7b, S4): masked
     // per row like every column here — null means "not yours to read".
@@ -1314,6 +1316,8 @@ export function asCareer(r) {
     team: r.team_code,
     school: r.school_id,
     innings: Number(r.bat_matches),
+    // Every match he played, batted or not; null on a roster's rows, where nobody was asked for by name.
+    matches: opt(r.matches_played),
     runs, ballsFaced: balls, fours: opt(r.fours), sixes: opt(r.sixes),
     // How partial the record is (player_unrecorded_figures, summed by the
     // read): a boundary count is "at least" when an innings did not record one.
@@ -1376,6 +1380,19 @@ export function asInnings(r) {
     source: r.source === "scorebook" ? "scorebook" : "scored",
   };
 }
+/** How he was out in one match innings, and what he bowled in it (innings_figures). A figure the book left out is null. */
+const asInningsFigures = (/** @type {any} */ r) => {
+  const n = (/** @type {unknown} */ v) => (v == null ? null : Number(v));
+  return { playerId: r.player_id, matchId: r.match_id, innings: Number(r.innings), startsAt: r.starts_at ?? null, season: r.season ?? null,
+    howOut: r.how_out ?? null, bowled: r.bowled === true, balls: n(r.balls_bowled), conceded: n(r.runs_conceded), wickets: n(r.wickets) };
+};
+
+/** What he did in the field and behind the stumps in one match (fielding_by_match, db/255). */
+const asFieldingMatch = (/** @type {any} */ r) => ({ playerId: r.player_id, matchId: r.match_id, startsAt: r.starts_at ?? null, season: r.season ?? null,
+  catches: Number(r.catches ?? 0), runOuts: Number(r.run_outs ?? 0), keepingCatches: Number(r.keeping_catches ?? 0), stumpings: Number(r.stumpings ?? 0), kept: r.kept_wicket === true });
+
+/** His batting against one kind of bowling (kinds_of_bowling, db/258): never by whom. */
+const asKindOfBowling = (/** @type {any} */ r) => ({ playerId: r.player_id, kind: String(r.kind ?? "not recorded"), balls: Number(r.balls ?? 0), runs: Number(r.runs ?? 0), timesOut: Number(r.times_out ?? 0) });
 
 function asSkill(r) {
   return { playerId: r.player_id, name: r.full_name, team: r.team_code,
@@ -1634,6 +1651,9 @@ const ADAPT = {
   career_by_season: asSeasonCareer,
   side_season: asSideSeason,
   innings_by_season: asInnings,
+  innings_figures: asInningsFigures,
+  fielding_by_match: asFieldingMatch,
+  kinds_of_bowling: asKindOfBowling,
   ratings: asRating,
   notes: asNote,
   dismissal_breakdown: asDismissalBreakdown,
@@ -1778,7 +1798,7 @@ export function liveResources() { return Object.keys(ADAPT); }
 // default ten seconds a pupil's passport said "Couldn't load your career
 // figures" of a read that was still on its way; these wait for it. Every other
 // read takes api.js's READ_TIMEOUT_MS (25 s since the demo of 3 Dec 2026).
-const SLOW_READS = new Set(["career", "career_by_season", "innings_by_season", "milestones", "personal_bests", "record_boards"]);
+const SLOW_READS = new Set(["career", "career_by_season", "innings_by_season", "innings_figures", "fielding_by_match", "kinds_of_bowling", "milestones", "personal_bests", "record_boards"]);
 const timeoutFor = (/** @type {string} */ resource) => (SLOW_READS.has(resource) ? 30000 : undefined);
 
 export async function readOnce(resource, query = "", { fresh = false } = {}) {

@@ -152,31 +152,31 @@ try {
   const [whitfield] = await q(`select full_name from player where id = $1`, [WHITFIELD]);
   const [wesBoy] = await q(`select full_name from player where id = $1`, [WES_BOY]);
 
-  group("1. The panel at 1366: beside the list, his record beside it");
+  group("1. His page at 1366: beside the list, the page he has himself");
   for (const scheme of ["dark", "light"]) {
     const c = await open(1366, `/app/players/${PILLAY}`, scheme);
     await signIn(c.page, "coach@example.invalid");
     await tid(c.page, "player-page").first().waitFor({ timeout: 15000 }).catch(() => {});
     await tid(c.page, "player-page-answer").first().waitFor({ timeout: 10000 }).catch(() => {});
-    await tid(c.page, `player-page-form-row-${PLAYED}`).first().waitFor({ timeout: 10000 }).catch(() => {});
+    await tid(c.page, "profile-innings-row").first().waitFor({ timeout: 10000 }).catch(() => {});
     await afterReads(c.page, 1500);
     const box = await tid(c.page, "player-page").first().boundingBox().catch(() => null);
     const list = await tid(c.page, "profiles-list").first().boundingBox().catch(() => null);
-    const rec = await tid(c.page, "player-record").first().boundingBox().catch(() => null);
-    ok(`${scheme}: his address opens his page, in its panel form`, await pageNow(c.page) === "profiles"
-       && (await tid(c.page, "player-page").first().getAttribute("data-form").catch(() => null)) === "panel", await pageNow(c.page));
-    ok(`${scheme}: the panel is 320 wide`, !!box && box.width >= 300 && box.width <= 321, JSON.stringify(box));
-    ok(`${scheme}: beside the players list, his record beside it`, !!list && !!rec && !!box && list.x + list.width <= box.x + 1 && box.x + box.width <= rec.x + 1,
-       JSON.stringify({ list, box, rec }));
-    ok(`${scheme}: his name, and his side and role in words`, (await inner(c.page, "player-page-name")).trim() === pillay.full_name
-       && /1st XI/.test(await inner(c.page, "player-page-side")), await inner(c.page, "player-page-side"));
-    ok(`${scheme}: the monogram is his number or his initials, and there is no photograph`, await tid(c.page, "player-page-monogram").count() === 1
-       && await c.page.locator('[data-testid="player-page"] img').count() === 0);
+    const head = await tid(c.page, "profile-head").first().boundingBox().catch(() => null), board = await tid(c.page, "passport-board").first().boundingBox().catch(() => null);
+    const now = await tid(c.page, "boy-now").first().boundingBox().catch(() => null);
+    ok(`${scheme}: his address opens his page`, await pageNow(c.page) === "profiles"
+       && (await tid(c.page, "player-page").first().getAttribute("data-form").catch(() => null)) === "page", await pageNow(c.page));
+    ok(`${scheme}: beside the players list`, !!list && !!box && list.x + list.width <= box.x + 1 && box.width <= 721, JSON.stringify({ list, box }));
+    ok(`${scheme}: his banner, his board, then what his coach needs of him`, !!head && !!board && !!now && head.y < board.y && board.y + board.height <= now.y + 1, JSON.stringify({ head, board, now }));
+    ok(`${scheme}: his name, his side and his role in words`, (await tid(c.page, "profile-head").locator("h1").innerText().catch(() => "")).trim() === pillay.full_name
+       && /1st XI/.test(await inner(c.page, "profile-head")) && /All-rounder/.test(await inner(c.page, "boy-about")), await inner(c.page, "profile-head"));
+    ok(`${scheme}: his picture is drawn, no photograph, and not his coach's to change`, await tid(c.page, "picture-change").count() === 0 && await tid(c.page, "player-page-monogram").count() === 0);
+    ok(`${scheme}: nothing twice: one board, one list of honours, one of his innings`, await tid(c.page, "passport-board").count() === 1 && await tid(c.page, "passport-honours").count() === 1 && await tid(c.page, "profile-batting").count() === 1
+       && await c.page.locator('[data-testid="recognition-card"], [data-testid="profile-journey"], [data-testid="player-page-figures"], [data-testid^="profile-tab-"]').count() === 0);
     ok(`${scheme}: his answer for the next fixture`, /Profile Walk XI/.test(await inner(c.page, "player-page-next"))
        && (await tid(c.page, "player-page-answer").first().getAttribute("data-status").catch(() => null)) === "available", await inner(c.page, "player-page-next"));
-    const link = tid(c.page, `player-page-form-row-${PLAYED}`).first();
-    ok(`${scheme}: his form, the scorebook innings a link to its match`, (await link.getAttribute("href").catch(() => null)) === `/app/matches/${PLAYED}`
-       && /balls not recorded|off \d+/.test(await link.innerText().catch(() => "")), await inner(c.page, "player-page-form"));
+    const link = tid(c.page, "profile-innings-row").filter({ hasText: "Profile Book XI" }).locator("button").first();
+    ok(`${scheme}: every innings, the scorebook's a way to its match`, /balls not recorded|\d+ balls?/.test(await link.innerText().catch(() => "")), await inner(c.page, "profile-batting"));
     ok(`${scheme}: no figure says a ratio, and no word is a diagnosis`, !/ratio|acute|chronic/i.test(await inner(c.page, "player-page")));
     await floors(c.page, `${scheme} @1366`);
     ok(`${scheme}: no sideways scroll`, !(await sideways(c.page)));
@@ -188,7 +188,7 @@ try {
       } else ok("the coach of his side may set his availability", false, "no Set availability");
       await link.click({ timeout: 4000 }).catch(() => {});
       await afterReads(c.page, 2000);
-      ok("a form row opens the Match Centre on that match, by its address", await pageNow(c.page) === "matches" && pathOf(c.page) === `/app/matches/${PLAYED}`, pathOf(c.page));
+      ok("an innings opens the Match Centre on that match, by its address", await pageNow(c.page) === "matches" && pathOf(c.page) === `/app/matches/${PLAYED}`, pathOf(c.page));
     }
     ok(`${scheme}: no page error`, c.errors.length === 0, c.errors.join(" | "));
     await c.ctx.close();
@@ -241,7 +241,7 @@ try {
     await signIn(o.page, "coach.wes@example.invalid");
     await tid(o.page, "player-page").first().waitFor({ timeout: 15000 }).catch(() => {});
     await afterReads(o.page, 1500);
-    ok("a boy of his own school opens his page", (await inner(o.page, "player-page-name")).trim() === wesBoy.full_name && await tid(o.page, "address-refused").count() === 0,
+    ok("a boy of his own school opens his page", (await tid(o.page, "profile-head").locator("h1").innerText().catch(() => "")).trim() === wesBoy.full_name && await tid(o.page, "address-refused").count() === 0,
        await inner(o.page, "os-main"));
     await o.ctx.close();
   }
@@ -258,7 +258,7 @@ try {
        `${his.length} / ${theirs.length}`);
     // Kameel, 28 Dec 2026: his highest scores, on his page for the coach of his side and on his parent's.
     const want = his.map((r) => Number(r.runs)).sort((a, b) => b - a).slice(0, 5).join();
-    for (const [who, email, path, id] of [["his coach", "coach@example.invalid", `/app/players/${PILLAY}`, "top-scores"], ["his parent", "parent@example.invalid", "/app", "family-top-scores"]]) {
+    for (const [who, email, path, id] of [["his coach", "coach@example.invalid", `/app/players/${PILLAY}`, "passport-top-scores"], ["his parent", "parent@example.invalid", "/app", "family-top-scores"]]) {
       const t = await open(320, path, "light");
       await signIn(t.page, email);
       await tid(t.page, `${id}-row`).first().waitFor({ timeout: 25000 }).catch(() => {});

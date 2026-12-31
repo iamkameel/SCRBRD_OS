@@ -4,6 +4,7 @@ import { useState } from "react";
 import { D, T, textOn, themed } from "../design/tokens.js";
 import { fitnessColor, humanDay } from "../lib/format.js";
 import { Avatar, Badge, Card, EmptyState, ReadState } from "../ui/primitives.jsx";
+import { readState } from "../lib/readState.js";
 import { SourceLine } from "../ui/sourceLine.jsx";
 import { PageBand } from "../ui/pageBand.jsx";
 import { teamLabel } from "@scrbrd/policy/teams";
@@ -72,6 +73,19 @@ function AnalyticsView({ role }) {
   // The side's completed matches this season, as the panel below read them.
   const [scored, setScored] = useState(/** @type {{ team: string, n: number } | null} */ (null));
   const players = PLAYERS.filter(p=>p.team===teamFilter);
+  // No match played and no figure from anywhere (a scorebook import counts): one sentence, not a page of empty charts.
+  const games = useLive("matches", role, nonce);
+  const nothingToCount = signedIn() && ["ok","empty"].includes(readState(games,{what:"the matches"}).state)
+    && !games.rows.some(m=>m.status==="complete"||m.status==="live")
+    && ["ok","empty"].includes(CAREER.read.state) && !PLAYERS.some(p=>p.avg>0||p.sr>0||p.wkts>0||p.econ>0||p.runs>0);
+  if (nothingToCount) return (
+    <div className="os-page">
+      <PageBand picture="analytics" title="Stats"/>
+      <Card data-testid="analytics-empty">
+        <EmptyState title="No finished matches to count." sub="The figures start after the first match is scored."/>
+      </Card>
+    </div>
+  );
   const careerSource = (testid) => (
     <SourceLine testid={testid} demo={!signedIn()} demoWhy="sample players"
       source={SRC_RECORD} scope={`${teamFilter ?? "No side in view"}, one bar per player`} window={WINDOW_ALL}
@@ -258,7 +272,7 @@ function HeadToHead({ role, teamFilter }) {
   if (loading) return <EmptyState loading what="the head-to-head record"/>;
   if (disabled) return <EmptyState icon="ban" message="Analytics is switched off for this school."/>;
   if (error) return <EmptyState error={error} what="the head-to-head record" onRetry={() => setNonce((n) => n + 1)}/>;
-  if (!rows.length) return <EmptyState icon="bat" message={`No completed fixtures for ${teamFilter ?? "your sides"} that you may see — a record is derived from them, so there is nothing to derive one from yet.`}/>;
+  if (!rows.length) return <EmptyState icon="bat" title={`No finished matches for ${teamFilter ? teamLabel(teamFilter) : "your sides"} yet.`} sub="Head-to-head starts after the first one is scored."/>;
 
   return (
     <div style={{display:"flex",flexDirection:"column",gap:"12px"}} data-testid="h2h">
@@ -485,7 +499,7 @@ function Matchups({ role }) {
 //  innings of zeros, which is the difference between "not scored yet" and
 //  "nobody scored".
 // ══════════════════════════════════════════════════════
-const PHASE_TONE = themed(() => ({ powerplay: D.sky, middle: D.violet, death: D.orange }));
+const PHASE_TONE = themed(() => ({ powerplay: D.cyan, middle: D.violet, death: D.orange }));
 
 /**
  * A percentage, or an em dash where the fold withheld one.

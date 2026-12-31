@@ -106,6 +106,7 @@ import { deviceId } from "./device.js";
 import { profile } from "./session.js";
 import { padTakes } from "./oneSender.js";
 import { isPracticeId, isPilotId } from "./persist.js";
+import { PAD_NOT_OPEN } from "./padOpens.js";
 import { pilotWire, pilotUnwire } from "./pilotWire.js";
 import { padResumeSupported, loadPadCredential, mintPadCredential, forgetPadCredential, padApi, padEnded } from "./padKey.js";
 
@@ -202,6 +203,7 @@ export class PadSync {
     this.engine = null;
     this.stopped = false;
     /** Why the device is not attached, or why it stopped sending: a reason the pad says in words. */
+    /** @type {string | null} */ this.opensAt = null;
     this.reason = null;
     /** A stop no timer lifts: a person acts (refusals, a fork, a toss conflict). */
     this.halted = false;
@@ -501,6 +503,7 @@ export class PadSync {
       engine.sync().catch(() => {});
       return;
     }
+    if (r.reason === PAD_NOT_OPEN) { this.waitToOpen(r); return; }
     if (intent === "takeover" && r.reason === "held_elsewhere") this.intent = "open";
     if (r.reason === "held_elsewhere") this.heldElsewhere = { epoch: r.sessionEpoch ?? null, ...(this.serverLast ?? { at: null, seq: null }) };
     // A fork keeps this device's balls for the lead: written aside at once
@@ -663,6 +666,7 @@ export class PadSync {
         if (why === "pad_ended") return this.stop_(why);
         throw new Error(why, { cause: e });
       }
+      if (c?.reason === PAD_NOT_OPEN) { this.waitToOpen(c); return { ok: false, reason: PAD_NOT_OPEN }; }
       if (!c?.ok || c.epoch == null) return this.stop_(c?.reason ?? "claim_refused");
       this.leaseAt = Date.now();
       return { ok: true, epoch: c.epoch };
@@ -682,6 +686,24 @@ export class PadSync {
     this.engine?.detach(reason);
     this.releaseWake();
     return { ok: /** @type {false} */ (false), reason };
+  }
+
+  /**
+   * The server says the pad is not open yet (db/253): this phone's clock ran fast with no signal, or the match was given
+   * a later time. Everything recorded stays queued, nothing is refused, and it asks again by itself: at the opening, by
+   * the server's clock, and each minute until then, in case the match is brought forward.
+   * @param {{opensAt?: string | null, opensInMs?: number | null} | null | undefined} o
+   */
+  waitToOpen(o) {
+    if (this.stopped) return;
+    this.engine?.detach(PAD_NOT_OPEN);
+    this.releaseWake();
+    this.opensAt = o?.opensAt ?? null;
+    this.reason = PAD_NOT_OPEN;
+    this.halted = false; this.attempt = 0;
+    clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(() => this.attach(), Math.min(60e3, Math.max(1000, (o?.opensInMs ?? 60e3) + 500)));
+    this.status();
   }
 
   /**
@@ -773,6 +795,7 @@ export class PadSync {
       // send until the scorer signs in again (which reopens the pad), so the
       // timer stops asking.
       if (why === "session_expired" || why === "pad_ended") { this.reason = why; this.halted = true; }
+      if (why === PAD_NOT_OPEN) this.waitToOpen(/** @type {any} */ (e)?.data);
       // No answer: the lease may have lapsed meanwhile, so it is asked about
       // before the next try.
       this.leaseAt = 0;
@@ -825,6 +848,7 @@ export class PadSync {
         // The token moved under the credential: nothing more goes from here.
         if (/** @type {any} */ (e)?.code === "token_moved") return { settled: /** @type {false} */ (false), reason: this.stop_("token_moved").reason };
         const why = failureReason(e);
+        if (why === PAD_NOT_OPEN) this.waitToOpen(/** @type {any} */ (e)?.data);
         if (why === "session_expired" || why === "pad_ended") { this.reason = why; this.halted = true; }
         throw new Error(why, { cause: e });
       }
@@ -1025,6 +1049,8 @@ export class PadSync {
       attaching: this.reason === "attaching",
       reason: e?.attached ? (e.lastError ?? null) : this.reason,
       halted: this.halted,
+      // When the pad opens, while the server says it has not (waitToOpen).
+      opensAt: !e?.attached && this.reason === PAD_NOT_OPEN ? this.opensAt : null,
       // Signed out, "online" also means the server answered (checkReach):
       // the pad offers a sign-in only then.
       online: online() && (signedIn() || !!this.pad || this.reachable !== false),

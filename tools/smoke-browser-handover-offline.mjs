@@ -45,6 +45,10 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
+import { padOpensOn } from "./walk-fixture.mjs";
+
+// The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
+await padOpensOn("77777777-0000-0000-0000-000000000002");
 
 const WEB_PORT = port(4334);
 const API_PORT = port(8856);
@@ -165,7 +169,8 @@ const openMichaelhouse = async (page) => page.evaluate(() => {
 async function openPad(who) {
   await who.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 });
   await afterReads(who.page, 1200);
-  const opened = await openMichaelhouse(who.page);
+  // Asked again until the list has drawn: on a busy machine it comes after the reads settle.
+  const opened = await until(who.page, () => openMichaelhouse(who.page), 12000);
   await afterReads(who.page, 2000);
   return opened;
 }

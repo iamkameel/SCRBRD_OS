@@ -23,6 +23,8 @@ const colour = (tone) => D[/** @type {keyof typeof D} */ (tone)];
 export const roleColor = (r) => colour(meta(ROLES, r)?.tone ?? "amber");
 /** His role in one word, or null when nobody has said. @param {string | null | undefined} r */
 export const roleWord = (r) => meta(ROLES, r)?.word ?? null;
+/** The same, for a line of text: a role this list does not know is shown as written, without underscores. @param {string | null | undefined} r */
+export const roleText = (r) => roleWord(r) ?? (r ? String(r).replaceAll("_", " ") : "");
 /** @param {string | null | undefined} c */
 export const drillColor = (c) => colour(meta(DRILLS, c)?.tone ?? "orange");
 /** @param {string | null | undefined} c */

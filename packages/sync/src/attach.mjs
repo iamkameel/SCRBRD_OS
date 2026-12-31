@@ -158,7 +158,7 @@ export function withOrphans(log, orphans) {
  * @typedef {object} AttachServer
  * @property {(epoch: number|null) => Promise<SessionProbe>} probe
  * @property {() => Promise<any[]>} log       the server's events, in seq order (fromRow)
- * @property {(opts?: {takeover: true, epoch: number|null}) => Promise<{ok: boolean, reason?: string|null, epoch?: number|null}>} claim
+ * @property {(opts?: {takeover: true, epoch: number|null}) => Promise<{ok: boolean, reason?: string|null, epoch?: number|null, opensAt?: string|null, opensInMs?: number|null}>} claim
  *
  * `claim(opts)`: opts.takeover asks for the confirmed take-over over
  * generation opts.epoch (db/126 scoring_takeover); without it, a plain claim.
@@ -255,7 +255,9 @@ export async function tryAttach({ engine, server, padLog, adopt, restore, intent
   const followed = probe.epoch != null && probe.epoch !== engine.heldEpoch;
 
   const c = await server.claim(intent === "takeover" ? { takeover: true, epoch: takeoverEpoch } : undefined);
-  if (!c.ok || c.epoch == null) return { ok: false, reason: c.reason ?? "claim_refused", reconcile: r, sessionEpoch: c.epoch ?? null };
+  if (!c.ok || c.epoch == null) return { ok: false, reason: c.reason ?? "claim_refused", reconcile: r, sessionEpoch: c.epoch ?? null,
+    // db/253: the pad is not open yet, and when it is.
+    ...(c.reason === "pad_not_open" ? { opensAt: c.opensAt ?? null, opensInMs: c.opensInMs ?? null } : {}) };
   await engine.attach(c.epoch, { rebase: true });
   return { ok: true, epoch: c.epoch, adopted: r.state === "behind", followed, restored: r.orphans.length, reconcile: r };
 }

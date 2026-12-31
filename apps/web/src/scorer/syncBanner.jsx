@@ -3,6 +3,8 @@ import { refusalWords } from "../lib/handover.js";
 import { waitingPhrase, tossLine } from "@scrbrd/sync";
 import { closedWords } from "./padClosed.jsx";
 import { sideNamer } from "./sideNames.js";
+import { opensWords } from "../lib/padOpens.js";
+import { clockNow } from "../lib/serverClock.js";
 
 /**
  * What the pad of a live match says about the server, in words. SCRBRD-078.
@@ -233,6 +235,10 @@ export function bannerFor(st, match, asideCount = 0, extra = {}) {
       return { reason, tone: "wait", text: "Sending this phone's balls to the lead for review…" };
     // B1 (db/126): another phone held this match and its lease lapsed. Taking
     // it is a person's confirmed act, shown the server's last ball first.
+    // db/253: sent before the pad opens (a phone clock running fast, or a match given a later time). Nothing is lost.
+    case "pad_not_open":
+      return { reason, tone: "wait", lead: st.opensAt ? `${opensWords(st.opensAt, clockNow())}.` : refusalWords(reason),
+        text: saved ? `${saved[0].toUpperCase()}${saved.slice(1)}. ${one ? "It is" : "They are"} sent when it opens.` : "" };
     case "held_elsewhere":
       return { reason, tone: "stop", lead: "Another phone was scoring this match.", action: "confirmtakeover",
         text: `${lastAt ? `The server's last ball from it came in at ${lastAt}.` : "The server has no ball from it yet."} If that phone has stopped (a flat battery, a crash), take over here; if it is still scoring, leave it: one phone scores a match. Check the scoreboard and the book first${saved ? `; ${saved}` : ""}.` };

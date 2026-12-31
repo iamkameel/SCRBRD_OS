@@ -36,7 +36,7 @@ import pg from "pg";
 import { clearAccessLog } from "./clear-access-log.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
-import { destLocator } from "./walk-nav.mjs";
+import { destLocator, openAbout } from "./walk-nav.mjs";
 import { openDetails } from "./walk-tabs.mjs";
 
 const WEB_PORT = port(4342);
@@ -146,7 +146,7 @@ async function openProfile(page, playerId) {
   await afterReads(page, 1500);
   return true;
 }
-const conductTab = (page) => tid(page, "profile-tab-conduct");
+const conductTab = (page) => tid(page, "boy-conduct-open");
 async function openConduct(page) {
   if (!(await conductTab(page).count())) return false;
   await conductTab(page).first().click({ timeout: 6000 });
@@ -200,8 +200,8 @@ try {
     ok("the demo's profiles screen opens", await nav(d.page, "profiles"));
     await d.page.locator('[data-testid^="roster-player-"]').first().click({ timeout: 6000 }).catch(() => {});
     await afterReads(d.page, 1200);
-    ok("a demo school administrator is drawn the tab (the gate is by capability)", await conductTab(d.page).count() === 1);
-    await conductTab(d.page).first().click({ timeout: 6000 }).catch(() => {});
+    ok("a demo school administrator is drawn the tab (the gate is by capability)", await tid(d.page, "profile-tab-conduct").count() === 1);
+    await tid(d.page, "profile-tab-conduct").first().click({ timeout: 6000 }).catch(() => {});
     await afterReads(d.page, 800);
     ok("...which says to sign in", await tid(d.page, "conduct-signed-out").count() === 1);
     ok("...and invents no matter", await d.page.locator('[data-testid^="conduct-matter-"]').count() === 0);
@@ -377,7 +377,7 @@ try {
        await tid(s.page, "nav-profiles").count() === 0 && await conductTab(s.page).count() === 0);
     ok("his matter's account is not on his Home", !(await text(s.page)).includes(ACCOUNT));
     ok("...and the app has not asked for his record", s.reads.length === 0, s.reads.join(" "));
-    ok("his Me opens", await nav(s.page, "me"));
+    ok("his Me opens", await nav(s.page, "me")); await openAbout(s.page);
     ok("...where his conduct record is behind a tap, unread", await tid(s.page, "me-conduct-show").count() === 1
        && !(await text(s.page)).includes(ACCOUNT) && s.reads.length === 0, s.reads.join(" "));
     await tid(s.page, "me-conduct-show").click({ timeout: 4000 }).catch(() => {});

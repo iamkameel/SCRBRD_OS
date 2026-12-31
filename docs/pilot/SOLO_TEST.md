@@ -205,7 +205,7 @@ Then sign in as `pupil.wes.u14a`. Compare. He has **Home**, **Matches**, **Passp
 
 Sign in as `scorer1.wes` on phone 1, after scenario 2 saved the side. The sheet is `SCORER_HELP.md`; these are the checks.
 
-1. **Matches**, today's fixture, **Start scoring**. Answer **The toss**, then **Bat** or **Bowl**, the openers and the **Opening bowler**.
+1. **Matches**, today's fixture, **Start scoring** (there from 30 minutes before the start). Answer **The toss**, then **Bat** or **Bowl**, the openers and the **Opening bowler**.
 2. Kearsney's names: the pad cannot read another school's team sheet. Type each Kearsney player's name as he comes in ("K Batter 1"). That is expected.
 3. A ball is three steps, and the pad moves on by itself: **Shot**, **Field** (where it went), **Runs**. Score an over with a **Dot**, a four, a **Wide** and a **No ball**. Check the score counts one extra for each, and the over has six legal balls.
 4. Score a **Wicket**, then **Confirm out**. Pick the next batter on **Batting order**.

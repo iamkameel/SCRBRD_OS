@@ -202,6 +202,14 @@ ${actAs(q(WES.office) + "::uuid")}
 ${enrolSql({ email: p.email, nameSql: "pname", role: "player", school: WES, team: p.side, by: "office" }, "pid")}
   -- Under 18 his roles open nothing until a yes is on record (db/169): the office's tick, "The signed consent form is on file".
   SELECT * INTO y FROM pupil_signin_office_set(pid, true, 'Demo parent of ' || pname, sa_today());
+  -- One the office adds by hand waits for his own parent's yes to it, given after it (db/252): she says so here.
+  IF y.held = 'added_parent' THEN
+    SELECT ga.person_id INTO mum FROM assignment_subject sj JOIN role_assignment ga ON ga.id = sj.assignment_id AND ga.role = 'guardian' AND ga.active
+     WHERE sj.player_id = pid AND sj.verification_state = 'verified' AND sj.consent_state = 'granted' ORDER BY ga.person_id LIMIT 1;
+${actAs("mum")}
+    SELECT s.claim_id INTO ad FROM pupil_signins_mine() s WHERE s.player_id = pid;
+    SELECT x.ok, x.reason, x.held INTO y FROM pupil_claim_family_yes(ad, NULL) x;
+  END IF;
   IF NOT y.ok AND y.reason IS DISTINCT FROM 'player_is_an_adult' OR y.held IS NOT NULL THEN
     RAISE EXCEPTION 'Could not open % to sign in: %. Nothing was changed.', ${q(p.email)}, coalesce(y.reason, y.held);
   END IF;
@@ -273,6 +281,8 @@ DECLARE
   l      record;          -- duty_link()'s answer
   y      record;          -- pupil_signin_office_set()'s answer
   pid    uuid;
+  ad     uuid;            -- the account the office added, and the parent who says yes to it (db/252)
+  mum    uuid;
   pname  text;
   m      uuid;
   d      uuid;

@@ -47,7 +47,7 @@ import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads } from "./walk-wait.mjs";
-import { destLocator } from "./walk-nav.mjs";
+import { destLocator, openAbout } from "./walk-nav.mjs";
 
 const WEB_PORT = port(4397);
 const API_PORT = port(8998);
@@ -501,7 +501,7 @@ try {
   const pu = await open({ phone: true, theme: "daylight" });
   const U = pu.page;
   ok("the boy signs in", await signIn(U, "pillay@example.invalid"));
-  ok("Me opens", await go(U, "me"));
+  ok("Me opens", await go(U, "me")); await openAbout(U);
   await tid(U, `injury-history-open-${PILLAY_INJ}`).click({ timeout: 5000 }).catch(() => {});
   await afterReads(U, 1500);
   const mine = await inner(U, "me-health");

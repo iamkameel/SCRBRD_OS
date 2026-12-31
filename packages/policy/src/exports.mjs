@@ -98,6 +98,11 @@ export const NAMED_NOT_EXPORTED = Object.freeze([
   "career", "career_by_season", "matchups", "matchup_coverage",
   // ...and innings by innings (GA-I23 slice 2): one boy's season, never a file.
   "innings_by_season",
+  "innings_figures",
+  // ...and in the field, match by match (db/255): his profile's, never a file.
+  "fielding_by_match",
+  // ...and against each kind of bowling (db/258).
+  "kinds_of_bowling",
   // His bests (RECOGNITION R5): a screen's, never a file (A11's spirit).
   "personal_bests",
   // A side's record boards (RECOGNITION R9): a screen's, never a file (A11).

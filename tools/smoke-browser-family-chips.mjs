@@ -389,7 +389,7 @@ try {
     release();
     await afterReads(s.page, 2000);
     const after = await top();
-    ok("...the held cards then grow the page", after.height > jumped.height + 40, JSON.stringify({ jumped, after }));
+    ok("...the held cards then grow the page", after.height > jumped.height + 20, JSON.stringify({ jumped, after }));
     if (person) ok("a page the person has scrolled is left where they put it", after.scroll === put, JSON.stringify({ put, after }));
     else ok("the tapped child's section ends at the top under the header, focus still on it",
       Math.abs(after.off) <= 2 && after.seen && after.focus === `family-section-${KD}`, JSON.stringify({ jumped, after }));

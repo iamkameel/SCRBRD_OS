@@ -1,0 +1,80 @@
+import { useState } from "react";
+import { T, px } from "../design/tokens.js";
+import { FlipFigures } from "../ui/flipFigures.jsx";
+import { clockNow } from "../lib/serverClock.js";
+import { saClock } from "../lib/saTime.js";
+import { opensWords } from "../lib/padOpens.js";
+
+/**
+ * A scorer at the ground before the pad is open (Kameel, 30 Dec 2026): the hour on the app's flip board, how long is
+ * left, who plays and where, a drawing, and what he can do meanwhile. PadOpening holds the clock and opens the pad by
+ * itself; this only draws, and decides nothing. The pictures are nobody in particular (ui/pageBand.jsx).
+ */
+const TOSS = new URL("../assets/pictures/toss.webp", import.meta.url).href;
+const FIELD = "#0f5a37", LIGHTER = "#1f7a4a";   // the band's own two greens, by night and by day
+
+/** "24 minutes to go", "1 hour 5 minutes to go", "1 day to go". Rounded up, so it never says nothing is left. @param {number} ms */
+export function leftWords(ms) {
+  const n = (/** @type {number} */ v, /** @type {string} */ w) => `${v} ${w}${v === 1 ? "" : "s"}`;
+  const min = Math.max(1, Math.ceil(ms / 60e3));
+  if (min < 60) return `${n(min, "minute")} to go`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${n(h, "hour")}${min % 60 ? ` ${n(min % 60, "minute")}` : ""} to go`;
+  return `${n(Math.floor(h / 24), "day")} to go`;
+}
+
+const outline = () => ({
+  minHeight: px(T.floor.target), width: "100%", padding: `0 ${T.space.lg}`, borderRadius: "999px", cursor: "pointer",
+  fontFamily: T.type.body, fontSize: "15px", fontWeight: 600, background: "transparent",
+  color: T.content.primary, border: `1px solid ${T.line.strong}`,
+});
+
+/** One side's named team sheet, shut until asked for. A side the pad has no named sheet for says so. */
+function Sheet({ name, side, testid }) {
+  const [open, setOpen] = useState(false);
+  const list = side?.source === "named" ? side.squad ?? [] : null;
+  if (!list?.length) return <p data-testid={`${testid}-none`} style={{ ...T.role.body, margin: 0, color: T.content.secondary }}>{name}: team sheet not named yet</p>;
+  return (
+    <div>
+      <button type="button" className="pressBtn os-state" data-testid={testid} aria-expanded={open} onClick={() => setOpen((o) => !o)} style={outline()}>
+        {open ? "Hide" : "See"} the {name} team sheet
+      </button>
+      {open && <ol data-testid={`${testid}-list`} style={{ ...T.role.body, textAlign: "left", margin: `${T.space.sm} 0 0`, paddingLeft: "1.8em", color: T.content.primary }}>
+        {list.map((p) => <li key={p.id} style={{ padding: "2px 0" }}>{p.name}</li>)}
+      </ol>}
+    </div>
+  );
+}
+
+/**
+ * @param {{ opensAt: number, homeName: string, awayName: string, venue?: string | null,
+ *   sides?: any, words: import("react").ReactNode, onPractice?: (() => void) | null }} p
+ *   `words`: PadOpening's live region. `sides`: the two sides as the pad read them (scorer/side.js).
+ */
+export function PadWaiting({ opensAt, homeName, awayName, venue = null, sides = null, words, onPractice = null }) {
+  const now = clockNow(), time = saClock(opensAt);
+  const whole = opensWords(opensAt, now);
+  // "Opens tomorrow at 09:00" above the flaps reads "The pad opens tomorrow at".
+  const above = time && whole.endsWith(time) ? `The pad ${whole.charAt(0).toLowerCase()}${whole.slice(1, -time.length).trim()}` : "The pad opens 30 minutes before the match";
+  return (
+    <div style={{ maxWidth: "24rem", width: "100%", margin: "0 auto", display: "grid", gap: T.space.md, textAlign: "center", justifyItems: "center" }}>
+      <p aria-hidden="true" style={{ ...T.role.body, margin: 0, fontWeight: 600, color: T.content.secondary }}>{above}</p>
+      {time && <div key={time} data-testid="pad-opening-flaps" data-time={time} style={{ width: "min(100%, 280px)" }}><FlipFigures value={time} ink="#e8e8e5" tile={56}/></div>}
+      <p data-testid="pad-opening-left" style={{ margin: 0, fontFamily: T.type.mono, fontSize: "14px", color: T.content.secondary }}>{leftWords(opensAt - now)}</p>
+      {words}
+      {venue && <p data-testid="pad-opening-venue" style={{ ...T.role.body, margin: "-8px 0 0", color: T.content.secondary }}>{venue}</p>}
+      <div aria-hidden="true" data-testid="pad-opening-picture" style={{ position: "relative", width: "100%", height: "clamp(96px, 18vh, 150px)", borderRadius: "22px", background: FIELD, overflow: "hidden" }}>
+        <div style={{ position: "absolute", left: "50%", top: "18px", transform: "translateX(-50%)", width: "240px", height: "220px", borderRadius: "58% 42% 48% 52%/52% 46% 54% 48%", background: LIGHTER }}/>
+        <img src={TOSS} alt="" width="657" height="417" decoding="async" style={{ position: "absolute", left: "50%", bottom: 0, transform: "translateX(-50%)", height: "94%", width: "auto" }}/>
+      </div>
+      <div style={{ width: "100%", display: "grid", gap: T.space.sm }}>
+        <h2 style={{ ...T.role.label, margin: `${T.space.xs} 0 0`, color: T.content.secondary }}>While you wait</h2>
+        {sides && <>
+          <Sheet name={homeName} side={sides.home} testid="pad-opening-home-sheet"/>
+          <Sheet name={awayName} side={sides.away} testid="pad-opening-away-sheet"/>
+        </>}
+        {onPractice && <button type="button" className="pressBtn os-state" data-testid="pad-opening-practice" onClick={onPractice} style={outline()}>Start a practice match</button>}
+      </div>
+    </div>
+  );
+}

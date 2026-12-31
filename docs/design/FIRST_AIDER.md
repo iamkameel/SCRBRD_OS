@@ -3,7 +3,7 @@
 **Status:** decided, 26 Dec 2026 (§9). Slice 1 is built and live (#587, commit 7447829c, db/239), off at a school
 until its safeguarding officer agrees. A first-aider is reminded the day before and that morning (#588, commit
 91bafbe5, db/243), and the screen stays on past midnight with a limited-overs match (#590, commit c750753b,
-db/245). The rest of §8 is not built yet. Corrected on 26 Dec after a fresh-eyes
+db/245). One first-aider for the school's whole match day: db/254. The rest of §8 is not built yet. Corrected on 26 Dec after a fresh-eyes
 review. Kameel answered question 3 with **"should be required"**: a first-aider holds a first-aid certificate
 that is valid on the day, and nobody goes on without one. He corrected no other answer. **Decided (Kameel, 24 Dec):** a first-aider, for one match, before match 2, and only
 after the school's safeguarding officer (DSO) agrees. **26 Dec:** "our own system should be prompting for
@@ -42,8 +42,42 @@ umpire, read by closed functions that ask "is this caller that line, inside its 
 **The DSO agrees once a season to one page (§10), and gives the school's own sentence on a knock to the
 head with it.** No page, no first-aider. When SCRBRD later does more, it is a new page and a new yes.
 
-**No first-aider down for a match?** The director of sport gets one list a day of the matches without one,
-and the coach is told that morning. **Nothing stops.** The coach records, as now.
+**No first-aider down for a match? An ordinary day** (Kameel, 30 Dec 2026: "It isn't a priority to always have a
+first aider assigned at every match. There might just be one for the school for the match day covering all
+fields."). Nobody is asked, told or marked for it. The coach records, as now.
+
+**One for the school's match day** (db/254): the keeper puts him on for every match of the school's that starts that
+day, or for one match. His screen lists that day's matches with their fields, the one in play first, and a tap records
+at the match he opened. His hours run from two hours before the first to two hours after the last. A match added that
+day, or moved to it, is his. He is reminded, says "I understand" and is taken off once. Each coach of the school's
+sides that day reads his name.
+
+**A pupil may be one** (db/254; Kameel, 30 Dec 2026: "I did it when I was at school after getting my St John's first aid
+certificate"). Put on by the same keeper, from the school's list, with a certificate the school has seen, kept on his
+own record and not as an adult's clearance, and his own sign-in open (the school's yes and a parent's). Under eighteen:
+"Yes, name an adult off the field." That adult is one of the school's own staff, not stopped, and neither umpiring nor
+scoring at any of those matches, asked again every time: with nobody beside him he is not first-aider, and the school is
+told. He is never one at a match he umpires or scores, and never records himself.
+
+He may be playing: "The team coach is the umpire and one of the boys playing is the first aider." A boy batting or in the
+field has no phone on him, so the adult beside him has it: told of every reminder and every hurt boy when he is, and able
+to record all he can. When he is himself the one hurt, his screen rests until he is back on and all of it is the adult's.
+A boy of eighteen or more who plays is asked for an adult too, for the same reason; "Somebody who isn't on SCRBRD" is an
+answer there, and he is not kept off for want of one.
+
+He
+reads what an adult first-aider reads, less: only a boy who is off now or whom he recorded, and nothing of who has been
+told. His parents are told, and may say no: he is off every match, and nobody puts him on again that season until the
+parent who said it says yes.
+
+**The adult off the field** (`match_adult`, db/254) is one person named either beside a pupil first-aider, for all his
+day, or to look after a side. Everybody who runs a side is down to umpire or score: SCRBRD asks them, and whoever fills
+the duties, the day before and again that morning, "Who looks after the side?", answered with one tap on a name, or
+"Somebody who isn't on SCRBRD". From two hours before to twelve after, that adult records "hurt, off" and what followed
+for that side, as an assistant coach does, on a screen of their own. They are told of a hurt boy with no name in it, ring
+nobody from it, and close no record.
+
+**The officer's page is version 2** with this, and needs a new yes at every school: she is asked when db/254 is pasted.
 
 **The seven answers** are in §9.
 
@@ -52,7 +86,7 @@ and the coach is told that morning. **Nothing stops.** The coach records, as now
 | | decision |
 |---|---|
 | **Who** | An adult. Whoever puts him on says so, and that person's name and the time are kept (the `db/222` rule). |
-| **Refused, all in the same words** ("{Name} can't be put on as first-aider for this match.") | a pupil's account; a disabled account; a suspended adult (`safeguarding_suspension`); anyone playing, scoring or umpiring that match; **anyone whose link to a boy on either sheet has ended, is pending or is marked** (a removed parent must not come back through the bag). The keeper is not told which. A parent with a live, verified link may be one. |
+| **Refused, all in the same words** ("{Name} can't be put on as first-aider for this match.") | a pupil's account put on as an adult (db/254 has a way of its own for a pupil); a disabled account; a suspended adult (`safeguarding_suspension`); anyone playing, scoring or umpiring that match; **anyone whose link to a boy on either sheet has ended, is pending or is marked** (a removed parent must not come back through the bag). The keeper is not told which. A parent with a live, verified link may be one. |
 | **Never alone with a boy** | CSA's principle (`CSA_SAFEGUARDING_CHECK.md` p34 rule 6, p35): he treats a boy in sight of another adult. SCRBRD cannot see the boundary, so it says it: on his first screen, on the DSO's page, and to the coach when a boy is recorded ("stay in sight, or send an adult"). |
 | **Who puts him on** | The keeper of `db/222`: the director of sport or the sports administrator **of the school he acts for**, from the same "People at this match" sheet. Not a coach, a league or the platform. **Nobody adds himself** (`db/222` refuses it): a director who will carry the bag is added by the sports administrator, or by the principal where the school has no second keeper (the one case the principal may). |
 | **Which school** | The line names one school, the one that put him on, and he records that school's boys. Each school in the match may put on its own, at most two. |
@@ -277,8 +311,7 @@ the ground, schools play today with a teacher and a bag, and a block would be an
 
 | who owes it | asked | words | until |
 |---|---|---|---|
-| **Keeper** | **one list a day**, 06:30, on the operations home (GA-I09–I11) and as one notice: every match of his school in the next 7 days with no first-aider, soonest first | "3 matches have no first-aider. Sat: 1st XI v Visitors · …" Each row: **Put one on** · **There will be one with a certificate, not on SCRBRD** (kept, with his name and who saw it) | each row is answered or the match is off |
-| **Coach and team manager** | 06:30 on the day, and at once if the first-aider leaves or is taken off | "No first-aider is down for today. If a boy is hurt, you record it on the match page, as now." | told once |
+| **Coach and team manager** | on the day, at once, only if the first-aider who was down leaves or is taken off | "No first-aider is down for {match} now. If a boy is hurt, you record it on the match page, as now." | told once |
 | **DSO** | when the keeper first tries and the page is not agreed; then every 3 days | "The school wants a first-aider on SCRBRD. One page to read, one sentence to give." | agreed, or refused with one tap (the keeper is told) |
 | **The first-aider** | the day before and that morning; and when the match moves (§2) | "Open this on the phone you will carry on Saturday." | signed in; answered |
 | **Keeper, and the first-aider** | 30 and 7 days before his certificate runs out, then weekly; at once if a match he is down for falls after its last day | "{Name}'s first-aid certificate runs out on {date}. He is down for {n} matches after it." | a new one is recorded, or he is taken off |
@@ -304,7 +337,7 @@ and the coach's own tap stay as the fallback.
 |---|---|---|
 | **0** | The DSO reads §10, gives the head-knock sentence and agrees, for the pilot school. | the register line |
 | **1 · match 2** | One `db/NN`: `match_first_aider`, `hurt_off_step`, the register kind `first_aider_page` with its sentence, `first_aider_put_on/take_off()`, `first_aid_sheet()`, `first_aid_say()`, `first_aid_take_back()`, the certificate rule (§1) with its place on the sheet, §2's hours, §5's notices and corrections. The row in "People at this match". Email sign-in. The screen, the buttons, the two "ask first" sheets, the offline queue; the coach gets the same buttons. A visiting boy: "Tell his coach". **No number.** | `db/99`: refused outside his hours, on another match, taken off, suspended, a pupil's account, under support, **with an ended, pending or marked link to a boy on either sheet**, adding himself, the page or its sentence missing: each in the same words. **No certificate, one that runs out the day before the match or mid-match, one withdrawn, one another school saw, one he recorded himself: refused, with the certificate's own sentence;** one recorded before he has an account joins him at sign-in. One standing record whoever taps first, both orders; a resend is one row; off, on, off again leaves three steps; a head step arriving after the "back on" it preceded raises the alert once; ambulance tells nobody before the yes; an undo sends one correction to each person told; the coach takes back the first-aider's "hurt, off" that day; a visiting boy writes nothing; no push names a boy. **Walk A**, signal on, 390: email, "I understand", tap boy, Hurt off, Knock to the head (sentence shown), Back on (sentence shown again); read each notice as parent, coach, physio; as DSO, a notice with no name; as a team-mate, nothing. **Walk B**, network off before the first tap: times and "not sent"; network on: one record, right times, each notice once. |
-| **2** | §7: the keeper's daily list, the coach's morning line, the DSO's and first-aider's askings; a moved match asks him again. | a clock-driven test of each asking and each stop; the walk as director, DSO, coach |
+| **2** | §7: the DSO's and first-aider's askings; a moved match asks him again. | a clock-driven test of each asking and each stop; the walk as director, DSO, coach |
 | **3** | The number (§3): a new DSO page and yes; the person's yes or recorded live checks; the contact check after a link ends; the harvesting notices; "who was shown my number"; the printed-list words. | `db/99`: no number before the tap, after the record ends, after his hours, without the yes, for the other school's boy, for a boy whose contacts await checking, with a queued tap; each number shown is one log row; the third boy and the read-then-undo each tell the DSO once. Walk at 390, once with no signal. |
 | **Later, each on its own say** | a volunteer who turns up on the day (a code the coach confirms); a visiting boy recorded on his own coach's yes; "where is he now?" asked of the first-aider; the principal told when a keeper's list goes unanswered; a health line a parent writes | — |
 
@@ -322,11 +355,12 @@ Seven questions, each recommended. He changed the third and corrected no other.
 4. **No phone number at match 2: the coach rings.** The number comes in slice 3, only after the tap, with the DSO's yes for the person.
 5. **A knock to the head: the school's own sentence first, before the DSO can agree; shown at the tap and at "Back on"; a return is recorded, never blocked, and his coach, the physio, the director and (no name) the DSO are told.**
 6. **Every step names who really tapped it**, so a record the coach agreed to still shows the first-aider saw it; and at match 2 a visiting boy is only "Tell his coach".
-7. **A match with no first-aider: one list a day to the director of sport, the coach told that morning, nothing stops.**
+7. **A match with no first-aider: nothing stops.** The daily list to the director and the coach's morning notice were taken away by Kameel on 30 Dec 2026, before either was built (§0).
 
 ## 10 · The page the DSO reads and agrees to
 
-> **First-aiders on SCRBRD: what you are agreeing to** (version 1)
+> **First-aiders on SCRBRD: what you are agreeing to** (version 1. Version 2, in force since db/254, adds the pupil, the
+> adult beside him and the adult who looks after a side: `apps/web/src/views/firstaid/PageCard.jsx`)
 >
 > The director of sport or sports administrator may name an adult (a teacher, a parent, a hired volunteer)
 > as first-aider for one match. You are told each time, and can take that person off. Nobody

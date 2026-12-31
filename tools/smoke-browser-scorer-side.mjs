@@ -159,7 +159,7 @@ async function openFixture(opponent) {
     const isBtn = (b) => /Start Scoring|Open Live Scorer|Resume Scoring/i.test(b.textContent || "");
     for (const b of [...document.querySelectorAll("button")].filter(isBtn)) {
       let card = b;
-      while (card.parentElement && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
+      while (card.parentElement && card.getAttribute("role") !== "listitem" && [...card.parentElement.querySelectorAll("button")].filter(isBtn).length === 1) card = card.parentElement;
       if (new RegExp(name, "i").test(card.textContent || "")) { b.click(); return true; }
     }
     return false;
@@ -243,7 +243,7 @@ try {
   }
   const fixture = async (opponent) => (await dbq(
     `insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status)
-     values ($1, 'U14A', $2, now() + interval '2 days', 'cricket', 'T20', 20, 'scheduled') returning id`, [HIL, opponent]))[0].id;
+     values ($1, 'U14A', $2, now() + interval '20 minutes', 'cricket', 'T20', 20, 'scheduled') returning id`, [HIL, opponent]))[0].id;
   const NAMED = await fixture("Verify Named XI");
   const ROSTER = await fixture("Verify Roster XI");
   const AWAY = await fixture("Verify Away XI");

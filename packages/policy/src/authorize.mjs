@@ -18,7 +18,7 @@
  * Default deny. An empty assignment list decides nothing.
  */
 
-import { ROLE_CAPABILITIES, SUBJECT_SCOPED_ROLES, roleGrants } from "./roles.mjs";
+import { ROLE_CAPABILITIES, SUBJECT_SCOPED_ROLES, matchOnly, roleGrants } from "./roles.mjs";
 
 /**
  * @typedef {object} Assignment
@@ -181,6 +181,8 @@ export function authorize({ assignments = [], capability, resource = {}, at = ne
   for (const a of assignments) {
     if (!isActive(a, at)) continue;
     if (!roleGrants(a.role, capability)) continue;
+    // db/254: an umpire acts at the match he is on, and nowhere else.
+    if (a.fixture == null && matchOnly(a.role, capability)) continue;
     if (!covers(a, resource)) continue;
     return { allowed: true, via: a, reason: null };
   }

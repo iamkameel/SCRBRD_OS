@@ -120,6 +120,15 @@ export function onlyLooksUp(player, assignments = profile()?.assignments ?? []) 
 }
 
 /**
+ * Is he told who set how this boy bats and bowls (player_hand(), db/261), other than as family: whoever may put it
+ * right, and whoever picks the boy's side? Presentation only: nobody else is asked for, and the server answers nobody else.
+ * @param {{ id: string, school?: string | null, team?: string | null }} player  @param {any[]} [assignments]
+ */
+export function toldOfHand(player, assignments = profile()?.assignments ?? []) {
+  return assignments.some((a) => reaches(a, "player.profile.manage", player, false) || reaches(a, "team.select", player, false));
+}
+
+/**
  * May this person read this boy's scouting decision? player_scouting_consent_read
  * (db/115): his family, the office at his school (guardian.link.manage), and
  * his own side's coach (player.development.read at his side). In the demo,
@@ -172,6 +181,17 @@ export function holdsForPlayer(role, capability, playerId, assignments = profile
   if (!playerId) return false;
   return assignments.some((a) => !!a.role && roleGrants(a.role, capability)
     && (!(a.subjects?.length) || a.subjects.includes(playerId)));
+}
+
+/**
+ * Does she hold `capability` for this side: the whole school's, or this very side's? A coach of the U14A looking at the
+ * U14B's list is not offered the U14B's link, which the server refuses her (team_invite_may_for(), db/196).
+ * @param {string} role  @param {string} capability  @param {string | null | undefined} school  @param {string} team
+ * @param {{ role?: string, school?: string | null, team?: string | null }[]} [assignments]  the session's by default
+ */
+export function holdsAtSide(role, capability, school, team, assignments = profile()?.assignments ?? []) {
+  if (!assignments.length) return holdsCapability(role, capability);
+  return assignments.some((a) => !!a.role && roleGrants(a.role, capability) && !!school && a.school === school && (!a.team || a.team === team));
 }
 
 /**

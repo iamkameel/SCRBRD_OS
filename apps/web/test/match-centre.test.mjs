@@ -163,7 +163,8 @@ group("SCRBRD-126: the wicket-keeper's mark");
     inningsStart({ innings: 0, battingTeam: "Aside", bowlingTeam: "Bside", squad: A, bowlingSquad: B, overs: 2, clientTs: TS }),
     keeper({ innings: 0, keeper: "b2", clientTs: TS }),
     inningsStart({ innings: 1, battingTeam: "Bside", bowlingTeam: "Aside", squad: B, bowlingSquad: A, overs: 2, clientTs: TS }),
-    keeper({ innings: 1, keeper: "a1", clientTs: TS }), keeper({ innings: 1, keeper: "a2", clientTs: TS }),
+    // Each keeps for a ball: named and changed before one, he never kept (30 Dec 2026).
+    keeper({ innings: 1, keeper: "a1", clientTs: TS }), ball({ innings: 1, type: "run", value: 0, clientTs: TS }), keeper({ innings: 1, keeper: "a2", clientTs: TS }),
   ];
   const kinns = deriveMatch(kevs).innings;
   ok("the side batting in the first innings kept with a1 and a2 when it fielded", [...keepersOfSide(kinns, 0)].join() === "a1,a2");

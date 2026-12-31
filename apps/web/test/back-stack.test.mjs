@@ -140,7 +140,7 @@ group("The Match Centre's address round trip still works");
      /pushState\(null, "", `\/app\/matches\/\$\{encodeURIComponent\(id\)\}`/.test(app) && /pushState\(null, "", "\/app\/matches"/.test(app)
      && (app.match(/addEventListener\("popstate", popped\)/g) ?? []).length === 3);
   ok("...and arriving on an address replaces the page; only the back button moves it", /\(arrive \? replacePage : setPage\)\("matches"\)/.test(app)
-     && /\(arrive \? replacePage : setPage\)\(THING_PAGE\[t\.kind\]\)/.test(app) && /\(arrive \? replacePage : setPage\)\("platform"\)/.test(app));
+     && /\(arrive \? replacePage : setPage\)\(THING_PAGE\[t\.kind\]\)/.test(app) && /const p = pageAddress\(\); if \(p\)[^;]*\(arrive \? replacePage : setPage\)\(p\)/.test(app));
   const news = readFileSync(new URL("../src/views/NewsView.jsx", import.meta.url), "utf8");
   ok("NewsView still closes a post it pushed with the browser's own back", /window\.history\.back\(\)/.test(news));
 }

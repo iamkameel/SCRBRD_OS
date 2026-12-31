@@ -246,7 +246,8 @@ function BatterRow({ b, inn, open, onToggle, full = true, commentaryLine, onBall
           ))}
           {full && (profile || passport) && (
             <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
-              {profile && (
+              {/* One way to him, not two: the quick look where he has it, else the roster's card. */}
+              {profile && !passport && (
                 <button type="button" onClick={profile} className="pressBtn os-state"
                   style={{ minHeight: "44px", padding: `0 ${T.space.lg}`, cursor: "pointer",
                     background: "transparent", border: `1px solid ${T.line.normal}`, borderRadius: T.radius.pill,

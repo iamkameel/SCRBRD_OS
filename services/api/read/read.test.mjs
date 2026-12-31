@@ -175,21 +175,22 @@ group("A. Params + errors");
 group("A. career_by_season (SCRBRD-086): the career read's scope, one grain finer");
 {
   const t = READ_QUERIES.career_by_season.text;
-  ok("reads the three season views db/44 defines",
-     ["player_batting_by_season", "player_bowling_by_season", "player_dismissals_by_season"].every((v) => t.includes(v)));
-  // The views are security_invoker over ball_event_live; a read that went
-  // round them to the log would be a second definition of the figures.
-  ok("never the ball log, nor the lifetime views", !/\bball_event\b|ball_event_live|_career\b|player_dismissals\b/.test(t));
-  ok("names a player only through the policed player table", /join player p on p\.id = player_id/.test(t));
+  ok("reads the kept season view db/255 defines, once", t.split("kept_career_season").length === 2);
+  // The view is security_invoker over the kept lines; a read that went round it
+  // to the log, or to the table they are kept in, would be a second definition.
+  ok("never the ball log, the kept table, nor the lifetime view", !/\bball_event|career_kept|career_line|kept_career\b|\bplayer_(batting|bowling|dismissals)/.test(t));
+  ok("names a player only through the policed player table", /join player p on p\.id = c\.player_id/.test(t));
+  ok("one boy asked for is one boy's rows read", /\$2::uuid is null or k\.player_id = \$2::uuid/.test(t)
+     && /\$1::uuid is null or k\.player_id = \$1::uuid/.test(READ_QUERIES.career.text));
   ok("says which season is current from the same rule, not a client's clock",
      /school_season_of\(now\(\)\)/.test(t) && /current_season/.test(t));
 
-  const { pool, log } = fakePool({ "player_batting_by_season": [{ player_id: "p1", season: "2026" }] });
+  const { pool, log } = fakePool({ "from kept_career_season": [{ player_id: "p1", season: "2026" }] });
   const rows = await readResource(pool, SECRET, bearer("uCoach"), "career_by_season", { season: "2026" });
-  const q1 = log.filter((l) => l.text.includes("player_batting_by_season")).at(-1);
+  const q1 = log.filter((l) => l.text.includes("from kept_career_season")).at(-1);
   ok("?season= is a parameter, never spliced into the SQL", q1?.params?.[0] === "2026" && !q1?.text.includes("'2026'") && rows.length === 1);
   await readResource(pool, SECRET, bearer("uCoach"), "career_by_season");
-  const q2 = log.filter((l) => l.text.includes("player_batting_by_season")).at(-1);
+  const q2 = log.filter((l) => l.text.includes("from kept_career_season")).at(-1);
   ok("no season is null — every season; no boy is null — every boy the reader may read",
      q2?.params?.length === 2 && q2?.params?.[0] === null && q2?.params?.[1] === null);
   ok("no module gates it, as none gates career", !log.some((l) => l.text.includes("my_feature_enabled")));
@@ -206,12 +207,9 @@ group("A. innings_by_season (GA-I23 slice 2, B1): career's scope, one boy, gated
 {
   const t = READ_QUERIES.innings_by_season.text;
   const flat = t.replace(/--[^\n]*/g, "").replace(/\s+/g, " ");
-  ok("reads player_innings, the view career's form guide reads", /from player_innings i\b/.test(t) && /player_innings/.test(READ_QUERIES.career.text));
-  // The log only through the invoker career view, and only to ask whether an
-  // innings was summarised: never the raw table, never a second fold.
-  ok("never the raw ball log nor the live view", !/\bball_event\b(?!_career)|ball_event_live/.test(t));
-  ok("...and the career view only for the summary marker", (t.match(/ball_event_career/g) ?? []).length === 1
-     && /e\.kind = 'innings_summary'/.test(t));
+  ok("reads the kept innings (db/255), those he batted in", /from kept_innings i\b/.test(t) && /where i\.player_id = \$1 and i\.bat\b/.test(t));
+  ok("never the ball log, nor the table the innings are kept in", !/\bball_event|career_kept|career_line/.test(t));
+  ok("...and whether a scorebook gave it is the kept innings' own word", /case when i\.booked then 'scorebook' else 'scored' end/.test(t));
   ok("names a boy only through the policed player table", /join player p on p\.id = i\.player_id/.test(t));
   ok("and a match through the policed match table", /join match m on m\.id = i\.match_id/.test(t));
   ok("one boy per read: the player is the first parameter", /where i\.player_id = \$1/.test(t));
@@ -249,13 +247,13 @@ group("A. innings_by_season (GA-I23 slice 2, B1): career's scope, one boy, gated
   ok("oldest first by the match's start, then the match and the innings", /order by m\.starts_at, i\.match_id, i\.innings$/.test(t.trim()));
 
   const B = "aaaaaaaa-0000-0000-0000-000000000005";
-  const { pool, log } = fakePool({ "from player_innings": [{ player_id: B, runs: 23 }] });
+  const { pool, log } = fakePool({ "from kept_innings": [{ player_id: B, runs: 23 }] });
   const rows = await readResource(pool, SECRET, bearer("uPupil"), "innings_by_season", { playerId: B, season: "2026" });
-  const q1 = log.filter((l) => l.text.includes("from player_innings")).at(-1);
+  const q1 = log.filter((l) => l.text.includes("from kept_innings")).at(-1);
   ok("the boy and the season are parameters, never spliced", JSON.stringify(q1?.params) === `["${B}","2026"]`
      && !q1?.text.includes(B) && rows.length === 1);
   await readResource(pool, SECRET, bearer("uPupil"), "innings_by_season", { playerId: B });
-  ok("no season is null: every season", log.filter((l) => l.text.includes("from player_innings")).at(-1)?.params?.[1] === null);
+  ok("no season is null: every season", log.filter((l) => l.text.includes("from kept_innings")).at(-1)?.params?.[1] === null);
   for (const [why, query] of /** @type {[string, Record<string, string>][]} */ ([["no boy", {}], ["not a uuid", { playerId: "x' or true --" }],
                                                                                 ["a season that is not a season", { playerId: B, season: "2026' or '1'='1" }]])) {
     const fp = fakePool({});
@@ -266,6 +264,77 @@ group("A. innings_by_season (GA-I23 slice 2, B1): career's scope, one boy, gated
   ok("no module gates it, as none gates career", !log.some((l) => l.text.includes("my_feature_enabled")));
   ok("it leaves as no file", NOT_EXPORTED.has("innings_by_season"));
   ok("...and is watched as career_by_season is", Array.isArray(RESTRICTED_FIELDS.innings_by_season));
+}
+
+group("A2. innings_figures (My profile): how he was out and what he bowled, under innings_by_season's gate");
+{
+  const flatten = (/** @type {string} */ t) => t.replace(/--[^\n]*/g, "").replace(/\s+/g, " ");
+  const t = READ_QUERIES.innings_figures.text, flat = flatten(t), line = flatten(READ_QUERIES.innings_by_season.text);
+  const gate = (/** @type {string} */ f) => /and \(is_family_of\(p\.id\).* order by/.exec(f)?.[0] ?? "";
+  const side = (/** @type {string} */ f) => /cross join lateral \(.*?\) his /.exec(f)?.[0] ?? "";
+  ok("the gate is innings_by_season's, word for word", gate(flat).length > 200 && gate(flat) === gate(line));
+  ok("...and so is whose side he played for", side(flat).length > 80 && side(flat) === side(line));
+  ok("...asked of the one boy named, through the policed player and match tables",
+     /join player p on p\.id = \$1/.test(t) && /join match m on m\.id = i\.match_id/.test(t) && /\) his where true and \(is_family_of/.test(flat));
+  ok("never the raw ball log nor the live view", !/\bball_event\b(?!_career)|ball_event_live/.test(t));
+  const out = flat.slice(flat.lastIndexOf(" select p.id as player_id"), flat.indexOf(" from (select match_id, innings, bat.how_out"));
+  ok("what leaves is this and nothing else: no name, no other child, no place on the ground", [...out.matchAll(/(?:as |[pmi]\.)(\w+)(?=,|$)/g)].map((m) => m[1]).join() ===
+     "player_id,match_id,innings,starts_at,season,current_season,how_out,bowled,balls_bowled,runs_conceded,wickets");
+  ok("...and nothing of another child is read to make it", !/fielder|catcher|full_name|seg\b|zone|theta|radius|\bshot\b|contact|trajectory/.test(t));
+  for (const [why, query] of /** @type {[string, Record<string, string>][]} */ ([["no boy", {}], ["not a uuid", { playerId: "x' or true --" }]])) {
+    const fp = fakePool({});
+    let status = 0;
+    try { await readResource(fp.pool, SECRET, bearer("uPupil"), "innings_figures", query); } catch (/** @type {any} */ e) { status = e.status; }
+    ok(`${why} is a 400, with nothing read`, status === 400 && fp.log.length === 0);
+  }
+  ok("it leaves as no file, and is watched as innings_by_season is", NOT_EXPORTED.has("innings_figures") && Array.isArray(RESTRICTED_FIELDS.innings_figures));
+}
+
+group("A. fielding_by_match (db/255): one boy in the field, under innings_by_season's gate");
+{
+  const flatten = (/** @type {string} */ t) => t.replace(/--[^\n]*/g, "").replace(/\s+/g, " ");
+  const flat = flatten(READ_QUERIES.fielding_by_match.text), line = flatten(READ_QUERIES.innings_by_season.text);
+  const gate = (/** @type {string} */ f) => /and \(is_family_of\(p\.id\).* order by/.exec(f)?.[0] ?? "";
+  const side = (/** @type {string} */ f) => /cross join lateral \(.*?\) his /.exec(f)?.[0] ?? "";
+  ok("the gate is innings_by_season's, word for word", gate(flat).length > 200 && gate(flat) === gate(line));
+  ok("...and so is whose side he played for", side(flat).length > 80 && side(flat) === side(line));
+  ok("...asked of the one boy named, through the policed player and match tables",
+     /join player p on p\.id = i\.player_id join match m on m\.id = i\.match_id/.test(flat) && /where i\.player_id = \$1 and/.test(flat));
+  ok("never the ball log, nor the table it is kept in", !/ball_event|career_kept|career_line/.test(flat));
+  ok("what leaves is this and nothing else: no name, no other child",
+     [...flat.slice(0, flat.indexOf(" from kept_fielding")).matchAll(/(?:as |[im]\.)(\w+)(?=,|$)/g)].map((m) => m[1]).join() ===
+     "player_id,match_id,starts_at,season,current_season,catches,run_outs,keeping_catches,stumpings,kept_wicket");
+  for (const [why, query] of /** @type {[string, Record<string, string>][]} */ ([["no boy", {}], ["not a uuid", { playerId: "x' or true --" }]])) {
+    const fp = fakePool({});
+    let status = 0;
+    try { await readResource(fp.pool, SECRET, bearer("uPupil"), "fielding_by_match", query); } catch (/** @type {any} */ e) { status = e.status; }
+    ok(`${why} is a 400, with nothing read`, status === 400 && fp.log.length === 0);
+  }
+  ok("it leaves as no file, and is watched as innings_by_season is", NOT_EXPORTED.has("fielding_by_match") && Array.isArray(RESTRICTED_FIELDS.fielding_by_match));
+}
+
+group("A. kinds_of_bowling (db/258): one boy against pace, medium and spin, under career's own gate");
+{
+  const { REACH_FAMILY_OR_STAFF } = await import("./read-api.mjs");
+  const { readFileSync } = await import("node:fs");
+  const flatten = (/** @type {string} */ t) => t.replace(/--[^\n]*/g, "").replace(/\s+/g, " ").trim();
+  const flat = flatten(READ_QUERIES.kinds_of_bowling.text), gate = flatten(REACH_FAMILY_OR_STAFF);
+  ok("the gate is career's family and staff, and nobody more: no team-mate, no captain", flat.endsWith(`where p.id = $1 and ${gate}`) && !/reach_self|reach_captaincy/.test(flat));
+  ok("...of the one boy named, through the policed player table", /from player p cross join lateral kinds_of_bowling\(p\.id, /.test(flat));
+  ok("...in the matches this reader reads his innings of", /from kept_innings i where i\.player_id = \$1 and i\.bat/.test(flat));
+  ok("what leaves names no bowler, no school and no match", flat.startsWith("select p.id as player_id, k.kind, k.balls, k.runs, k.times_out from "));
+  const sql = readFileSync(new URL("../../../db/258_kinds_of_bowling.sql", import.meta.url), "utf8");
+  const inside = flatten((sql.split("reach_family_or_staff_258:begin */")[1] ?? "").split("/* reach_family_or_staff_258:end")[0]);
+  ok("db/258 asks the same inside, word for word", inside === gate);
+  const proof = readFileSync(new URL("../../../db/99_rls_verify.sql", import.meta.url), "utf8");
+  ok("db/99 §237 proves this exact read, not a copy that has drifted", flatten((proof.split("/* kinds_of_bowling:begin */")[1] ?? "").split("/* kinds_of_bowling:end")[0]) === flat);
+  for (const [why, query] of /** @type {[string, Record<string, string>][]} */ ([["no boy", {}], ["not a uuid", { playerId: "x' or true --" }]])) {
+    const fp = fakePool({});
+    let status = 0;
+    try { await readResource(fp.pool, SECRET, bearer("uPupil"), "kinds_of_bowling", query); } catch (/** @type {any} */ e) { status = e.status; }
+    ok(`${why} is a 400, with nothing read`, status === 400 && fp.log.length === 0);
+  }
+  ok("it leaves as no file, and is watched as career is", NOT_EXPORTED.has("kinds_of_bowling") && Array.isArray(RESTRICTED_FIELDS.kinds_of_bowling));
 }
 
 group("A. side_season (GA-I23 slice 2, B1): a side's completed matches, team-level, under the fixture's own scope");
@@ -365,7 +434,11 @@ group("A. REACH-D2 (Kameel, 7 and 11 Nov 2026): a boy's figures across matches a
   ok("career: one row a boy, under the gate or the one team-mate named, narrowed by ?playerId=",
      flat(READ_QUERIES.career.text).includes(`where ($1::uuid is null or p.id = $1::uuid) and (${g} or ${flat(reachOneMate(1))}) order by p.full_name`)
      && READ_QUERIES.career.params?.({}).join() === "" && READ_QUERIES.career.params?.({}).length === 1);
-  ok("dismissal_breakdown: both halves", flat(READ_QUERIES.dismissal_breakdown.text).split(g).length === 3);
+  ok("career: the matches he played are the team sheets' (what a cap counts) and the log's, for the one boy asked for, and never told to a team-mate",
+     flat(READ_QUERIES.career.text).includes(`case when $1::uuid is not null and ${g} then (select count(*)::int from (select a.match_id from team_appearance a where a.player_id = $1::uuid union select l.match_id from kept_line l where l.player_id = $1::uuid and (l.bat or l.bowl or l.fielded)) x) end as matches_played`));
+  ok("dismissal_breakdown: one row set, both sides of it, all of it under the gate",
+     flat(READ_QUERIES.dismissal_breakdown.text).includes(`join kept_dismissal d on d.player_id = p.id where ${g} order by`)
+     && !/union/i.test(READ_QUERIES.dismissal_breakdown.text.replace(/--[^\n]*/g, "")));
   ok("matchups: a pair is admitted by its batter (or the one batter named) or its bowler, after the grouping",
      flat(READ_QUERIES.matchups.text).includes(`having exists (select 1 from player p where p.id = b.striker_id and (${g} or ${flat(reachOneMate(1))})) or exists (select 1 from player p where p.id = b.bowler_id and ${g})`));
   ok("matchup_coverage: the named batter's balls, under the gate or the one team-mate named",

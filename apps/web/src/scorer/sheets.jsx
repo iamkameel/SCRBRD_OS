@@ -9,7 +9,7 @@ import { Badge, Btn, CaptureProfilePicker, Lbl, Sep, Sheet } from "./ui.jsx";
 import { Select } from "../ui/primitives.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { batterChoices, bowlerChoices, unavailableWords } from "./prompts.js";
-import { KeeperRow } from "./keeperSheet.jsx";
+import { GlovesQuestion, glovesTitle, KeeperChoices, KeeperRow } from "./keeperSheet.jsx";
 import { NoMoreBatters, UmpireCalls } from "./battingSide.jsx";
 import { absentWords } from "./umpiresOver.js";
 import { calledIt } from "./calledIt.js";
@@ -907,7 +907,7 @@ function CustomBatEntry({onSend:sendIn,people=[],side=[],inAlready=[]}){
  * not ask the runs again; the rest (who, the end, the fielder) is as for any
  * wicket.
  */
-function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition=3,keeper=null,twelfth=null,extra=null,freeHit=false,onClose,onConfirm}){
+function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition=3,keeper=null,twelfth=null,extra=null,freeHit=false,gloves=null,behind=false,onClose,onConfirm}){
   const offExtra=extra?dismissalsOffExtra(extra.type):null;
   const[mode,setMode]=useState(offExtra?DISMISSAL.RUN_OUT:DISMISSAL.BOWLED);
   // An obstruction that stopped a catch (4th Edition, from 1 October 2026;
@@ -958,7 +958,17 @@ function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition
   // The keeper on the record (SCRBRD-126): a stumping is his, and the
   // server refuses one credited to anyone else while one is recorded. With
   // none recorded, a squad's WK as before.
-  const wkName=keeper?.name||(fieldingSquad||[]).find(p=>p.role==="WK")?.name||null;
+  // `gloves`: the keeper is bowling and nobody has been named (gloves.js). A
+  // stumping, or a catch by whoever has them, asks here and now; the answer is
+  // recorded with the wicket. Left alone, the wicket is taken and nobody is credited.
+  const[has,setHas]=useState(null);
+  const[asksGloves,setAsksGloves]=useState(behind);
+  const keepsNow=keeper??has;
+  const saysGloves=(id)=>{
+    const p={id,name:gloves.rows.find(x=>x.id===id)?.name??id};
+    setHas(p);setFielder(p.name);setSecond("");setAsksGloves(false);
+  };
+  const wkName=keepsNow?.name||(gloves?[]:fieldingSquad||[]).find(p=>p.role==="WK")?.name||null;
   // Auto-assign WK for stumped
   const displayFielder=isStumped?wkName||fielder:fielder;
   const filteredFielders=(fieldingSquad||[])
@@ -971,7 +981,7 @@ function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition
   // The fielders as references (P2): the keeper on a stumping, the catcher,
   // the run out's one or two. The scorecard's text is the names, as before;
   // a run out by two reads "run out (A/B)".
-  const wkRef=keeper?.id??(()=>{const w=(fieldingSquad||[]).find(p=>p.role==="WK");return w?(w.id??w.name):null;})();
+  const wkRef=keepsNow?.id??(()=>{const w=(gloves?[]:fieldingSquad||[]).find(p=>p.role==="WK");return w?(w.id??w.name):null;})();
   const fielderNames=isStumped?[]:isRunOut&&second?[fielder,second]:[fielder];
   const fielders=isStumped?(wkName&&wkRef?[wkRef]:[]):needsFielder?fielderRefs(fielderNames,fieldingSquad,twelfth):[];
   const fielderText=isRunOut&&fielder&&second?`${fielder}/${second}`:displayFielder;
@@ -984,6 +994,7 @@ function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition
     setRuns(0);setEnd(null);setFrom(null);
     setStopped(false);setFaces(null);
     if(m===DISMISSAL.STUMPED&&wkName)setFielder(wkName);
+    setAsksGloves(behind);
   };
   const whoName=who===nonStriker?.id?nonStriker?.name:(striker?.name??batName);
   const pill=(on)=>({flex:1,minHeight:"44px",padding:"10px",borderRadius:D.md,cursor:"pointer",fontFamily:D.body,fontSize:"15px",fontWeight:500,
@@ -1088,17 +1099,29 @@ function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition
           </div>
         </div>
       )}
-      {isStumped&&(
+      {isStumped&&!gloves&&(
         <div style={{marginBottom:"12px",padding:"10px 13px",borderRadius:D.md,
           background:D.violet+"0e",border:"1px solid "+D.violet+"33"}}>
           <Lbl sx={{marginBottom:"4px",color:D.violetText}}>Wicketkeeper</Lbl>
           <div data-testid="wicket-keeper" style={{fontFamily:D.body,fontSize:"13px",color:D.textPrimary,fontWeight:500}}>
             {wkName||"—"}
-            {wkName&&<span style={{color:D.textMuted,fontSize:"12px",marginLeft:"6px"}}>{keeper?"(keeping wicket)":"(auto-assigned)"}</span>}
+            {wkName&&<span style={{color:D.textMuted,fontSize:"12px",marginLeft:"6px"}}>{keepsNow?"(keeping wicket)":"(auto-assigned)"}</span>}
           </div>
         </div>
       )}
-      {needsFielder&&fieldingSquad&&fieldingSquad.length>0&&(
+      {gloves&&(isStumped||mode===DISMISSAL.CAUGHT)&&(isStumped||asksGloves?(
+        <section data-testid="wicket-gloves" aria-label="Who's keeping now?" style={{marginBottom:"12px"}}>
+          <Lbl sx={{marginBottom:"8px"}}>Who's keeping now?</Lbl>
+          <KeeperChoices keeper={has} choices={gloves.rows} others={gloves.others} on={gloves.on} onPick={saysGloves}/>
+        </section>
+      ):(
+        <button type="button" data-testid="wicket-caught-behind" aria-pressed={!!has&&fielder===has.name} onClick={()=>has?setFielder(has.name):setAsksGloves(true)} className="pressBtn" style={{
+          width:"100%",minHeight:"44px",marginBottom:"12px",padding:"8px 12px",borderRadius:D.md,cursor:"pointer",textAlign:"left",
+          fontFamily:D.body,fontSize:"15px",fontWeight:500,...chosen(!!has&&fielder===has.name)}}>
+          {has?`Caught behind by ${has.name}`:"Caught behind by the keeper"}
+        </button>
+      ))}
+      {needsFielder&&!(mode===DISMISSAL.CAUGHT&&gloves&&asksGloves)&&fieldingSquad&&fieldingSquad.length>0&&(
         <div style={{marginBottom:"12px"}}>
           <Lbl sx={{marginBottom:"8px"}}>{mode===DISMISSAL.CAUGHT?"Caught by":"Run out by"}</Lbl>
           <input value={fielterFilter} onChange={e=>setFielderFilter(e.target.value)} aria-label="Search fielders"
@@ -1160,7 +1183,7 @@ function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition
         <Btn variant="ghost" sx={{flex:1,minHeight:"48px",fontSize:"15px",borderRadius:D.md}} onClick={onClose}>Cancel</Btn>
         <Btn variant="primary" sx={{flex:2,minHeight:"48px",fontSize:"16px",borderRadius:D.md}} data-testid="wicket-confirm" disabled={(asksEnd&&!end)||(asksFaces&&!faces)}
           onClick={()=>{if(asksEnd&&!end)return;if(asksFaces&&!faces)return;
-            onConfirm(mode,fielderText,wicketDetail(asks,{who,strikerId:striker?.id??null,runs,from,end,faces,asksFaces,fielders}));}}>Confirm out</Btn>
+            onConfirm(mode,fielderText,{...wicketDetail(asks,{who,strikerId:striker?.id??null,runs,from,end,faces,asksFaces,fielders}),...(has&&(isStumped||mode===DISMISSAL.CAUGHT)?{keeper:has.id}:{})});}}>Confirm out</Btn>
       </div>
     </Sheet>
   );
@@ -1176,7 +1199,7 @@ function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition
  * anyone, and passes it on: onConfirm(id, reason).
  */
 function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,lastBowlerName,refuses,why=null,onSuspended=null,onClose,onConfirm:confirm,midOver=false,capWordsFor=null,
-  keeper=null,keeperChoices=[],onKeeper=null,noteFor=null,footer=null,header=null,typed=true,onlyNamed=null,calls=null,onCall=null}){
+  keeper=null,keeperChoices=[],onKeeper=null,noteFor=null,footer=null,header=null,typed=true,onlyNamed=null,calls=null,onCall=null,gloves=null}){
   const[name,setName]=useState("");
   const[filter,setFilter]=useState("");
   const[reason,setReason]=useState(null);
@@ -1216,6 +1239,8 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
   const rows=filter
     ? choices.rows.filter(p=>String(p.name).toLowerCase().includes(filter.toLowerCase()))
     : choices.rows;
+  // The keeper picked to bowl, or his spell over: this sheet asks who has the gloves (gloves.js), and one tap records both.
+  if(gloves)return <Sheet title={glovesTitle(gloves.ask)} accent={T.sport.fieldingText} onClose={()=>gloves.onKeeper(null)}><GlovesQuestion {...gloves}/></Sheet>;
   return (
     <Sheet title={midOver?"Change of bowler":ovNum===0?"Opening bowler":`Over ${ovNum} complete`} accent={D.amber} onClose={onClose}>
       <div style={{paddingTop:"8px"}}>

@@ -280,7 +280,7 @@ try {
     const btns = [...document.querySelectorAll("button")].filter((b) => /Start Scoring|Resume Scoring|Open Live Scorer/i.test(b.textContent || ""));
     for (const b of btns) {
       let c = b;
-      while (c.parentElement && [...c.parentElement.querySelectorAll("button")].filter((x) => /Start Scoring|Resume Scoring|Open Live Scorer/i.test(x.textContent || "")).length === 1) c = c.parentElement;
+      while (c.parentElement && c.getAttribute("role") !== "listitem" && [...c.parentElement.querySelectorAll("button")].filter((x) => /Start Scoring|Resume Scoring|Open Live Scorer/i.test(x.textContent || "")).length === 1) c = c.parentElement;
       if (/Westville/.test(c.textContent || "") && !/complete|Result/i.test(c.textContent || "")) { b.click(); return true; }
     }
     return false;

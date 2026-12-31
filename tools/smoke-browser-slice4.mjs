@@ -215,7 +215,7 @@ try {
 
   // ── 1. Q2: the pupil who scores ──────────────────────────────────
   group("1. A pupil appointed to score keeps his own four-item app (Q2)");
-  const toScore = await match({ startsAt: at(3), opponent: "Slice Four Scorers XI" });
+  const toScore = await match({ startsAt: at(1 / 3), opponent: "Slice Four Scorers XI" });   // its pad is open: 30 minutes before (db/253)
   const [sa] = await q(`insert into role_assignment (person_id, role, school_id, team_code, fixture_id) values ($1, 'scorer', $2, '1XI', $3) returning id`,
                        [pupilUser, HIL, toScore]);
   made.assignments.push(sa.id);
@@ -224,7 +224,7 @@ try {
     await signIn(s.page, "pillay@example.invalid");
     ok("he signs in to the pupil's app: the persona header", (await tid(s.page, "persona-bar").count()) === 1);
     const items = await s.page.locator('[data-testid="mnav"] [data-testid^="mnav-"]:not([data-testid$="-badge"])').evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")));
-    ok("...with the four items, Home · Matches · Passport · Me, and no fifth", items.join() === "mnav-myhome,mnav-mymatches,mnav-passport,mnav-me", items.join());
+    ok("...with the three items, Home · Matches · My profile, and no fourth", items.join() === "mnav-myhome,mnav-mymatches,mnav-me", items.join());
     ok("...and no More and no staff destination", (await tid(s.page, "mnav-more").count()) === 0 && (await tid(s.page, "mnav-dashboard").count()) === 0);
     ok("he lands on his own Home", (await s.page.locator('[data-testid="os-main"]').getAttribute("data-page").catch(() => "")) === "myhome");
     await tid(s.page, "appointed-card").first().waitFor({ timeout: 10000 }).catch(() => {});
@@ -245,13 +245,15 @@ try {
     const s = await open(390);
     await signIn(s.page, "pillay@example.invalid");
     const items = await s.page.locator('[data-testid="mnav"] [data-testid^="mnav-"]:not([data-testid$="-badge"])').evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")));
-    ok("a side-wide pupil scorer, no appointment: still the four items", items.join() === "mnav-myhome,mnav-mymatches,mnav-passport,mnav-me", items.join());
+    ok("a side-wide pupil scorer, no appointment: still the three items", items.join() === "mnav-myhome,mnav-mymatches,mnav-me", items.join());
     await tid(s.page, "appointed-card").first().waitFor({ timeout: 10000 }).catch(() => {});
     const row = s.page.locator(`[data-testid="appointed"][data-match="${toScore}"]`);
     const words = await row.locator('[data-testid="appointed-words"]').first().textContent({ timeout: 6000 }).catch(() => "");
     ok("...his side's fixture is on his Home, in the scorer's home's words", words === "Your side's fixture" && (await row.getAttribute("data-group").catch(() => "")) === "team", words);
     ok("...with the pad one tap away", (await tid(s.page, "appointed-open").count()) >= 1);
     await s.ctx.close();
+    // Out of the way: from here on the side's next fixture is the one with a sheet.
+    await q(`update match set starts_at = $2 where id = $1`, [toScore, at(72)]);
   }
 
   // ── 2. Q12: three balls ──────────────────────────────────────────
@@ -420,9 +422,9 @@ try {
     ok("...a tap of 44px or more", ((await waits.boundingBox())?.height ?? 0) >= 44);
     if (process.env.SHOTS) for (const scheme of ["light", "dark"]) { await s.page.emulateMedia({ colorScheme: scheme }); await waits.scrollIntoViewIfNeeded(); await s.page.waitForTimeout(300); await s.page.screenshot({ path: `${process.env.SHOTS}/todo-signin-${scheme}.png` }); }
     await waits.click({ timeout: 6000 }).catch(() => {});
-    await tid(s.page, "own-signin-allow").waitFor({ timeout: 12000 }).catch(() => {});
-    ok("...and it opens the switch itself, with whose account it would open", await tid(s.page, "own-signin-allow").count() === 1
-       && /It gave the name “Typed Evening”, 2013/.test(await inner(s.page, "own-signin-account")), await inner(s.page, "own-signin-account"));
+    await tid(s.page, "own-signin-account").waitFor({ timeout: 12000 }).catch(() => {});
+    ok("...and it says whose account waits, and where her yes is given: the card above, with his two words (db/252)", await tid(s.page, "own-signin-allow").count() === 0
+       && /It gave the name “Typed Evening”, 2013.*the card at the top of Family/.test(await inner(s.page, "own-signin-account")) && await tid(s.page, "signin-ask-two").count() === 1, await inner(s.page, "own-signin-account"));
     ok("no page error", s.errors.length === 0, s.errors.join(" | "));
     await s.ctx.close();
     await q(`delete from pupil_claim where user_id = $1`, [eveBoy]);

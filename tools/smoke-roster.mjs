@@ -86,11 +86,16 @@ try {
   group("...in outline, and no further");
   ok("a name is on the roster", roster.every((p) => p.full_name));
   ok("a side is on the roster", roster.every((p) => p.team_code));
-  // Age is roster-tier: a coach considering a trial needs it, and so does
-  // anyone avoiding a fifteen-year-old in a U13 side.
-  ok("an age is on the roster", roster.some((p) => p.born != null));
-  // Everything else stays with the side the boy plays for.
+  // His age group is roster-tier: a coach considering a trial needs it, and so
+  // does anyone avoiding a fifteen-year-old in a U13 side. The date is not
+  // (Kameel, 30 Dec 2026: "Yes, own side only"; db/260).
   const others = roster.filter((p) => p.team_code !== "2XI");
+  const elevens = await read("players", await login("coach@example.invalid")), mine = elevens.filter((p) => p.team_code === "1XI"), rest = elevens.filter((p) => p.team_code !== "1XI");
+  const dates = new Map((await q(`select id, born, age_group_told(born, sa_today()) as g from player where school_id = '11111111-1111-1111-1111-111111111111' and born is not null`)).map((r) => [r.id, r.g]));
+  ok("every boy's age group is on the roster, as his date works it out", roster.some((p) => p.age_group != null) && roster.every((p) => (p.age_group ?? null) === (dates.get(p.id) ?? null)));
+  ok("the date of birth of a boy of another side is not", others.length > 0 && others.every((p) => p.born == null) && !others.some((p) => Object.values(p).some((v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v)))));
+  ok("...and to the 1st XI's coach his own side's are, and nobody else's", mine.some((p) => p.born != null) && mine.every((p) => (p.born != null) === dates.has(p.id)) && rest.length > 0 && rest.every((p) => p.born == null));
+  // Everything else stays with the side the boy plays for.
   ok("a home address is not", others.every((p) => p.address == null));
   ok("a guardian's details are not", others.every((p) => p.guardian == null));
   ok("a national ID number is not", roster.every((p) => p.id_number == null));

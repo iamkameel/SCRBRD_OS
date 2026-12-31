@@ -22,7 +22,6 @@ const REFUSED = {
   not_at_present: NOT_AT_PRESENT,
   match_over: "The match is over, so who stood in it stays as it is.",
   already_down: "Already down for this match.",
-  scorer_and_umpire: "One person can't both umpire and score the same match.",
   no_such_official: "Not on the list any more. Close this and open it again.",
   official_not_active: "Retired from the union's panel.",
   adult_only: "Tick that this is an adult. A school's umpires are 18 or over.",
@@ -43,7 +42,7 @@ const row = () => ({ display: "flex", flexWrap: /** @type {const} */ ("wrap"), a
 
 /** What one who is down can do on a phone. @param {any} d */
 function standing(d) {
-  if (d.canSignIn) return d.duty === "scorer" ? "Sees this match on Today." : "Sees this match on Today, and can confirm the result.";
+  if (d.canSignIn) return d.duty === "scorer" ? "Sees this match on Today, and scores it." : "Sees this match on Today, and can confirm the result.";
   if (d.email) return `Tell them to sign in with Google as ${d.email} before the match. Then it is on their Today, and they can confirm the result.`;
   return d.duty === "scorer" ? "No account here." : "No email, so no sign-in. The director of sport confirms the result.";
 }
@@ -54,6 +53,7 @@ export function MatchOfficials({ match }) {
   const [duty, setDuty] = useState("umpire");
   const [who, setWho] = useState("");
   const [typed, setTyped] = useState("");
+  const [both, setBoth] = useState(false);                           // db/254: the umpire scores it too
   const [form, setForm] = useState(/** @type {any} */ (null));      // { id?, name, phone, email, adult }
   const [asking, setAsking] = useState(/** @type {any} */ (null));  // { act: "off" | "retire", id, name }
   const [busy, setBusy] = useState(false);
@@ -91,10 +91,14 @@ export function MatchOfficials({ match }) {
   ];
   const [from, id] = who.split(":");
   const name = from === "name" ? typed.trim() : [...(sheet?.scorers ?? []), ...(sheet?.own ?? []), ...(sheet?.panel ?? [])].find((p) => p.id === id)?.name ?? "";
+  const scored = down.some((/** @type {any} */ d) => d.duty === "scorer" && d.name === name);
+  const mayBoth = duty === "umpire" && (from === "school" || from === "name");
   const put = async () => {
-    const r = await act(`/api/matches/${match.id}/officials/add`, { duty, from, id: id || null, name: typed },
-      `${name} is down as ${DUTY_WORDS[duty].toLowerCase()}.${from === "name" ? " Nobody was told: ring them." : ""}`);
-    if (r) { setWho(""); setTyped(""); }
+    const add = (/** @type {string} */ as, /** @type {string} */ told) => act(`/api/matches/${match.id}/officials/add`, { duty: as, from, id: id || null, name: typed },
+      `${name} is down ${told}.${from === "name" ? " Nobody was told: ring them." : ""}`);
+    const r = await add(duty, `as ${DUTY_WORDS[duty].toLowerCase()}`);
+    if (r && mayBoth && both && !scored) await add("scorer", "as umpire and scorer");
+    if (r) { setWho(""); setTyped(""); setBoth(false); }
   };
   const save = async () => {
     const { id: rec, ...f } = form;
@@ -143,6 +147,10 @@ export function MatchOfficials({ match }) {
           <Select label="As" value={duty} onChange={(v) => { setDuty(v); setWho(""); }} data-testid="match-officials-duty" options={Object.entries(DUTY_WORDS).map(([value, l]) => ({ value, label: l }))}/>
           <Select label="Who" value={who} onChange={setWho} data-testid="match-officials-who" options={choices}/>
           {from === "name" && <Input label="Name" value={typed} onChange={setTyped} data-testid="match-officials-name"/>}
+          {mayBoth && !scored && <label style={{ ...words(), display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", marginBottom: "8px" }}>
+            <input type="checkbox" checked={both} onChange={(e) => setBoth(e.target.checked)} data-testid="match-officials-both" style={{ width: "20px", height: "20px", flexShrink: 0 }}/>
+            Scores it too, from the middle
+          </label>}
           <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between", marginBottom: "16px" }}>
             <Btn size="sm" variant="ghost" onClick={() => edit(EMPTY)} data-testid="school-umpire-new">Add a new umpire</Btn>
             <Btn size="sm" disabled={busy || !who || (from === "name" && typed.trim().length < 2)} onClick={put} data-testid="match-officials-add">{busy ? "Saving…" : "Put down"}</Btn>
@@ -155,7 +163,7 @@ export function MatchOfficials({ match }) {
             <Input label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} data-testid="school-umpire-name"/>
             <Input label="Email they sign in to Google with" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} data-testid="school-umpire-email"/>
             <Input label="Phone" type="tel" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} data-testid="school-umpire-phone"/>
-            <p style={{ ...quiet(), marginBottom: "8px" }}>Only your school's director of sport and sports administrators see the email and phone. Without an email they can't sign in to confirm a result.</p>
+            <p style={{ ...quiet(), marginBottom: "8px" }}>Only your school's director of sport and sports administrators see the email and phone. Without an email they can't sign in. Signed in, they see all your school's matches and their scores, and umpire or score only the ones you put them on.</p>
             {!form.id && <label style={{ ...words(), display: "flex", alignItems: "center", gap: "10px", minHeight: "44px" }}>
               <input type="checkbox" checked={form.adult} onChange={(e) => setForm({ ...form, adult: e.target.checked })} data-testid="school-umpire-adult" style={{ width: "20px", height: "20px", flexShrink: 0 }}/>
               This person is 18 or over

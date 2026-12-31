@@ -30,6 +30,11 @@ import { NIGHT_LIME, NightTop, nightHead } from "./NightTop.jsx";
 //  she goes on to the sign-up of the school her address names, or to choosing
 //  one. The school is the address's own; the server says nothing of a link
 //  that has ended.
+//
+//  A poster works on one day (db/252). Before it, its code says which day, with
+//  the school and the side, so whoever checks it sees the right one; after it,
+//  the day alone. Either way he can go on: the ordinary sign-in is always open,
+//  and his parent's code opens her sign-up.
 // ══════════════════════════════════════════════════════
 
 const KeepMe = lazy(() => import("./KeepMe.jsx").then((m) => ({ default: m.KeepMe }), () => ({ default: () => null })));
@@ -40,10 +45,10 @@ const pill = { minHeight: "48px", padding: "12px 20px", borderRadius: "999px", b
 const mainBtn = () => ({ ...pill, width: "100%", border: "none", background: T.light.action, color: T.light.actionInk, boxShadow: `inset 0 0 0 1px ${T.light.actionEdge}` });
 const quietBtn = () => ({ ...pill, marginTop: "10px", background: "transparent", border: `1px solid ${T.line.strong}`, color: T.content.primary });
 
-/** A heading with its last words in lime: one word, or two where the last is short ("for now"). */
+/** A heading with its last words in lime: one word, or two where the last is short ("for now") or is a day's month. */
 function Heading({ text, ...rest }) {
   const words = String(text).split(" ");
-  const n = words[words.length - 1].length < 4 ? 2 : 1;
+  const n = words[words.length - 1].length < 4 || /^\d+$/.test(words[words.length - 2] ?? "") ? 2 : 1;
   const lead = words.slice(0, -n).join(" ");
   return (
     <h1 {...rest} style={{ ...nightHead, maxWidth: "10em" }}>
@@ -121,7 +126,9 @@ export function JoinLink({ onLogin, onLeave }) {
   const [head, rest] = dead ? firstSentence(read.words ?? "This link has ended. Ask your coach for a new one.") : ["", ""];
   const lime = { ...mainBtn(), cursor: busy ? "wait" : "pointer" };
   const asks = live && whom === "pupil" && read.parentStarts === true;
-  if (asks || (live && forParent)) return <ParentCode schoolName={read.schoolName} to={{ schoolId: null, token, teamCode: read.teamCode }} asks={asks} onDone={asks ? null : () => setForParent(false)}/>;
+  // A poster's code, before or after its day. On a boy's phone alone: nobody else is held one up.
+  const offDay = dead && !!read.day && whom !== "parent";
+  if (asks || ((live || offDay) && forParent)) return <ParentCode schoolName={read.schoolName ?? ""} to={{ schoolId: null, token: live ? token : null, teamCode: live ? read.teamCode : null }} asks={asks} onDone={asks ? null : () => setForParent(false)}/>;
   const card = { borderRadius: "18px", border: `1px solid ${T.line.normal}`, borderTop: `3px solid ${T.brand.accentText}`, background: T.surface.base, padding: "22px 18px" };
   return (
     <main data-testid="join-link" style={{ minHeight: "100dvh", boxSizing: "border-box", background: T.surface.canvas }}>
@@ -165,10 +172,17 @@ export function JoinLink({ onLogin, onLeave }) {
             )}
             {dead && (
               <>
-                {rest && <p style={{ margin: "0 0 20px", fontFamily: FONT.body, fontSize: "16px", lineHeight: 1.5, color: T.content.primary }}>{rest}</p>}
+                {read.schoolName && (
+                  <div style={{ ...card, marginBottom: "18px" }}>
+                    <p data-testid="join-link-school" style={{ margin: "0 0 4px", fontFamily: FONT.head, fontSize: "clamp(19px, 5.6vw, 24px)", lineHeight: 1.25, fontWeight: 800, color: T.content.primary, overflowWrap: "anywhere", textWrap: "balance" }}>{read.schoolName}</p>
+                    <p data-testid="join-link-side" style={{ margin: 0, fontFamily: FONT.head, fontSize: "18px", fontWeight: 700, color: T.content.secondary }}>{read.teamCode}</p>
+                  </div>
+                )}
+                {rest && <p style={{ margin: "0 0 20px", fontFamily: FONT.body, fontSize: "16px", lineHeight: 1.5, color: T.content.primary }}>{rest}{offDay && read.state === "early" ? " If you'll be away, you can sign in now and choose your school." : ""}</p>}
                 {read.state === "unreachable" && <button type="button" className="pressBtn" data-testid="join-link-again" onClick={again} style={{ ...mainBtn(), marginBottom: "2px" }}>Try again</button>}
                 {whom === "parent" && read.state !== "unreachable" && <button type="button" className="pressBtn" data-testid="join-link-choose" onClick={goOn} style={mainBtn()}>Sign up and choose your school</button>}
-                <button type="button" className="pressBtn" onClick={leave} style={read.state === "unreachable" || whom === "parent" ? { ...quietBtn(), width: "100%" } : mainBtn()}>Go to SCRBRD</button>
+                <button type="button" className="pressBtn" onClick={leave} style={read.state === "unreachable" || whom === "parent" ? { ...quietBtn(), width: "100%" } : mainBtn()}>{offDay ? "Sign in and choose your school" : "Go to SCRBRD"}</button>
+                {offDay && <button type="button" className="pressBtn" data-testid="join-link-parent" onClick={() => setForParent(true)} style={{ ...quietBtn(), width: "100%" }}>Show a code to my parent</button>}
               </>
             )}
           </div>

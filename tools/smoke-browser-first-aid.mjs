@@ -126,7 +126,7 @@ async function floors(page, id, what, tap = 44) {
   const bad = await page.evaluate(([sel, min]) => {
     const out = [], box = document.querySelector(`[data-testid="${sel}"]`);
     if (!box) return ["not drawn"];
-    for (const el of box.querySelectorAll("button, select, textarea, input:not([type=checkbox])")) { const r = el.getBoundingClientRect(); if (r.height && r.height < min - 0.01) out.push(`${el.innerText || el.tagName} ${Math.round(r.height)}px`); }
+    for (const el of box.querySelectorAll("button, select, textarea, input:not([type=checkbox], [type=radio]), label:has(input[type=radio])")) { const r = el.getBoundingClientRect(); if (r.height && r.height < min - 0.01) out.push(`${el.innerText || el.tagName} ${Math.round(r.height)}px`); }
     for (const el of box.querySelectorAll("*")) if (!el.children.length && el.textContent.trim() && parseFloat(getComputedStyle(el).fontSize) < 12) out.push(`small: ${el.textContent.trim().slice(0, 24)}`);
     for (const el of box.querySelectorAll("*")) if (el.getBoundingClientRect().right > innerWidth + 1) out.push(`past the edge: ${el.textContent.trim().slice(0, 30)}`);
     if (document.documentElement.scrollWidth > innerWidth || box.scrollWidth > box.clientWidth + 1) out.push("scrolls sideways");
@@ -450,7 +450,7 @@ try {
   await q(`update match set status = 'scheduled' where id = $1 and status <> 'scheduled'`, [M]);
   await setMatch(day.at); await q(`update match_first_aider set for_day = sa_today() + 1 where taken_off_at is null and match_id = $1`, [M]);
   for (const season of new Set([(await q(`select school_season_of($1) s`, [day.at]))[0].s])) await q(`insert into safeguarding_register (school_id, kind, season, version, agreed, body, signed_by)
-    select $1, 'first_aider_page', $2, 1, true, $3, (select id from app_user where email = 'dso@example.invalid') where not exists (select 1 from safeguarding_register where school_id = $1 and season = $2 and withdrawn_at is null)`, [HIL, season, SENTENCE]);
+    select $1, 'first_aider_page', $2, first_aid_page_version(), true, $3, (select id from app_user where email = 'dso@example.invalid') where not exists (select 1 from safeguarding_register where school_id = $1 and season = $2 and withdrawn_at is null)`, [HIL, season, SENTENCE]);
   ok("told once the day before", (await remind(0, "05:30")) === 0 && (await remind(0, "09:00")) === 1 && (await remind(0, "12:00")) === 0);
   f = await aider();
   ok("signed in, they read it first: the match, the time, who to report to and the way in", await says(f.page, "no-school-notices", /You are the first-aider tomorrow[\s\S]* v Westville Boys' High.*, \w+ \d+ \w+ at 14:00[\s\S]*Report to C Hendricks\. Your screen opens at 12:00/) && await says(f.page, "first-aid-door", /You are the first-aider[\s\S]*Your screen opens at 12:00/), await f.page.innerText("body"));
@@ -465,6 +465,35 @@ try {
   f = await aider();
   ok("called off: the reminder is gone, and none comes that morning", (await remind(1, "07:00")) === 0 && (await tid(f.page, "no-school-notices").count()) === 0, await text(tid(f.page, "no-school-notices")));
   await leave(f, "the first-aider");
+
+  // Kameel, 30 Dec 2026: "There might just be one for the school for the match day covering all fields" (db/254).
+  group("8. One first-aider for the school's match day");
+  await q(`update match set status = 'scheduled', starts_at = now() + interval '40 minutes' where id = $1`, [M]);
+  await q(`delete from match_first_aider`);
+  await q(`update match set starts_at = starts_at + interval '30 days' where id <> $1 and $2 in (school_id, away_school_id) and sa_date(starts_at) = sa_today()`, [M, HIL]);
+  const mk = async (team, opponent, inMinutes, status) => (await q(`insert into match (school_id, team_code, opponent, starts_at, format, overs, status, ground_id)
+    select $1, $2, $3, now() + make_interval(mins => $4::int), 'T20', 20, $5::text, $6 returning id`, [HIL, team, opponent, inMinutes, status, (await q(`insert into ground (school_id, name) values ($1, $2) returning id`, [HIL, `Invented Field ${team}`]))[0].id]))[0].id;
+  const [{ night }] = await q(`select extract(hour from now() at time zone 'Africa/Johannesburg') >= 22 or extract(hour from now() at time zone 'Africa/Johannesburg') < 1 as night`);
+  if (!night) {
+    const playing = await mk("U15A", "Invented Visitors U15A", -20, "live"); await mk("U14A", "Invented Visitors U14A", 60, "scheduled");
+    const d8 = await as("sarah@example.invalid"); await atMatch(d8.page);
+    ok("a match with nobody down is an ordinary one", await says(d8.page, "first-aiders", /Nobody is down, and nobody has to be/), await text(tid(d8.page, "first-aiders")));
+    await tid(d8.page, "first-aider-new").click();
+    ok("the whole day is offered first: three matches", await tid(d8.page, "first-aider-day").isChecked() && /All 3 of the school's matches on/.test(await text(tid(d8.page, "first-aider-for"))), await text(tid(d8.page, "first-aiders")));
+    await tid(d8.page, "first-aider-name").fill("Invented Aider"); await tid(d8.page, "first-aider-email").fill(AIDER); await tid(d8.page, "first-aider-adult").check();
+    await floors(d8.page, "first-aiders", "the form for the day"); await shot(d8.page, "8-keeper-day", "first-aider-form", true);
+    await tid(d8.page, "first-aider-save").click();
+    ok("down for the day", await says(d8.page, "first-aiders-done", /Invented Aider is down as first-aider for the school's whole match day/) && (await q(`select 1 from match_first_aider where taken_off_at is null`)).length === 3, await text(tid(d8.page, "first-aiders")));
+    await leave(d8, "the director");
+    f = await aider();
+    ok("one list, by field, the one in play first", await until(async () => (await tid(f.page, "first-aid-day-match").count()) === 3) && /U15A[\s\S]*In play/.test(await text(tid(f.page, "first-aid-day-match"))), await text(tid(f.page, "first-aid-day")));
+    await floors(f.page, "first-aid-day", "the day's list", 44); await shot(f.page, "8-day-list", "first-aid-day", true);
+    await tid(f.page, "first-aid-day-match").first().click(); await afterReads(f.page, 600);
+    ok("a tap opens that match", /U15A/.test(await f.page.locator('[role="dialog"], #fa-title').first().innerText().catch(() => "")) || /U15A/.test(await f.page.locator("body").innerText()));
+    ok("...said once for the day", (await q(`select count(distinct day_id)::int n from match_first_aider where match_id = $1`, [playing]))[0].n === 1);
+    await shot(f.page, "8-day-opened", "first-aid-screen", true);
+    await leave(f, "the day's first-aider");
+  }
 } catch (e) {
   ok(`the first-aid walk threw: ${String(e.message).slice(0, 300)}`, false, String(e.stack).split("\n").find((l) => /smoke-browser-first-aid/.test(l)));
 } finally {

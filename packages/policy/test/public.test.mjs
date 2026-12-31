@@ -472,6 +472,10 @@ const HAND_WRITTEN_SINCE_47 = {
   // db/238: every column is never public, by table.
   ask_item: {},
   contact_check: {},
+  // db/254: a pupil's first-aid certificate is never public as a whole (N4).
+  pupil_first_aid_certificate: {},
+  // db/261: who said how a boy bats and bowls, and when, is never public as a whole (N4).
+  player_hand_change: {},
   // db/196: which guardian link the side's coach confirmed, for which boy, is never public as a whole (N4).
   team_invite_confirmation: {},
   // db/226: that a boy came off hurt in a match, when, and how it ended, is never public as a whole (N2).
@@ -482,6 +486,17 @@ const HAND_WRITTEN_SINCE_47 = {
   availability_answer_told: {},
   // db/203: the name on a boy's sign-in before and after his record was corrected is never public as a whole (N4).
   account_name_change: {},
+  // db/252: an account added by hand as a boy's own, waiting for a yes to it, is never public as a whole (N4).
+  pupil_added: {},
+  // db/255: what each match was worked out to, a line for each player. Figures a scorecard shows, and none of N1 to N5;
+  // nothing is granted on it, and a public page reads the match's own score as before, under its own consent.
+  career_kept: {
+    ...Object.fromEntries(["match_id", "innings", "player_id"].map((c) => [c, "which innings of which match, and whose line"])),
+    ...Object.fromEntries(["card", "booked", "last_at"].map((c) => [c, "where the line came from, and his last ball"])),
+    ...Object.fromEntries(["bat", "runs", "balls", "fours", "sixes", "outs", "how_out"].map((c) => [c, "his batting, as the scorecard has it"])),
+    ...Object.fromEntries(["bowl", "bowled", "conceded", "legal_balls", "wides", "no_balls", "wickets", "wicket_how", "hat_trick_seq"].map((c) => [c, "his bowling, as the scorecard has it"])),
+    ...Object.fromEntries(["fielded", "catches", "run_outs", "keeping_catches", "stumpings", "kept"].map((c) => [c, "his fielding, as the scorecard has it"])),
+  },
 };
 
 /** The db/NN files from 47 on, which is where hand-written pupil tables are held to this. */

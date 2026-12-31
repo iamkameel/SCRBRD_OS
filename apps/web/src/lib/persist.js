@@ -206,7 +206,7 @@ export async function savedMatchLogs() {
  * alone are asked, so the sign-in page fetches the card that reads them only where there is something to read.
  */
 export async function holdsAnyMatch() {
-  try { return (await (await backend()).keys()).some((k) => /^(match|pilot:log|practice:log):/.test(String(k))); } catch { return false; }
+  try { return (await (await backend()).keys()).some((k) => /^(match|pilot:log|practice:log|kept-side):/.test(String(k))); } catch { return false; }
 }
 
 /**
@@ -242,6 +242,16 @@ export async function recordKeys(prefix) {
   try { return (await (await backend()).keys()).filter((k) => typeof k === "string" && k.startsWith(prefix)); }
   catch { return null; }
 }
+
+/** What a scorer's phone keeps of a match before it (scorer/keptSides.js), by the fixture's id. */
+const KEPT = "kept-side:";
+export const keepSide = (/** @type {string} */ id, /** @type {any} */ rec) => putRecord(KEPT + id, rec);
+export const keptSide = (/** @type {string} */ id) => getRecord(KEPT + id);
+export const dropSide = (/** @type {string} */ id) => deleteRecord(KEPT + id);
+/** The fixtures kept, by id. */
+export const keptIds = async () => ((await recordKeys(KEPT)) ?? []).map((k) => k.slice(KEPT.length));
+/** All of it, gone: he signed out, or his sign-in was ended (lib/session.js). */
+export async function forgetKeptSides() { for (const k of (await recordKeys(KEPT)) ?? []) await deleteRecord(k); }
 
 /**
  * Keep a pad's log that is about to be replaced by the server's, beside it

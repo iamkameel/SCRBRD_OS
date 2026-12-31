@@ -95,7 +95,7 @@ group("Rows the day cannot be read from, and the order inside a day");
 const N = (over = {}) => ({ id: "n1", type: "fixture", title: "Fixture moved", subjectKind: "match", subjectId: "m1", subjectPerson: null, retracts: null, ...over });
 const STAFF_NAV = ["dashboard", "matches", "squad", "injuries", "news", "readiness"];
 const FAMILY_NAV = ["children", "fixtures", "notices", "family"];
-const PUPIL_NAV = ["myhome", "mymatches", "passport", "me"];
+const PUPIL_NAV = ["myhome", "mymatches", "me"];
 const FAMILY_APP = new Set(FAMILY_NAV), PUPIL_APP = new Set(PUPIL_NAV);
 const KINDS = ["match", "injury", "news", "training", "transport", "facility", "skills", "system", "competition", "selection", "welfare"];
 

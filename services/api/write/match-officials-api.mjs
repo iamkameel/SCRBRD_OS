@@ -21,7 +21,7 @@ import { runAsPrincipal } from "../auth/auth-db.mjs";
 
 /** @type {Record<string, number>} */
 const STATUS = {
-  not_permitted: 403, not_yourself: 403, officials_off: 409, match_over: 409, already_down: 409, scorer_and_umpire: 409,
+  not_permitted: 403, not_yourself: 403, officials_off: 409, match_over: 409, already_down: 409,
   not_at_present: 409,   // db/251: he can't be given work here now
   not_on_this_match: 409,
   already_registered: 409, still_down: 409, no_such_official: 404, official_not_active: 422, address_not_usable: 422,

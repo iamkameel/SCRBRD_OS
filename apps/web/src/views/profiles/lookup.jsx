@@ -1,7 +1,7 @@
 /**
  * A BOY A COACH LOOKED UP (Kameel, 29 Dec 2026: "A coach from the same school can see ratings"; db/250,
  * docs/design/GA-I26a_assessment_history.md §3.1). The coach of another side at his school reads this in place of the
- * boy's page: his name and side, his match figures and form, and where each skill stands with its day.
+ * boy's page: his name, side and age group (never his date of birth, db/260), his match figures and form, and where each skill stands with its day.
  *
  * READ ONLY, AND THE WHOLE OF IT. One read, `coach_lookup`, which answers these and nothing else and writes who
  * looked. No history, target, note, injury, load or contact is asked for, and there is no button to one. The words say
@@ -9,7 +9,7 @@
  */
 import { useState } from "react";
 import { T } from "../../design/tokens.js";
-import { bookNote, humanDob } from "../../lib/format.js";
+import { ageGroupWords, bookNote, humanDob } from "../../lib/format.js";
 import { useBoyRead } from "../../lib/live.js";
 import { readState } from "../../lib/readState.js";
 import { FIGURE_WORDS, figureLines, formWords, monogramOf, sideWords } from "../../lib/playerPage.js";
@@ -42,6 +42,7 @@ function Head({ player: p, close = null }) {
       <div style={{ minWidth: 0, flex: 1, display: "grid", gap: T.space.xs }}>
         <h2 data-testid="lookup-name" style={{ ...T.role.title.lg, fontSize: "24px", color: T.content.primary, margin: 0, overflowWrap: "anywhere" }}>{p.name}</h2>
         <p data-testid="lookup-side" style={quiet()}>{sideWords(p)}</p>
+        {ageGroupWords(p.ageGroup) && <p data-testid="lookup-age-group" style={quiet()}>{ageGroupWords(p.ageGroup)}</p>}
       </div>
       {close}
     </header>

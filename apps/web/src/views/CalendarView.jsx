@@ -3,7 +3,8 @@ import { PAST_WORDS, kindOf, pastOf } from "../lib/matchDay.js";
 import { useState } from "react";
 import { D, T, inkOn, px, textOn } from "../design/tokens.js";
 import { dateStr, humanWhen, today } from "../lib/format.js";
-import { Badge, Btn, Card, ReadState } from "../ui/primitives.jsx";
+import { Badge, Btn, Card, EmptyState, ReadState } from "../ui/primitives.jsx";
+import { askArrange } from "../lib/arrangeNav.js";
 import { WeatherChip } from "./shared.jsx";
 import { useLive, useWeather } from "../lib/live.js";
 import { combineReads, isModuleOff } from "../lib/readState.js";
@@ -17,6 +18,7 @@ import { AGENDA_QUERY } from "../lib/agenda.js";
 import { useMedia } from "../ui/useMedia.js";
 import { WeekAgenda } from "./agenda/WeekAgenda.jsx";
 import { PageBand } from "../ui/pageBand.jsx";
+import { sessionTypeWord } from "../lib/words.js";
 
 // ══════════════════════════════════════════════════════
 //  ANALYTICS VIEW
@@ -106,6 +108,21 @@ function CalendarView({ role, onNav }) {
   };
 
   const selEvents = selDay ? (byDate[selDay] || []) : [];
+
+  // Read, and nothing at all on it: say so once, not an empty week under "Earlier" and "Later".
+  if (calendarOk && MATCHES.length === 0 && (trainingOff || TRAINING_SESSIONS.length === 0)) {
+    return (
+      <div className="os-page" data-testid="calendar" data-view={view}>
+        {band(null)}
+        <Card data-testid="calendar-empty">
+          <EmptyState title="Nothing on the calendar yet."
+            sub={trainingOff ? "Matches show here when the school office or the director of sport arranges them."
+              : "Matches show here when the school office or the director of sport arranges them, and training when a coach plans it."}
+            action={arrange && <Btn onClick={() => { askArrange(); arrange.onClick(); }} data-testid={arrange.testid}>{arrange.label}</Btn>}/>
+        </Card>
+      </div>
+    );
+  }
 
   if (view === "week") {
     return (
@@ -244,7 +261,7 @@ function CalendarView({ role, onNav }) {
               return (
                 <div key={i} style={{marginBottom:"12px",padding:"12px",background:D.surf2,borderRadius:D.md,border:`1px solid ${typeCol}22`}}>
                   <div style={{display:"flex",gap:"6px",marginBottom:"6px"}}>
-                    <Badge color={typeCol}>{ev.type}</Badge>
+                    <Badge color={typeCol}>{sessionTypeWord(ev.type)}</Badge>
                     <span style={{fontFamily:D.mono,fontSize:"12px",color:D.textMuted}}><Icon name="dumbbell"/> Training</span>
                   </div>
                   <div style={{fontFamily:D.body,fontSize:"13px",fontWeight:600,color:D.textPrimary,marginBottom:"3px"}}>{ev.title}</div>

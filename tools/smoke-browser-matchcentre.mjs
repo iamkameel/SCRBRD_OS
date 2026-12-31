@@ -1548,7 +1548,7 @@ try {
     ok("...Westville batting: no Westville batter's, and every Hilton bowler's, in one tap on his name",
        bowled > 0 && second.bat.length === 0 && second.bowl.length === bowled, JSON.stringify(second));
     const link = ch.page.locator('[data-testid="mc-bowl-row"] [data-testid="mc-passport-open"]').first();
-    const who = (await link.innerText()).replace(/Passport ›/, "").trim();
+    const who = (await link.innerText()).replace(/Profile ›/, "").trim();
     await sheetChecks(ch.page, link, ok, { who: "CRI-3.2, the coach", name: new RegExp(`^${who.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), lines: null });
     await refusedChecks(ch.page, link, ok, "CRI-3.2, the coach (S1)");
     await tid(ch.page, "mc-innings-0").click({ timeout: 4000 }).catch(() => {});

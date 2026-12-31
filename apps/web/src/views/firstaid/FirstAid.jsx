@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { T, inkOn } from "../../design/tokens.js";
+import { T } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";
 import { profile } from "../../lib/session.js";
 import { saClock } from "../../lib/saTime.js";
 import { dropSheet, dropUnless, hourWords, hurtOnSheet, keepSheet, keptSheet, notSaved, sweepSheets, unsentCount } from "../../lib/firstAid.js";
 import { hurtKept, keepHurt, keepUndo, onHurtKept, sendHurtSoon } from "../../lib/hurtKept.js";
 import { AidTaps } from "./AidTaps.jsx";
+import { FullPage, bigBtn, mainBtn } from "./FullPage.jsx";
+import { AdultDoor, FamilyAid, SideAdults } from "./OffTheField.jsx";
 import { NotSaved } from "./NotSaved.jsx";
 
 /**
@@ -22,24 +24,29 @@ import { NotSaved } from "./NotSaved.jsx";
 
 const p = () => ({ ...T.role.body, color: T.content.primary, margin: 0 });
 const quiet = () => ({ ...T.role.body, fontSize: "15px", color: T.content.secondary, margin: 0 });
-const big = () => ({ minHeight: "56px", width: "100%", padding: `${T.space.sm} ${T.space.lg}`, background: T.surface.base, color: T.content.primary, border: `2px solid ${T.line.strong}`, borderRadius: T.radius.md,
-  cursor: "pointer", fontFamily: T.type.body, fontSize: "17px", fontWeight: 700, textAlign: /** @type {const} */ ("left"), boxSizing: /** @type {const} */ ("border-box") });
-const main = () => ({ ...big(), border: "2px solid transparent", background: T.content.primary, color: inkOn(T.content.primary), textAlign: /** @type {const} */ ("center") });
+const big = bigBtn, main = mainBtn;
 const h2 = () => ({ ...T.role.label, fontSize: "14px", color: T.content.secondary, margin: 0 });
 
 const ENDED = "Your first-aid duty for this match has ended. Thank you. Anything not yet sent will still be sent, if this phone has signal within a day.";
 const NOT_NOW = "You aren't down as first-aider for this match now. If a boy is hurt, tell his coach.";
+const ALONE = "No adult is down to be with you now, so you can't be the first-aider. The school has been told. If a boy is hurt, tell his coach.";
+const hurtWords = (/** @type {string | null | undefined} */ adult) => `You are hurt, so ${adult ?? "the adult with you"} sees to everything until you are back on. Rest.`;
 const CERT = "The school has no first-aid certificate of yours on record that covers this match, so you can't be its first-aider. The school has been told. If a boy is hurt, tell his coach.";
 
-/** @param {{ page?: boolean }} props  `page`: with a page's own margins, on a home that draws its own under it. */
-export function FirstAidDoor({ page = false }) {
+/**
+ * With it, from the same read (db/254): what he is the adult off the field for, the sides he is asked about, and his own
+ * child who is a first-aider (OffTheField.jsx).
+ * @param {{ page?: boolean, role?: string }} props  `page`: with a page's own margins, on a home that draws its own under it.
+ */
+export function FirstAidDoor({ page = false, role = "" }) {
   const who = profile()?.user?.id ?? "";
   const [rows, setRows] = useState(/** @type {any[]} */ ([]));
+  const [also, setAlso] = useState(/** @type {{ adult: any[], sides: any[], family: any[] }} */ ({ adult: [], sides: [], family: [] }));
   const [open, setOpen] = useState(/** @type {string | null} */ (null));
   const load = useCallback(() => api("/api/first-aid/mine").then((r) => {
     const now = /** @type {any[]} */ (r?.rows ?? []);
     dropUnless(who, now.filter((x) => x.state === "open").map((x) => x.matchId));      // taken off: the names go, though he can't open it
-    setRows(now);
+    setRows(now); setAlso({ adult: r?.adult ?? [], sides: r?.sides ?? [], family: r?.family ?? [] });
   }).catch(() => { /* no signal: what was read stands */ }), [who]);
   const [kept, setKept] = useState(() => hurtKept(who));
   useEffect(() => { setKept(hurtKept(who)); return onHurtKept(() => setKept(hurtKept(who))); }, [who]);
@@ -48,32 +55,69 @@ export function FirstAidDoor({ page = false }) {
   useEffect(() => { sweepSheets(); void load(); }, [load]);
   // Its hours open and end while he looks at it.
   useEffect(() => {
-    if (!rows.length || open) return undefined;
+    if (!(rows.length || also.adult.length) || open) return undefined;
     const t = setInterval(load, 60000);
     return () => clearInterval(t);
-  }, [rows.length, open, load]);
+  }, [rows.length, also.adult.length, open, load]);
   const lost = notSaved(kept).length > 0;
-  if (!rows.length && !lost) return null;
+  const others = also.adult.length + also.sides.length + also.family.length > 0;
+  if (!rows.length && !lost && !others) return null;
   const duty = rows.find((r) => r.matchId === open);
-  const door = (
+  const alone = rows.filter((r) => !r.dayId);
+  const days = [...new Set(rows.map((r) => r.dayId).filter(Boolean))].map((d) => rows.filter((r) => r.dayId === d));
+  const door = (rows.length > 0 || lost) && (
     <section aria-labelledby="first-aid-h" data-testid="first-aid-door" style={{ display: "grid", gap: T.space.md, marginBottom: T.space.lg, padding: T.space.lg, background: T.surface.raised, border: `2px solid ${T.line.strong}`, borderRadius: T.radius.lg }}>
-      <h2 id="first-aid-h" style={{ fontFamily: T.type.body, fontSize: "20px", fontWeight: 700, color: T.content.primary, margin: 0 }}>{rows.length ? "You are the first-aider" : "First aid"}</h2>
+      <h2 id="first-aid-h" style={{ fontFamily: T.type.body, fontSize: "20px", fontWeight: 700, color: T.content.primary, margin: 0 }}>{rows.some((r) => r.state === "open" || r.state === "before") ? "You are the first-aider" : "First aid"}</h2>
       {!duty && <NotSaved who={who} kept={kept}/>}
-      {rows.map((r) => (
+      {alone.map((r) => (
         <div key={r.id} data-testid="first-aid-duty" data-state={r.state} style={{ display: "grid", gap: T.space.sm }}>
           <p style={{ ...p(), fontWeight: 700, overflowWrap: "anywhere" }}>{r.sides}</p>
           {r.state === "ended" ? <p style={p()}>{ENDED}</p>
             : r.state === "certificate" ? <p style={p()}>{CERT}</p>
-              : r.state === "off" ? <p style={p()}>{NOT_NOW}</p>
+              : r.state === "alone" ? <p style={p()}>{ALONE}</p> : r.state === "hurt" ? <p style={p()}>{hurtWords(r.adult)}</p> : r.state === "off" ? <p style={p()}>{NOT_NOW}</p>
                 : <p style={p()}>{hourWords(r.startsAt)}{r.ground ? `, ${r.ground}` : ""}. Your screen {r.state === "open" ? `is open until ${saClock(r.closesAt)}, and longer while the match is being scored` : `opens at ${hourWords(r.opensAt)}. Use the phone you will carry`}.</p>}
+          {(r.state === "open" || r.state === "before") && <WithYou r={r}/>}
           {(r.state === "open" || r.state === "certificate") && <button type="button" className="os-state" style={main()} data-testid="first-aid-open" onClick={() => setOpen(r.matchId)}>Open the first-aid screen</button>}
           {r.state === "before" && <Leaving lineId={r.id} onLeft={load} words="I can't do it"/>}
         </div>
       ))}
+      {days.map((d) => <Day key={d[0].dayId} rows={d} onOpen={setOpen} onLeft={load}/>)}
       {duty && <FirstAidScreen who={who} duty={duty} onClose={() => { setOpen(null); void load(); }}/>}
     </section>
   );
-  return page ? <div className="os-page">{door}</div> : door;
+  const all = <>{door}<AdultDoor rows={also.adult} role={role} onChanged={load}/><SideAdults rows={also.sides} onChanged={load}/><FamilyAid rows={also.family} onChanged={load}/></>;
+  return page ? <div className="os-page">{all}</div> : all;
+}
+
+/**
+ * The school's whole match day (db/254): its matches, each with its field, the one in play nearest now first. A tap is
+ * recorded at the match it was opened from.
+ * @param {{ rows: any[], onOpen: (matchId: string) => void, onLeft: () => void }} props
+ */
+function Day({ rows, onOpen, onLeft }) {
+  const near = (/** @type {any} */ r) => (r.playing ? 0 : 864e5) + Math.abs(Date.parse(r.startsAt) - Date.now());
+  const list = [...rows].sort((a, b) => near(a) - near(b));
+  const on = rows.find((r) => r.state === "open"), next = rows.find((r) => r.state === "before"), told = on ?? next ?? rows[0];
+  return (
+    <div data-testid="first-aid-day" data-state={told.state} style={{ display: "grid", gap: T.space.sm }}>
+      <p style={{ ...p(), fontWeight: 700 }}>Every match of the school&apos;s on {new Date(told.startsAt).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Johannesburg" })}</p>
+      <p style={p()}>{on ? `Open the match the boy is playing in. Your screen is open until ${saClock(on.closesAt)}, and longer while a match is being scored.`
+        : next ? `Your screen opens at ${hourWords(next.opensAt)}. Use the phone you will carry.` : told.state === "certificate" ? CERT : told.state === "alone" ? ALONE : told.state === "hurt" ? hurtWords(told.adult) : told.state === "ended" ? ENDED.replace("this match", "the day") : NOT_NOW}</p>
+      {(on || next) && <WithYou r={on ?? next}/>}
+      {list.map((r) => {
+        const line = <><span style={{ display: "block" }}>{r.sides}</span><span style={{ display: "block", fontSize: "15px", fontWeight: 600, color: T.content.secondary }}>{[r.playing ? "In play" : hourWords(r.startsAt), r.ground ?? "ground to be confirmed"].join(" · ")}</span></>;
+        return r.state === "open"
+          ? <button key={r.id} type="button" className="os-state" style={{ ...big(), overflowWrap: "anywhere", ...(r.playing ? { borderColor: T.content.primary } : {}) }} data-testid="first-aid-day-match" data-playing={r.playing} onClick={() => onOpen(r.matchId)}>{line}</button>
+          : <div key={r.id} data-testid="first-aid-day-match" data-state={r.state} style={{ ...big(), border: `1px solid ${T.line.subtle}`, cursor: "default", overflowWrap: "anywhere" }}>{line}{["off", "alone"].includes(r.state) && on && <span style={{ display: "block", fontSize: "15px", fontWeight: 600 }}>Not yours at this match. If a boy is hurt, tell his coach.</span>}</div>;
+      })}
+      {!on && next && <Leaving lineId={next.id} onLeft={onLeft} words="I can't do it"/>}
+    </div>
+  );
+}
+
+/** A pupil is never the first-aider alone (db/254): who is with him, by name. @param {{ r: any }} props */
+function WithYou({ r }) {
+  return r.pupil && r.adult ? <p data-testid="first-aid-with" style={{ ...p(), fontWeight: 600 }}>{r.adult} is with you, off the field, and has the phone while you play.</p> : null;
 }
 
 /** "I'm leaving": asked once, and the keeper and the coach are told. @param {{ lineId: string, onLeft: () => void, words?: string }} props */
@@ -105,8 +149,6 @@ function FirstAidScreen({ who, duty, onClose }) {
   const closes = useRef(duty.closesAt);
   if (sheet?.closesAt) closes.current = sheet.closesAt;
   for (const s of sheet?.sides ?? []) if (s.mine) for (const b of s.boys) known.current.set(b.id, { name: b.name, coach: s.coach });
-  const title = useRef(/** @type {HTMLHeadingElement | null} */ (null));
-  const box = useRef(/** @type {HTMLElement | null} */ (null));
 
   const load = useCallback(() => api(`/api/matches/${matchId}/first-aid`)
     .then((s) => { setLost(false); setShut(""); setSheet(s); if (s.understood && profile()?.user?.id === who) keepSheet(who, matchId, s); })   // not once he has signed out: it may come back after
@@ -115,15 +157,23 @@ function FirstAidScreen({ who, duty, onClose }) {
       // Not the first-aider now, whatever the reason: the names go from the phone.
       dropSheet(who); setSheet(null); setBoy(null);
       setShut(Date.parse(closes.current) <= Date.now() ? ENDED : duty.state === "certificate" ? CERT : NOT_NOW);
+      // Why, where there is a reason of its own: he is hurt himself, or nobody is with him.
+      void api("/api/first-aid/mine").then((r) => { const now = r?.rows?.find((/** @type {any} */ x) => x.matchId === matchId); if (now?.state === "hurt") setShut(hurtWords(now.adult)); else if (now?.state === "alone") setShut(ALONE); }).catch(() => { /* what it says already stands */ });
     }), [who, matchId, duty.state]);
 
   useEffect(() => { void load(); void sendHurtSoon(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
   // What waited has gone, or been refused: what the server holds is read again.
+  // One that has gone stays on the screen until that is read: for that moment a knock to the head must still be there
+  // to ask "He went back on?" of.
   const were = useRef(kept);
+  const landed = useRef(/** @type {any[]} */ ([]));
   useEffect(() => onHurtKept(() => {
     const now = hurtKept(who);
-    if (were.current.some((e) => e.tried && !now.some((x) => x.key === e.key && !x.refused))) void load();
-    were.current = now; setKept(now);
+    const gone = were.current.filter((e) => e.tried && !now.some((x) => x.key === e.key));
+    const read = gone.length > 0 || were.current.some((e) => e.tried && now.some((x) => x.key === e.key && x.refused));
+    were.current = now;
+    landed.current = [...landed.current, ...gone]; setKept([...landed.current, ...now]);
+    if (read) void load().finally(() => { landed.current = landed.current.filter((e) => !gone.includes(e)); setKept([...landed.current, ...hurtKept(who)]); });
   }), [who, load]);
   // His hours end with the phone in his hand and no signal to say so.
   useEffect(() => {
@@ -131,23 +181,6 @@ function FirstAidScreen({ who, duty, onClose }) {
     const t = setTimeout(() => { dropSheet(who); setSheet(null); setBoy(null); setShut(ENDED); }, Math.min(Math.max(at, 0), 2 ** 31 - 1));
     return () => clearTimeout(t);
   }, [who, sheet?.closesAt, duty.closesAt]);
-  // A page of its own over the app: what is behind it is not reached, and each view starts at its top.
-  useEffect(() => {
-    const was = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const opener = /** @type {HTMLElement | null} */ (document.activeElement);
-    return () => { document.body.style.overflow = was; opener?.focus?.(); };
-  }, []);
-  useEffect(() => { title.current?.focus({ preventScroll: true }); if (box.current) box.current.scrollTop = 0; }, [boy?.id, !!sheet, shut]);
-  const keys = (/** @type {React.KeyboardEvent} */ e) => {
-    if (e.key === "Escape") { if (boy) setBoy(null); else onClose(); return; }
-    if (e.key !== "Tab" || !box.current) return;
-    const all = [...box.current.querySelectorAll("button:not([disabled])")];
-    const first = /** @type {HTMLElement} */ (all[0]), last = /** @type {HTMLElement} */ (all.at(-1));
-    if (e.shiftKey && (document.activeElement === first || document.activeElement === title.current)) { e.preventDefault(); last?.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
-  };
-
   const understand = () => api(`/api/first-aiders/${sheet.lineId}/understood`, { method: "POST", body: {} }).then(load).catch(() => setLost(true));
   const hurt = sheet?.understood ? hurtOnSheet(sheet, kept, matchId) : [];
   const waiting = unsentCount(kept, matchId), refused = notSaved(kept).length;
@@ -158,22 +191,20 @@ function FirstAidScreen({ who, duty, onClose }) {
   const head = { fontFamily: T.type.body, fontSize: "22px", fontWeight: 700, color: T.content.primary, margin: 0, outline: "none", overflowWrap: /** @type {const} */ ("anywhere") };
 
   return (
-    <section ref={box} role="dialog" aria-modal="true" aria-labelledby="fa-title" data-testid="first-aid-screen" onKeyDown={keys}
-      style={{ position: "fixed", inset: 0, zIndex: 1000, overflowY: "auto", overscrollBehavior: "contain", background: T.surface.canvas, padding: `calc(${T.space.lg} + env(safe-area-inset-top)) 16px calc(${T.space.xl} + env(safe-area-inset-bottom))`, boxSizing: "border-box" }}>
-      <div style={{ maxWidth: "520px", margin: "0 auto", display: "grid", gap: T.space.lg }}>
-        <button type="button" className="os-state" data-testid="first-aid-back" onClick={() => (boy ? setBoy(null) : onClose())} style={{ ...big(), width: "auto", justifySelf: "start", minHeight: "48px", fontSize: "16px" }}>{boy ? "‹ Both teams" : "‹ Close"}</button>
+    <FullPage titleId="fa-title" testid="first-aid-screen" view={`${boy?.id ?? ""} ${!!sheet} ${shut}`} back={boy ? "‹ Both teams" : "‹ Close"} backId="first-aid-back" onBack={() => (boy ? setBoy(null) : onClose())}>
         <NotSaved who={who} kept={kept} boyOf={(id) => known.current.get(id) ?? null} only={boy?.id ?? null}/>
 
-        {shut ? <><h1 id="fa-title" ref={title} tabIndex={-1} style={head}>First aid</h1><p data-testid="first-aid-shut" style={p()}>{shut}</p></>
-          : !sheet ? <><h1 id="fa-title" ref={title} tabIndex={-1} style={head}>First aid</h1><p role="status" style={p()}>{lost ? "No signal yet, so the team sheet can't be read. It will try again by itself. If a boy is hurt now, tell his coach." : "Reading the team sheet…"}</p></>
+        {shut ? <><h1 id="fa-title" tabIndex={-1} style={head}>First aid</h1><p data-testid="first-aid-shut" style={p()}>{shut}</p></>
+          : !sheet ? <><h1 id="fa-title" tabIndex={-1} style={head}>First aid</h1><p role="status" style={p()}>{lost ? "No signal yet, so the team sheet can't be read. It will try again by itself. If a boy is hurt now, tell his coach." : "Reading the team sheet…"}</p></>
             : !sheet.understood ? (
               <>
-                <h1 id="fa-title" ref={title} tabIndex={-1} style={head}>Before you start</h1>
+                <h1 id="fa-title" tabIndex={-1} style={head}>Before you start</h1>
                 <ul data-testid="first-aid-rules" style={{ ...p(), fontSize: "18px", paddingLeft: "22px", display: "grid", gap: T.space.md }}>
                   <li>Record what you see and do.</li>
                   <li>There is nowhere to write what you think is wrong. That is for the school&apos;s medical staff.</li>
-                  <li>Stay in sight of another adult whenever you are with a boy.</li>
-                  <li>What you see here is private to this match. Don&apos;t wait for this phone to ring for help.</li>
+                  {sheet.pupil && sheet.adult ? <li><strong>{sheet.adult} is with you.</strong> Fetch them first: never be alone with a boy who is hurt. While you bat or field they have the phone, and if you are the one hurt they see to it.</li>
+                    : <li>Stay in sight of another adult whenever you are with a boy.</li>}
+                  <li>What you see here is private to this match{sheet.pupil ? ": tell none of your friends" : ""}. Don&apos;t wait for this phone to ring for help.</li>
                 </ul>
                 {lost && <p role="alert" style={{ ...p(), color: T.semantic.criticalText }}>That didn&apos;t go. Try again when there&apos;s signal.</p>}
                 <button type="button" className="os-state" style={main()} data-testid="first-aid-understood" onClick={understand}>I understand</button>
@@ -181,9 +212,10 @@ function FirstAidScreen({ who, duty, onClose }) {
             ) : boy && his ? (
               <>
                 <div style={{ display: "grid", gap: T.space.xs }}>
-                  <h1 id="fa-title" ref={title} tabIndex={-1} style={head}>{his.name}</h1>
+                  <h1 id="fa-title" tabIndex={-1} style={head}>{his.name}</h1>
                   {off && <p data-testid="first-aid-off-at" style={{ ...p(), fontWeight: 600 }}>Hurt, off {saClock(off.at)}{off.waiting ? ". Not sent yet" : ""}</p>}
                 </div>
+                {sheet.pupil && sheet.adult && <p data-testid="first-aid-fetch" style={{ ...p(), fontSize: "18px", fontWeight: 700 }}>Fetch {sheet.adult} now.</p>}
                 {!boy.mine ? <p data-testid="first-aid-visitor" style={{ ...p(), fontSize: "18px", fontWeight: 700 }}>{side.coach ? `Tell his coach: ${side.coach}.` : `Tell ${side.label}'s coach.`} Nothing is recorded here for the other school&apos;s boys.</p>
                   : !down ? <AskOff name={his.name} coach={side.coach} onYes={() => { keepHurt(who, { matchId, playerId: boy.id, word: "off", aid: true, duty: true }, Date.now()); void sendHurtSoon(); }}
                       onNo={() => { keepHurt(who, { matchId, playerId: boy.id, word: "not_off", aid: true, duty: true }, Date.now()); void sendHurtSoon(); setBoy(null); }}/>
@@ -200,7 +232,7 @@ function FirstAidScreen({ who, duty, onClose }) {
               </>
             ) : (
               <>
-                <h1 id="fa-title" ref={title} tabIndex={-1} style={head}>First aid · {duty.sides}</h1>
+                <h1 id="fa-title" tabIndex={-1} style={head}>First aid · {duty.sides}</h1>
                 {hurt.length > 0 && (
                   <div data-testid="first-aid-hurt" style={{ display: "grid", gap: T.space.sm }}>
                     <h2 style={{ ...h2(), color: T.semantic.criticalText }}>Hurt now</h2>
@@ -224,8 +256,7 @@ function FirstAidScreen({ who, duty, onClose }) {
             {[refused > 0 && `${refused} not saved`, waiting > 0 && `${waiting} not sent yet`, lost && !shut && "no signal"].filter(Boolean).join(" · ")}{waiting > 0 ? ". It goes by itself when there's signal." : ""}
           </p>
         )}
-      </div>
-    </section>
+    </FullPage>
   );
 }
 

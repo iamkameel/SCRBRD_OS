@@ -25,11 +25,11 @@ import { Card } from "../primitives.jsx";
  * cut. Nothing here moves. Every id is useId's, so two charts on a page never
  * share a gradient.
  *
- * @typedef {"bat" | "bowl" | "main"} Kind
+ * @typedef {"bat" | "bowl" | "field" | "main"} Kind
  */
 
 /** @param {Kind} kind */
-const pair = (kind) => (kind === "bat" ? [T.chart.batA, T.chart.batB] : kind === "bowl" ? [T.chart.bowlA, T.chart.bowlB] : [T.chart.mainA, T.chart.mainB]);
+const pair = (kind) => (kind === "bat" ? [T.chart.batA, T.chart.batB] : kind === "bowl" ? [T.chart.bowlA, T.chart.bowlB] : kind === "field" ? [T.chart.fieldA, T.chart.fieldB] : [T.chart.mainA, T.chart.mainB]);
 /** The colour a kind builds to: the point that is now, solid. @param {Kind} kind */
 export const litColor = (kind) => pair(kind)[1];
 
@@ -291,11 +291,11 @@ export function GridCell({ v, children, none }) {
 }
 
 /** What the four steps mean, in words at both ends. */
-export function GridKey({ top, children }) {
+export function GridKey({ top, ends = ["Lower", `higher, out of ${top}`], children }) {
   return (
     <p style={{ ...smallStyle(), margin: `${T.space.md} 0 0`, display: "flex", flexWrap: "wrap", gap: `${T.space.xs} ${T.space.lg}` }}>
       <span style={{ display: "inline-flex", alignItems: "center", gap: T.space.xs }}>
-        Lower {[1, 2, 3, 4].map((k) => <span key={k} aria-hidden="true" style={{ width: "22px", height: "10px", borderRadius: "3px", background: T.chart[`cell${k}`] }}/>)} higher, out of {top}
+        {ends[0]} {[1, 2, 3, 4].map((k) => <span key={k} aria-hidden="true" style={{ width: "22px", height: "10px", borderRadius: "3px", background: T.chart[`cell${k}`] }}/>)} {ends[1]}
       </span>
       <span>{children}</span>
     </p>

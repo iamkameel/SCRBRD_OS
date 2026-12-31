@@ -48,7 +48,7 @@ group("squadRefusal: a database refusal, as the route answers it");
 const pgErr = (/** @type {string} */ code, /** @type {string | undefined} */ constraint, message = "x") => Object.assign(new Error(message), { code, constraint });
 ok("db/192's captain CHECK is the twelfth-man words, 400", is(squadRefusal(pgErr("23514", "match_squad_captain_plays")), { status: 400, body: { error: "twelfth_man_cannot_captain_or_keep" } }));
 ok("db/192's keeper CHECK, the same", is(squadRefusal(pgErr("23514", "match_squad_keeper_plays")), { status: 400, body: { error: "twelfth_man_cannot_captain_or_keep" } }));
-const age = "B Dummy is 14 on 1 January and cannot play U13A: the limit is 13";
+const age = "B Dummy is U14 for 2027 and cannot play U13A";
 ok("a trigger's 23514 (no constraint) keeps its own sentence as not_eligible", is(squadRefusal(pgErr("23514", undefined, age)), { status: 400, body: { error: "not_eligible", detail: age } }));
 ok("...and so does a 23514 naming some other constraint", squadRefusal(pgErr("23514", "match_squad_side_check", "m")).body.error === "not_eligible");
 ok("the one-captain index is one_captain, 409", is(squadRefusal(pgErr("23505", "match_squad_one_captain")), { status: 409, body: { error: "one_captain" } }));
@@ -59,7 +59,7 @@ ok("42501 is not_permitted, 403, and says nothing else", is(squadRefusal(pgErr("
 ok("the route's own refusal keeps its status and code", is(squadRefusal(Object.assign(new Error("one_captain"), { status: 400 })), { status: 400, body: { error: "one_captain" } }));
 ok("anything else is a 500", squadRefusal(new Error("boom")).status === 500);
 
-ok("db/240's words are too_old as well", ["was 14 on 31 December 2026, so he is U15 and cannot play U14A", "was 19 on 31 December 2026, so he cannot play U14A"]
+ok("db/260's other words are too_old, and so are those of a database without it", ["is over U19 for 2027 and cannot play U14A", "is too old to play U14A in 2026", "is 14 on 1 January and cannot play U13A: the limit is 13", "was 14 on 31 December 2026, so he is U15 and cannot play U14A", "was 19 on 31 December 2026, so he cannot play U14A"]
   .every((w) => whyNot(pgErr("23514", undefined, `B Dummy ${w}`)) === "too_old"));
 ok("each trigger's refusal is one word for the picker", whyNot(pgErr("23514", undefined, age)) === "too_old"
   && whyNot(pgErr("23514", undefined, "cannot select B Dummy: not registered to play (unlinked). A minor needs")) === "terms"

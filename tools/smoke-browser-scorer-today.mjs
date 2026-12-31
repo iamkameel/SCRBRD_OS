@@ -276,6 +276,9 @@ try {
       returning id`, [HIL, GROUND]))[0].id;
     ids.future = (await dbq(`insert into match (school_id, team_code, opponent, ground_id, starts_at, format, overs, status)
       values ($1, '1XI', 'Today Walk Future XI', $2, now() + interval '2 days', 'T20', 20, 'scheduled') returning id`, [HIL, GROUND]))[0].id;
+    // Within the half hour: its pad is open (db/253).
+    ids.soon = (await dbq(`insert into match (school_id, team_code, opponent, starts_at, format, overs, status)
+      values ($1, '1XI', 'Today Walk Soon XI', now() + interval '25 minutes', 'T20', 20, 'scheduled') returning id`, [HIL]))[0].id;
     ids.over = (await dbq(`insert into match (school_id, team_code, opponent, ground_id, starts_at, format, overs, status)
       values ($1, '1XI', 'Today Walk Unconfirmed XI', $2, now() - interval '40 days', 'T20', 20, 'complete') returning id`, [HIL, GROUND]))[0].id;
     made.push(...Object.values(ids));
@@ -331,9 +334,11 @@ try {
        /Not finished/i.test(await S.inner(`match-card-${ids.half}`)) && !/\bLive\b/i.test(await S.inner(`match-card-${ids.half}`)) && (await S.page.locator(`[data-testid="mc-section-live"] [data-testid="match-card-${ids.half}"]`).count()) === 0, await S.inner(`match-card-${ids.half}`));
     const overState = await S.page.locator(`[data-testid="match-card-${ids.over}"] [data-part="state"]`).first().innerText().catch(() => "");
     ok(`${at}: 3. a match over with no result is not labelled Result: To confirm`, /^\s*To confirm\s*$/i.test(overState), overState);
-    await S.tid(`mc-score-${ids.future}`).first().click({ timeout: 4000 }).catch(() => {});
+    ok(`${at}: 1. a fixture two days off has no way in, and says when its pad opens`, (await S.tid(`mc-score-${ids.future}`).count()) === 0
+       && /^Opens (tomorrow|on \w+) at \d\d:\d\d$/.test(await S.inner(`mc-score-${ids.future}-opens`)), await S.inner(`mc-score-${ids.future}-opens`));
+    await S.tid(`mc-score-${ids.soon}`).first().click({ timeout: 4000 }).catch(() => {});
     ok(`${at}: 1. signed in, Start scoring on a scheduled fixture opens it at the toss`, await S.until(async () => (await S.tid("toss-sheet").count()) === 1, 10000), (await S.text()).slice(0, 300));
-    ok(`${at}: 1. ...for that fixture`, /Today Walk Future XI/.test(await S.text()), (await S.text()).slice(0, 300));
+    ok(`${at}: 1. ...for that fixture`, /Today Walk Soon XI/.test(await S.text()), (await S.text()).slice(0, 300));
     await S.ctx.close();
 
     // ── E: the director puts one right, from the row that asks him ──

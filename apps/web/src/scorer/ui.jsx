@@ -355,8 +355,8 @@ const SignalBar = ({ label, value, pct, color, center }) => (
     <div style={{height:"3px",borderRadius:"2px",background:T.fill.track,overflow:"hidden",position:"relative"}}>
       {center
         ? <><div style={{position:"absolute",left:"50%",width:"1px",height:"100%",background:D.border,zIndex:1}}/>
-            <div style={{position:"absolute",left:pct>=50?"50%":`${pct}%`,width:`${Math.abs(pct-50)}%`,height:"100%",background:color||D.indigo,transition:"width .8s ease"}}/></>
-        : <div style={{height:"100%",width:`${Math.min(100,Math.max(0,pct))}%`,background:color||D.indigo,borderRadius:"2px",transition:"width .8s ease"}}/>
+            <div style={{position:"absolute",left:pct>=50?"50%":`${pct}%`,width:`${Math.abs(pct-50)}%`,height:"100%",background:color||D.indigo,transition:"width .28s ease"}}/></>
+        : <div style={{height:"100%",width:`${Math.min(100,Math.max(0,pct))}%`,background:color||D.indigo,borderRadius:"2px",transition:"width .28s ease"}}/>
       }
     </div>
   </div>

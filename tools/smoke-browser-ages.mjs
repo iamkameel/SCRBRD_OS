@@ -10,7 +10,7 @@
 import { seasonInHand } from "@scrbrd/policy/teams";
 import { walkKeys } from "./walk-keys.mjs";
 Object.assign(process.env, walkKeys());
-const { HIL, begin, finish, ok, group, q, tid, until, seen, text, tap, shows, job, padReady, onPurpose } = await import("./saturday-kit.mjs");
+const { HIL, begin, finish, ok, group, q, tid, until, seen, text, tap, shows, job, padReady, padTime, onPurpose } = await import("./saturday-kit.mjs");
 
 const { season: Y, ahead } = seasonInHand();
 const when = ahead ? "next year" : "this year", BORN = `${Y - 15}-06-14`;
@@ -72,7 +72,7 @@ try {
   });
   await job("u14", "is refused him on the sheet, in words, and takes him off", async (page) => {
     // As where the check has not come back: the server still decides at the save.
-    onPurpose.push(/\/squad \{"error":"not_eligible","detail":"O Ellis was 14/);
+    onPurpose.push(/\/squad \{"error":"not_eligible","detail":"O Ellis is U15 for/);
     await page.route("**/squad/check", (r) => r.abort());
     await tap("Matches");
     await tap(`#mc-open-${m.id}`);
@@ -81,7 +81,7 @@ try {
     for (const b of [...fits, over]) await tap(`#pick-xi-${b}`);
     await tap("#pick-side-save");
     const note = async () => (await tid(page, `pick-note-${over}`).innerText().catch(() => ""));
-    ok("u14: why, and the way to the office", await until(async () => (await note()).includes(`O Ellis was 14 on 31 December ${Y - 1}, so he is U15 and cannot play U14A. The school office can move him, or correct his date of birth.`) && /Nothing was saved/.test(await text(page))), `${await note()} ${await text(page)}`);
+    ok("u14: why, and the way to the office", await until(async () => (await note()).includes(`O Ellis is U15 for ${Y} and cannot play U14A. The school office can move him, or correct his date of birth.`) && /Nothing was saved/.test(await text(page))), `${await note()} ${await text(page)}`);
     await tap(`#pick-open-${over}`); await tap(`#pick-xi-${over}`);
     await tap("#pick-side-save");
     ok("u14: without him the side is saved", await until(async () => (await q(`select count(*)::int n from match_squad where match_id = $1 and not withdrawn`, [m.id]))[0].n === 4), await text(page));
@@ -89,6 +89,7 @@ try {
 
   group("The scorer");
   await q(`insert into match_squad (match_id, player_id, side, batting_no) select $1, p.id, 'home', row_number() over (order by p.squad_no)::int from player p where p.id = any($2)`, [S.M, S.boys.slice(0, 8)]);
+  await padTime();   // the pad opens 30 minutes before the match (db/253)
   await job("scorer", "opens the pad: nothing on it is about a boy's age", async (page) => {
     await tap("Start scoring");
     ok("scorer: the pad is ready", await padReady(page), await text(page));

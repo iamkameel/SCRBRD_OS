@@ -45,7 +45,7 @@ import { PadSync } from "../lib/sync.js";
 /** With no answer from the server: how long to the next try. A signal that returns is tried at once. */
 const AGAIN_MS = [3000, 5000, 15000, 30000, 60000];
 /** Reasons that time or a sign-in lifts; any other waits for a person. */
-const LATER = new Set([...RETRY, "offline", "not_signed_in", "session_expired", "pad_opened", "outbox_unavailable"]);
+const LATER = new Set([...RETRY, "pad_not_open", "offline", "not_signed_in", "session_expired", "pad_opened", "outbox_unavailable"]);
 const CHECK = "#check";
 
 const me = () => (signedIn() ? profile()?.user?.id ?? null : null);

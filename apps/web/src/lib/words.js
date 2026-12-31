@@ -54,3 +54,55 @@ export function tenantWords({ kind = null, sport = null, relationship = null } =
     record: s.record,
   };
 }
+
+/*
+ * Stored codes, in words. A person never reads a code: each closed list the
+ * database holds has its words here (apps/web/test/words-codes.test.mjs reads
+ * the CHECK and fails on a value with none). A code nobody has listed yet is
+ * shown with its underscores as spaces, never blank. A boy's playing role has
+ * its words in lib/playingRole.js and an injury's phase in lib/injury.js.
+ */
+export const plainCode = (/** @type {unknown} */ code) => (code == null ? "" : String(code).replaceAll("_", " "));
+
+/** @param {Readonly<Record<string, string | null>>} table */
+const say = (table) => (/** @type {string | null | undefined} */ code) =>
+  (code != null && Object.hasOwn(table, code) ? table[code] ?? "" : plainCode(code));
+
+/** training_session.session_type (db/08). */
+export const SESSION_TYPES = Object.freeze({
+  technical: "Technical", skills: "Skills", batting: "Batting", bowling: "Bowling",
+  fielding: "Fielding", fitness: "Fitness", "match-prep": "Match prep",
+});
+/** competition.comp_type (db/127). */
+export const COMPETITION_TYPES = Object.freeze({ league: "League", knockout: "Knockout cup", festival: "Festival" });
+/** equipment.kind (db/08). */
+export const KIT_KINDS = Object.freeze({
+  bat: "Bat", ball: "Ball", pads: "Pads", gloves: "Gloves", helmet: "Helmet", kit: "Kit",
+  stumps: "Stumps", net: "Net", bowling_machine: "Bowling machine", other: "Other",
+});
+/** equipment.condition (db/08). */
+export const KIT_CONDITIONS = Object.freeze({ good: "Good", fair: "Fair", poor: "Poor", retired: "Retired" });
+/** vehicle.condition (db/08). */
+export const VEHICLE_CONDITIONS = Object.freeze({ excellent: "Excellent", good: "Good", fair: "Fair", poor: "Poor", off_road: "Off the road" });
+/**
+ * notification.kind (db/116), where saying it helps. Null says nothing: a
+ * system notice's kind means nothing to a reader, and a notice about a child's
+ * injury, welfare or safety gets no label beyond its own title.
+ */
+export const NOTICE_KINDS = Object.freeze({
+  notice: "News", fixture: "Fixture", availability: "Availability", lift: "Lift", recognition: "Recognition",
+  system: null, injury: null, welfare: null, safeguarding: null, compromise: null,
+});
+/** notification.urgency (db/08): one mark, only for what is urgent. */
+export const URGENCIES = Object.freeze({ low: null, medium: null, high: "Urgent" });
+/** Kinds about a child's safety or health take no urgency mark either. */
+const UNMARKED = Object.freeze(["injury", "welfare", "safeguarding", "compromise"]);
+
+export const sessionTypeWord = say(SESSION_TYPES);
+export const competitionWord = say(COMPETITION_TYPES);
+export const kitKindWord = say(KIT_KINDS);
+export const kitConditionWord = say(KIT_CONDITIONS);
+export const vehicleConditionWord = say(VEHICLE_CONDITIONS);
+export const noticeKindWord = say(NOTICE_KINDS);
+/** @param {{ type?: string | null, urgency?: string | null }} n */
+export const urgentWord = (n) => (UNMARKED.includes(n.type ?? "") ? "" : say(URGENCIES)(n.urgency));

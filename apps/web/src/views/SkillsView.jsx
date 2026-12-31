@@ -23,6 +23,7 @@ import { readState, readStateFor } from "../lib/readState.js";
 import { pointsFor, standingPoint, savedTargets, openTargetOn, shortDate, skillsList, changeWords } from "../lib/assessmentHistory.js";
 import { Strip, TargetLine, DotSheet, TargetModal, SincePanel, CoachingPoints, PointModal } from "./skills/History.jsx";
 import { clearHanded, handedToSkills, pointerOfScore } from "../lib/coachingPoint.js";
+import { roleText } from "../lib/playingRole.js";
 
 /**
  * The anchor sentence for a value, and whether anybody has approved it.
@@ -293,8 +294,10 @@ function SkillsView({ role, child = null, onNav = null }) {
   if (!selPlayer) return (
     <div className={child?undefined:"os-page"}>
       {!child&&<PageBand picture="skills" title="Skills"/>}
-      <EmptyState loading={loading} error={error} status={playersRead.status} disabled={playersRead.disabled}
-        what="the players in your scope" onRetry={retry} icon="target" message={child?"His skills could not be read.":"No players are in scope for you."} />
+      <Card><EmptyState loading={loading} error={error} status={playersRead.status} disabled={playersRead.disabled}
+        what="your players" onRetry={retry} icon="target" message={child?"His skills could not be read.":undefined}
+        title={child?undefined:"No players to assess yet."}
+        sub={child?undefined:"Skills start once the school office or the director of sport has put players in your side."} /></Card>
     </div>
   );
 
@@ -354,9 +357,9 @@ function SkillsView({ role, child = null, onNav = null }) {
               <Avatar name={selPlayer.name} size={52} color={D.violet}/>
               <div style={{flex:"1 1 180px",minWidth:0}}>
                 <div style={{fontFamily:D.head,fontSize:"16px",fontWeight:700,color:D.textPrimary}}>{selPlayer.name}</div>
-                <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"8px"}}>{[selPlayer.team,selPlayer.role,selPlayer.batHand&&`${selPlayer.batHand}HB`].filter(Boolean).join(" · ")}</div>
+                <div style={{fontFamily:D.body,fontSize:"12px",color:D.textMuted,marginBottom:"8px"}}>{[selPlayer.team,roleText(selPlayer.role),selPlayer.batHand&&`${selPlayer.batHand}HB`].filter(Boolean).join(" · ")}</div>
                 <div style={{display:"flex",gap:"6px"}}>
-                  <Badge color={D.sky}>{selPlayer.role}</Badge>
+                  {selPlayer.role&&<Badge color={D.sky}>{roleText(selPlayer.role)}</Badge>}
                 </div>
               </div>
               {skills&&(
