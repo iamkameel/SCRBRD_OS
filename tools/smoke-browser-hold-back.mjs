@@ -268,6 +268,13 @@ try {
     ok(`${who}: nothing broke`, !p.errors.length, p.errors.join(" | "));
     await shot(p.page, `over-${email.split("@")[0]}`);
     if (width === 1366) await floors(p.page, "mc-analytics", `${who} at 1366`);
+    if (email.startsWith("coach")) {
+      await tab(p.page, "coach");
+      const wheel = tid(p.page, "coach-wheel");
+      await wheel.first().waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${who}: where the other side scored, on the Coach tab: the side's chart, one line, and no filter that finds one boy`, await wheel.count() === 1
+        && await wheel.locator('[data-testid="shots-held"]').count() === 1 && await wheel.locator('[data-testid="wagon-analysis"], [data-testid^="coach-wheel-"]').count() === 0, await wheel.count());
+    }
     await p.ctx.close();
   }
   {

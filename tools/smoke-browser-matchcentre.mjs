@@ -466,6 +466,9 @@ try {
   const byId = Object.fromEntries(Object.entries(fx.players).map(([n, id]) => [id, n]));
   const FULL = { "1XI": "Hilton College 1XI", "Westville Boys' High 1XI": "Westville Boys' High 1XI" };
   const expected = deriveCommentary(evs, { nameOf: (r) => byId[r] ?? r, teamName: (_k, n) => FULL[n] ?? n });
+  // Once the match is over, who may not have a boy's shots is sent the ball without them (db/262), and reads the line without them.
+  const SHOT = ["shot", "contact", "trajectory", "seg", "zone", "theta", "radius", "placementSource", "placementNull", "closePosition"];
+  const expectedOver = deriveCommentary(evs.map((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !SHOT.includes(k)))), { nameOf: (r) => byId[r] ?? r, teamName: (_k, n) => FULL[n] ?? n });
   // GA-I36: the Match Centre tells each correction in one quiet line of its
   // own (lib/corrections.js); the match is live, so "The scorecard was corrected."
   // The fixture's events carry no seq: writeEvents() gave them 1, 2, 3… in order.
@@ -1775,8 +1778,8 @@ try {
       return { n: t.length, key: t[0]?.getAttribute("data-key"), focused: document.activeElement === t[0], current: t[0]?.getAttribute("aria-current"),
         inView: !!r && r.top >= 0 && r.bottom <= window.innerHeight, text: t[0]?.innerText ?? "" };
     });
-    ok(`...at that ball: one line marked, the dismissal's own (${key}), the generator's words`, target.n === 1 && target.key === key
-       && target.text.includes(expected.find((c) => c.key === key)?.text ?? "∅"), JSON.stringify(target));
+    ok(`...at that ball: one line marked, the dismissal's own (${key}), the generator's words without the shot, which is his own now it is over (db/262)`, target.n === 1 && target.key === key
+       && target.text.includes(expectedOver.find((c) => c.key === key)?.text ?? "∅") && !target.text.includes(expected.find((c) => c.key === key)?.text ?? ""), JSON.stringify(target));
     const overAt = await P5.evaluate(() => [...document.querySelectorAll('[data-testid="mc-over"]')].findIndex((o) => !!o.querySelector('[data-target="true"]')));
     ok(`...in the ${overAt + 1}th over group, past the first twelve: the tab opened far enough back to hold it`, overAt >= 12, overAt);
     ok("...on screen, with the focus on it and aria-current", target.inView && target.focused && target.current === "true", JSON.stringify(target));
