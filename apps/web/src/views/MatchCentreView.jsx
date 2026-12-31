@@ -43,7 +43,7 @@ import { ScorebookImportView, ScorebookPanel } from "./scorebook.jsx";
 import { clearCoach, peekCoach } from "../lib/cockpitNav.js";
 import { APP_MATCHES, appPath, parseAppPath } from "../lib/matchTabs.js";
 import { navigate, usePath } from "../lib/route.js";
-import { stepNow, stepOut, useBackCloses } from "../lib/steps.js";
+import { followAddress, stepNow, stepOut, useBackCloses } from "../lib/steps.js";
 import { cameInto, backTo, openedInside, pageName, useCameFrom } from "../lib/backStack.js";
 
 const FirstAiders = lazy(() => import("./firstaid/PutOn.jsx").then((m) => ({ default: m.FirstAiders })));
@@ -77,15 +77,15 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
     clearCoach();
     if (want.view === "duties") {
       // The Readiness screen's row: the fixture, on its Match details tab, its duties brought into view.
-      openDuties(m);
+      openDuties(m, true);
       return;
     }
     // GA-I36 O7: the fixture opens on its Corrections sheet.
-    if (want.view === "corrections") { setCoachOn({ tab: null, drawer: false, corrections: true }); setOpenM(m); return; }
+    if (want.view === "corrections") { setCoachOn({ tab: null, drawer: false, corrections: true }); setOpenM(m, null, true); return; }
     // OFFICIAL_RESULT: a results row opens the fixture, where its Official result panel is.
-    if (want.view === "result") { setCoachOn({ tab: null, drawer: false }); setOpenM(m); return; }
+    if (want.view === "result") { setCoachOn({ tab: null, drawer: false }); setOpenM(m, null, true); return; }
     setCoachOn({ tab: "coach", drawer: want.drawer, hurt: want.hurt ?? null });
-    setOpenM(m, "coach");
+    setOpenM(m, "coach", true);
     // Taken once the fixtures have loaded: the handlers it calls are this render's, and need not re-run it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [MATCHES]);
@@ -98,7 +98,7 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   const [dutiesAsked, askDuties] = useState(0);
   // A coach's signal card (S8, GA-I27 §5.2) opens this fixture's duties, as the Readiness screen's row does: the
   // fixture's Match details tab, where its duty roster is (the list rework, 16 Dec 2026).
-  const openDuties = (m) => { wantDetails.current = m.id; askDuties((n) => n + 1); setCoachOn(null); setOpenM(m, "details"); };
+  const openDuties = (m, sent = false) => { wantDetails.current = m.id; askDuties((n) => n + 1); setCoachOn(null); setOpenM(m, "details", sent === true); };
   const detailsTab = route?.tab === "details" ? route.matchId : null;
   // The fixture open in the Match Centre's own view (views/matchcentre/):
   // the board, the scorecard, the commentary and the rest, in six tabs. It
@@ -135,10 +135,11 @@ function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   const [arrived, setArrived] = useState(() => stepNow()?.up == null && cameInto("matches", route?.matchId ?? null, { door: !!peekCoach() }));
   // An arrival forgets what the list opened on an earlier visit, so the pad closing over it finds it arrived again.
   useEffect(() => { if (arrived) openedInside("matches", null); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const setOpenM = (m, tab = null) => {
+  /** `sent`: another page sent him to this fixture. That was one step, so its address takes the list's place. */
+  const setOpenM = (m, tab = null, sent = false) => {
     holdM(m);
     if (!m) { setArrived(false); openedInside("matches", null); }
-    navigate(m ? appPath(m.id, tab) : APP_MATCHES);
+    if (m && sent && stepNow()) followAddress(appPath(m.id, tab)); else navigate(m ? appPath(m.id, tab) : APP_MATCHES);
   };
   /** A fixture opened from this page itself (the list, a "next fixture" link): its Back is Matches. */
   const openHere = (m) => { setArrived(false); openedInside("matches", m.id); returnTo.current = m.id; setOpenM(m); };

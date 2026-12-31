@@ -184,6 +184,18 @@ try {
       await back(page, "button");
       ok("and Today", await on(page, "dashboard") && await says(page) === null);
 
+      await tid(page, "day-now-open").or(tid(page, "day-last-open")).first().click();
+      ok("a match opened from Today is one step from it, and both Backs say so", await until(async () => /^\/app\/matches\/./.test(await path(page)) && (await tid(page, "mc-back").innerText()).trim() === "Today") && await says(page) === "Back to Today", `${await path(page)} ${await says(page)}`);
+      await back(page, "phone");
+      ok("...one Back, and it is Today", await on(page, "dashboard") && await says(page) === null, `${await path(page)} ${await says(page)}`);
+      await goTo(page, "calendar");
+      const row = tid(page, "agenda-match").first(), opens = await row.getAttribute("data-match");
+      await row.click();
+      ok("a match in the Calendar is one step from it, and both Backs say so", await until(async () => (await path(page)) === `/app/matches/${opens}` && (await tid(page, "mc-back").innerText()).trim() === "Calendar") && await says(page) === "Back to Calendar", `${await path(page)} ${await says(page)}`);
+      await tid(page, "mc-back").click();
+      ok("...back to it", await on(page, "calendar") && await says(page) === "Back to Today" && await path(page) === "/app", `${await path(page)} ${await says(page)}`);
+      await back(page, "phone"); await on(page, "dashboard");
+
       ok("to Players", await goTo(page, "profiles"));
       const boy = page.locator('#os-content button', { hasText: /Pillay/ }).first();
       await boy.scrollIntoViewIfNeeded(); const at = await down(page);

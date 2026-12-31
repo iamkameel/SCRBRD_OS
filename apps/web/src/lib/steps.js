@@ -181,7 +181,8 @@ export function stepOver(page, section = null, to = null) {
 }
 /** The address of what is open follows it, in place: another boy, another ground, on the same screen. @param {string} to */
 export function followAddress(to) {
-  if (!cur || waiting()) return;
+  if (!cur) return;
+  if (waiting()) { queue?.push(() => followAddress(to)); return; }
   put({ ...cur, deep: isDeep(to) }, goesTo(cur.page, to), true);
   tell(); moved();
 }

@@ -131,6 +131,7 @@ group("The Match Centre's address round trip still works");
   const uses = (/** @type {string} */ re) => execSync(`grep -rlE '${re}' ${src} --include=*.js --include=*.jsx || true`).toString().split("\n").filter(Boolean).map((f) => f.slice(src.length)).filter((f) => !/^(public|home|demo)\//.test(f)).sort().join();
   ok("only the steps, the addresses' navigate() and the pad put an entry on the history", uses("history\\.pushState\\(") === "lib/route.js,lib/steps.js,scorer/backStep.js", uses("history\\.pushState\\("));
   ok("...and only the steps move it, the pad's own and two ways back inside a match aside", uses("history\\.(back|go)\\(") === "lib/steps.js,scorer/backStep.js,views/matchcentre/MatchView.jsx", uses("history\\.(back|go)\\("));
+  ok("...and only the Match Centre, for its own list and tabs, writes an address of its own", uses("[^.a-zA-Z]navigate\\(") === "lib/firebase.js,lib/route.js,views/MatchCentreView.jsx", uses("[^.a-zA-Z]navigate\\("));
   ok("App listens for no Back of its own but whether a fixture's page is open", (app.match(/addEventListener\("popstate"/g) ?? []).length === 1 && /onAddress = /.test(app));
   const news = readFileSync(new URL("../src/views/NewsView.jsx", import.meta.url), "utf8");
   ok("NewsView opens and closes a post by the same steps", /stepTo\("news", null, `#read-\$\{id\}`\)/.test(news) && /const closePost = \(\) => stepOut\(\(\) => stepTo\("news"\)\)/.test(news));
