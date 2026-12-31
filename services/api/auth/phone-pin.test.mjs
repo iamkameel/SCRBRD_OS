@@ -111,6 +111,22 @@ await it("until she has said yes that phone is told its two words, and nobody el
   await assert.rejects(s.renew({ key: KEY, challenge, session: null, sig }, req), (/** @type {any} */ e) => e.code === "phone_asked" && !("words" in e));
   assert.equal(asked.some(([q]) => q.includes("phone_asked_now")), true);
 });
+await it("from the poster: who he says he is goes as typed, a refusal is named, and no answer comes sooner than another", async () => {
+  const at = () => phonePinRoutes({ pool, secret: APP, now: () => clock, production: false, claimMs: 60 });
+  const body = { token: "a-poster", name: "Sipho Test", born: "2013-09-14", deviceId: "his", stay: { jwk } };
+  asked = []; says = { phone_poster_start: { ok: false, reason: "poster_day" } };
+  const t = performance.now();
+  await refused(at().poster(body, req), "poster_day");
+  assert.ok(performance.now() - t >= 55);
+  says = { phone_poster_start: { ok: true, reason: null, user_id: HIM, session_id: SESSION, epoch: 0, key_id: KEY } };
+  const r = await at().poster(body, req);
+  assert.equal(verifyToken(r.token, APP).sub, HIM);
+  assert.equal(r.stay?.key, KEY);
+  assert.deepEqual(asked.find(([s]) => /phone_poster_start/.test(s))?.[1].slice(0, 5), ["a-poster", "Sipho Test", null, "2013-09-14", "his"]);
+  asked = [];
+  for (const born of ["14/09/2013", "", null, "2013-02-31"]) await at().poster({ ...body, born }, req);
+  assert.deepEqual(asked.filter(([s]) => /phone_poster_start/.test(s)).map(([, p]) => p[3]), [null, null, null, null], "no day at all, which the database refuses");
+});
 await it("one code is tried so often and no more, and one address too", async () => {
   says = { phone_code_look: { reason: "code_used" } };
   const s = routes(), code = phoneCode(APP, { pair: PAIR, player: BOY, by: MUM, until: until() });
@@ -141,6 +157,16 @@ await it("the PIN she chose reaches Postgres as its HMAC and nowhere as itself, 
     for (const route of [routes().yes, routes().pin]) assert.deepEqual(await hers(route, { words: "river lemon", pin }), { status: 422, body: { error: code } });
   assert.equal(asked.some(([s]) => /pupil_pin_(yes|set)/.test(s)), false);
   assert.equal(/1409|1234/.test(JSON.stringify(asked.map(([, p]) => p))), false);
+});
+await it("her yes to one from the poster names it, and the PIN is refused or kept as any other", async () => {
+  const to = { claim: CLAIM, words: "river tiger" };
+  says = { phone_request_digits: DIGITS, pupil_pin_yes: { ok: true, reason: null, is_open: false, tries: null, held: null } }; asked = [];
+  assert.equal((await hers(routes().yes, { ...to, pin: "1409" })).body.error, "pin_weak");
+  assert.equal(asked.some(([s]) => /pupil_pin_yes/.test(s)), false);
+  const r = await hers(routes().yes, { ...to, pin: "4826" });
+  assert.equal(r.body.ok, true);
+  assert.deepEqual(asked.find(([s]) => /pupil_pin_yes/.test(s))?.[1], [CLAIM, "river tiger", pinMac(APP, HIM, "4826")]);
+  assert.equal(/"4826"/.test(JSON.stringify(asked)), false);
 });
 await it("the wrong words are an answer with the goes left, so that the go is kept", async () => {
   says = { phone_signin_state: { claim_id: CLAIM }, phone_birth_digits: DIGITS, pupil_pin_yes: { ok: false, reason: "words_wrong", tries: 2 } };

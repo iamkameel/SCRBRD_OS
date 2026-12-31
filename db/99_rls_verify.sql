@@ -33012,6 +33012,31 @@ $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, 
 CREATE OR REPLACE FUNCTION _v265_office_told(p_school uuid, p_title text) RETURNS integer AS $$
   SELECT count(*)::int FROM notification n WHERE n.school_id = p_school AND n.required_capability = 'guardian.link.manage' AND n.title = p_title
 $$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** From the poster: { no } where it is refused, or { user, key }. */
+CREATE OR REPLACE FUNCTION _v265_poster(p_token text, p_name text, p_born date, p_device text DEFAULT 'v265-poster') RETURNS jsonb AS $$
+DECLARE r record; n int := _v212_sql('SELECT count(*) FROM app_user')::int;
+BEGIN
+  PERFORM _v220_nobody();
+  SELECT * INTO r FROM phone_poster_start(p_token, p_name, NULL, p_born, p_device, '{"kty":"EC","crv":"P-256","x":"c","y":"c"}'::jsonb, 'Android phone, Chrome', 1800) x;
+  PERFORM _assert(r.ok = (r.reason IS NULL) AND app_user_id() IS NULL AND _v212_sql('SELECT count(*) FROM app_user')::int = n + CASE WHEN r.ok THEN 1 ELSE 0 END, format('§244 (poster): %s made an account, or left somebody signed in', r.reason));
+  RETURN jsonb_build_object('no', r.reason, 'user', r.user_id, 'key', r.key_id);
+END $$ LANGUAGE plpgsql;
+/** The coach's yes to a phone a parent set up: "ok", or why not and what is left. */
+CREATE OR REPLACE FUNCTION _v265_coach(p_who text, p_user text, p_words text) RETURNS text AS $$
+DECLARE v text; c uuid := _v264_claim(p_user);
+BEGIN
+  PERFORM _as(_v264_id(p_who));
+  SELECT CASE WHEN x.ok THEN 'ok' ELSE x.reason || coalesce(' ' || x.tries, '') END INTO v FROM phone_claim_coach_confirm(c, p_words) x;
+  RETURN v;
+END $$ LANGUAGE plpgsql;
+/** Whom this coach's list names on a side, by first name. */
+CREATE OR REPLACE FUNCTION _v265_coach_list(p_who text, p_school uuid, p_team text) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _as(_v264_id(p_who));
+  SELECT string_agg(split_part(x.player_name, ' ', 1), ' ' ORDER BY x.player_name) INTO v FROM phone_claims_for_coach(p_school, p_team) x;
+  RETURN v;
+END $$ LANGUAGE plpgsql;
 -- └── db/265 (section 244) helpers ─────────────────────────────────────────
 
 -- From here on we are the unprivileged application role, so every read below
@@ -81944,6 +81969,8 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   --              and never a third. (all told) every other parent, he himself and the office, in the same transaction
   --   (stops)    the parent who said it is his is paused, or has no link: it opens nothing until another parent, or the office with him
   --              there, says so. His first phone, and one the school has seen, are not touched
+  --   (poster)   from the side's poster, on its day and no other day: an account like a Google boy's, which nobody's yes alone opens
+  --   (coach)    the coach of the side he is on now says yes to a phone a parent set up, by its words: never for his own family
   DECLARE
     SCH uuid := gen_random_uuid(); k text; r record; got text; a jsonb; c jsonb; w text; n int; x uuid;
     BORN date := (sa_today() - interval '13 years 100 days')::date; S uuid; T uuid;
@@ -82146,6 +82173,90 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     FOREACH k IN ARRAY ARRAY['phone_vouch_stands(uuid,uuid)', 'phone_added_asks(uuid)', 'phone_add_refusal(uuid,uuid)', 'phone_doubt(uuid,uuid)', 'phone_tell_him(uuid,text,text)', 'phone_link_changed()'] LOOP PERFORM _assert(NOT has_function_privilege('scrbrd_app', k, 'EXECUTE'), format('§244: the application calls %s', k)); END LOOP;
     PERFORM _v220_nobody();
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM phone_add_state(S)) AND NOT EXISTS (SELECT 1 FROM phone_office_asked(S)) AND (SELECT y.reason FROM pupil_phone_yes(S, 'a b', NULL) y) = 'not_signed_in' AND (SELECT y.reason FROM pupil_phone_his(S, (b->>'key')::uuid, true) y) = 'not_signed_in', '§244 (add): signed out, somebody is answered');
+  END;
+  DECLARE
+    SCH uuid := _v212_sql('SELECT id FROM school WHERE code = ''V265''')::uuid; a jsonb; b jsonb; k text; got text; tok text; inv uuid; BORN date := (sa_today() - interval '13 years 200 days')::date; S uuid; T uuid; U uuid; x uuid;
+  BEGIN
+    PERFORM _v216_do('DELETE FROM pupil_claim_wait');
+    FOREACH k IN ARRAY ARRAY['ma', 'pa', 'coachdad', 'coachb'] LOOP
+      PERFORM _v216_do(format('INSERT INTO app_user (email, name, role) VALUES (%L, %L, ''none'')', 'v264.' || k || '@example.invalid', 'V265 ' || k));
+      IF k <> 'coachb' THEN PERFORM _v216_do(format('INSERT INTO role_assignment (person_id, role, school_id) VALUES (%L, ''guardian'', %L)', _v264_id(k), SCH)); END IF;
+      IF k LIKE 'coach%' THEN PERFORM _v216_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%L, ''coach'', %L, %L)', _v264_id(k), SCH, CASE k WHEN 'coachb' THEN 'U15A' ELSE 'U14A' END)); END IF;
+    END LOOP;
+    S := _v264_boy(SCH, 'Lwazi', BORN, ARRAY['ma', 'pa']); T := _v264_boy(SCH, 'Andile', BORN + 1, ARRAY['ma', 'coachdad']); U := _v264_boy(SCH, 'Musa', BORN + 2, ARRAY['pa']);
+
+    -- (poster)
+    PERFORM _as(_v264_id('office'));
+    SELECT p.invite_id, p.reason INTO inv, got FROM team_poster_make(SCH, 'U14A', sa_today()) p;
+    PERFORM _assert(inv IS NOT NULL, format('§244 (poster): no poster: %s', got));
+    tok := _v212_sql(format('SELECT token FROM team_invite WHERE id = %L', inv));
+    FOREACH k IN ARRAY ARRAY['works_on = sa_today() + 1, ends_on = sa_today() + 1', 'works_on = sa_today() - 1, ends_on = sa_today() - 1', 'withdrawn_at = now(), withdrawn_why = ''withdrawn'''] LOOP
+      PERFORM _v216_do(format('UPDATE team_invite SET %s WHERE id = %L', k, inv));
+      PERFORM _assert((_v265_poster(tok, 'Lwazi Verify', BORN)->>'no') = 'poster_day', format('§244 (poster): with %s', k));
+      PERFORM _v216_do(format('UPDATE team_invite SET works_on = sa_today(), ends_on = sa_today(), withdrawn_at = NULL, withdrawn_why = NULL WHERE id = %L', inv));
+    END LOOP;
+    PERFORM _v216_do(format('UPDATE team_invite SET paused_at = now() WHERE id = %L', inv)); PERFORM _assert((_v265_poster(tok, 'Lwazi Verify', BORN)->>'no') = 'poster_paused', '§244 (poster): paused');
+    PERFORM _v216_do(format('UPDATE team_invite SET paused_at = NULL WHERE id = %L', inv));
+    PERFORM _v216_do(format('INSERT INTO feature_grant (key, school_id, granted, reason) VALUES (''pupil_files_himself'', %L, false, ''verify'')', SCH));
+    PERFORM _assert((_v265_poster(tok, 'Lwazi Verify', BORN)->>'no') = 'a_parent_starts', '§244 (poster): where a parent starts it');
+    PERFORM _v216_do(format('DELETE FROM feature_grant WHERE key = ''pupil_files_himself'' AND school_id = %L', SCH));
+    PERFORM _v216_do('DELETE FROM stay_switch'); PERFORM _assert((_v265_poster(tok, 'Lwazi Verify', BORN)->>'no') = 'phones_off', '§244 (poster): with staying signed in off'); PERFORM _v216_do('INSERT INTO stay_switch DEFAULT VALUES');
+    PERFORM _assert((_v265_poster('not-a-token', 'Lwazi Verify', BORN)->>'no') = 'poster_day' AND (_v265_poster(tok, 'L', BORN)->>'no') = 'name_required' AND (_v265_poster(tok, 'Lwazi Verify', NULL)->>'no') = 'born_invalid' AND (_v265_poster(tok, 'Lwazi Verify', sa_today())->>'no') = 'born_invalid', '§244 (poster): what he types');
+    a := _v265_poster(tok, 'lwazi  VERIFY', BORN); b := _v265_poster(tok, 'Nobody Listed', BORN);
+    PERFORM _assert(a->>'no' IS NULL AND b->>'no' IS NULL AND _v212_sql(format('SELECT string_agg(CASE WHEN c.match_id = %L THEN ''his'' ELSE ''none'' END || '' '' || (c.invite_id = %L) || '' '' || (c.pair IS NULL) || '' '' || c.state, ''|'' ORDER BY c.match_id) FROM pupil_claim c WHERE c.user_id IN (%L, %L)', S, inv, a->>'user', b->>'user')) = 'his true true with_office|none true true with_office', '§244 (poster): his request');
+    -- Both are told the same on their own page, whoever they said they are, and whatever was answered about that boy before.
+    PERFORM _v216_do(format('INSERT INTO pupil_signin_consent (player_id, answer, how, given_by, given_by_name) VALUES (%L, ''no'', ''not_him'', %L, ''V265 pa'')', S, _v264_id('pa')));
+    PERFORM _as((a->>'user')::uuid); got := my_phone_signin() || ' ' || array_length(string_to_array(my_pupil_words(), ' '), 1);
+    PERFORM _as((b->>'user')::uuid); PERFORM _assert(got = 'poster 2' AND my_phone_signin() || ' ' || array_length(string_to_array(my_pupil_words(), ' '), 1) = got, format('§244 (poster): his own page tells a stranger whose name is on the list: %s', got));
+    PERFORM _v216_do('ALTER TABLE pupil_signin_consent DISABLE TRIGGER USER'); PERFORM _v216_do(format('DELETE FROM pupil_signin_consent WHERE player_id = %L', S)); PERFORM _v216_do('ALTER TABLE pupil_signin_consent ENABLE TRIGGER USER');
+    PERFORM _assert(_v264_go(a->>'key') = 'in' AND NOT _v169_open((a->>'user')::uuid), '§244 (poster): his page, before anybody said yes');
+    PERFORM _as(_v264_id('office')); PERFORM _assert(NOT EXISTS (SELECT 1 FROM phone_claims(SCH) c WHERE c.claim_id IN (_v264_claim(a->>'user'), _v264_claim(b->>'user'))) AND (SELECT count(*) FROM pupil_claims(SCH) c WHERE c.user_id IN ((a->>'user')::uuid, (b->>'user')::uuid)) = 2, '§244 (poster): the office''s list says which boy he may be');
+    PERFORM _assert(_v265_poster(tok, 'Some Body', BORN)->>'no' IS NULL, '§244 (poster): a third on one phone');
+    PERFORM _assert(_v265_poster(tok, 'Some Body', BORN)->>'no' IS NULL, '§244 (poster): a fourth on one phone');
+    PERFORM _assert((_v265_poster(tok, 'Some Body', BORN)->>'no') = 'sent_too_often', '§244 (poster): a fifth on one phone in a day');
+    PERFORM _assert(_v265_poster(tok, 'Some Body', BORN, 'another phone')->>'no' IS NULL, '§244 (poster): and another phone cannot');
+    -- His parents are asked, for his words and his PIN together; nobody else, and she did not start it.
+    PERFORM _as(_v264_id('ma')); PERFORM _assert((SELECT q.needs_pin FROM phone_requests() q WHERE q.claim_id = _v264_claim(a->>'user')) AND (SELECT count(*) FROM phone_poster_requests()) = 1 AND (SELECT d.account_id = (a->>'user')::uuid AND to_char(BORN, 'YYYY') = ANY (d.digits) FROM phone_request_digits(_v264_claim(a->>'user')) d), '§244 (poster): his mother''s card');
+    PERFORM _as(_v264_id('coachdad')); PERFORM _assert(NOT EXISTS (SELECT 1 FROM phone_poster_requests()) AND NOT EXISTS (SELECT 1 FROM phone_request_digits(_v264_claim(a->>'user'))), '§244 (poster): another boy''s father is asked');
+    PERFORM _assert(_v264_yes('coachdad', a->>'user', _v264_words(a->>'user'), '4826') LIKE 'not_permitted%', '§244 (poster): and may answer');
+    PERFORM _assert(_v264_yes('ma', a->>'user', 'not these', '4826') = 'words_wrong 2', '§244 (poster): other words');
+    PERFORM _assert(_v264_yes('ma', a->>'user', _v264_words(a->>'user'), NULL) LIKE 'pin_required%' AND _v264_pin(a->>'user') = '0 none', '§244 (poster): with no PIN');
+    -- The coach first, on the poster's own path; then she.
+    x := _v264_claim(a->>'user'); tok := _v264_words(a->>'user');
+    PERFORM _as(_v264_id('coach')); SELECT coalesce(y.reason, 'ok') INTO got FROM pupil_claim_coach_confirm(x, S, tok) y;
+    PERFORM _assert(got = 'ok' AND NOT _v169_open((a->>'user')::uuid), format('§244 (poster): his coach: %s', got));
+    got := _v264_yes('ma', a->>'user', tok, '4826');
+    PERFORM _assert(got = 'ok open' AND _v264_go(a->>'key') = 'pin_needed' AND _v264_go(a->>'key', '4826') = 'in' AND _v169_open((a->>'user')::uuid), format('§244 (poster): both yeses and his PIN: %s', got));
+
+    -- (coach)
+    PERFORM _v216_do('DELETE FROM pupil_claim_wait');
+    a := _v264_start(T, 'ma'); b := _v264_start(U, 'pa');
+    PERFORM _assert(a->>'no' IS NULL AND b->>'no' IS NULL AND _v265_coach_list('coach', SCH, 'U14A') = 'Andile Musa' AND _v265_coach_list('coachdad', SCH, 'U14A') = 'Musa', '§244 (coach): whose list he is on');
+    FOREACH k IN ARRAY ARRAY['coachb', 'ma', 'office', 'dso'] LOOP PERFORM _assert(_v265_coach_list(k, SCH, 'U14A') IS NULL AND _v265_coach_list(k, SCH, 'U15A') IS NULL, format('§244 (coach): the list, to %s', k)); END LOOP;
+    PERFORM _assert(_v264_yes('ma', a->>'user', _v264_words(a->>'user'), '4826') = 'ok' AND _v212_sql(format('SELECT string_agg(split_part(u.name, '' '', 2) || (n.body ~ ''Andile''), '' '') FROM notification n JOIN app_user u ON u.id = n.recipient_id WHERE n.school_id = %L AND n.title = ''A boy has his phone to show you''', SCH)) = 'coachfalse', '§244 (coach): the coach is not told that it waits, or is told his name, or his own father is told');
+    PERFORM _assert(_v265_coach('coachdad', a->>'user', _v264_words(a->>'user')) = 'not_permitted', '§244 (coach): of his own child');
+    FOREACH k IN ARRAY ARRAY['coachb', 'ma', 'stranger', 'office', 'dso'] LOOP PERFORM _assert(_v265_coach(k, a->>'user', _v264_words(a->>'user')) = 'not_permitted', format('§244 (coach): %s', k)); END LOOP;
+    -- Not on his side now: the coach he had is refused, and the one he has is not.
+    PERFORM _v216_do(format('UPDATE player SET team_code = ''U15A'' WHERE id = %L', T));
+    PERFORM _assert(_v265_coach('coach', a->>'user', _v264_words(a->>'user')) = 'not_permitted' AND _v265_coach_list('coachb', SCH, 'U15A') = 'Andile', '§244 (coach): a boy who is not on his side now');
+    PERFORM _v216_do(format('UPDATE player SET team_code = ''U14A'' WHERE id = %L', T));
+    PERFORM _assert(NOT _v169_open((a->>'user')::uuid) AND _v265_coach('coach', a->>'user', 'not them') = 'words_wrong 2', '§244 (coach): other words');
+    got := _v265_coach('coach', a->>'user', _v264_words(a->>'user'));
+    PERFORM _assert(got = 'ok' AND _v169_open((a->>'user')::uuid) AND _v264_go(a->>'key', '4826') = 'in', format('§244 (coach): his words, and his page: %s', got));
+    PERFORM _assert(_v265_coach('coach', a->>'user', 'a b') = 'already_answered', '§244 (coach): twice');
+    PERFORM _assert(_v265_coach('coach', b->>'user', 'one two') = 'words_wrong 2' AND _v265_coach('coach', b->>'user', NULL) = 'words_wrong 1' AND _v265_coach('coach', b->>'user', 'x y') = 'office_answers', '§244 (coach): three goes');
+    PERFORM _assert(_v265_coach('coach', b->>'user', _v264_words(b->>'user')) = 'office_answers' AND _v265_coach_list('coach', SCH, 'U14A') IS NULL, '§244 (coach): and then the office');
+    PERFORM _assert(_v264_yes('pa', b->>'user', _v264_words(b->>'user'), '4826') = 'ok' AND _v264_office(b->>'user', U) = 'ok' AND _v169_open((b->>'user')::uuid), '§244 (coach): and the office cannot');
+    -- The one parent who said yes to his page is paused: his other parent is still asked about his phone, and none is added while it is shut.
+    PERFORM _v216_do('DELETE FROM pupil_claim_wait');
+    b := _v265_add(T, 'ma');
+    PERFORM _assert(_v265_yes('ma', T, b->>'words') = 'ok', '§244 (stops): another phone');
+    PERFORM _v216_do(format('UPDATE assignment_subject SET verification_state = ''pending'' WHERE id = _v216_link(%L, %L)', _v264_id('ma'), T));
+    PERFORM _as(_v264_id('coachdad')); PERFORM _assert((SELECT s.refusal = 'page_closed' AND s.asked = ARRAY[(b->>'key')::uuid] FROM phone_add_state(T) s), '§244 (stops): with the page shut, his other parent is not asked');
+    PERFORM _assert((_v265_add(T, 'coachdad')->>'no') = 'page_closed', '§244 (add): while his page is shut');
+    FOREACH k IN ARRAY ARRAY['phone_coach_may(uuid,uuid)', 'phone_tell_coaches(uuid)'] LOOP PERFORM _assert(NOT has_function_privilege('scrbrd_app', k, 'EXECUTE'), format('§244: the application calls %s', k)); END LOOP;
+    x := _v264_claim(a->>'user'); PERFORM _v220_nobody();
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM phone_poster_requests()) AND NOT EXISTS (SELECT 1 FROM phone_claims_for_coach(SCH, 'U14A')) AND (SELECT y.reason FROM phone_claim_coach_confirm(x, 'a b') y) = 'not_signed_in', '§244 (coach): signed out, somebody is answered');
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/265 (section 244) ─────────────────────────────────────────
