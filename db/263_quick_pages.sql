@@ -317,6 +317,26 @@ BEGIN
     FROM found f JOIN asked a ON a.yes AND a.school_id = f.school_id AND a.boy = f.boy AND a.ask_team IS NOT DISTINCT FROM f.ask_team;
 END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
+-- ── 5 · Whose lines, asked once ────────────────────────────────────
+-- career_line (db/255), its rows unchanged. Which matches' logs the caller
+-- reads is worked out once a statement and held; joined to a season it was
+-- worked out again at every fixture (sixteen times, for a boy's own seasons).
+CREATE OR REPLACE VIEW career_line WITH (security_invoker = false, security_barrier = true) AS
+WITH open AS MATERIALIZED (SELECT o.match_id, o.starts_at FROM match_log_open o)
+SELECT k.*, o.starts_at
+  FROM career_kept k
+  JOIN career_match c ON c.match_id = k.match_id AND NOT c.stale
+  JOIN open o ON o.match_id = k.match_id
+ WHERE (SELECT career_kept_answers() OR NOT row_security_active('ball_event'::regclass))
+UNION ALL
+SELECT f.*, m.starts_at
+  FROM career_match c
+  JOIN match m ON m.id = c.match_id
+ CROSS JOIN LATERAL career_fold(c.match_id) f
+ WHERE CASE WHEN NOT (SELECT career_kept_answers() OR NOT row_security_active('ball_event'::regclass)) THEN true
+            WHEN NOT c.stale THEN false
+            ELSE c.mixed OR EXISTS (SELECT 1 FROM open o WHERE o.match_id = c.match_id) END;
+
 -- ── 9 · Who may call what, and what there is, worked out ───────────
 DO $grants$
 DECLARE
