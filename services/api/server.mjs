@@ -148,6 +148,7 @@ import { loadRoutes } from "./write/load-api.mjs";
 import { injuryRoutes } from "./write/injury-api.mjs";
 import { firstAidRoutes } from "./write/first-aid-api.mjs";
 import { rosterAddRoutes } from "./write/roster-add-api.mjs";
+import { ownHandRoutes } from "./write/own-hand-api.mjs";
 import { keyRingLine, readKeyRing } from "./crypto/key-ring.mjs";
 import { identityKeeper, identityNumberRoutes, lapseIdentityNumbers } from "./write/identity-number-api.mjs";
 import { playerJoinRoutes } from "./write/player-join-api.mjs";
@@ -761,6 +762,7 @@ const load = loadRoutes({ pool, secret: SECRET });
 const injuries = injuryRoutes({ pool, secret: SECRET });
 const firstAid = firstAidRoutes({ pool, secret: SECRET });
 const rosterAdd = rosterAddRoutes({ pool, secret: SECRET, numbers });
+const ownHand = ownHandRoutes({ pool, secret: SECRET });
 const training = trainingRoutes({ pool, secret: SECRET });
 // A publish or withdrawal drops the public cache's entry before it answers,
 // not when db/59's notification arrives (publication-api.mjs).
@@ -831,6 +833,7 @@ NO_STORE_ROUTES.add(familyList.redactDue);
 NO_STORE_ROUTES.add(parentLinks.note);
 NO_STORE_ROUTES.add(parentLinks.links);
 NO_STORE_ROUTES.add(ownSignin.state);
+NO_STORE_ROUTES.add(ownHand.read);
 NO_STORE_ROUTES.add(firstAid.mine);
 NO_STORE_ROUTES.add(firstAid.pupils);
 NO_STORE_ROUTES.add(firstAid.adultChoices);
@@ -1138,6 +1141,9 @@ const PLAYER_ROUTES = [
   // (db/09, player.profile.manage); see roster-api.mjs rename.
   [/^\/api\/players\/([^/]+)\/name$/,           "POST", roster.rename],
   [/^\/api\/players\/([^/]+)\/style$/,          "POST", rosterAdd.style],
+  // He says it himself, or a parent of a boy with no sign-in (db/261, own-hand-api.mjs).
+  [/^\/api\/players\/([^/]+)\/hand$/,           "GET",  ownHand.read],
+  [/^\/api\/players\/([^/]+)\/hand$/,           "POST", ownHand.say],
   // A pupil leaving the school, and coming back (db/180, ACCOUNT_LIFECYCLE
   // D7): the office's two doors, player_leave() and player_return().
   [/^\/api\/players\/([^/]+)\/leave$/,          "POST", roster.leave],
@@ -2051,6 +2057,8 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   // Migration B (db/169): a boy's own sign-in, yes or no and who gave it, read by
   // his family and the office (neither door answers the key; logged all the same).
   [ownSignin.state,           { resource: "pupil_own_signin" }],
+  // db/261: how a boy bats and bowls and who set it, to himself, his family and his side's staff.
+  [ownHand.read,              { resource: "player_hand" }],
   [signIn.accountSignIns,     { resource: "account_sign_ins",    subject: "account" }],
   [signIn.preview,            { resource: "account_preview",     subject: "account" }],
   [signIn.namePreview,        { resource: "account_name",        subject: "account" }],

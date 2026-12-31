@@ -389,6 +389,8 @@ try {
                                           "first_aid_reminder",
                                           // db/254: the adult off the field, and a pupil's first-aid certificate: db/254's definers alone.
                                           "match_adult", "pupil_first_aid_certificate",
+                                          // db/261: who said how a boy bats and bowls, and when: db/261's definers alone.
+                                          "player_hand_change",
                                           // db/230: an email address put right, and from what: its own functions and the audit log's.
                                           "account_address_change",
                                           // db/232: a child's identity number, sealed, and who used it: db/232's definers alone.

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { T } from "../../design/tokens.js";
 import { BAND_FIELD, BAND_LIGHTER, PICTURES } from "../../ui/pageBand.jsx";
 import { MOUNT, PersonPicture } from "../../ui/personPicture.jsx";
+import { Icon } from "../../ui/icons.jsx";
 import { NIGHT_LIME } from "../../auth/NightTop.jsx";
 import { keptPicture, sceneOf } from "../../lib/personPicture.js";
 import { teamLabel } from "@scrbrd/policy/teams";
@@ -21,11 +22,12 @@ const nameSize = (/** @type {string} */ name) => {
  * own picture in its frame. The scoreboard under it stands up over its lower edge (`board`).
  *
  * @param {{ name: string, scene: string, lines: string[], facts?: string[], own: { drawing: string, ground: string }, whose: string | null,
- *   change?: boolean, board?: boolean, adult?: boolean, testid?: string }} p
+ *   change?: boolean, board?: boolean, adult?: boolean, onFacts?: (() => void) | null, factsSet?: string | null, testid?: string }} p
  *   `scene`: the drawing on the green for one who shows his initials; a cricketer in the frame is the one on the green.
  *   `own`: the picture he has until he chooses one. `whose`: his id, which his choice is kept under. `change`: it is his to change.
+ *   `onFacts`: his facts open how he bats and bowls. `factsSet`: who set that, where it was somebody else.
  */
-export function ProfileBanner({ name, scene, lines, facts = [], own, whose, change = false, board = false, adult = false, testid }) {
+export function ProfileBanner({ name, scene, lines, facts = [], own, whose, change = false, board = false, adult = false, onFacts = null, factsSet = null, testid }) {
   const [picked, setPicked] = useState(/** @type {{ of: string | null, picture: any } | null} */ (null));
   const [choosing, setChoosing] = useState(false);
   const picture = (picked?.of === whose ? picked?.picture : null) ?? keptPicture(whose) ?? own;
@@ -34,6 +36,9 @@ export function ProfileBanner({ name, scene, lines, facts = [], own, whose, chan
   // A tall one stands in the middle of the room beside his picture; a wide one fills it.
   // The words keep above the drawing, however many lines they take; short ones may stand beside the end of a raised bat, not over the second man in Team's.
   const beside = facts.length > 0 && art.w > art.h && art !== PICTURES.team ? 20 : 0, room = foot + (cut ? 0 : 10) + Math.round((wide * art.h) / art.w) - beside;
+  const said = [...facts.map((f) => <span key={f} style={{ display: "block", marginTop: "3px" }}>{f}</span>),
+    factsSet && <span key="set" data-testid="hand-set-by" style={{ display: "block", marginTop: "3px", fontSize: "14px" }}>{factsSet}</span>];
+  const words = { ...T.role.body, lineHeight: 1.35, color: "#ffffff", maxWidth: adult ? "none" : "68%" };
   return (
     <header data-testid={testid} style={{ marginTop: "10px" }}>
       <div style={{ position: "relative", minHeight: `${board ? 312 : 248}px`, borderRadius: T.radius.xxl, background: BAND_FIELD, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
@@ -45,7 +50,13 @@ export function ProfileBanner({ name, scene, lines, facts = [], own, whose, chan
         <div style={{ position: "relative", padding: "20px 20px 0", minWidth: 0 }}>
           <h1 style={{ fontFamily: T.type.head, fontSize: nameSize(name), lineHeight: 1.05, fontWeight: 700, letterSpacing: "-0.01em", color: "#ffffff", margin: 0, overflowWrap: "anywhere" }}>{name}</h1>
           {lines.filter(Boolean).map((l) => l.replace(/\b\d+XI\b/g, (t) => teamLabel(t))).map((l) => <p key={l} style={{ ...T.role.body, fontSize: "16px", lineHeight: 1.35, fontWeight: 600, color: NIGHT_LIME, margin: "6px 0 0" }}>{l}</p>)}
-          {facts.map((f) => <p key={f} style={{ ...T.role.body, lineHeight: 1.35, color: "#ffffff", margin: "3px 0 0", maxWidth: adult ? "none" : "68%" }}>{f}</p>)}
+          {!facts.length ? null : onFacts ? (
+            <button type="button" className="pressBtn" onClick={onFacts} data-testid="hand-change"
+              style={{ ...words, display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", margin: "3px -6px 0", padding: "2px 6px", borderRadius: T.radius.md, border: 0, background: "none", textAlign: "left", cursor: "pointer" }}>
+              <span style={{ minWidth: 0 }}>{said}<span className="sr-only">. Tap to change it.</span></span>
+              <span aria-hidden="true" style={{ flex: "0 0 auto", display: "grid", placeItems: "center", width: "30px", height: "30px", borderRadius: "50%", background: "rgba(255,255,255,.16)", color: NIGHT_LIME, fontSize: "15px" }}><Icon name="pencil"/></span>
+            </button>
+          ) : <p style={{ ...words, margin: 0 }}>{said}</p>}
         </div>
         <div style={{ position: "relative", minHeight: `${room}px`, display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "flex-start", padding: `16px 20px ${foot + 22}px`, width: "148px", boxSizing: "border-box" }}>
           {change ? (

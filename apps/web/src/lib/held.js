@@ -120,6 +120,15 @@ export function onlyLooksUp(player, assignments = profile()?.assignments ?? []) 
 }
 
 /**
+ * Is he told who set how this boy bats and bowls (player_hand(), db/261), other than as family: whoever may put it
+ * right, and whoever picks the boy's side? Presentation only: nobody else is asked for, and the server answers nobody else.
+ * @param {{ id: string, school?: string | null, team?: string | null }} player  @param {any[]} [assignments]
+ */
+export function toldOfHand(player, assignments = profile()?.assignments ?? []) {
+  return assignments.some((a) => reaches(a, "player.profile.manage", player, false) || reaches(a, "team.select", player, false));
+}
+
+/**
  * May this person read this boy's scouting decision? player_scouting_consent_read
  * (db/115): his family, the office at his school (guardian.link.manage), and
  * his own side's coach (player.development.read at his side). In the demo,

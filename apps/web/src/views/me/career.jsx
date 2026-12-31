@@ -32,6 +32,9 @@ import { SeasonTrend } from "../seasontrend.jsx";
 import { AgainstKinds, AgainstSchools, SkillsShape, useRadar } from "./charts.jsx";
 import { FoldSources } from "../../ui/sourceLine.jsx";
 import { ProfileBanner } from "./banner.jsx";
+import { AskHand, ChangeHand, useOwnHand } from "./ownHand.jsx";
+import { lastSetWords, withHand } from "../../lib/ownHand.js";
+import { familyOf, toldOfHand } from "../../lib/held.js";
 import { Scoreboard } from "./scoreboard.jsx";
 import { Story } from "./story.jsx";
 import { bowlsByTrade, doneOf, handsOf, drawnAs, leadsWith, partsOf } from "../../lib/careerStory.js";
@@ -50,6 +53,7 @@ const AGAIN_MS = 45_000;
 const hand = (/** @type {string | null | undefined} */ h) => (h === "L" ? "Left-hand bat" : h === "R" ? "Right-hand bat" : null);
 /** How he bowls, in the words there are: "Bowls right-arm fast", "Bowls fast" where nobody has said the arm; null where nothing is known. */
 export const howHeBowls = (/** @type {any} */ b) => {
+  if (b.noBowl) return "Doesn't bowl";
   const pace = { F: "fast", M: "medium", S: "spin" }[/** @type {"F"} */ (b.bowlStyle)];
   return b.bowlArm && pace ? `Bowls ${bowlWords(b.bowlArm, b.bowlStyle).toLowerCase()}` : pace ? `Bowls ${pace}` : b.bowlArm === "R" ? "Bowls right-arm" : b.bowlArm === "L" ? "Bowls left-arm" : null;
 };
@@ -259,10 +263,10 @@ export function Jumps({ to }) {
 }
 
 /** Who he is, at once, on the green with a player doing what he does: from the row the page was handed, before any figure has come. */
-export function ProfileHead({ name, picture = "matches", lines, facts = [], since = null, own = pictureByScene(picture), whose = null, change = false, board = false, adult = false, testid = "profile-head" }) {
+export function ProfileHead({ name, picture = "matches", lines, facts = [], since = null, own = pictureByScene(picture), whose = null, change = false, board = false, adult = false, onFacts = null, factsSet = null, testid = "profile-head" }) {
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.sm }}>
-      <ProfileBanner testid={testid} name={name} scene={picture} lines={lines.filter(Boolean)} facts={facts.filter(Boolean)} own={own} whose={whose} change={change} board={board} adult={adult}/>
+      <ProfileBanner testid={testid} name={name} scene={picture} lines={lines.filter(Boolean)} facts={facts.filter(Boolean)} own={own} whose={whose} change={change} board={board} adult={adult} onFacts={onFacts} factsSet={factsSet}/>
       {since != null && <span data-testid="profile-since" style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, minHeight: "21px" }}>{since}</span>}
     </div>
   );
@@ -277,9 +281,12 @@ export function ProfileHead({ name, picture = "matches", lines, facts = [], sinc
  *   head     false where the screen around it has already said who he is
  *   now      the match he is in, drawn by the caller; `more`: parts of the caller's own: id, jump word, heading, body
  */
-export function CareerPage({ boy, role, self = false, captain = null, head = true, onOpenMatch = null, now = null, skills = null, more = [] }) {
+export function CareerPage({ boy: row, role, self = false, captain = null, head = true, onOpenMatch = null, now = null, skills = null, more = [] }) {
   const [nonce, setNonce] = useState(0);
   const again = () => setNonce((n) => n + 1);
+  // How he bats and bowls, as he or whoever may says it on this page (db/261): what he has just said is what the page says.
+  const family = !self && familyOf().has(row.id), own = useOwnHand(row.id, self || family || toldOfHand(row)), boy = withHand(row, own.hand);
+  const [changing, setChanging] = useState(false);
   const careerAll = useLive("career", role, nonce, { playerId: boy.id });
   const seasonsAll = useLive("career_by_season", role, nonce, { playerId: boy.id });
   const lineRead = useBoyRead("innings_by_season", role, boy.id, nonce);
@@ -392,10 +399,13 @@ export function CareerPage({ boy, role, self = false, captain = null, head = tru
     <FoldSources.Provider value={true}>
       {head && <ProfileHead picture={pictureOfPlayer(drawn)} name={boy.name} lines={[[boy.schoolName, boy.team && teamLabel(boy.team)].filter(Boolean).join(" · ")]}
         facts={factsOf(boy, captain)}
-        own={pictureByPlay(drawn)} whose={boy.id} change={self} board={!fresh}/>}
+        own={pictureByPlay(drawn)} whose={boy.id} change={self} board={!fresh}
+        onFacts={(self || family) && own.hand && (own.hand.bat || own.hand.bowl || own.hand.arm) ? () => { own.quiet(); setChanging(true); } : null} factsSet={lastSetWords(own.hand, { self, family })}/>}
       {!fresh && <Scoreboard career={career} careerRead={careerAll} board={board} cap={cap} team={boy.team} retry={again} blocked={blocked} self={self} leads={opens} whose={boy.id} field={field} keep={keep} batted={batted} settled={settled || !(waiting(lineRead) || waiting(figRead) || waiting(seasonsAll))} keeper={/keep/i.test(boy.role ?? "")} parts={turns} trade={bowlsByTrade(boy.role)} under={head}
           since={sinceWords(firstDay([bat, bowl], cap?.firstOn ?? null))?.replace(/^Matches /, "") ?? null}
           capDay={!!cap?.firstOn && !(firstDay([bat, bowl]) && firstDay([bat, bowl]).toISOString().slice(0, 10) < cap.firstOn)}/>}
+      <AskHand key={`ask-${boy.id}`} own={own} self={self} first={first}/>
+      {changing && <ChangeHand own={own} self={self} first={first} onClose={() => setChanging(false)}/>}
       {now}
       {fresh ? <NewBoy self={self} first={first} played={(career?.matches ?? 0) > 0}/> : blocked ? null
         : bat || bowl ? <Story key={boy.id} bat={bat ?? []} bowl={bowl ?? []} shots={shots.rows} coming={waiting(shots)} hand={boy.batHand} opens={opens} self={self} against={against} open={open}

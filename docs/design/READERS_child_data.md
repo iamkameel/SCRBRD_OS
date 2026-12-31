@@ -147,6 +147,10 @@ Nobody else. Agreed everywhere.
 
 The pack never names who corrected it (redating-calls Q7).
 
+**How he bats and bowls, and who said so** (`player_hand_change`, db/261; closed, read only through `player_hand()`). He says it
+himself; a parent whose link is live, only while he has no sign-in of his own. Who set it is one word, never a name, and the day:
+read by him, that parent, whoever may put it right, and those who pick his side. Never public.
+
 Agreed everywhere. One thing undecided: the pupil reading his **own** ID number on his phone (G12).
 
 *28 Oct 2026 (Kameel, R4):* a pupil's **login email** is the office's alone, as A4 says: `guardian.link.manage` at his school (the office and the principal) and the pupil himself. The director of sport and the platform account, who hold `user.role.assign`, read his account with no email on it (db/118 `app_user_email_seen()`).
