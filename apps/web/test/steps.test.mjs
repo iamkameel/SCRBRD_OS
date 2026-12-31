@@ -96,10 +96,15 @@ group("A refresh");
   S.forgetSteps(); begin({ page: "matches", arrive: { page: "matches", to: "/app/matches/m1" }, resumed: true });
   ok("carried on where he was", here() === "matches /app/matches/m1" && S.stepNow().n === 3 && S.stepNow().up === 2);
   await back(); await back(); ok("with everything behind it", here() === "calendar /app");
-  // Signed in again by hand, the same person: the address he was at, his first screen behind it.
+  // Signed in again by hand, the same person: the address he was at, and all that was behind it.
   await back(history.forward); await back(history.forward);
   S.forgetSteps(); begin({ arrive: { page: "matches", to: "/app/matches/m1" } }); await rest();
-  ok("signed in again: the match, and home behind it", here() === "matches /app/matches/m1" && S.stepNow().n === 1 && at === 2, [here(), at]);
+  ok("signed in again: the match, and what was behind it", here() === "matches /app/matches/m1" && S.stepNow().n === 3 && at === 4, [here(), at]);
+  await back(); await back();
+  S.forgetSteps(); begin(); await rest();
+  ok("signed in again to his first screen, from a page with no address: it is the first step", here() === "dashboard /app" && S.backSays() === null && at === 1, [here(), at]);
+  S.stepTo("matches"); navigate("/app/matches/m1"); S.forgetSteps(); begin({ key: "a coach scorer", arrive: { page: "matches", to: "/app/matches/m1" } }); await rest();
+  ok("...or with other roles than he had: home alone behind it", here() === "matches /app/matches/m1" && S.stepNow().n === 1 && at === 2, [here(), at]);
 }
 
 group("The next person");

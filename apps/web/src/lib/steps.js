@@ -337,7 +337,9 @@ export function beginSteps(p) {
   const was = kept(), at = state(), his = !!at && was?.s === at.s && was.who === who;
   window.history.scrollRestoration = "manual";
   first = home; ended = false;
-  if (resumed && his && was.key === key) {
+  // The same person, as the same roles, on the page he was at: everything behind it is still his, whether he signed in
+  // again or never had to.
+  if (his && was.key === key && !asked && (resumed || (arrive ? arrive.page === at.page && goesTo(at.page, arrive.to ?? null) === address() : page === at.page && !section))) {
     down = was.down ?? {}; first = was.first ?? home; cur = at; path = address();
     backToPlace(); tell();
     return;
