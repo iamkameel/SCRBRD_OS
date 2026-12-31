@@ -45,6 +45,8 @@ export const INLINE_SCRIPT_HASHES = Object.freeze({
   display: "'sha256-R78vzcQLJRHrRhMDSzMOqVu1l0suqkREJIoM1Pax7kM='",
   // apps/web/public/recover.html: the owner's way back in.
   recover: "'sha256-70NFSwneHX9pCGhCKsbiJlOcZ/N+LISNezcIuasO8qw='",
+  // The waiting page while the server wakes (apps/web/src/ui/wakingPage.js).
+  waking: "'sha256-ZHnGas1Dm+uQ4GeIKEtPPMZLtJBbaBF802jDkQlEoxI='",
 });
 
 /**
