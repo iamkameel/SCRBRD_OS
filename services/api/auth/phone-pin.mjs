@@ -234,9 +234,9 @@ export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.no
     }),
 
     office: hers(async (client, player) => {
-      const { rows: [r] } = await client.query(`select phones, locked, choosing_until, second_waits, own_child from phone_office($1)`, [player]);
+      const { rows: [r] } = await client.query(`select phones, locked, choosing_until, second_waits, own_child, first, opened from phone_office($1)`, [player]);
       const { rows: asked } = r ? await client.query(`select key_id, name, added_at, added_by from phone_office_asked($1)`, [player]) : { rows: [] };
-      return { phone: r ? { phones: r.phones, locked: r.locked, choosingUntil: r.choosing_until ?? null, secondWaits: r.second_waits === true, ownChild: r.own_child === true,
+      return { phone: r ? { phones: r.phones, locked: r.locked, choosingUntil: r.choosing_until ?? null, secondWaits: r.second_waits === true, ownChild: r.own_child === true, first: r.first === true, opened: r.opened === true,
         asked: asked.map((/** @type {any} */ a) => ({ key: a.key_id, name: a.name, addedAt: a.added_at, addedBy: a.added_by })) } : null };
     }),
     letHimChoose: hers(async (client, player, body) => {

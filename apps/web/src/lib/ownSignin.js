@@ -116,7 +116,7 @@ export function signinAsked(r, name, school) {
   const twice = r.turnedAwayOn ? `You or the school turned an account away on ${dayOf(r.turnedAwayOn)}, so look twice. ` : "";
   // db/264: she started it herself, from her own page, on the phone beside her.
   if (r.phone && r.poster) return { title: `A phone was set up as ${r.typedName} at ${school}${when}. Is this him?`,
-    line: `${twice}He has no email address, so he opens his page with that phone and a PIN you choose with him. ${r.schoolHow ? "The school has said yes. His page opens when you do." : "His page opens once you and the school have both said yes."}` };
+    line: `${twice}He has no email address, so he opens his page with that phone and ${r.needsPin === false ? "the PIN he has already" : "a PIN you choose with him"}. ${r.schoolHow ? "The school has said yes. His page opens when you do." : "His page opens once you and the school have both said yes."}` };
   if (r.phone) return { title: "What two words does his phone show?",
     line: `${twice}You set up a phone for ${name}${when}. ${r.schoolHow ? "The school has said yes. His page opens when you do." : "His page opens once you and the school have both said yes."}` };
   // The school added it by hand: her yes is to that address, and there are no words.

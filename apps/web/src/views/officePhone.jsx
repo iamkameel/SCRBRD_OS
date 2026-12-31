@@ -17,7 +17,7 @@
 import { useEffect, useState } from "react";
 import { D } from "../design/tokens.js";
 import { api } from "../lib/api.js";
-import { HE_IS_HERE, LET_HIM, countdown, officeWords } from "../lib/boysPhone.js";
+import { HE_IS_HERE, LET_HIM, LET_HIM_FIRST, NO_PIN_YET, countdown, officeWords } from "../lib/boysPhone.js";
 import { longDate } from "../lib/family.js";
 import { DBtn, dHead, dNote } from "./publicname.jsx";
 
@@ -25,7 +25,7 @@ import { DBtn, dHead, dNote } from "./publicname.jsx";
 export function OfficePhone({ player }) {
   const [s, setS] = useState(/** @type {any} */ (null)), [nonce, setNonce] = useState(0);
   const [here, setHere] = useState(false), [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(/** @type {{ second: boolean } | null} */ (null)), [problem, setProblem] = useState("");
+  const [done, setDone] = useState(/** @type {{ second: boolean, first: boolean } | null} */ (null)), [problem, setProblem] = useState("");
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     let off = false;
@@ -50,7 +50,7 @@ export function OfficePhone({ player }) {
   const go = async () => {
     if (busy) return;
     setBusy(true); setProblem("");
-    try { const r = await api(`/api/players/${player.id}/phone/office/new-pin`, { method: "POST", body: { here } }); setDone({ second: r?.second === true }); setHere(false); setNonce((n) => n + 1); }
+    try { const r = await api(`/api/players/${player.id}/phone/office/new-pin`, { method: "POST", body: { here } }); setDone({ second: r?.second === true, first: s.first }); setHere(false); setNonce((n) => n + 1); }
     catch (e) { setProblem(officeWords(e)); }
     setBusy(false);
   };
@@ -59,11 +59,13 @@ export function OfficePhone({ player }) {
     <div data-testid="office-phone" data-state={choosing ? "choosing" : s.secondWaits ? "second" : s.locked ? "locked" : "ready"} style={{ margin: "14px 0" }}>
       <p style={dHead()}>His phone and PIN</p>
       <p style={line} data-testid="office-phone-words">{s.phones === 0 ? "No phone opens his page now. His parent adds one on Family, under his own sign-in."
+        : s.first ? NO_PIN_YET(s.opened)
         : s.secondWaits ? "He has chosen a new PIN. It works when a second person at the school has said yes to it on Today."
         : s.locked ? "Five wrong PINs were typed, so his phone is locked until he has a new one."
         : opens === 0 ? "The phone on his sign-in opens nothing for now."
+        : !s.opened ? "He has chosen his PIN. His page opens when a second person at the school has said yes on Today."
         : `He opens his page on ${opens === 1 ? "his phone" : `${opens} phones`} with a PIN.`}</p>
-      {choosing ? <p role="status" data-testid="office-phone-choosing" style={{ ...line, fontWeight: 600 }}>{done ? LET_HIM(done.second) : "He is choosing it on his own phone now. You don't see it."} <span aria-hidden="true" style={{ fontVariantNumeric: "tabular-nums" }}>{countdown(left)} left.</span></p>
+      {choosing ? <p role="status" data-testid="office-phone-choosing" style={{ ...line, fontWeight: 600 }}>{done ? done.first ? LET_HIM_FIRST(s.opened) : LET_HIM(done.second) : "He is choosing it on his own phone now. You don't see it."} <span aria-hidden="true" style={{ fontVariantNumeric: "tabular-nums" }}>{countdown(left)} left.</span></p>
         : s.phones > 0 && s.ownChild && <p style={line} data-testid="office-phone-own">{officeWords({ status: 403, code: "own_child" })}</p>}
       {tick && <>
           <label style={{ ...line, display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", fontWeight: 600 }}>
@@ -75,7 +77,7 @@ export function OfficePhone({ player }) {
               <p style={line}>Is this his phone? {a.name}, added by {a.addedBy} on {longDate(a.addedAt)}. It opens nothing until another parent of his says so, or you do with the phone in his hand.</p>
               <DBtn disabled={busy || !here} onClick={() => his(a.key)} testid="office-phone-his">{busy ? "Working…" : "Yes, this is his phone"}</DBtn>
             </div>))}
-          {opens > 0 && <DBtn disabled={busy || !here} onClick={go} testid="office-phone-new-pin">{busy ? "Working…" : "Let him choose a new PIN"}</DBtn>}
+          {opens > 0 && <DBtn disabled={busy || !here} onClick={go} testid="office-phone-new-pin">{busy ? "Working…" : s.first ? "Let him choose his PIN" : "Let him choose a new PIN"}</DBtn>}
         </>}
       {problem && <p role="alert" data-testid="office-phone-problem" style={{ ...dNote(true), fontSize: "14px" }}>{problem}</p>}
     </div>

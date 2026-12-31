@@ -67,6 +67,7 @@ export function PupilClaimRow({ c, players, school, busy, onRecognise, onDecline
       </div>
       {/* db/264: his parent started it on his phone, for this one boy, so there is no address and nobody to look for. */}
       {c.phone ? <div style={sub()}><span data-testid="pupil-claim-address" style={{ color: D.textPrimary }}>{PHONE_ACCOUNT}</span>{c.phone.parent ? <span data-testid="pupil-claim-parent">{` · started by ${c.phone.parent}`}</span> : null}</div>
+        : c.address === PHONE_ACCOUNT ? <div style={sub()}><span data-testid="pupil-claim-address" style={{ color: D.textPrimary }}>{PHONE_ACCOUNT}</span> · from his side&apos;s poster</div>
         : <div style={sub()}>Signed in with Google as <span data-testid="pupil-claim-address" style={{ color: D.textPrimary, overflowWrap: "anywhere" }}>{c.address ?? "(not shown)"}</span></div>}
       <div style={sub()}><span data-testid="pupil-claim-state">{OFFICE_STATE_WORDS[c.state] ?? c.state}</span>
         {c.playerName ? <> · on your list as <span data-testid="pupil-claim-player" style={{ color: D.textPrimary }}>{c.playerName}</span></> : null}

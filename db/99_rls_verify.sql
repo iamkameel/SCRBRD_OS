@@ -81971,6 +81971,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   --              there, says so. His first phone, and one the school has seen, are not touched
   --   (poster)   from the side's poster, on its day and no other day: an account like a Google boy's, which nobody's yes alone opens
   --   (coach)    the coach of the side he is on now says yes to a phone a parent set up, by its words: never for his own family
+  --   (nobody)   with no parent on SCRBRD he chooses his first PIN at the office, and his page stays shut until the form and a second person
   DECLARE
     SCH uuid := gen_random_uuid(); k text; r record; got text; a jsonb; c jsonb; w text; n int; x uuid;
     BORN date := (sa_today() - interval '13 years 100 days')::date; S uuid; T uuid;
@@ -82260,6 +82261,50 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     FOREACH k IN ARRAY ARRAY['phone_coach_may(uuid,uuid)', 'phone_tell_coaches(uuid)'] LOOP PERFORM _assert(NOT has_function_privilege('scrbrd_app', k, 'EXECUTE'), format('§244: the application calls %s', k)); END LOOP;
     x := _v264_claim(a->>'user'); PERFORM _v220_nobody();
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM phone_poster_requests()) AND NOT EXISTS (SELECT 1 FROM phone_claims_for_coach(SCH, 'U14A')) AND (SELECT y.reason FROM phone_claim_coach_confirm(x, 'a b') y) = 'not_signed_in', '§244 (coach): signed out, somebody is answered');
+  END;
+  DECLARE
+    SCH uuid := _v212_sql('SELECT id FROM school WHERE code = ''V265''')::uuid; a jsonb; got text; tok text; k text; BORN date := (sa_today() - interval '13 years 210 days')::date; S uuid; T uuid; q uuid;
+  BEGIN
+    PERFORM _v216_do('DELETE FROM pupil_claim_wait');
+    S := _v264_boy(SCH, 'Unathi', BORN, ARRAY[]::text[]); T := _v264_boy(SCH, 'Vuyo', BORN + 1, ARRAY['pa']);
+    tok := _v212_sql(format('SELECT token FROM team_invite WHERE school_id = %L AND purpose = ''poster''', SCH));
+    -- (nobody)
+    a := _v265_poster(tok, 'Unathi Verify', BORN, 'v265 nobody');
+    PERFORM _assert(a->>'no' IS NULL AND _v265_open('office', S) = 'no_phone_account', format('§244 (nobody): before the school has said who he is: %s', a));
+    PERFORM _as(_v264_id('office')); SELECT coalesce(x.reason, 'ok') INTO got FROM pupil_claim_recognise(_v264_claim(a->>'user'), S, NULL, true) x;
+    PERFORM _assert(got = 'ok' AND NOT _v169_open((a->>'user')::uuid), format('§244 (nobody): the office sees him: %s', got));
+    PERFORM _as(_v264_id('office')); PERFORM _assert((SELECT o.first AND NOT o.opened AND o.phones = 1 FROM phone_office(S) o), '§244 (nobody): its page does not say that he has none');
+    FOREACH k IN ARRAY ARRAY['coach', 'dso', 'mum', 'stranger'] LOOP PERFORM _assert(_v265_open(k, S) = 'not_permitted', format('§244 (nobody): %s', k)); END LOOP;
+    PERFORM _assert(_v265_open('office', S, false) = 'not_here' AND _v264_go(a->>'key') = 'in', '§244 (nobody): without the tick');
+    PERFORM _assert(_v265_open('office', S) = 'ok' AND _v264_go(a->>'key') = 'pin_choose', '§244 (nobody): his first PIN');
+    PERFORM _assert(_v265_choose(a->>'key', '6157') = 'in' AND _v264_pin(a->>'user') = '0', '§244 (nobody): he chooses it');
+    PERFORM _assert(NOT _v169_open((a->>'user')::uuid) AND _v265_open('office', S) = 'no_phone_account', '§244 (nobody): and it opens his page, or the office may do it again');
+    -- The signed form, by the same person: a second is asked, and until then his page is shut.
+    PERFORM _as(_v264_id('office')); SELECT coalesce(x.reason, 'ok') INTO got FROM pupil_signin_office_set(S, true, 'V265 Aunt', sa_today() - 3) x;
+    PERFORM _assert(got = 'ok' AND NOT _v169_open((a->>'user')::uuid), format('§244 (nobody): on the form alone: %s', got));
+    PERFORM _as((a->>'user')::uuid); PERFORM _assert(my_phone_signin() = 'second', '§244 (nobody): his own page does not say who is next');
+    PERFORM _as(_v264_id('office')); PERFORM _assert(NOT EXISTS (SELECT 1 FROM pages_second() m WHERE m.school_id = SCH), '§244 (nobody): the first person is the second');
+    PERFORM _as(_v264_id('principal')); SELECT m.request, m.address INTO q, got FROM pages_second() m WHERE m.school_id = SCH;
+    PERFORM _assert(got = 'on his phone, with a PIN and no email', format('§244 (nobody): what the second person reads: %s', got));
+    PERFORM _assert((SELECT y.ok FROM page_second_say(q, true) y), '§244 (nobody): the second person');
+    PERFORM _assert(_v169_open((a->>'user')::uuid) AND _v264_go(a->>'key') = 'in' AND _v264_go(a->>'key', '6158') = 'pin_wrong 4' AND _v264_go(a->>'key', '6157') = 'in', '§244 (nobody): and his page opens with his PIN');
+    -- Another PIN after it is a change of one: the second person again.
+    PERFORM _assert(_v265_open('office', S) = 'ok second', '§244 (nobody): another PIN, on one person''s word');
+    -- The other way round: the second person has said yes, and his page waits for his PIN alone.
+    S := _v264_boy(SCH, 'Ntando', BORN + 2, ARRAY[]::text[]);
+    a := _v265_poster(tok, 'Ntando Verify', BORN + 2, 'v265 nobody');
+    PERFORM _as(_v264_id('office')); PERFORM pupil_claim_recognise(_v264_claim(a->>'user'), S, NULL, true);
+    PERFORM _as(_v264_id('office')); PERFORM pupil_signin_office_set(S, true, 'V265 Aunt', sa_today() - 3);
+    PERFORM _as(_v264_id('principal')); SELECT y.reason INTO got FROM pages_second() m CROSS JOIN LATERAL page_second_say(m.request, true) y WHERE m.school_id = SCH;
+    PERFORM _assert(got IS NULL AND NOT _v169_open((a->>'user')::uuid), format('§244 (nobody): with no PIN it opens on the second yes: %s', got));
+    got := _v265_open('office', S) || ' ' || _v265_choose(a->>'key', '6159');
+    PERFORM _assert(got = 'ok in' AND _v169_open((a->>'user')::uuid) AND _v264_go(a->>'key', '6159') = 'in', format('§244 (nobody): his PIN was the last of it: %s', got));
+    -- With a parent on SCRBRD who has agreed, she chooses it with him, and the office does not.
+    a := _v265_poster(tok, 'Vuyo Verify', BORN + 1, 'v265 nobody');
+    PERFORM _as(_v264_id('office')); PERFORM pupil_claim_recognise(_v264_claim(a->>'user'), T, NULL, true);
+    PERFORM _assert(_v265_open('office', T) = 'no_phone_account', '§244 (nobody): with a parent to choose it');
+    PERFORM _as(_v264_id('office')); PERFORM _assert(NOT EXISTS (SELECT 1 FROM phone_office(T)), '§244 (nobody): and the office''s page offers it');
+    PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'phone_first_of(uuid)', 'EXECUTE'), '§244: the application calls phone_first_of()');
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/265 (section 244) ─────────────────────────────────────────

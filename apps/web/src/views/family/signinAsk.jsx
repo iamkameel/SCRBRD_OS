@@ -50,6 +50,9 @@ export function SigninAsk({ kids }) {
   const nameOf = (r) => { const k = (kids ?? []).find((c) => c.id === r.playerId); return k?.knownAs || k?.name || r.playerName || "your child"; };
   const schoolOf = (r) => (kids ?? []).find((c) => c.id === r.playerId)?.schoolName ?? "his school";
 
+  /** A PIN goes with her yes, unless one was chosen already for a phone from the poster: then his words alone. */
+  const pinned = (r) => r.phone && !(r.poster && r.needsPin === false);
+
   const answer = async (r, him) => {
     if (busy) return;
     const added = r.schoolHow === "added";
@@ -85,7 +88,7 @@ export function SigninAsk({ kids }) {
               : <>
                 <p data-testid="signin-ask-words" style={{ ...T.role.title.md, color: T.content.primary, margin: 0, overflowWrap: "anywhere" }}>{q.title}</p>
                 <Line quiet>{sure === r.id ? SIGNIN_ASK.sure : q.line}</Line>
-                {sure !== r.id && r.schoolHow !== "added" && !(r.phone && r.tries > 0) && (r.tries > 0
+                {sure !== r.id && r.schoolHow !== "added" && !(pinned(r) && r.tries > 0) && (r.tries > 0
                   ? <TwoWords value={typed[r.id] ?? ""} disabled={busy} invalid={said?.id === r.id && !said.ok} testid="signin-ask-two"
                       onChange={(v) => { setTyped((m) => ({ ...m, [r.id]: v })); if (said?.id === r.id) setSaid(null); }} onEnter={() => answer(r, true)}/>
                   : <Line testid="signin-ask-used-up">{SIGNIN_ASK.usedUp}</Line>)}
@@ -95,8 +98,8 @@ export function SigninAsk({ kids }) {
                 <Action primary disabled={busy} onClick={() => answer(r, false)} testid="signin-ask-no-yes">It is not him</Action>
                 <Action disabled={busy} onClick={() => setSure(null)} testid="signin-ask-no-back">Go back</Action>
               </> : <>
-                {!r.youSaid && r.phone && r.tries > 0 && <Action primary disabled={busy} onClick={() => { setSaid(null); setPhone(r); }} testid="signin-ask-phone">Type his two words</Action>}
-                {!r.youSaid && !r.phone && (r.schoolHow === "added" || r.tries > 0) && <Action primary disabled={busy || (r.schoolHow !== "added" && !bothWords(typed[r.id]))} onClick={() => answer(r, true)} testid="signin-ask-yes">{r.schoolHow === "added" ? "Yes, it is his" : "Yes, it is him"}</Action>}
+                {!r.youSaid && pinned(r) && r.tries > 0 && <Action primary disabled={busy} onClick={() => { setSaid(null); setPhone(r); }} testid="signin-ask-phone">Type his two words</Action>}
+                {!r.youSaid && !pinned(r) && (r.schoolHow === "added" || r.tries > 0) && <Action primary disabled={busy || (r.schoolHow !== "added" && !bothWords(typed[r.id]))} onClick={() => answer(r, true)} testid="signin-ask-yes">{r.schoolHow === "added" ? "Yes, it is his" : "Yes, it is him"}</Action>}
                 <Action disabled={busy} onClick={() => { setSaid(null); setSure(r.id); }} testid="signin-ask-no">Not him</Action>
               </>}
             </div>

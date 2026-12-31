@@ -74,18 +74,20 @@ const PARENT = Object.freeze({
   yes: (/** @type {any} */ r) => `Confirmed. ${r.parent} is ${r.player}'s parent on SCRBRD, and his other parents are told.`,
   no: (/** @type {any} */ r) => `Not confirmed. ${r.parent} is not linked to ${r.player}, and the office is told.`,
 });
+/** db/264: his phone and a PIN, with no address to read. */
+const NO_EMAIL = /with a PIN and no email$/;
 /** A page, or (`pin`, db/265) a new PIN that a boy with no parent on SCRBRD chose at the office. */
 const PAGE = Object.freeze({
   say: (/** @type {any} */ r, /** @type {boolean} */ yes) => api(`/api/pupil-seconds/${r.id}`, { method: "POST", body: { yes, ...(r.pin ? { pin: true } : {}) } }),
-  title: (/** @type {any} */ r) => (r.pin ? `Did ${r.player} choose a new PIN himself?` : `Is ${r.address} ${r.player}'s own account?`),
+  title: (/** @type {any} */ r) => (r.pin ? `Did ${r.player} choose a new PIN himself?` : NO_EMAIL.test(r.address ?? "") ? `Is this ${r.player}'s own phone?` : `Is ${r.address} ${r.player}'s own account?`),
   facts: (/** @type {any} */ r) => (r.pin
     ? `${r.player}${r.team ? `, ${r.team}` : ""}. ${r.firstBy} said that he was at the office, and let him choose a new PIN on his phone. He saved it on ${dayWords(r.askedOn)} at ${r.askedTime}. No parent of his on SCRBRD can be told of it.`
     : `${r.player}${r.team ? `, ${r.team}` : ""}. ${r.firstBy} ${r.inPerson ? "said that he was there in person" : "added the account"} and recorded the signed form${r.signedBy ? `, signed by ${r.signedBy}` : ""}${r.signedOn ? ` on ${dayWords(r.signedOn)}` : ""}.`),
   check: (/** @type {any} */ r) => (r.pin ? "Ask him yourself, with his phone in his hand. Never ask what the PIN is. A yes makes it open his page."
-    : "See him and his phone yourself, and the form. A yes opens his own page to that account: his team, his matches, his record."),
+    : `See him and his phone yourself, and the form. A yes opens his own page to ${NO_EMAIL.test(r.address ?? "") ? "that phone" : "that account"}: his team, his matches, his record.`),
   sure: (/** @type {any} */ r) => (r.pin ? "His phone stays locked, and the office is told that you did not confirm it." : "The account opens nothing, and the office is told that you did not confirm it."),
   button: (/** @type {any} */ r) => (r.pin ? "Yes, he did" : "Yes, it is his"),
-  yes: (/** @type {any} */ r) => (r.pin ? `Confirmed. ${r.player}'s phone opens with his new PIN.` : `Confirmed. ${r.player}'s own page is open.`),
+  yes: (/** @type {any} */ r) => (r.pin ? `Confirmed. ${r.player}'s phone opens with his new PIN.` : NO_EMAIL.test(r.address ?? "") ? `Confirmed. ${r.player}'s own page opens with his PIN.` : `Confirmed. ${r.player}'s own page is open.`),
   no: (/** @type {any} */ r) => (r.pin ? `Not confirmed. ${r.player}'s phone is locked, and the office is told.` : `Not confirmed. Nothing of ${r.player}'s opened, and the office is told.`),
 });
 

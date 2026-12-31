@@ -66,7 +66,7 @@ export function pinWords(a) {
     case "pin_second": return { says: "Your new PIN is saved. It works when a second person at your school has said yes to it. Keep this page open.", type: false, gone: false };
     case "pin_wrong": return { says: `Not right. ${left(Number(a.tries ?? 1))}`, type: true, gone: false };
     case "pin_locked": return { says: "Too many wrong goes. Ask your parent for a new PIN, or go to the school office.", type: false, gone: false };
-    case "pin_not_set": return { says: "Your parent hasn't chosen your PIN yet.", type: false, gone: false };
+    case "pin_not_set": return { says: "You have no PIN yet. Choose one with your parent, or at the school office with your phone.", type: false, gone: false };
     case "phone_waits": return { says: "Show these two words to your mum or dad. Don't send them to anybody.", type: false, gone: false, words: a.words };
     case "phone_asked": return { says: "Somebody has to say that this phone is yours before it opens your page. Ask your parent, or go to the school office with it.", type: false, gone: false };
     case "phone_removed": return { says: "This phone was removed. Ask your parent to add it again.", type: false, gone: true };
@@ -93,6 +93,7 @@ export function phoneStateWords(claim) {
     if (claim.phone === "school_first") return { title: "Your school answers this one first.", line: `Go to the office at ${at} and show them these two words.`, how: null };
     return { title: "Show these two words to your mum or dad.", line: "Don't send them to anybody.", how: null };
   }
+  if (claim.state === "recognised" && claim.phone === "second") return { title: "Your school has said yes.", line: "Your PIN is saved. Your page opens when a second person at your school has said yes too.", how: null };
   if (claim.state === "recognised") return { title: "Your school has said yes.", line: "Show these two words to your mum or dad. Don't send them to anybody.", how: null };
   return null;
 }
@@ -157,6 +158,11 @@ export const HE_IS_HERE = "He is here with me, with his phone. The record keeps 
 /** @param {boolean} second */
 export const LET_HIM = (second) => "He chooses it on his own phone now, within ten minutes. You don't see it. "
   + (second ? "No parent of his on SCRBRD can be told, so a second person at the school says yes on Today before it works." : "His parents have been told that you did this, and when.");
+
+/** His first PIN, where no parent of his is on SCRBRD to choose it with him. @param {boolean} opened */
+export const LET_HIM_FIRST = (opened) => `He chooses it on his own phone now, within ten minutes. You don't see it.${opened ? "" : " His page opens when a second person at the school has said yes too."}`;
+/** The office's sheet, before he has a PIN. @param {boolean} opened */
+export const NO_PIN_YET = (opened) => `He has set up his phone and has no PIN yet. No parent of his on SCRBRD can choose it with him, so he chooses it here.${opened ? "" : " His page opens once the signed form is recorded and a second person at the school has said yes."}`;
 
 /** m:ss left. @param {number} ms */
 export function countdown(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
