@@ -203,8 +203,9 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
         claim = { state: "closed", schoolId: String(o.school_id), schoolName: String(o.school_name ?? ""), name: null, year: null,
                   saidOn: "", sentOn: "", keepUntil: null, safeguarding: true };
       }
-      const { rows: [w] } = claim ? await client.query(`select my_pupil_words() as words`) : { rows: [] };
-      return { claim: claim && { ...claim, words: w?.words ?? null }, ownSignIn };
+      const { rows: [w] } = claim ? await client.query(`select my_pupil_words() as words, my_phone_signin() as phone`) : { rows: [] };
+      // db/264: his phone and a PIN, with no email: whom he shows his two words to next.
+      return { claim: claim && { ...claim, words: w?.words ?? null, ...(w?.phone ? { phone: w.phone } : {}) }, ownSignIn };
     }),
 
     claim: evenly(handle(async (client, req) => {

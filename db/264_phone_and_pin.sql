@@ -17,6 +17,7 @@
 --                                                     statement, five wrong and it is locked
 --   + phone_signin_state(), phone_requests(), pupil_pin_yes(), pupil_pin_set(), pupil_phones(),
 --     pupil_phone_remove(), phone_birth_digits()      his parent
+--   + my_phone_signin()          his own page: whom he shows his two words to next
 --   + phone_claims()             the office: which boy a parent started it for, and who she is
 --   ~ stay_renew(), auth_sign_out(), auth_sign_out_everywhere()   for an account of this kind alone
 --   ~ db/252's request           asked of the parent whose code it came by and of nobody else; not open
@@ -430,6 +431,15 @@ BEGIN
   RETURN QUERY SELECT true, NULL::text;
 END $$;
 
+-- What his own page tells him to do next, of an account of this kind alone: 'words' (to his parent), 'school_first', or 'pin' once she has said yes.
+CREATE OR REPLACE FUNCTION my_phone_signin() RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT CASE WHEN p.pin_mac IS NOT NULL THEN 'pin'
+              WHEN EXISTS (SELECT 1 FROM pupil_claim c WHERE c.user_id = p.user_id AND pupil_office_first(coalesce(c.player_id, c.match_id)) IS NOT NULL AND NOT pupil_claim_school_said(c.id)) THEN 'school_first'
+              ELSE 'words' END
+    FROM pupil_pin p WHERE p.user_id = app_user_id() AND NOT app_pad_scoped()
+$$;
+
 -- ── 7 · The office ─────────────────────────────────────────────────
 -- Of its Pupil claims, the ones a parent started: the boy it is for, and who she is. It answers them on the list as any other.
 CREATE OR REPLACE FUNCTION phone_claims(p_school uuid) RETURNS TABLE (claim_id uuid, player_id uuid, player_name text, team_code text, parent_name text)
@@ -590,7 +600,7 @@ DECLARE
   f text; r text; p record;
   app constant text[] := ARRAY['phone_code_look(uuid,uuid,uuid,timestamptz)', 'phone_account_start(uuid,uuid,uuid,timestamptz,text,jsonb,text,integer)', 'phone_renew(uuid,text,uuid,integer,text)',
     'phone_key_account(uuid)', 'phone_asks_again(uuid,text)', 'phone_signin_state(uuid)', 'phone_requests()', 'phone_birth_digits(uuid)', 'pupil_pin_yes(uuid,text,text)', 'pupil_pin_set(uuid,text)', 'pupil_phones(uuid)',
-    'pupil_phone_remove(uuid,uuid)', 'phone_claims(uuid)'];
+    'pupil_phone_remove(uuid,uuid)', 'phone_claims(uuid)', 'my_phone_signin()'];
   own constant text[] := ARRAY['phone_account(uuid)', 'phone_pin_missing(uuid)', 'phone_pin_due(uuid)', 'phone_lock(uuid,text)', 'phone_keys_end(uuid,uuid)', 'phone_claim_declined()', 'phone_claim_his()',
     'phone_role_needs_pin()', 'phone_parent_refusal(uuid,uuid)', 'phone_start_refusal(uuid,uuid)', 'phone_account_of(uuid,uuid)', 'phone_tell(uuid,text,text,uuid)', 'phone_code_refusal(uuid,uuid,uuid,timestamptz)',
     'pupil_pin_try(uuid,text,text)', 'pupil_claim_rival(uuid,uuid,boolean)', 'pupil_claim_yes_counts(uuid)', 'pupil_claim_words_out(uuid)', 'pupil_claim_address(uuid)', 'pupil_signins_asked(uuid)'];

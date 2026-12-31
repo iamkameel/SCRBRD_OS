@@ -81718,6 +81718,9 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
       PERFORM _assert(got = 'not_permitted' AND _v264_pin(a->>'user') = '0 none', format('§243 (asked): %s answers it, or chooses his PIN: %s', w, got));
     END LOOP;
 
+    PERFORM _as((a->>'user')::uuid); PERFORM _assert(my_phone_signin() = 'words', '§243 (asked): his page does not send him to his parent');
+    PERFORM _as(_v264_id('mum')); PERFORM _assert(my_phone_signin() IS NULL, '§243 (asked): hers says it of herself');
+
     -- (yes)
     w := 'anchor zebra';
     IF _v264_words(a->>'user') IN ('anchor zebra', 'zebra anchor') THEN w := 'bridge camera'; END IF;
@@ -81731,6 +81734,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _assert(got = 'ok' AND NOT _v169_open((a->>'user')::uuid) AND _v264_pin(a->>'user') = '0', format('§243 (yes): hers alone: %s', got));
     PERFORM _assert(_v264_go(a->>'key') = 'pin_needed' AND _v264_go(a->>'key', '4826') = 'in' AND _v264_go(a->>'key') = 'in', '§243 (yes): his phone is not asked for the PIN she chose, or is asked twice');
     PERFORM _assert(_v264_told(S, 'Your child''s own page has opened') = 'nobody', '§243 (yes): told before it opened');
+    PERFORM _as((a->>'user')::uuid); PERFORM _assert(my_phone_signin() = 'pin', '§243 (yes): his page does not send him to the school');
     got := _v264_office(a->>'user', S);
     PERFORM _assert(got = 'ok' AND _v169_open((a->>'user')::uuid) AND _v264_told(S, 'Your child''s own page has opened') = 'dad mum', format('§243 (yes): both, and it reads %s, and told %s', got, _v264_told(S, 'Your child''s own page has opened')));
     PERFORM _assert(_v212_sql(format('SELECT bool_and(n.body LIKE ''%%on his phone, with a PIN and no email%%'' AND n.body !~ ''Sipho|invalid'') FROM notification n WHERE n.subject_person_id = %L AND n.title = ''Your child''''s own page has opened''', S)) = 'true', '§243 (yes): what they are told names him, or shows the placeholder');
@@ -81815,6 +81819,12 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _assert(got = 'phone_other_boy', format('§243 (boy): the office gave it to another boy: %s', got));
     PERFORM _v216_do(format('UPDATE player SET full_name = ''Jabulani Verify'' WHERE id = %L', T)); PERFORM _v264_boy(SCH, 'Jabulani', BORN + 1, ARRAY['dad']);
     PERFORM _assert(_v212_sql(format('SELECT match_id FROM pupil_claim WHERE user_id = %L', c->>'user')) = T::text, '§243 (boy): his name was put right, and it is about nobody');
+
+    -- After "Not him" the school answers first, and his page sends him there.
+    x := _v212_sql(format('SELECT id FROM player WHERE school_id = %L AND full_name = ''Themba Verify''', SCH))::uuid;
+    d := _v264_start(x, 'mum');
+    PERFORM _as((d->>'user')::uuid); PERFORM _assert(my_phone_signin() = 'school_first', format('§243 (remove): started again, and his page says %s', my_phone_signin()));
+    PERFORM _as(_v264_id('mum')); PERFORM _assert((SELECT s.office_first AND NOT s.school_said FROM phone_signin_state(x) s), '§243 (remove): and hers does not');
 
     -- (none)
     PERFORM _assert(_v264_office(c->>'user', T) = 'ok', '§243 (none): recognised');
