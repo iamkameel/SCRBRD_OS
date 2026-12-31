@@ -79337,7 +79337,7 @@ $m130$;
     PERFORM _v212_do(format('INSERT INTO match_broadcast (match_id, school_id, published) VALUES (%L, %L, true)', m1, sch)); PERFORM _assert(_v212_sql(format('SELECT to_jsonb(b)::text FROM broadcast_state(%L) b', m1)) ~ 'Dsman', '§230 (before): the screen at the ground doesn''t name its umpire');
     -- First-aider at one today; and a number the school holds for him, and for its other driver under his name alone.
     mfa := _v251_match(sch, '1XI', 'V251 Today, first aid', '-1 hour', 'live');
-    PERFORM _assert(_v239_page('dsdso', sch, true, p_day => now() - interval '1 hour') = 'done' AND _v239_on('dsdir', mfa, sch, 'dsman', '-10 300') = 'done', '§230 (before): he isn''t down as first-aider');
+    PERFORM _assert(_v239_page('dsdso', sch, true) = 'done' AND _v239_on('dsdir', mfa, sch, 'dsman', '-10 300') = 'done', '§230 (before): he isn''t down as first-aider');
     -- A certificate of her own on record, as he has one: each reads his own, and neither the other's.
     PERFORM _v212_do(format($q$INSERT INTO adult_clearance (person_id, school_id, kind, reference, issued_on, expires_on) SELECT %L, school_id, kind, 'FA-dsmum', issued_on, expires_on FROM adult_clearance WHERE person_id = %L$q$, _v212_id('dsmum'), _v212_id('dsman')));
     fa := _v239_line(mfa, sch); PERFORM _assert(_v212_sql(format('SELECT first_aider_stands(%L)', fa)) = 'true', '§230 (before): he couldn''t have been first-aider anyway');
