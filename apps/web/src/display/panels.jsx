@@ -287,8 +287,8 @@ function Areas({ match, played, sectors }) {
   const a = areasPanel(match, played, sectors);
   if (!a) return null;
   return (
-    <section data-testid="display-panel-areas" aria-label="Where the runs went" className="dv-areasec">
-      <h2 className="dv-title">Where the runs went · the whole side</h2>
+    <section data-testid="display-panel-areas" aria-label="Where the shots went" className="dv-areasec">
+      <h2 className="dv-title">Where the shots went · the whole side</h2>
       <div className="dv-areas">
         {a.sides.map((s) => (
           <figure key={s.key} data-testid="display-areas-side" className="dv-area">

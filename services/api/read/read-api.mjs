@@ -1795,6 +1795,7 @@ export const READ_QUERIES = {
                   -- (db/262): from some of the balls it would be one boy's, and
                   -- with himself taken away it would be another's.
                   case when d.seqs is null or bool_and(b.kind <> 'ball' or b.seq = any (d.seqs)) over (partition by b.innings) then b.contact end as contact,
+                  d.seqs is not null and not bool_and(b.kind <> 'ball' or b.seq = any (d.seqs)) over (partition by b.innings) as contact_held,
                   b.striker_id, b.non_striker_id, b.bowler_id, b.dismissed_id,
                   b.dismissal, case when d.seqs is null then b.payload else shot_detail_strip(b.payload) end as payload,
                   m.overs, m.format
@@ -4780,14 +4781,17 @@ function composePhases(rows) {
   // The match's format, joined the same way: whether a no-ball gives a free
   // hit, and so whether a wicket off the next ball stands (SCRBRD-113).
   const ctx = { format: rows[0]?.format ?? null };
-  const innings = [...byInnings.keys()].sort((a, b) => a - b)
+  const played = [...byInnings.keys()].sort((a, b) => a - b);
+  const innings = played
     .map((n) => deriveInnings(
       // n came from byInnings.keys(), so get() finds it.
       [{ kind: "innings_start", overs, squad: [], bowlingSquad: [] }, .../** @type {any[]} */ (byInnings.get(n))], ctx));
   const { first, second } = deriveMatchPhases(innings);
+  // How the bat met it is not this reader's in these innings (db/262): said, so "none recorded" is not.
+  const held = new Set(rows.filter((r) => r.contact_held).map((r) => r.innings ?? 1));
   // One row per innings, so the shape matches every other read: a list.
   return [first, second]
-    .map((ph, i) => (ph ? { innings: i + 1, phases: ph } : null))
+    .map((ph, i) => (ph ? { innings: i + 1, phases: ph, ...(held.has(played[i]) ? { contactHeld: true } : {}) } : null))
     .filter(Boolean);
 }
 

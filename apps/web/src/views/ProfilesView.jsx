@@ -16,7 +16,8 @@ import { isCovered } from "../lib/secondStep.js";
 import { CoveredField } from "../ui/covered.jsx";
 import { useLive, useNotes, usePlayersWithCareerState, useRows, useSkills } from "../lib/live.js";
 import { readStateFor } from "../lib/readState.js";
-import { holdsForPlayer, onlyLooksUp, ownRecordsOf } from "../lib/held.js";
+import { holdsForPlayer, onlyLooksUp, ownRecordsOf, shotsHeldFrom } from "../lib/held.js";
+import { HeldLine } from "../ui/heldShots.jsx";
 import { ConductTab } from "./discipline.jsx";
 import { readsConduct } from "../rbac/conduct.js";
 import { Icon } from "../ui/icons.jsx";
@@ -717,6 +718,8 @@ function CareerWagonWheel({ player, role, one = false, self = false }) {
 
   // CRI-2.2: one line over the four charts below, all drawn from the same shot rows. The read returns only
   // the shots with a position, so the line counts those; how many balls had none is not in it to say.
+  // Nothing of his is here because it is his (db/262): one line says so, and no empty chart.
+  if (!self && !loading && !error && !rows.length && shotsHeldFrom(player)) return <HeldLine/>;
   // `one` (My profile): one wheel, with the match and the run filters on it, then where he meets the ball and which way it goes.
   if (one && !loading && !error) {
     return (

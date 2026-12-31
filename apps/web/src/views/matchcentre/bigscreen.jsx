@@ -50,7 +50,7 @@ import { superOverCommentary } from "../../lib/superOver.js";
  * again resumes it. It holds a screen wake lock where the browser allows one.
  * It is fed by the Match Centre's own live read, so it refreshes itself.
  */
-export function BigScreen({ match, events, head = null, fold, result, settled, onClose, par = null }) {
+export function BigScreen({ match, events, head = null, fold, result, settled, onClose, par = null, sectors = null }) {
   const [paused, setPaused] = useState(false);
   // Held, not watched: the view re-renders on every live read, and the keys
   // are listened for once, when it opens.
@@ -84,7 +84,7 @@ export function BigScreen({ match, events, head = null, fold, result, settled, o
   return (
     <DisplayView match={match} events={ground.events} fold={fold ?? {}} innings={ground.played} result={result} settled={settled}
       commentary={ground.commentary} ready settings={{ theme: "floodlit", dwell: "normal", reduceMotion: false }}
-      onClose={() => leave.current()} paused={paused} par={par}/>
+      onClose={() => leave.current()} paused={paused} par={par} sectors={sectors}/>
   );
 }
 

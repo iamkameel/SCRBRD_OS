@@ -195,6 +195,16 @@ export function holdsAtSide(role, capability, school, team, assignments = profil
 }
 
 /**
+ * Are this boy's shots held from the person once a match is over (Kameel, 27 Dec 2026; db/262)? They are his, his
+ * family's and his own side's staff's. Presentation only: which words an empty wheel says. The server sends none.
+ * @param {{ id?: string | null, school?: string | null, team?: string | null } | null | undefined} player  @param {any[]} [assignments]
+ */
+export function shotsHeldFrom(player, assignments = profile()?.assignments ?? []) {
+  if (!assignments.length || !player?.id) return false;
+  return !familyOf(assignments).has(player.id) && !assignments.some((a) => !a.fixture && reaches(a, "player.shots.read", player, false));
+}
+
+/**
  * Is this boy's record the person's only as his parent: named by her guardian
  * link, and reached by nothing else she holds? A side's list (the bowlers'
  * load on Training) is the staff's screen, and her own son at another side or

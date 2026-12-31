@@ -8,6 +8,7 @@ import { MatchCardCore, UpdatedAgo } from "../ui/matchCardCore.jsx";
 import { FollowOffer } from "./followOffer.jsx";
 import { humanDateTime } from "../lib/format.js";
 import { SummaryTab, CommentaryTab, PartnershipsTab } from "../views/matchcentre/tabs-core.jsx";
+import { SideWheel } from "../ui/sideWheel.jsx";
 import { SourcedLazy, ballsLine, shotsCaptured } from "../ui/sourcedLazy.jsx";
 import { InningsToggle } from "../views/matchcentre/inningsToggle.jsx";
 import { ScorecardLater, loadScorecard } from "./scorecardTab.jsx";
@@ -188,8 +189,7 @@ function TeamAnalyticsTab({ match, innings, inningsSel, setInningsSel, sectors, 
   const dots = legal.filter((b) => (b.type ?? "run") === "run" && b.value === 0).length;
   // Fours and sixes are boundaries (the Laws audit F7): the engine's one test.
   const bnds = boundaryCount(inn);
-  const mine = (sectors ?? []).filter((s) => s.innings === inningsSel);
-  const most = Math.max(1, ...mine.map((s) => s.runs));
+  const mine = (sectors ?? []).filter((s) => s.innings === inningsSel && s.sector != null);
   const Kpi = ({ l, v }) => (
     <div style={{ flex: "1 1 120px", border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md, padding: `${T.space.sm} ${T.space.md}`, background: T.surface.raised }}>
       <div style={{ ...T.role.figure.md, color: T.content.primary }}>{v}</div>
@@ -206,40 +206,15 @@ function TeamAnalyticsTab({ match, innings, inningsSel, setInningsSel, sectors, 
         <Kpi l="Boundaries" v={bnds}/>
         <Kpi l="Extras" v={Object.values(inn.extras).reduce((a, b) => a + b, 0)}/>
       </div>
-      <H>Where the runs went — the side, by sector</H>
-      {lowData ? <Quiet testid="mc-sectors-low-data">Charts are off in Low data.</Quiet> : sectors == null ? <Quiet>Loading…</Quiet> : !mine.length ? <Quiet testid="mc-sectors-none">No placement was recorded for this innings.</Quiet> : (
+      <H>{mine.length && mine[0].runs == null ? "Where the side scored, by sector" : "Where the runs went — the side, by sector"}</H>
+      {lowData ? <Quiet testid="mc-sectors-low-data">Charts are off in Low data.</Quiet> : sectors == null ? <Quiet>Loading…</Quiet> : !mine.length ? <Quiet testid="mc-sectors-none">{(sectors ?? []).some((s) => s.innings === inningsSel) ? "Too few batters scored here to draw it for the side." : "No placement was recorded for this innings."}</Quiet> : (
         // CRI-2.2: the side's innings, and how many of its balls carried a placement (a scoring shot placed).
         <SourcedLazy line={ballsLine(`${teamOf(match, inn).full} innings`, inn.balls ?? 0,
           shotsCaptured(mine.reduce((a, s) => a + s.shots, 0), inn.ballLog.length))} testid="source-line-sectors">
-          <TeamWheel sectors={mine} most={most}/>
+          <SideWheel sectors={mine}/>
         </SourcedLazy>
       )}
     </section>
-  );
-}
-
-/** Twelve 30° sectors, each shaded by the side's runs there: a team wagon wheel. */
-function TeamWheel({ sectors, most }) {
-  const R = 110, C = 120;
-  const by = new Map(sectors.map((s) => [s.sector, s]));
-  const wedge = (seg) => {
-    const a0 = ((seg * 30 - 15 - 90) * Math.PI) / 180, a1 = ((seg * 30 + 15 - 90) * Math.PI) / 180;
-    return `M ${C} ${C} L ${C + R * Math.cos(a0)} ${C + R * Math.sin(a0)} A ${R} ${R} 0 0 1 ${C + R * Math.cos(a1)} ${C + R * Math.sin(a1)} Z`;
-  };
-  return (
-    <figure data-testid="mc-team-wheel" style={{ margin: 0, display: "grid", gap: T.space.sm, justifyItems: "center" }}>
-      <svg viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="Runs by sector for the side">
-        <circle cx={C} cy={C} r={R} fill={T.surface.raised} stroke={T.line.normal}/>
-        {Array.from({ length: 12 }, (_, seg) => {
-          const s = by.get(seg);
-          return <path key={seg} d={wedge(seg)} fill={T.sport.batting} fillOpacity={s ? 0.15 + 0.85 * (s.runs / most) : 0}
-            stroke={T.line.subtle}/>;
-        })}
-      </svg>
-      <figcaption style={{ ...T.role.body, fontSize: "13px", color: T.content.secondary }}>
-        {sectors.reduce((a, s) => a + s.runs, 0)} runs from {sectors.reduce((a, s) => a + s.shots, 0)} scoring shots with a placement.
-      </figcaption>
-    </figure>
   );
 }
 

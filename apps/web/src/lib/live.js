@@ -618,7 +618,7 @@ function asOppositionPlayer(r) {
  * batter who is out of touch.
  */
 function asPhases(r) {
-  return { innings: r.innings, phases: r.phases, live: true };
+  return { innings: r.innings, phases: r.phases, contactHeld: r.contactHeld === true, live: true };
 }
 
 /**
