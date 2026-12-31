@@ -418,7 +418,7 @@ export function sideSectors(played) {
 export function areasPanel(match, played, sectors) {
   const own = matchInningsOf(played);
   const sides = own.map((inn, i) => {
-    const mine = (sectors ?? []).filter((s) => s.innings === i && s.sector >= 0 && s.sector < 12);
+    const mine = (sectors ?? []).filter((s) => s.innings === i && s.sector != null && s.sector >= 0 && s.sector < 12);
     if (!inn || !mine.length) return null;
     // Once the match is over the server says how many shots, and no runs (db/262).
     const byRuns = mine.every((s) => s.runs != null), of = (/** @type {any} */ s) => (byRuns ? s?.runs : s?.shots) ?? 0;
