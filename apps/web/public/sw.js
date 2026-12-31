@@ -30,6 +30,14 @@
 const CACHE = "scrbrd-shell-v2";
 const SHELL = "/app";
 /**
+ * The server sleeps when nobody has used it for a while, and until it is up its host answers every address with a page
+ * of the host's own, a 503 marked "hibernate". That page is never shown and never kept: a phone that has this worker
+ * shows WAKING (ui/wakingPage.js), which opens what was asked for as soon as the server answers.
+ */
+const WAKING = "/waking.html";
+const asleep = (r) => /^hibernate/.test(r.headers.get("x-render-routing") ?? "");
+const orWaking = async (r) => (asleep(r) ? (await caches.match(WAKING)) ?? r : r);
+/**
  * The public home page (home.html, at / and /privacy). Not the app: never
  * stored as the shell, and never answered from the cache while the network
  * answers. Offline, a returning user — someone who has used the app on this
@@ -58,7 +66,7 @@ const demoPages = new Set();
 async function openDemo(request) {
   const kept = (await caches.match(DEMO_SHELL)) ?? (await caches.match(SHELL));
   const net = fetch(request);
-  if (!kept) return net.catch(() => Response.error());
+  if (!kept) return net.then(orWaking).catch(() => Response.error());
   return Promise.race([
     // A host that answers for a server still waking (a 502, a 503) has not answered with the demo.
     net.then((r) => (r.ok ? r : kept), () => kept),
@@ -97,7 +105,7 @@ self.addEventListener("message", (event) => {
 self.addEventListener("install", (event) => {
   // Take over as soon as possible: a scorer who reloads should get the new
   // worker immediately rather than on some later visit.
-  event.waitUntil(caches.open(CACHE).then((c) => c.add(SHELL)).catch(() => {}));
+  event.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled([c.add(SHELL), c.add(WAKING)])).catch(() => {}));
   self.skipWaiting();
 });
 
@@ -125,18 +133,23 @@ self.addEventListener("fetch", (event) => {
   // the network, so a public page is never cached as the app's offline shell
   // below, and a stale public bundle is never served from cache.
   // The ground display (/display/, SCRBRD-133) is one of them.
-  if (/^\/(live|scorecard|display|table|fixtures)\//.test(url.pathname) || url.pathname === "/public-app.js") return;
+  // Only a sleeping server's page is answered here, with ours.
+  if (url.pathname === "/public-app.js") return;
+  if (/^\/(live|scorecard|display|table|fixtures)\//.test(url.pathname)) {
+    if (request.mode === "navigate") event.respondWith(fetch(request).then(orWaking));
+    return;
+  }
 
   // The manifest and the push worker are asked for by the browser itself, and
   // have fixed names: kept here, an old one would be served for ever.
   if (url.pathname === "/manifest.webmanifest" || url.pathname === "/firebase-messaging-sw.js") return;
-  // Two pages stand on their own: kept as SHELL, either would open in the app's place offline.
-  if (url.pathname === "/recover.html" || url.pathname === "/try-your-lock.html" || url.pathname === "/try-your-lock.js") return;
+  // Three pages stand on their own: kept as SHELL, any would open in the app's place offline.
+  if (url.pathname === WAKING || url.pathname === "/recover.html" || url.pathname === "/try-your-lock.html" || url.pathname === "/try-your-lock.js") return;
 
   // The home page: the network's answer, never stored; offline, the app.
   if (HOME.has(url.pathname)) {
     if (request.mode !== "navigate") return;
-    event.respondWith(fetch(request).catch(async () => (await caches.match(SHELL)) ?? Response.error()));
+    event.respondWith(fetch(request).then(orWaking).catch(async () => (await caches.match(SHELL)) ?? Response.error()));
     return;
   }
 
@@ -147,13 +160,15 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Navigations: network first, cached shell when offline.
+  // Navigations: network first, cached shell when offline or when the server answers with a fault. Only a page that
+  // came back whole is kept: a fault's page kept as the shell would be all a scorer had once his signal went.
   if (request.mode === "navigate") {
     event.respondWith((async () => {
       try {
         const fresh = await fetch(request);
-        const cache = await caches.open(CACHE);
-        cache.put(SHELL, fresh.clone());
+        if (asleep(fresh)) return orWaking(fresh);
+        if (fresh.status >= 500) return (await caches.match(SHELL)) ?? fresh;
+        if (fresh.ok) (await caches.open(CACHE)).put(SHELL, fresh.clone());
         return fresh;
       } catch {
         return (await caches.match(SHELL)) ?? Response.error();

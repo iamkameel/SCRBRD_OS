@@ -986,6 +986,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-live-from-pad",
   // /try-your-lock.html: the phone's own lock (WebAuthn) against Chromium's virtual authenticator. No API, no database.
   "browser-try-your-lock",
+  // The page a phone shows while the server wakes, and what it keeps for when the signal goes. No API, no database.
+  "browser-waking",
   // The Plan, t09: the whole match day, end to end, on one fixture the
   // match-day kit makes (docs/pilot/MATCH_DAY_REHEARSAL.md §4, rows 0 to 36
   // of MATCH_DAY_SCRIPTS.md): every role in a browser of its own, each act's
@@ -1070,7 +1072,7 @@ const WEIGHTS = {
   "browser-playing-conditions": 60, "browser-public-lowdata": 60, "browser-sheets-golden": 60, "browser-sides": 60,
   "browser-signout": 60, "browser-sync-drop": 60, "browser-toss": 60, "browser-dismissals": 50, "browser-duties": 50,
   "browser-pad-closed": 50, "browser-quarantine": 50, "browser-rulebook": 50, "browser-seasons": 50,
-  "browser-second-account": 50, "browser-sync": 50, "browser-report": 40, "browser-try-your-lock": 40,
+  "browser-second-account": 50, "browser-sync": 50, "browser-report": 40, "browser-try-your-lock": 40, "browser-waking": 40,
   // 5,670 s locally for the 29 roles (25 Dec 2026), shared out by the walk's own SECONDS.
   ...Object.fromEntries(ROLE_TOUR.map((w) => [w, 400])),
 };
