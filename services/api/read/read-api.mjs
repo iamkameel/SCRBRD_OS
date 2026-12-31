@@ -511,7 +511,11 @@ export const READ_QUERIES = {
     // His identity number is a line of its own (db/232): kind, country, and the
     // six digits that may be shown, from identity_number_lines(), which asks who
     // the caller is of each boy. id_number is what is still in the plain column.
-    text: `select pm.id, pm.school_id, s.name as school_name, pm.full_name, pm.team_code, pm.squad_no, pm.playing_role,
+    //
+    // `boys` is who the reader may read, asked of the roster once; the masks and
+    // the groups are then asked of them alone.
+    text: `with boys as materialized (select y.id from player y)
+           select pm.id, pm.school_id, s.name as school_name, pm.full_name, pm.team_code, pm.squad_no, pm.playing_role,
                   pm.batting_style, pm.bowling_arm, pm.bowling_style, pm.fitness,
                   pm.born, ag.age_group, pm.hometown, pm.height, pm.weight,           -- masked per role
                   pm.address, pm.guardian,                           -- masked per role
@@ -522,7 +526,8 @@ export const READ_QUERIES = {
              from player_masked pm
              join school s on s.id = pm.school_id
              left join identity_number_lines() n on n.player_id = pm.id
-             left join player_age_groups() ag on ag.player_id = pm.id
+             left join player_age_groups(array(select b.id from boys b)) ag on ag.player_id = pm.id
+            where pm.id = any (array(select b.id from boys b))
             order by pm.full_name`,
   },
   injuries: {

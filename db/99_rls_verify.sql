@@ -57326,6 +57326,7 @@ $v49$;
     -- (players)  ── the `players` read, as read-api.mjs has it ──
     FOR r IN
     -- players:begin
+    with boys as materialized (select y.id from player y)
     select pm.id, pm.school_id, s.name as school_name, pm.full_name, pm.team_code, pm.squad_no, pm.playing_role,
                   pm.batting_style, pm.bowling_arm, pm.bowling_style, pm.fitness,
                   pm.born, ag.age_group, pm.hometown, pm.height, pm.weight,
@@ -57337,7 +57338,8 @@ $v49$;
              from player_masked pm
              join school s on s.id = pm.school_id
              left join identity_number_lines() n on n.player_id = pm.id
-             left join player_age_groups() ag on ag.player_id = pm.id
+             left join player_age_groups(array(select b.id from boys b)) ag on ag.player_id = pm.id
+            where pm.id = any (array(select b.id from boys b))
             order by pm.full_name
     -- players:end
     LOOP
@@ -80323,7 +80325,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
       SELECT p.proname::text AS nm, p.prosrc AS body FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname !~ '^_'
       UNION ALL SELECT q.viewname::text, q.definition FROM pg_views q WHERE q.schemaname = 'public') z
      WHERE z.body ~ 'player\.age\.read''(::text)?, [a-z_.]*school_id, ''\*''';
-    PERFORM _assert(t = 'player_age_groups squad_over_age', '§239 (door): asks for a boy''s age of any side, and a date of birth is his own side''s: ' || coalesce(t, 'none'));
+    PERFORM _assert(t = 'player_age_groups player_age_groups squad_over_age', '§239 (door): asks for a boy''s age of any side, and a date of birth is his own side''s: ' || coalesce(t, 'none'));
     PERFORM _assert(NOT has_function_privilege('public', 'player_age_groups()', 'EXECUTE') AND NOT (SELECT p.prosecdef FROM pg_proc p WHERE p.oid = 'player_age_groups()'::regprocedure), '§239 (door): player_age_groups() is not the caller''s own, or is anybody''s');
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);

@@ -546,13 +546,33 @@ BEGIN
   EXECUTE v_new;
 END $par$;
 
+-- ── 8b · One boy's shots, and the ages on a list ───────────────────
+-- shot_detail_matches() (db/262), the same matches. Whether he is the
+-- reader's child, or of a side of hers today, does not turn on the match:
+-- asked of no match it is that question alone, once. Where it is no, each
+-- match is asked as before.
+CREATE OR REPLACE FUNCTION shot_detail_matches(p_boy uuid) RETURNS SETOF uuid AS $$
+  WITH k(id) AS MATERIALIZED (SELECT b.match_id FROM ball_event b WHERE b.striker_id = p_boy AND b.kind = 'ball'
+                              UNION SELECT r.match_id FROM ball_event_rejudged r WHERE r.striker_id = p_boy)
+  SELECT k.id FROM k
+   WHERE (SELECT shot_detail_his(NULL::uuid, p_boy)) OR shot_detail_open(k.id) OR shot_detail_his(k.id, p_boy)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- player_age_groups() (db/260) of the boys named, and of nobody else: the
+-- list of players already has its boys, and asked for everybody's again.
+CREATE OR REPLACE FUNCTION player_age_groups(p_boys uuid[]) RETURNS TABLE (player_id uuid, age_group integer) AS $$
+  SELECT p.id, age_group_told(p.born, sa_today())
+    FROM player p
+   WHERE p.id = ANY (p_boys) AND p.born IS NOT NULL AND app_can('player.age.read', p.school_id, '*'::text, p.id, NULL::uuid)
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+
 -- ── 9 · Who may call what, and what there is, worked out ───────────
 DO $grants$
 DECLARE
   f text; r text;
   -- match_scores() reads as its caller.
   app_fns constant text[] := ARRAY['match_scores(uuid,jsonb)', 'match_kept_stands(uuid,text)', 'my_fixture_ends(text)', 'my_fixture_ends_each(text)', 'my_child_fixtures()', 'my_child_fixtures_each()',
-                                   'my_own_sheet_fixtures()', 'my_own_sheet_fixtures_each()', 'my_own_side_fixtures()', 'my_own_side_fixtures_each()', 'app_can_minds_the_fixture(text)'];
+                                   'my_own_sheet_fixtures()', 'my_own_sheet_fixtures_each()', 'my_own_side_fixtures()', 'my_own_side_fixtures_each()', 'app_can_minds_the_fixture(text)', 'player_age_groups(uuid[])', 'shot_detail_matches(uuid)'];
   own_fns constant text[] := ARRAY['ball_log_rows()', 'ball_log_repin()', 'match_result_work(uuid)', 'match_result_compute(uuid)', 'match_result_rules()',
                                    'match_result_inputs(uuid)', 'match_result_keep(uuid)', 'career_keep_match(uuid)'];
 BEGIN
