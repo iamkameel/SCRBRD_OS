@@ -87,13 +87,14 @@ export const FORGOTTEN = "Forgotten it? Ask your parent for a new one, or go to 
  */
 export function phoneStateWords(claim) {
   const at = claim.schoolName || "your school";
+  // The signed form is recorded, his PIN is chosen, and one more person is asked. No parent of his has said anything.
+  if (claim.phone === "second") return { title: "Your school has said yes.", line: "Your PIN is saved. Your page opens when a second person at your school has said yes too.", how: null };
   if (claim.state === "with_office") {
     if (claim.phone === "pin") return { title: "Your parent has said yes.", line: "Show these two words to your coach, or to the office at school.", how: null };
     if (claim.phone === "poster") return { title: "Show these two words to your coach or the school office.", line: "Tonight, show them to your mum or dad too. Don't send them to anybody.", how: null };
     if (claim.phone === "school_first") return { title: "Your school answers this one first.", line: `Go to the office at ${at} and show them these two words.`, how: null };
     return { title: "Show these two words to your mum or dad.", line: "Don't send them to anybody.", how: null };
   }
-  if (claim.state === "recognised" && claim.phone === "second") return { title: "Your school has said yes.", line: "Your PIN is saved. Your page opens when a second person at your school has said yes too.", how: null };
   if (claim.state === "recognised") return { title: "Your school has said yes.", line: "Show these two words to your mum or dad. Don't send them to anybody.", how: null };
   return null;
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** A boy with no email: the words on his phone and his parent's (lib/boysPhone.js, db/264). Invented names. */
 import assert from "node:assert/strict";
-import { CODE_ENDED, LET_HIM, officeWords, afterAdded, afterYes, codeIn, countdown, herRefusal, herWords, missedWords, phoneStateWords, phoneUrl, pinWords, startOver, startWords } from "../src/lib/boysPhone.js";
+import { CODE_ENDED, LET_HIM, officeWords, afterAdded, afterYes, codeIn, countdown, herRefusal, herWords, missedWords, phoneStateWords, phoneUrl, pinWords, posterWords, startOver, startWords } from "../src/lib/boysPhone.js";
 
 let pass = 0;
 const it = (name, fn) => { try { fn(); pass++; } catch (e) { console.log("  ✗", name, "—", e.message); process.exitCode = 1; } };
@@ -49,6 +49,9 @@ it("whom he shows his words to is the one who has not answered", () => {
   assert.match(at("with_office", "school_first"), /Your school answers this one first\./);
   assert.match(at("recognised", "words"), /Your school has said yes\..*mum or dad/);
   assert.equal(at("open", "pin"), null);
+  assert.match(at("with_office", "poster"), /your coach or the school office\. Tonight, show them to your mum or dad too/);
+  for (const state of ["recognised", "school_next"]) assert.match(at(state, "second"), /Your school has said yes\. .*a second person at your school/, state);
+  assert.equal(at("school_next", "pin"), null);
 });
 it("hers: every refusal in words, an unknown one as a try again", () => {
   assert.equal(herWords(no("has_a_sign_in"), "Sipho"), "He already has a sign-in.");
@@ -59,6 +62,12 @@ it("hers: every refusal in words, an unknown one as a try again", () => {
   assert.equal(missedWords({ tries: 0 }), "The office answers now.");
   assert.match(afterYes("Sipho", false), /The school has to see his phone too/);
   assert.match(afterYes("Sipho", true), /page is open/);
+});
+it("the poster: each refusal in words, and never whether his name is on a list", () => {
+  assert.match(posterWords(no("poster_day")), /only on the day printed on it/);
+  assert.match(posterWords(no("sent_too_often")), /four times today/);
+  assert.equal(posterWords(no("not_on_list")), posterWords(no("anything")));
+  assert.match(posterWords({}), /Check your signal/);
 });
 it("ten minutes, counted down to nothing and not past it", () => {
   assert.deepEqual([600000, 599001, 61000, 900, 0, -5000].map(countdown), ["10:00", "10:00", "1:01", "0:01", "0:00", "0:00"]);

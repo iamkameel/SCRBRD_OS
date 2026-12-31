@@ -94,7 +94,7 @@ async function look(page, region, name) {
     await page.setViewportSize({ width, height }); await page.emulateMedia({ colorScheme }); await page.waitForTimeout(350);
     const f = await floors(page, region);
     ok(`${name}, ${tag}: 12px, 44px, no sideways scroll`, f.length === 0, f.join(" | "));
-    if (SHOTS) await (/own-signin|signin-/.test(region) ? page.locator(region).first() : page).screenshot({ path: join(SHOTS, `${name}-${tag}.png`), fullPage: !region.includes("his-phone") });
+    if (SHOTS) await (/own-signin|signin-|office-phone|boys-to-confirm|asks-mine/.test(region) ? page.locator(region).first() : page).screenshot({ path: join(SHOTS, `${name}-${tag}.png`), fullPage: !region.includes("his-phone") });
   }
   await page.setViewportSize(was); await page.emulateMedia({ colorScheme: null });
 }
