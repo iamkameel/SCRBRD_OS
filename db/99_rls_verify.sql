@@ -33055,6 +33055,59 @@ BEGIN
   SELECT x.reason INTO v FROM enrol_person('v266.' || p_tag || '@example.invalid', 'V266 ' || p_tag, 'guardian', (SELECT player_school(p_boy)), NULL, p_boy) x;
   RETURN coalesce(_v212_sql(format('SELECT g.verification_state FROM assignment_subject g WHERE g.id = %L', _v216_link(_v266_id(p_tag), p_boy))), v);
 END $$ LANGUAGE plpgsql;
+/** She asks from home: "ok", or why not. As if it were the first of a day, unless p_again. */
+CREATE OR REPLACE FUNCTION _v266_ask(p_tag text, p_token text, p_name text, p_born date, p_letter text DEFAULT NULL, p_again boolean DEFAULT false) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  IF NOT p_again THEN
+    PERFORM _v216_do(format('UPDATE parent_asking SET asked_at = asked_at - interval ''1 day'' WHERE person_id = %L', _v266_id(p_tag)));
+    PERFORM _v216_do('DELETE FROM pupil_claim_wait WHERE what = ''home''');
+  END IF;
+  PERFORM _as(_v266_id(p_tag));
+  SELECT CASE WHEN x.ok THEN 'ok' ELSE x.reason END INTO v FROM parent_home_send(p_token, p_name, p_born, p_letter) x;
+  RETURN v;
+END $$ LANGUAGE plpgsql;
+/** Her newest asking, and what is kept of it. */
+CREATE OR REPLACE FUNCTION _v266_last(p_tag text) RETURNS uuid AS $$ SELECT a.id FROM parent_asking a WHERE a.person_id = _v266_id(p_tag) AND a.state <> 'again' ORDER BY a.asked_at DESC, a.id LIMIT 1 $$
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** What the card says to somebody at the school of her newest asking: why he may not say yes, "yes" where he may, "-" where he is shown nothing. */
+CREATE OR REPLACE FUNCTION _v266_card(p_who text, p_tag text) RETURNS text AS $$
+DECLARE v text; q uuid := _v266_last(p_tag);
+BEGIN
+  PERFORM _as(_v266_id(p_who));
+  SELECT coalesce(c.refusal, 'yes') INTO v FROM parent_home_cards() c WHERE c.id = q;
+  RETURN coalesce(v, '-');
+END $$ LANGUAGE plpgsql;
+CREATE OR REPLACE FUNCTION _v266_say(p_who text, p_asking uuid, p_yes boolean) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _as(_v266_id(p_who));
+  SELECT CASE WHEN x.ok THEN 'ok' || CASE WHEN x.waits THEN ' waits' ELSE '' END ELSE x.reason END INTO v FROM parent_home_say(p_asking, p_yes) x;
+  RETURN v;
+END $$ LANGUAGE plpgsql;
+/** What she reads: each name and how it stands. */
+CREATE OR REPLACE FUNCTION _v266_mine(p_tag text) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _as(_v266_id(p_tag));
+  SELECT string_agg(m.typed_name || ':' || m.state, ' ' ORDER BY m.typed_name) INTO v FROM parent_home_mine() m;
+  RETURN coalesce(v, 'nothing');
+END $$ LANGUAGE plpgsql;
+/** A boy's letter, printed by somebody: its code. */
+CREATE OR REPLACE FUNCTION _v266_letter(p_by text, p_invite uuid, p_boy uuid) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _as(_v266_id(p_by));
+  SELECT coalesce(m.refusal, m.code) INTO v FROM home_letters_make(p_invite) m WHERE m.player_id = p_boy OR m.refusal IS NOT NULL;
+  RETURN v;
+END $$ LANGUAGE plpgsql;
+/** Whom SCRBRD asks about an asking so many days on, and at which stage. */
+CREATE OR REPLACE FUNCTION _v266_asked(p_asking uuid, p_days int) RETURNS text AS $$
+  SELECT coalesce(string_agg(split_part(u.name, ' ', 2) || ':' || o.stage, ' ' ORDER BY u.name), 'nobody') FROM ask_open(now() + interval '1 day' * p_days, NULL) o JOIN app_user u ON u.id = o.person_id WHERE o.kind = 'parent_home' AND o.item_id = p_asking
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** Notices to somebody, by title. */
+CREATE OR REPLACE FUNCTION _v266_told(p_tag text, p_title text) RETURNS int AS $$ SELECT count(*)::int FROM notification n WHERE n.recipient_id = _v266_id(p_tag) AND n.title = p_title $$
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/266 (section 245) helpers ─────────────────────────────────────────
 
 -- From here on we are the unprivileged application role, so every read below
@@ -82340,6 +82393,15 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   -- ┌── db/266 (section 245) ─────────────────────────────────────────
   RAISE NOTICE '%', pg_temp._v_section('§245 A parent signing up from home (db/266)');
   --   (works)    a parent who works at the school: the school's own list answers for him only where his line is older than anything he held there
+  --   (off)      with the switch off nobody asks from home, and no letter is printed; with it on, the list links nobody by itself
+  --   (same)     a right name and date, a wrong date, a child nobody has, a letter that is another boy's: one answer, and one line of hers
+  --   (three)    three a day, for her address too
+  --   (letter)   the office alone, one a boy, its own code; used once, by his date of birth alone; 14 days; ended with the side's link; never a link
+  --   (second)   who may say yes: never whoever listed her or printed it, never his family, never herself; and what has to be there first
+  --   (in)       let in: his other parents are told with it, she between 06:00 and 21:00, and she reads nothing of him before the terms
+  --   (no)       a no, which names nobody; a third is a pause, as the office's own is
+  --   (asks)     who SCRBRD asks, each morning, and the principal too after three school days
+  --   (gone)     removed after 30 days
   DECLARE
     SCH uuid := gen_random_uuid(); k text; r record; got text; BORN date := (sa_today() - interval '13 years 100 days')::date; S uuid;
   BEGIN
@@ -82361,6 +82423,168 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     END LOOP;
     PERFORM _assert(_v212_sql(format('SELECT string_agg(split_part(u.name, '' '', 2), '' '') FROM ask_open(now(), NULL) o JOIN app_user u ON u.id = o.person_id JOIN assignment_subject g ON g.id = o.item_id WHERE o.kind = ''link_second'' AND g.player_id = %L', S)) = 'dso', '§245 (works): the safeguarding officer is not asked');
     PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'works_there_since(uuid,uuid)', 'EXECUTE'), '§245: the application calls works_there_since()');
+  END;
+  DECLARE
+    SCH uuid := _v212_sql('SELECT id FROM school WHERE code = ''V266''')::uuid; k text; r record; got text; w text; n int; x uuid; inv uuid; inv2 uuid; tok text; c1 text; c2 text; A uuid; B uuid; C uuid;
+    BORN date := (sa_today() - interval '13 years 100 days')::date; NO text := 'The school has answered your request';
+  BEGIN
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL); PERFORM _v216_do('SET CONSTRAINTS ALL IMMEDIATE');
+    PERFORM _v216_do('DELETE FROM pupil_claim_wait');
+    FOREACH k IN ARRAY ARRAY['sport', 'mum', 'dad', 'gran', 'aunt', 'stranger'] LOOP
+      PERFORM _v216_do(format('INSERT INTO app_user (email, name, role) VALUES (%L, %L, ''none'')', 'v266.' || k || '@example.invalid', 'V266 ' || k));
+    END LOOP;
+    PERFORM _v216_do(format('INSERT INTO role_assignment (person_id, role, school_id) VALUES (%L, ''directorofsport'', %L)', _v266_id('sport'), SCH));
+    PERFORM _v216_do('INSERT INTO auth_identity (user_id, provider, provider_uid, email_at_link, linked_how) SELECT u.id, ''google.com'', ''v266-'' || u.id, u.email, ''new_account'' FROM app_user u WHERE u.email LIKE ''v266.%''');
+    A := _v264_boy(SCH, 'Sipho', BORN, ARRAY[]::text[]); B := _v264_boy(SCH, 'Themba', BORN + 1, ARRAY[]::text[]); C := _v264_boy(SCH, 'Vusi', BORN + 2, ARRAY[]::text[]);
+    PERFORM _v216_do(format('UPDATE player SET team_code = ''U15A'' WHERE id IN (%L, %L, %L)', A, B, C));
+    PERFORM _as(_v266_id('office')); SELECT m.invite_id, m.token INTO inv, tok FROM team_invite_make(SCH, 'U15A') m;
+    PERFORM _assert(inv IS NOT NULL, '§245: the side has no link');
+
+    -- (off)
+    PERFORM _assert(_v266_ask('mum', tok, 'Sipho Verify', BORN) = 'link_ended' AND _v266_letter('office', inv, A) = 'home_off' AND _v212_sql('SELECT count(*) FROM parent_asking') = '0', '§245 (off): asked, or printed, with the switch off');
+    PERFORM _v216_do(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (''family_list_links'', %L, true, ''Verify section 245'')', SCH));
+    PERFORM _assert(_v212_sql(format('SELECT family_list_links_on(%L)', SCH)) = 'true', '§245 (off): the control: the list does not link here');
+    PERFORM _v216_do(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (''parent_from_home'', %L, true, ''Verify section 245'')', SCH));
+    PERFORM _assert(_v212_sql(format('SELECT family_list_links_on(%L)', SCH)) = 'false', '§245 (off): parents ask from home, and the list still links them by itself');
+
+    -- (letter). A record from before a date of birth was asked for.
+    PERFORM _born_constraint(false);
+    PERFORM _v216_do(format('INSERT INTO player (id, school_id, full_name, team_code) VALUES (gen_random_uuid(), %L, ''Dateless Verify'', ''U15A'')', SCH));
+    PERFORM _v216_do(format('INSERT INTO player (id, school_id, full_name, team_code, born) VALUES (gen_random_uuid(), %L, ''Grown Verify'', ''U15A'', %L)', SCH, (sa_today() - interval '18 years 1 day')::date));
+    FOREACH k IN ARRAY ARRAY['coach', 'principal', 'dso', 'mum', 'stranger'] LOOP
+      got := _v266_letter(k, inv, A); PERFORM _as(_v266_id(k));
+      PERFORM _assert(got = 'not_permitted' AND (SELECT m.refusal FROM home_letters(inv) m) = 'not_permitted', format('§245 (letter): %s: %s', k, got));
+    END LOOP;
+    PERFORM _as(_v266_id('office'));
+    PERFORM _assert((SELECT string_agg(split_part(m.player_name, ' ', 1) || coalesce(':' || m.why, ''), ' ' ORDER BY m.player_name) FROM home_letters(inv) m) = 'Dateless:no_born Grown:adult Sipho Themba Vusi', '§245 (letter): whose is not printed, and why');
+    c1 := _v266_letter('office', inv, A); c2 := _v266_letter('office', inv, B);
+    PERFORM _assert(c1 ~ '^[2-9A-HJ-NP-Z]{8}$' AND c2 ~ '^[2-9A-HJ-NP-Z]{8}$' AND c1 <> c2 AND _v266_letter('office', inv, A) = c1 AND _v266_letter('sport', inv, A) <> c1, format('§245 (letter): their codes are %s and %s', c1, c2));
+    PERFORM _assert(_v212_sql(format('SELECT count(*) || '' '' || count(DISTINCT l.player_id) || '' '' || bool_and(l.ends_on = sa_today() + 14 AND l.of_invite = %L) FROM team_invite l WHERE l.purpose = ''home'' AND l.school_id = %L', inv, SCH)) = '6 3 true', '§245 (letter): one a boy, for each who printed it');
+    w := _v212_sql(format('SELECT l.token FROM team_invite l WHERE l.purpose = ''home'' AND l.player_id = %L AND l.made_by = %L', A, _v266_id('office')));
+    PERFORM _as(_v266_id('mum'));
+    PERFORM _assert((SELECT o.state FROM team_invite_open(w) o) = 'ended' AND (SELECT o.state FROM team_invite_join(w) o) = 'ended' AND team_invite_tag_claim(w) = 'untagged' AND _v266_ask('mum', w, 'Sipho Verify', BORN) = 'link_ended', '§245 (letter): it opens as a link');
+
+    -- (same): whatever she typed, one answer, and the same line of hers.
+    FOR r IN SELECT * FROM (VALUES ('Sipho Verify', 0, NULL, 'Sipho true -'), ('Sipho Verify', 1, NULL, 'Sipho false -'), ('Nobody Atall', 0, NULL, '- - -'), ('Sipho Verify', 0, c2, 'Sipho true date'), ('Sipho Verify', 0, 'ZZZZZZZZ', 'Sipho true other'),
+        ('Nobody Atall', 5, c1, '- - date'), ('Dateless Verify', 0, NULL, 'Dateless - -'), ('Siphiwe Verify', 0, lower(left(c1, 4)) || '-' || right(c1, 4), 'Sipho true right')) v(nm, off, letter, want) LOOP
+      PERFORM _assert(_v266_ask('gran', tok, r.nm, BORN + r.off, r.letter) = 'ok', format('§245 (same): %s, %s', r.nm, r.want));
+      PERFORM _assert(_v266_mine('gran') ~ ('(^| )' || r.nm || ':waiting( |$)') AND _v266_mine('gran') !~ ':(in|no|again)', format('§245 (same): what she reads after it: %s', _v266_mine('gran')));
+      got := _v212_sql(format('SELECT concat_ws('' '', coalesce(split_part(p.full_name, '' '', 1), ''-''), coalesce(a.born_right::text, ''-''), coalesce(a.letter_said, ''-'')) FROM parent_asking a LEFT JOIN player p ON p.id = a.player_id WHERE a.id = %L', _v266_last('gran')));
+      PERFORM _assert(got = r.want, format('§245 (same): kept of %s: %s, not %s', r.nm, got, r.want));
+    END LOOP;
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM parent_asking a WHERE a::text LIKE ''%%'' || %L || ''%%''', to_char(BORN, 'YYYY-MM-DD'))) = '0', '§245 (same): the date she typed is kept');
+    -- Used, it is nobody else's: and what she reads is the same.
+    PERFORM _assert(_v266_ask('aunt', tok, 'Sipho Verify', BORN, c1) = 'ok' AND _v212_sql(format('SELECT a.letter_said FROM parent_asking a WHERE a.id = %L', _v266_last('aunt'))) = 'ended' AND _v266_mine('aunt') = 'Sipho Verify:waiting', '§245 (letter): used twice');
+    -- She asks again for him, without it: it goes with her newest asking.
+    PERFORM _assert(_v266_ask('gran', tok, 'Sipho Verify', BORN) = 'ok' AND _v212_sql(format('SELECT string_agg(coalesce(a.letter_said, ''-''), '' '' ORDER BY a.asked_at DESC) FROM parent_asking a WHERE a.person_id = %L AND a.state = ''waiting'' AND a.player_id = %L AND a.born_right', _v266_id('gran'), A)) = 'right -', '§245 (letter): lost by asking again');
+    -- Five wrong dates end it.
+    FOR n IN 1..6 LOOP PERFORM _v266_ask('stranger', tok, 'Themba Verify', BORN + 20 + n, c2); END LOOP;
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(a.letter_said, '' '' ORDER BY a.asked_at) FROM parent_asking a WHERE a.person_id = %L', _v266_id('stranger'))) = 'date date date date ended ended', '§245 (letter): the dates tried with it');
+
+    -- (three)
+    PERFORM _assert(_v266_ask('dad', tok, 'One Verify', BORN) = 'ok' AND _v266_ask('dad', tok, 'Sipho Verify', BORN, NULL, true) = 'ok' AND _v266_ask('dad', tok, 'Three Verify', BORN, NULL, true) = 'ok' AND _v266_ask('dad', tok, 'Sipho Verify', BORN, NULL, true) = 'try_tomorrow', '§245 (three): a fourth in a day');
+    PERFORM _v216_do(format('DELETE FROM parent_asking WHERE person_id = %L', _v266_id('dad')));
+    PERFORM _assert(_v266_ask('dad', tok, 'Sipho Verify', BORN, NULL, true) = 'try_tomorrow' AND _v266_ask('dad', tok, 'Sipho Verify', BORN) = 'ok', '§245 (three): a new account on the address, or the day after');
+    PERFORM _assert(_v266_ask('mum', tok, ' ', BORN) = 'name_required' AND _v266_ask('mum', tok, 'Sipho Verify', NULL) = 'born_required', '§245: with nothing typed');
+
+    -- (second), with nothing but his date; then a line put there today; then on an earlier day.
+    PERFORM _assert(_v266_ask('mum', tok, 'Sipho Verify', BORN) = 'ok' AND _v266_card('office2', 'mum') = 'nothing_ties' AND _v266_say('office2', _v266_last('mum'), true) = 'nothing_ties', '§245 (second): his date of birth alone lets her in');
+    PERFORM _v266_line(SCH, A, 'mum', 'office', 0);
+    PERFORM _assert(_v266_card('office2', 'mum') = 'from_tomorrow' AND _v266_say('office2', _v266_last('mum'), true) = 'from_tomorrow' AND _v266_card('office', 'mum') = 'you_listed', '§245 (second): a line put there today');
+    PERFORM _v216_do('UPDATE family_register SET uploaded_at = uploaded_at - interval ''12 days'' WHERE email = ''v266.mum@example.invalid''');
+    PERFORM _v216_do(format('INSERT INTO role_assignment (person_id, role, school_id) VALUES (%L, ''guardian'', %L)', _v266_id('sport'), SCH));
+    PERFORM _v216_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, valid_until) SELECT a.id, %L, ''parent'', ''revoked'', sa_today() FROM role_assignment a WHERE a.person_id = %L AND a.role = ''guardian''', A, _v266_id('sport')));
+    FOR r IN SELECT * FROM (VALUES ('office', 'you_listed', 'you_listed'), ('sport', 'own_family', 'own_family'), ('office2', 'yes', NULL), ('principal', 'yes', NULL), ('coach', '-', 'not_permitted'), ('dso', '-', 'not_permitted'), ('dad', '-', 'not_permitted'), ('mum', '-', 'not_permitted')) v(who, card, say) LOOP
+      got := _v266_card(r.who, 'mum');
+      PERFORM _assert(got = r.card, format('§245 (second): the card says %s to %s', got, r.who));
+      IF r.say IS NOT NULL THEN
+        FOREACH k IN ARRAY ARRAY['true', 'false'] LOOP got := _v266_say(r.who, _v266_last('mum'), k::boolean); PERFORM _assert(got = r.say, format('§245 (second): %s said %s: %s', r.who, k, got)); END LOOP;
+      END IF;
+    END LOOP;
+    PERFORM _as(_v266_id('office2'));
+    PERFORM _assert((SELECT concat_ws('|', c.asks_name, c.address, c.player_name, c.team_code, c.born_right, c.listed_on = sa_today() - 12, c.listed_by, c.listed_today, coalesce(c.letter_said, '-')) FROM parent_home_cards() c WHERE c.id = _v266_last('mum'))
+      = 'V266 mum|v266.mum@example.invalid|Sipho Verify|U15A|t|t|V266 office|f|-', '§245 (second): what the card says');
+    -- The letter: never whoever printed it, and it does not do without his date.
+    PERFORM _assert(_v266_card('office', 'gran') = 'you_printed' AND _v266_say('office', _v266_last('gran'), false) = 'you_printed' AND _v266_card('office2', 'gran') = 'yes' AND _v266_card('office2', 'stranger') = 'born_wrong' AND _v266_say('office2', _v266_last('stranger'), true) = 'born_wrong', '§245 (second): the letter');
+    -- What nobody says yes to here.
+    PERFORM _v216_do(format('INSERT INTO guardian_link_mark (player_id, set_on, set_by) VALUES (%L, sa_today(), %L)', A, _v266_id('principal')));
+    PERFORM _assert(_v266_card('office2', 'mum') = 'in_person', '§245 (second): a boy whose parents the office links itself');
+    PERFORM _v216_do(format('DELETE FROM guardian_link_mark WHERE player_id = %L', A));
+    PERFORM _v216_do(format('UPDATE player SET born = NULL WHERE id = %L', A)); PERFORM _assert(_v266_card('office2', 'mum') = 'no_born', '§245 (second): with no date of birth'); PERFORM _v216_do(format('UPDATE player SET born = %L WHERE id = %L', BORN, A));
+
+    -- (asks)
+    x := _v266_last('mum'); PERFORM _v216_do(format('UPDATE parent_asking SET asked_at = now() WHERE id = %L', x));
+    n := CASE extract(isodow FROM sa_today())::int WHEN 3 THEN 5 WHEN 4 THEN 5 WHEN 5 THEN 5 WHEN 6 THEN 4 ELSE 3 END;
+    PERFORM _assert(_v266_asked(x, 0) = 'office2:1' AND _v266_asked(x, 1) = 'office2:2' AND _v266_asked(x, n - 1) = 'office2:' || n AND _v266_asked(x, n) = format('office2:%s principal:%s', n + 1, n + 1) AND _v266_asked(x, 30) = 'nobody', format('§245 (asks): today %s, then %s, %s, %s, and %s', _v266_asked(x, 0), _v266_asked(x, 1), _v266_asked(x, n - 1), _v266_asked(x, n), _v266_asked(x, 30)));
+    PERFORM _as(_v266_id('office2')); PERFORM _assert((SELECT m.n > 0 FROM asks_mine() m WHERE m.kind = 'parent_home' AND m.school_id = SCH), '§245 (asks): it is not on her Today');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM ask_open(now(), %L) o WHERE o.item_id = %L', _v266_id('office'), x)) = '0', '§245 (asks): whoever listed her is asked');
+
+    -- (in): his father is a parent already. Before it she reads nothing of him and starts nothing for him.
+    PERFORM _v216_do(format('INSERT INTO role_assignment (person_id, role, school_id) VALUES (%L, ''guardian'', %L)', _v266_id('dad'), SCH));
+    PERFORM _v216_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at) SELECT a.id, %L, ''parent'', ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now() FROM role_assignment a WHERE a.person_id = %L AND a.role = ''guardian''', A, _v266_id('office2'), _v266_id('dad')));
+    PERFORM _as(_v266_id('mum'));
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM player p WHERE p.id = A) AND NOT EXISTS (SELECT 1 FROM phone_signin_state(A)) AND _v212_sql(format('SELECT phone_parent_refusal(%L, %L) IS NOT NULL', A, _v266_id('mum'))) = 'true', '§245 (in): asked, and she reads him, or starts something for him');
+    PERFORM _assert(_v266_say('office2', x, true) = 'ok' AND _v266_say('principal', x, true) = 'already_answered' AND _v266_say('office2', x, false) = 'already_answered', '§245 (in): her yes, once');
+    PERFORM _assert(_v212_sql(format('SELECT g.verification_state || '' '' || g.consent_state || '' '' || (g.verified_by = %L) FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id WHERE a.person_id = %L AND g.player_id = %L', _v266_id('office2'), _v266_id('mum'), A)) = 'verified pending true', '§245 (in): her link');
+    PERFORM _assert(_v266_told('dad', 'A parent or guardian was linked') = 1 AND _v266_told('mum', 'A parent or guardian was linked') = 0, '§245 (in): his father is not told with it');
+    PERFORM _as(_v266_id('mum')); PERFORM _assert(NOT EXISTS (SELECT 1 FROM player p WHERE p.id = A) AND _v212_sql(format('SELECT phone_parent_refusal(%L, %L)', A, _v266_id('mum'))) = 'terms_not_agreed', '§245 (in): she reads him before the terms');
+    PERFORM _as(_v266_id('mum')); PERFORM _assert((SELECT d.player_id = A FROM my_terms_due() d) AND _v266_mine('mum') = 'Sipho Verify:in', '§245 (in): the terms are not waiting for her');
+    PERFORM _v216_do(format('UPDATE assignment_subject g SET consent_state = ''granted'', consent_version = ''popia-2026-01'', consent_at = now() FROM role_assignment a WHERE a.id = g.assignment_id AND a.person_id = %L', _v266_id('mum')));
+    PERFORM _assert(_v212_sql(format('SELECT phone_parent_refusal(%L, %L) IS NULL', A, _v266_id('mum'))) = 'true', '§245 (in): agreed, and she cannot give him his own sign-in');
+    PERFORM _as(_v266_id('mum')); PERFORM _assert(EXISTS (SELECT 1 FROM player p WHERE p.id = A), '§245 (in): the control: agreed, and she does not read him');
+    -- Told between 06:00 and 21:00, once, and by no name.
+    PERFORM _v216_do(format('UPDATE parent_asking SET told_at = NULL WHERE id = %L', x)); PERFORM _v216_do(format('DELETE FROM notification WHERE recipient_id = %L', _v266_id('mum')));
+    FOR r IN SELECT * FROM (VALUES ('05:59', 0), ('21:00', 0), ('00:30', 0), ('06:00', 1), ('12:00', 1)) v(at, want) LOOP
+      PERFORM _v212_sql(format('SELECT parent_home_tell((sa_today()::text || '' '' || %L)::timestamp AT TIME ZONE ''Africa/Johannesburg'')', r.at));
+      PERFORM _assert(_v266_told('mum', NO) = r.want, format('§245 (in): at %s she has been told %s times', r.at, _v266_told('mum', NO)));
+    END LOOP;
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM notification n WHERE n.recipient_id = %L AND (n.title || n.body) ~* ''sipho|v266 off|declin''', _v266_id('mum'))) = '0', '§245 (in): it names him, or who answered');
+
+    -- (no)
+    PERFORM _v216_do(format('DELETE FROM parent_asking WHERE person_id = %L', _v266_id('gran'))); PERFORM _v216_do(format('DELETE FROM parent_asking WHERE person_id = %L', _v266_id('stranger')));
+    FOR n IN 1..3 LOOP
+      PERFORM _assert(_v266_ask('stranger', tok, CASE n WHEN 2 THEN 'Nobody Atall' ELSE 'Vusi Verify' END, BORN + 2) = 'ok' AND _v266_say('office2', _v266_last('stranger'), false) = 'ok', format('§245 (no): the %s', n));
+    END LOOP;
+    PERFORM _assert(_v266_mine('stranger') = 'Nobody Atall:no Vusi Verify:no' AND _v266_ask('stranger', tok, 'Vusi Verify', BORN + 2) = 'request_cooldown', '§245 (no): three, and no pause');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM notification n WHERE n.recipient_id = %L AND (n.title || n.body) ~* ''vusi|v266 off''', _v266_id('stranger'))) = '0' AND _v212_sql(format('SELECT count(*) FROM role_request q WHERE q.person_id = %L AND q.state = ''declined''', _v266_id('stranger'))) = '3', '§245 (no): what is kept of it');
+
+    -- (works): a coach whose line is newer than his work here is let in by the office, and still waits for the safeguarding officer.
+    PERFORM _v216_do(format('DELETE FROM notification WHERE recipient_id = %L', _v266_id('coach')));
+    PERFORM _v266_line(SCH, C, 'coach', 'office', 9);
+    PERFORM _assert(_v266_ask('coach', tok, 'Vusi Verify', BORN + 2) = 'ok' AND _v266_say('coach', _v266_last('coach'), true) = 'not_permitted' AND _v266_say('office2', _v266_last('coach'), true) = 'ok waits' AND _v266_mine('coach') = 'Vusi Verify:waiting' AND _v266_told('coach', NO) = 0, '§245 (works): a coach is his parent on the office''s yes');
+    PERFORM _as(_v266_id('dso')); PERFORM _assert((SELECT y.ok FROM guardian_links_second() m CROSS JOIN LATERAL guardian_link_second_say(m.link_id, true) y WHERE m.school_id = SCH AND m.player_name = 'Vusi Verify') AND _v266_mine('coach') = 'Vusi Verify:in' AND _v266_told('coach', NO) = 1, '§245 (works): and on hers he is');
+
+    -- (letter): ended by its days, and with the side's link.
+    PERFORM _v216_do(format('DELETE FROM parent_asking WHERE letter_id IS NOT NULL AND school_id = %L', SCH));
+    PERFORM _v216_do(format('UPDATE team_invite SET made_at = made_at - interval ''14 days'', ends_on = ends_on - 14 WHERE purpose = ''home'' AND school_id = %L AND made_by = %L', SCH, _v266_id('office')));
+    PERFORM _assert(_v266_ask('gran', tok, 'Themba Verify', BORN + 1, c2) = 'ok' AND _v212_sql(format('SELECT a.letter_said FROM parent_asking a WHERE a.id = %L', _v266_last('gran'))) = 'right', '§245 (letter): on its fourteenth day');
+    PERFORM _v216_do(format('DELETE FROM parent_asking WHERE person_id = %L', _v266_id('gran')));
+    PERFORM _v216_do(format('UPDATE team_invite SET ends_on = ends_on - 1 WHERE purpose = ''home'' AND school_id = %L AND made_by = %L', SCH, _v266_id('office')));
+    PERFORM _assert(_v266_ask('gran', tok, 'Themba Verify', BORN + 1, c2) = 'ok' AND _v212_sql(format('SELECT a.letter_said FROM parent_asking a WHERE a.id = %L', _v266_last('gran'))) = 'ended' AND _v266_card('office2', 'gran') = 'nothing_ties', '§245 (letter): after its fourteenth day');
+    c1 := _v266_letter('sport', inv, B);
+    PERFORM _assert(_v266_ask('gran', tok, 'Themba Verify', BORN + 1, c1) = 'ok' AND _v266_card('office2', 'gran') = 'yes', '§245 (letter): the control: a new one works');
+    -- Paused, nobody asks through it; made again or stopped, its letters are gone, and one used before it was stopped says so.
+    PERFORM _v216_do(format('UPDATE team_invite SET paused_at = now() WHERE id = %L', inv)); PERFORM _assert(_v266_ask('aunt', tok, 'Vusi Verify', BORN + 2) = 'link_paused', '§245 (letter): paused'); PERFORM _v216_do(format('UPDATE team_invite SET paused_at = NULL WHERE id = %L', inv));
+    c2 := _v266_letter('sport', inv, C);
+    PERFORM _as(_v266_id('office')); PERFORM _assert((SELECT y.ok FROM team_invite_withdraw(inv) y) AND _v266_ask('aunt', tok, 'Vusi Verify', BORN + 2, c2) = 'link_ended' AND _v266_letter('office', inv, A) = 'letters_need_link', '§245 (letter): the side''s link is stopped');
+    PERFORM _as(_v266_id('office')); SELECT m.token, m.invite_id INTO tok, inv2 FROM team_invite_make(SCH, 'U15A') m;
+    PERFORM _assert(_v266_ask('aunt', tok, 'Vusi Verify', BORN + 2, c2) = 'ok' AND _v212_sql(format('SELECT a.letter_said FROM parent_asking a WHERE a.id = %L', _v266_last('aunt'))) = 'ended' AND _v266_card('office2', 'aunt') = 'nothing_ties', '§245 (letter): and its letters work on with the next one');
+    PERFORM _assert(_v266_card('office2', 'gran') = 'nothing_ties', '§245 (letter): one used before the link was stopped still lets her in');
+    -- The side's link counts them, and pauses itself.
+    PERFORM _assert(_v212_sql(format('SELECT team_invite_window_count(%L)', inv2)) = '1', '§245: an asking is not counted on the side''s link');
+
+    -- (gone)
+    PERFORM _v216_do(format('UPDATE parent_asking SET asked_at = now() - interval ''30 days'' WHERE person_id = %L', _v266_id('aunt')));
+    PERFORM _assert(_v266_card('office2', 'aunt') = '-' AND _v266_say('office2', _v266_last('aunt'), false) = 'already_answered', '§245 (gone): answered after 30 days');
+    PERFORM _v212_sql('SELECT parent_home_sweep()');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM parent_asking WHERE person_id = %L', _v266_id('aunt'))) = '0' AND _v266_mine('aunt') = 'nothing' AND _v266_ask('aunt', tok, 'Vusi Verify', BORN + 2) = 'ok', '§245 (gone): kept, or she cannot ask again');
+
+    -- Nobody signed in, a pupil, and the application itself.
+    PERFORM _assert(NOT has_table_privilege('scrbrd_app', 'parent_asking', 'SELECT'), '§245: the application reads what is kept');
+    PERFORM _v216_do(format('UPDATE app_user SET player_id = %L WHERE id = %L', C, _v266_id('aunt'))); PERFORM _assert(_v266_ask('aunt', tok, 'Vusi Verify', BORN + 2) = 'pupil_account', '§245: a pupil asks');
+    PERFORM _v220_nobody();
+    PERFORM _assert((SELECT y.reason FROM parent_home_send(tok, 'Vusi Verify', BORN, NULL) y) = 'not_signed_in' AND NOT EXISTS (SELECT 1 FROM parent_home_mine()) AND NOT EXISTS (SELECT 1 FROM parent_home_cards()) AND (SELECT y.reason FROM parent_home_say(x, true) y) = 'not_signed_in' AND (SELECT y.refusal FROM home_letters(inv2) y) = 'not_signed_in' AND (SELECT y.refusal FROM home_letters_make(inv2) y) = 'not_signed_in', '§245: signed out, somebody is answered');
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(DISTINCT l.resource, '' '' ORDER BY l.resource) FROM access_log l WHERE l.school_id = %L AND l.resource ~ ''^parent_home|letters''', SCH)) = 'parent_home.ask parent_home.no parent_home.yes team_invite.letters', '§245: what was done is not on the record');
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/266 (section 245) ─────────────────────────────────────────
