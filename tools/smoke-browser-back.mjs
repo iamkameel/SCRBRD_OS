@@ -25,6 +25,7 @@ import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { pickTab } from "./walk-tabs.mjs";
+import { destLocator } from "./walk-nav.mjs";
 import { buildMatchCentreFixture } from "./fixture-matchcentre.mjs";
 
 const WEB_PORT = port(4397), API_PORT = port(8947), API = `http://127.0.0.1:${API_PORT}`, WEB = `http://localhost:${WEB_PORT}`;
@@ -69,8 +70,8 @@ const on = (page, k) => until(async () => (await pageNow(page)) === k);
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`) }); };
 
 const errors = /** @type {string[]} */ ([]);
-async function open({ width = 390, scheme = "light", at = "/app", ctx = null } = {}) {
-  const c = ctx ?? await browser.newContext({ viewport: { width, height: width < 300 ? 422 : 844 }, isMobile: true, hasTouch: true, colorScheme: scheme });
+async function open({ width = 390, scheme = "light", at = "/app", ctx = null, desk = false } = {}) {
+  const c = ctx ?? await browser.newContext({ viewport: { width, height: width < 300 ? 422 : 844 }, isMobile: !desk, hasTouch: !desk, colorScheme: scheme });
   if (!ctx) { await offline(c); await c.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`); }
   const page = await c.newPage(); page.setDefaultTimeout(10000);
   watchReads(page);
@@ -304,18 +305,23 @@ try {
 
   group("another role shown");
   {
+    // The coach scores as well, for this part of the walk.
+    const [{ id: made }] = await q(`insert into role_assignment (person_id, role, school_id, team_code)
+      select r.person_id, 'scorer', r.school_id, r.team_code from role_assignment r join app_user u on u.id = r.person_id where u.email = $1 and r.role = 'coach' limit 1 returning id`, [COACH]);
     const { ctx, page } = await open();
     try {
-      await signIn(page, "owner@example.invalid");
-      const roles = async () => { await openMenu(page); return tid(page, "header-account-menu").locator('[data-testid^="menu-show-"]:not([data-testid="menu-show-as"]):not([data-testid="menu-show-everything"])').count(); };
-      const n = await roles(); await page.keyboard.press("Escape"); await page.waitForTimeout(200);
-      if (n) {
-        await goTo(page, "settings");
-        await openMenu(page); await tid(page, "header-account-menu").locator('[data-testid^="menu-show-"]:not([data-testid="menu-show-as"]):not([data-testid="menu-show-everything"])').first().click();
-        await until(async () => (await says(page)) === null);
-        ok("another role: its first page, with nothing behind it", await says(page) === null, await says(page));
-      }
-    } finally { await ctx.close(); }
+      await signIn(page, COACH);
+      await goTo(page, "calendar"); await goTo(page, "settings");
+      ok("two pages behind him", await says(page) === "Back to Calendar", await says(page));
+      await openMenu(page); await tid(page, "menu-show-scorer").click();
+      ok("another role: its first page, with nothing behind it", await until(async () => (await says(page)) === null) && await pageNow(page) !== "settings", `${await pageNow(page)} ${await says(page)}`);
+      await page.waitForTimeout(400);
+      const at = await pageNow(page);
+      await page.goForward().catch(() => {}); await page.waitForTimeout(300);
+      ok("...nor ahead of it", await pageNow(page) === at, await pageNow(page));
+      await goTo(page, "settings"); await back(page, "phone");
+      ok("and its own steps are its own", await on(page, at) && await says(page) === null, `${await pageNow(page)} ${await says(page)}`);
+    } finally { await ctx.close(); await q("delete from role_assignment where id = $1", [made]); }
   }
 
   group("the scoring pad, opened and left");
@@ -348,6 +354,22 @@ try {
       const ids = (await page.$$eval("header.os-hdr button", (els) => els.filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.getAttribute("data-testid")))).join();
       ok(`${who} at ${width}: Back first, every button whole and 44px`, row.length === 0 && ids.startsWith("header-back,") && ids.endsWith("topbar-alerts,header-account"), `${ids} ${row.join(" · ")}`);
       await shot(page, `header-${who.replace(/\W/g, "")}-${width}`);
+    } finally { await ctx.close(); }
+  }
+  group("a laptop: the same place in the header");
+  {
+    const { ctx, page } = await open({ width: 1366, desk: true });
+    try {
+      await signIn(page, COACH);
+      ok("not on the first screen", await says(page) === null);
+      for (const k of ["matches", "calendar"]) { await (await destLocator(page, k)).click(); await on(page, k); }
+      const row = await faults(page), ids = (await page.$$eval("header.os-hdr button", (els) => els.filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.getAttribute("data-testid")))).join();
+      ok("first in the header, 44px, named", await says(page) === "Back to Matches" && ids.startsWith("header-back") && row.length === 0, `${await says(page)} ${ids} ${row.join(" · ")}`);
+      await shot(page, "header-laptop");
+      await tid(page, "header-back").focus(); await page.keyboard.press("Enter");
+      ok("by the keyboard too", await on(page, "matches") && await says(page) === "Back to Today", await says(page));
+      await back(page, "phone");
+      ok("and home", await on(page, "dashboard") && await says(page) === null);
     } finally { await ctx.close(); }
   }
   ok("no errors on any page", errors.length === 0, errors.slice(0, 4).join(" | "));

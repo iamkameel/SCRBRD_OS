@@ -44,8 +44,8 @@ const pad = () => /** @type {number} */ (window.history.state?.padBack ?? 0);
 const address = () => (window.location.pathname + window.location.search + window.location.hash).replace(/\?notice=[^&#]*/, "");
 /** The rest of an address, less a notice's id: that is one notice's, not the next page's. */
 const query = () => (window.location.search.includes("notice=") ? "" : window.location.search);
-/** A page's own address: three have one, and the rest leave the one they are at. @param {string} page */
-const own = (page) => (/^(matches|me|platform)$/.test(page) ? `/app/${page}` : /^\/app\/(matches|players|teams|grounds|me|passport|platform)(\/|$)|^\/(me|passport|platform)\/?$/.test(window.location.pathname) ? "/app" : window.location.pathname) + query();
+/** A page's own address: three have one, and the rest are the app's. @param {string} page */
+const own = (page) => (/^(matches|me|platform)$/.test(page) ? `/app/${page}` : "/app") + query();
 /** Where a move goes: the address it gives, with what the app's own carries along, or the page's. @param {string} page @param {string | null} to */
 const goesTo = (page, to) => (to == null ? own(page) : to[0] === "#" ? own(page) + to : /[?#]/.test(to) ? to : to + query());
 /** @param {Step} step @param {string} to @param {boolean} [replace] */
