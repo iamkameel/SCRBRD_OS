@@ -103,9 +103,9 @@ export const herWords = (e, name) => (e?.status == null ? NO_SIGNAL : HERS[e.cod
 export const herRefusal = (code, name) => HERS[code]?.(name) ?? null;
 /** A go at his two words that missed. @param {any} r */
 export const missedWords = (r) => (r?.tries ? `Those aren't the words on his phone. ${left(r.tries)}` : "The office answers now.");
-/** After her yes. @param {string} name @param {boolean} open */
-export const saidYes = (name, open) => (open ? `Your yes is in, and the school has said yes too. ${name}'s own page is open: he types his PIN.`
-  : `Your yes is in. The school has to see his phone too: ${name} shows his two words at the school office. We tell you when his page opens.`);
+/** After her yes, what comes next. @param {string} name @param {boolean} open */
+export const afterYes = (name, open) => (open ? `The school has said yes too. ${name}'s own page is open: he types his PIN.`
+  : `The school has to see his phone too: ${name} shows his two words at the school office. We tell you when his page opens.`);
 
 /** m:ss left. @param {number} ms */
 export function countdown(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }

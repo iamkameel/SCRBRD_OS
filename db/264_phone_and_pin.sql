@@ -244,7 +244,7 @@ BEGIN
   VALUES (v_user, NULL, 'phone+' || v_user::text || '@invalid', left(btrim(p.full_name), 120), 'none', true);
   INSERT INTO pupil_pin (user_id) VALUES (v_user);
   INSERT INTO pupil_claim (user_id, school_id, typed_name, said_under_18_on, match_id, pair, pair_by)
-  VALUES (v_user, p.school_id, left(rpad(btrim(p.full_name), 2, '.'), 80), sa_today(), p_player, p_pair, p_by) RETURNING id INTO v_claim;
+  VALUES (v_user, p.school_id, left(rpad(btrim(p.full_name), greatest(length(btrim(p.full_name)), 2), '.'), 80), sa_today(), p_player, p_pair, p_by) RETURNING id INTO v_claim;
   SELECT * INTO s FROM auth_session_open_by(v_user, p_device, p_ttl_sec, false, p_jwk, true, p_name);
   IF s.session_id IS NULL OR s.key_id IS NULL THEN RAISE EXCEPTION 'phone_account_start: the phone was given no key' USING ERRCODE = 'invalid_parameter_value'; END IF;
   UPDATE auth_device_key k SET added_by = p_by WHERE k.id = s.key_id;

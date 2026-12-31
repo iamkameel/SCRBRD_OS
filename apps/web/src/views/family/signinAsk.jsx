@@ -21,7 +21,7 @@ import { api, signedIn } from "../../lib/api.js";
 import { OWN_SIGNIN_REFUSALS, SIGNIN_ASK, signinAsked } from "../../lib/ownSignin.js";
 import { bothWords, missWords } from "../../lib/twoWords.js";
 import { TwoWords } from "../../ui/twoWords.jsx";
-import { saidYes } from "../../lib/boysPhone.js";
+import { afterYes } from "../../lib/boysPhone.js";
 import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { Action, Card, Line, RetryBtn } from "./parts.jsx";
 
@@ -81,7 +81,7 @@ export function SigninAsk({ kids }) {
         return (
           <Card key={r.id} label={`${name}'s own sign-in`} testid="signin-ask" weight={r.youSaid ? "standard" : "lead"}>
             {r.youSaid && sure !== r.id
-              ? <div role="status"><Line testid="signin-ask-waits">{r.phone && !r.schoolSaid ? saidYes(name, false) : SIGNIN_ASK.yesSaid(name, false, r.schoolSaid ? (said?.id === r.id && said.held) || "waits" : null)}</Line></div>
+              ? <div role="status"><Line testid="signin-ask-waits">{r.phone && !r.schoolSaid ? `Your yes is in. ${afterYes(name, false)}` : SIGNIN_ASK.yesSaid(name, false, r.schoolSaid ? (said?.id === r.id && said.held) || "waits" : null)}</Line></div>
               : <>
                 <p data-testid="signin-ask-words" style={{ ...T.role.title.md, color: T.content.primary, margin: 0, overflowWrap: "anywhere" }}>{q.title}</p>
                 <Line quiet>{sure === r.id ? SIGNIN_ASK.sure : q.line}</Line>

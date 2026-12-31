@@ -81681,6 +81681,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _as(_v264_id('mum')); PERFORM _assert((SELECT l.reason = 'code_ended' FROM phone_code_look(p, S, _v264_id('mum'), now() + interval '9 minutes') l), '§243 (start): a phone somebody is signed in on opens it');
     a := _v264_start(S, 'mum', p);
     PERFORM _assert(a->>'no' IS NULL AND a->>'key' IS NOT NULL, format('§243 (start): %s', a));
+    PERFORM _assert(_v212_sql(format('SELECT (c.typed_name = p.full_name)::text FROM pupil_claim c JOIN player p ON p.id = c.match_id WHERE c.user_id = %L', a->>'user')) = 'true', '§243 (start): the office is not given his whole name');
     c := _v264_start(S, 'mum', p);
     PERFORM _assert(c->>'no' = 'code_used', format('§243 (start): opened twice: %s', c));
     -- A second phone in place of the first, before the school has answered: the first request and its account go, and its code stays used.

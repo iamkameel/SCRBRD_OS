@@ -74,7 +74,7 @@ export function PupilClaimRow({ c, players, school, busy, onRecognise, onDecline
       {c.keepUntil && <div style={sub()} data-testid="pupil-claim-keep">Kept until {dayWords(c.keepUntil)}</div>}
       {waiting && (
         <div style={{ display: "grid", gap: "8px", marginTop: "10px" }}>
-          {c.phone?.playerId ? <div data-testid="pupil-claim-his" style={{ ...sub(), fontWeight: 700, color: D.textPrimary }}>{`On your list: ${c.phone.playerName}${c.phone.team ? ` (${c.phone.team})` : ""}`}</div> : <>
+          {c.phone?.playerId ? <div data-testid="pupil-claim-his" style={{ ...sub(), fontWeight: 700, color: D.textPrimary }}>{`On your list: ${c.phone.playerName}${c.phone.team && !String(c.phone.playerName).includes(c.phone.team) ? ` (${c.phone.team})` : ""}`}</div> : <>
           <label htmlFor={searchId} style={{ ...sub(), fontWeight: 700, color: D.textPrimary }}>Find him on your list</label>
           <input id={searchId} value={q} onChange={(e) => { setQ(e.target.value); setPick(""); }} autoComplete="off" data-testid="pupil-claim-search"
             style={{ minHeight: "44px", padding: "10px 12px", borderRadius: D.md, border: `1px solid ${D.border}`, background: D.surf1, color: D.textPrimary, fontFamily: D.body, fontSize:T.role.control.fontSize, boxSizing: "border-box" }}/>

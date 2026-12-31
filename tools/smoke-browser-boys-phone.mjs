@@ -83,7 +83,7 @@ async function look(page, region, name) {
     await page.setViewportSize({ width, height }); await page.emulateMedia({ colorScheme }); await page.waitForTimeout(350);
     const f = await floors(page, region);
     ok(`${name}, ${tag}: 12px, 44px, no sideways scroll`, f.length === 0, f.join(" | "));
-    if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}-${tag}.png`), fullPage: true });
+    if (SHOTS) await (region.includes("own-signin") ? page.locator(region) : page).screenshot({ path: join(SHOTS, `${name}-${tag}.png`), fullPage: !region.includes("his-phone") });
   }
   await page.setViewportSize(was); await page.emulateMedia({ colorScheme: null });
 }
@@ -212,12 +212,13 @@ try {
   const row = (b) => O.locator('[data-testid="pupil-claim"]', { hasText: b.full_name }).first();
   await row(boys.a).waitFor({ timeout: 8000 }).catch(() => {});
   const r = await row(boys.a).innerText().catch(() => "");
-  ok("Phone and PIN, no email; who started it; which boy; and nobody to look for", /Phone and PIN, no email/.test(r) && /started by Nomsa Phoneboy/.test(r) && /On your list: Sipho Phoneboy/.test(r) && !/@|Google/.test(r) && (await row(boys.a).locator('[data-testid="pupil-claim-search"]').count()) === 0, r);
+  ok("Phone and PIN, no email; who started it; which boy; and nobody to look for", /^Sipho Phoneboy\n/.test(r) && /Phone and PIN, no email/.test(r) && /started by Nomsa Phoneboy/.test(r) && /On your list: Sipho Phoneboy/.test(r) && !/@|Google/.test(r) && (await row(boys.a).locator('[data-testid="pupil-claim-search"]').count()) === 0, r);
   if (SHOTS) { await row(boys.a).scrollIntoViewIfNeeded(); await row(boys.a).screenshot({ path: join(SHOTS, "O1-office-row-1366-light.png") }); }
   const nowWords = (await read(B, "pupil-words-two")).toLowerCase();
   await row(boys.a).locator('[data-testid="pupil-claim-words"]').fill(nowWords);
   await row(boys.a).locator('[data-testid="pupil-claim-recognise"]').click();
   ok("his page opens on his phone by itself", await until(async () => (await tid(B, "os-main").count()) === 1 || (await tid(B, "persona-bar").count()) === 1, 45000), await text(B));
+  await afterReads(B, 4000);
   if (SHOTS) for (const colorScheme of ["dark", "light"]) { await B.emulateMedia({ colorScheme }); await B.waitForTimeout(600); await B.screenshot({ path: join(SHOTS, `H5-his-page-390-${colorScheme}.png`) }); }
   ok("both his parents are told", await told("mum", "%own%") >= 1 && await told("dad", "%own%") >= 1, JSON.stringify(await q("select u.email, n.title from notification n join app_user u on u.id = n.recipient_id where u.email like $1", [`%${RUN}%`])));
 

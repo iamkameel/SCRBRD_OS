@@ -16,7 +16,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { T } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";
-import { PIN_TWICE, READ_OFF, countdown, herRefusal, herWords, missedWords, phoneUrl, saidYes } from "../../lib/boysPhone.js";
+import { PIN_TWICE, afterYes, READ_OFF, countdown, herRefusal, herWords, missedWords, phoneUrl } from "../../lib/boysPhone.js";
 import { longDate } from "../../lib/family.js";
 import { useBackCloses } from "../../lib/steps.js";
 import { bothWords } from "../../lib/twoWords.js";
@@ -120,8 +120,8 @@ export function HisPhone({ player, name, from, onClose }) {
   return createPortal(
     <div data-testid="his-phone" data-step={step} role="dialog" aria-modal="true" aria-labelledby="his-phone-h"
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); back(); } }}
-      style={{ position: "fixed", inset: 0, zIndex: 400, overflowY: "auto", background: T.surface.canvas }}>
-      <NightTop width={420}><h1 id="his-phone-h" ref={head} tabIndex={-1} data-testid="his-phone-title" style={nightHead}>{title}</h1></NightTop>
+      style={{ position: "fixed", inset: 0, zIndex: 400, overflowY: "auto", overscrollBehavior: "contain", background: T.surface.canvas }}>
+      <NightTop width={420}><h1 id="his-phone-h" ref={head} tabIndex={-1} data-testid="his-phone-title" style={{ ...nightHead, outline: "none" }}>{title}</h1></NightTop>
       <div style={{ maxWidth: "420px", margin: "0 auto", padding: "20px 16px 32px", boxSizing: "border-box", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "16px" }}>
         {step === "ask" && <>
           <button type="button" className="pressBtn" disabled={busy} data-testid="his-phone-no-email" onClick={show} style={button(mainPill(), busy)}>No email</button>
@@ -143,7 +143,7 @@ export function HisPhone({ player, name, from, onClose }) {
             <TwoPins onPin={(p) => { setPin(p); if (p) setProblem(""); }} disabled={busy} label="Choose his PIN"/>
             <button type="button" className="pressBtn" disabled={busy || !pin || !bothWords(two)} data-testid="his-phone-yes" onClick={yes} style={button(mainPill(), busy || !pin || !bothWords(two))}>Yes, this is his phone</button>
           </>)}
-        {step === "done" && <p role="status" data-testid="his-phone-done" style={words(17)}>{saidYes(name, open)}</p>}
+        {step === "done" && <p role="status" data-testid="his-phone-done" style={words(17)}>{afterYes(name, open)}</p>}
         {problem && <p role="alert" data-testid="his-phone-problem" style={{ ...words(), fontWeight: 600 }}>{problem}</p>}
         <button type="button" className="pressBtn" data-testid="his-phone-close" onClick={step === "code" || step === "google" ? back : onClose} style={quietPill()}>
           {step === "done" ? "Done" : step === "code" || step === "google" ? "Back" : "Not now"}</button>
