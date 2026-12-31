@@ -135,7 +135,7 @@ try {
     for (;;) { let v = null; try { v = await fn(); } catch { /* moved */ } if (v || Date.now() > end) return v; await new Promise((r) => setTimeout(r, 250)); }
   }
 
-  group("3 · R Pillay's passport: a whole career, at 390");
+  group("3 · R Pillay's profile: a whole career, at 390");
   const t = await ask(BASE, "POST", "/api/auth/dev-login", { email: "pillay@example.invalid", deviceId: "demo-walk" });
   const at = Date.now();
   const career = await ask(BASE, "GET", `/api/read/career?playerId=${PILLAY}`, null, t.body.token);
@@ -146,10 +146,10 @@ try {
   await boy.page.locator("#login-email").fill("pillay@example.invalid");
   await boy.page.locator("button:not([disabled])", { hasText: /^Sign In$/ }).first().click();
   await tid(boy.page, "os-main").waitFor({ timeout: 20000 });
-  await (await destLocator(boy.page, "passport")).click({ timeout: 8000 });
-  ok("the passport opens", !!(await until(async () => (await tid(boy.page, "pupil-passport").count()) > 0, 90000)));
+  await (await destLocator(boy.page, "me")).click({ timeout: 8000 });
+  ok("My profile opens", !!(await until(async () => (await tid(boy.page, "passport-board").count()) > 0, 90000)));
   await afterReads(boy.page, 1500);
-  await shot(boy.page, "pupil-passport-390");
+  await shot(boy.page, "pupil-profile-390");
   const season = boy.page.locator('[data-testid="os-main"] button', { hasText: /^Season$/ }).first();
   await season.click({ timeout: 8000 }).catch(() => {});
   await afterReads(boy.page, 1500);
