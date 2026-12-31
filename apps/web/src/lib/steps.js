@@ -71,7 +71,7 @@ const waiting = () => {
 function await_() {
   queue = [];
   const mine = queue;
-  setTimeout(() => { if (queue === mine) { given = true; arrived(); } }, 800);
+  setTimeout(() => { if (queue === mine) { given = true; undoing = false; arrived(); } }, 800);
 }
 function arrived() {
   const todo = queue ?? []; queue = null;
@@ -84,7 +84,7 @@ function arrived() {
 
 // ── The place on the page ───────────────────────────────
 const box = () => { const m = document.getElementById("os-content"); return m && m.scrollHeight > m.clientHeight + 1 ? m : document.scrollingElement; };
-let holding = 0, seen = 0;
+let holding = 0, last = 0, seen = 0;
 /** How far down the page on screen is, remembered with its place. */
 export function rememberPlace() {
   if (!cur || pad()) return;
@@ -92,17 +92,21 @@ export function rememberPlace() {
   const inner = Math.min(cur.d, over.reduce((n, l) => n + (l.name ? l.depth : 0), 0));
   for (let i = cur.i - cur.d + inner; i <= cur.i; i++) down[i] = Math.round(box()?.scrollTop ?? 0);
 }
-const toTop = () => { holding++; seen = 0; const b = box(); if (b) b.scrollTop = 0; };
+/** While he is being put back, the browser does not follow what it was showing down a page that is changing. */
+let held = /** @type {any} */ (null);
+const hold = (/** @type {any} */ b) => { if (held?.style) held.style.overflowAnchor = ""; held = b; if (b?.style) b.style.overflowAnchor = "none"; };
+const toTop = () => { holding++; hold(null); seen = 0; const b = box(); if (b) b.scrollTop = 0; };
 /** Back where he was, once what the page reads has made it long enough; let go the moment anybody else moves it. */
 export function backToPlace(to = cur ? down[cur.i] ?? 0 : 0) {
   const mine = ++holding, until = Date.now() + 8000;
   let set = -1, there = 0;
   const what = ["wheel", "touchstart", "pointerdown", "keydown"];
   const stop = () => { if (mine === holding) holding++; off(); };
-  const off = () => what.forEach((w) => removeEventListener(w, stop, true));
+  const off = () => { what.forEach((w) => removeEventListener(w, stop, true)); if (mine === last) hold(null); };
   const go = () => {
     const b = box();
     if (mine !== holding || !b || Date.now() > until) { off(); return; }
+    if (b !== held) hold(b);
     const most = b.scrollHeight - b.clientHeight;
     if (set >= 0 && Math.abs(b.scrollTop - Math.min(set, most)) > 2) { off(); return; }
     if (Math.abs(b.scrollTop - Math.min(to, most)) > 1) b.scrollTop = Math.min(to, most);
@@ -111,6 +115,7 @@ export function backToPlace(to = cur ? down[cur.i] ?? 0 : 0) {
     setTimeout(go, 60);
   };
   what.forEach((w) => addEventListener(w, stop, true));
+  last = mine;
   requestAnimationFrame(go);
 }
 
@@ -250,7 +255,7 @@ export const openAgain = () => cur?.again ?? null;
 // ── The browser's own Back and Forward ──────────────────
 function popped(/** @type {PopStateEvent} */ e) {
   given = false;
-  if (undoing) { undoing = false; e.stopImmediatePropagation(); return; }
+  if (undoing) { undoing = false; e.stopImmediatePropagation(); arrived(); return; }
   if (queue) { arrived(); return; }
   const to = state();
   // Signed out: nobody's page is behind the sign-in page, nor ahead of it.
@@ -263,7 +268,7 @@ function popped(/** @type {PopStateEvent} */ e) {
   // Not a step of his: a "Skip to content" jump, or somebody else's page. It is the page he is on.
   if (!to || to.s !== cur.s) { put({ ...cur, i: cur.i + 1, d: cur.d + 1 }, to ? path : address(), true); return; }
   const words = !sure && !asking && (to.n < cur.n || (to.n === cur.n && to.d < cur.d)) && unsent();
-  const undo = () => { undoing = true; e.stopImmediatePropagation(); if (cur) window.history.go(cur.i - to.i); };
+  const undo = () => { undoing = true; await_(); e.stopImmediatePropagation(); if (cur) window.history.go(cur.i - to.i); };
   if (to.n === cur.n) {
     const less = to.d < cur.d, top = over.at(-1);
     if (less && top && words && !top.harmless) { undo(); ask(() => { sure = false; top.close(); }); return; }

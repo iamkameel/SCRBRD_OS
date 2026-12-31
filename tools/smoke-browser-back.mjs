@@ -30,10 +30,11 @@ import { buildMatchCentreFixture } from "./fixture-matchcentre.mjs";
 const WEB_PORT = port(4397), API_PORT = port(8947), API = `http://127.0.0.1:${API_PORT}`, WEB = `http://localhost:${WEB_PORT}`;
 const SHOTS = process.env.BACK_SHOTS || null;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".map": "application/json" };
-const COACH = "coach@example.invalid", PARENT = "parent@example.invalid", PUPIL = "pillay@example.invalid", SCORER = "scorer@example.invalid";
+const COACH = "coach@example.invalid", PARENT = "parent@example.invalid", PUPIL = "pillay@example.invalid", SCORER = "scorer@example.invalid", DIRECTOR = "sarah@example.invalid";
 
 let pass = 0, fail = 0;
-const ok = (n, c, d = "") => { if (c) pass++; else { fail++; console.log("  ✗", n, d !== "" ? `— ${String(d).slice(0, 400)}` : ""); } };
+let last = "";
+const ok = (n, c, d = "") => { last = n; if (c) pass++; else { fail++; console.log("  ✗", n, d !== "" ? `— ${String(d).slice(0, 400)}` : ""); } };
 const group = (t) => console.log("\n" + t);
 
 const apiProc = spawn(process.execPath, ["services/api/server.mjs"], {
@@ -71,7 +72,7 @@ const errors = /** @type {string[]} */ ([]);
 async function open({ width = 390, scheme = "light", at = "/app", ctx = null } = {}) {
   const c = ctx ?? await browser.newContext({ viewport: { width, height: width < 300 ? 422 : 844 }, isMobile: true, hasTouch: true, colorScheme: scheme });
   if (!ctx) { await offline(c); await c.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`); }
-  const page = await c.newPage();
+  const page = await c.newPage(); page.setDefaultTimeout(10000);
   watchReads(page);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
@@ -169,10 +170,12 @@ try {
       await back(page, "button");
       ok("back from another page: the same match, at the same tab", await on(page, "matches") && await until(async () => (await tid(page, "mc-tab-scorecard").getAttribute("aria-selected")) === "true"), await path(page));
       await afterReads(page, 500);
-      await tid(page, "mc-tools-open").click().catch(() => {});
-      if (await tid(page, "mc-tools").count()) { await back(page, "phone"); ok("the match's own tools close first", await until(async () => (await tid(page, "mc-tools").count()) === 0) && /scorecard$/.test(await path(page)), await path(page)); }
-      const more = tid(page, "mc-tab-more");
-      if (await more.count()) { await more.click(); await page.waitForTimeout(200); const was_ = await path(page); await back(page, "phone"); ok("...and so do the tabs under More", await page.locator('[role="menuitemradio"]').count() === 0 && await path(page) === was_, await path(page)); }
+      await tid(page, "mc-tools-open").click(); await tid(page, "mc-tools").waitFor({ timeout: 4000 }); await page.waitForTimeout(100);
+      await back(page, "phone");
+      ok("the match's own tools close first", await until(async () => (await tid(page, "mc-tools").count()) === 0) && /scorecard$/.test(await path(page)), await path(page));
+      await tid(page, "mc-more").click(); await tid(page, "mc-more-menu").waitFor({ timeout: 4000 }); await page.waitForTimeout(100);
+      await back(page, "phone");
+      ok("...and so do the tabs under More", await until(async () => (await tid(page, "mc-more-menu").count()) === 0) && /scorecard$/.test(await path(page)), await path(page));
       await tid(page, "mc-back").click();
       ok("the match's own Back: the list", await until(async () => (await path(page)) === "/app/matches") && await tid(page, "match-view").count() === 0, await path(page));
       ok("...where he left it", await until(async () => Math.abs((await down(page)) - was) <= 3), `${await down(page)}, was ${was}`);
@@ -199,7 +202,7 @@ try {
   {
     const { ctx, page } = await open();
     try {
-      await signIn(page, COACH);
+      await signIn(page, DIRECTOR);
       await openMenu(page);
       ok("the Menu on the first screen brings no button with it", await says(page) === null);
       await back(page, "phone");
@@ -349,7 +352,7 @@ try {
   }
   ok("no errors on any page", errors.length === 0, errors.slice(0, 4).join(" | "));
 } catch (e) {
-  fail++; console.log("  ✗ the walk stopped —", e?.stack ?? e);
+  fail++; console.log(`  ✗ the walk stopped after "${last}" —`, e?.stack ?? e);
 } finally {
   await browser.close(); web.close(); apiProc.kill(); await pool.end();
 }

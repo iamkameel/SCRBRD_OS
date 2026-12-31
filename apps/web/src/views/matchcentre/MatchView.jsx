@@ -1,5 +1,5 @@
 import { PAST_WORDS, pastOf } from "../../lib/matchDay.js";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { useTheme } from "../../design/theme.js";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
@@ -617,6 +617,10 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const shownRuns = useTicker(boardInn?.runs, `${match.id}:${bi.index}`);
   const [big, setBig] = useState(false);
   useBackCloses(big, () => setBig(false));
+  // The tabs under More: Back closes them.
+  const [shutMore, setShutMore] = useState(/** @type {false | (() => void)} */ (false));
+  const onMore = useCallback((/** @type {false | (() => void)} */ shut) => setShutMore(() => shut), []);
+  useBackCloses(!!shutMore, () => { if (shutMore) shutMore(); }, { harmless: true });
   const headerSays = useBackSays();
   // The big screen (PUBLIC_BY_TERMS §2.5; Kameel, 12 Nov 2026, (a)): offered
   // only to a reader the server answers, the host's staff who are not pupils,
@@ -896,7 +900,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
         </div>
       )}
 
-      <TabStrip tabs={tabs} tab={tab} setTab={setTab} narrow={phone} label="Match Centre"/>
+      <TabStrip tabs={tabs} tab={tab} setTab={setTab} narrow={phone} label="Match Centre" onMore={onMore}/>
 
       <div role="tabpanel" id={`mc-panel-${tab}`} aria-labelledby={panelLabel(tabs, tab, phone)} data-testid={`mc-panel-${tab}`} tabIndex={0} ref={panelRef}
         style={{ outline: "none" }}>
