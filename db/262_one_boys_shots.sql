@@ -33,9 +33,8 @@
 --   + match_log_seen(match, since)   the log as it is sent (db/118's rule and this one)
 --   + shot_sectors_over(match)       a side's chart, and a bowler's to his own readers,
 --                                    once it is over: how many scoring shots went to each
---                                    sector, and no runs, order or name. A chart with fewer
---                                    than three batters in it, or three quarters one boy's,
---                                    is that boy's chart, and is held.
+--                                    sector, and no runs, order or name
+--   + shot_chart_told(whose)         not when it is nearly one boy's: that is his, and is held
 --   ~ public_match_log, public_shot_sectors   the public page, the same
 --
 -- A BALL HAS TWO BOYS. It opens by its batter. Where a bowler was hit is given to
@@ -86,9 +85,13 @@ CREATE OR REPLACE FUNCTION shot_detail_open(p_match uuid) RETURNS boolean AS $$
             OR (NOT app_pad_scoped()
                 AND (-- the check book he keeps
                      EXISTS (SELECT 1 FROM match_check_book k WHERE k.match_id = m.id AND k.closed_at IS NULL AND k.keeper_id = app_user_id())
-                     -- a correction he asked for, or that is his to decide
+                     -- a correction he asked for as its scorer, or that is his to decide: a coach may ask for one too, and
+                     -- asking must not show him the other side's
                      OR EXISTS (SELECT 1 FROM scoring_amendment a WHERE a.match_id = m.id AND a.state = 'pending'
-                                   AND (a.requested_by = app_user_id() OR app_can('scoring.amend.approve', a.school_id, match_team(a.match_id), NULL, a.match_id)))
+                                   AND ((a.requested_by = app_user_id()
+                                         AND (app_can('scoring.correct', a.school_id, match_team(a.match_id), NULL, a.match_id)
+                                              OR EXISTS (SELECT 1 FROM ball_event b WHERE b.match_id = m.id AND b.scorer_user_id = app_user_id())))
+                                        OR app_can('scoring.amend.approve', a.school_id, match_team(a.match_id), NULL, a.match_id)))
                      -- a ball of his held for review, or one that is his to decide
                      OR EXISTS (SELECT 1 FROM ball_event_quarantine q WHERE q.match_id = m.id AND q.resolved_at IS NULL AND q.kind <> 'check'
                                    AND (q.scorer_user_id = app_user_id() OR app_can('scoring.amend.approve', q.school_id, match_team(q.match_id), NULL, q.match_id)))))))
@@ -181,9 +184,19 @@ $$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
 
 -- ── 3 · A side's chart, once it is over ────────────────────────────
 /**
+ * May a chart be told as a side's, given whose shot each one was? At least four batters, and, with any one of them
+ * taken away (each knows his own), nobody more than three quarters of what is left. Otherwise it is one boy's.
+ */
+CREATE OR REPLACE FUNCTION shot_chart_told(p_whose text[]) RETURNS boolean AS $$
+  SELECT count(*) >= 4 AND 4 * max(x.n) <= 3 * (sum(x.n) - max(x.n) FILTER (WHERE x.r = 2))
+    FROM (SELECT count(*) AS n, row_number() OVER (ORDER BY count(*) DESC) AS r FROM unnest(p_whose) w(who) GROUP BY w.who) x
+$$ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, public, pg_temp;
+
+/**
  * How many scoring shots went to each sector: each innings' (bowler_id NULL), and each bowler's whose own this
- * reader may have. No runs: one six in an innings and one six in a sector would be that boy's. A chart that is
- * nearly one batter's is one row with no sector. An invoker: the balls he may read (the public read calls it as its owner).
+ * reader may have. No runs: one six in an innings and one six in a sector would be that boy's. A chart that
+ * shot_chart_told() would not tell is one row with no sector; so is a bowler's that, taken from the innings', would
+ * leave one of those behind. An invoker: the balls he may read (the public read calls it as its owner).
  */
 CREATE OR REPLACE FUNCTION shot_sectors_over(p_match uuid)
 RETURNS TABLE (innings smallint, bowler_id uuid, sector smallint, shots integer) AS $$
@@ -194,17 +207,27 @@ RETURNS TABLE (innings smallint, bowler_id uuid, sector smallint, shots integer)
        -- public_shot_sectors()'s rule (db/121): runs off the bat
        AND (b.ball_type = 'run' OR (b.ball_type IN ('Nb', 'W') AND coalesce(b.payload ->> 'nbRuns', '') NOT IN ('byes', 'leg_byes')))
   ),
-  g AS (
-    SELECT s.innings, NULL::uuid AS bowler, s.seg, s.who FROM s
-    UNION ALL
-    SELECT s.innings, s.bowler_id, s.seg, s.who FROM s
-      JOIN (SELECT x.id FROM (SELECT DISTINCT s.bowler_id AS id FROM s WHERE s.bowler_id IS NOT NULL) x WHERE shot_detail_his(p_match, x.id)) mine ON mine.id = s.bowler_id
+  his AS MATERIALIZED (
+    SELECT x.id FROM (SELECT DISTINCT s.bowler_id AS id FROM s WHERE s.bowler_id IS NOT NULL) x WHERE shot_detail_his(p_match, x.id)
+  ),
+  -- His bowlers' charts, the shortest first; `up_to` is how many of an innings' must be held as well for what is left of it to be nobody's.
+  bowl AS (
+    SELECT s.innings, s.bowler_id, shot_chart_told(array_agg(s.who)) AS told,
+           row_number() OVER (PARTITION BY s.innings, shot_chart_told(array_agg(s.who)) ORDER BY count(*), s.bowler_id) AS n
+      FROM s JOIN his ON his.id = s.bowler_id GROUP BY s.innings, s.bowler_id
+  ),
+  hold AS (
+    SELECT i.innings, (SELECT min(k) FROM generate_series(0, i.most) k
+                        WHERE (SELECT count(*) = 0 OR shot_chart_told(array_agg(s.who)) FROM s LEFT JOIN bowl b ON b.innings = s.innings AND b.bowler_id = s.bowler_id AND b.told
+                                WHERE s.innings = i.innings AND (b.n IS NULL OR b.n <= k))) AS up_to
+      FROM (SELECT b.innings, count(*) FILTER (WHERE b.told) AS most FROM bowl b GROUP BY 1) i
   ),
   t AS (
-    SELECT n.innings, n.bowler, count(*) >= 3 AND 4 * max(n.n) <= 3 * sum(n.n) AS told
-      FROM (SELECT g.innings, g.bowler, g.who, count(*) AS n FROM g GROUP BY 1, 2, 3) n GROUP BY 1, 2
+    SELECT s.innings, NULL::uuid AS bowler, shot_chart_told(array_agg(s.who)) AS told FROM s GROUP BY 1
+    UNION ALL
+    SELECT b.innings, b.bowler_id, b.told AND coalesce(b.n > h.up_to, false) FROM bowl b JOIN hold h ON h.innings = b.innings
   )
-  SELECT g.innings, g.bowler, g.seg, count(*)::integer FROM g JOIN t ON t.innings = g.innings AND t.bowler IS NOT DISTINCT FROM g.bowler AND t.told GROUP BY 1, 2, 3
+  SELECT t.innings, t.bowler, s.seg, count(*)::integer FROM t JOIN s ON s.innings = t.innings AND (t.bowler IS NULL OR s.bowler_id = t.bowler) WHERE t.told GROUP BY 1, 2, 3
   UNION ALL
   SELECT t.innings, t.bowler, NULL, NULL FROM t WHERE NOT t.told
   ORDER BY 1, 2 NULLS FIRST, 3
@@ -260,7 +283,7 @@ END $log$;
 DO $grants$
 DECLARE f text; got text; p record;
   calls CONSTANT text[] := ARRAY['shot_detail_live(uuid)', 'shot_detail_his(uuid,uuid)', 'shot_detail_balls(uuid)', 'shot_detail_matches(uuid)', 'shot_detail_strip(jsonb)',
-                                 'match_log_seen(uuid,integer)', 'shot_sectors_over(uuid)', 'public_shot_sectors(uuid)', 'public_match_log(uuid,integer)'];
+                                 'match_log_seen(uuid,integer)', 'shot_chart_told(text[])', 'shot_sectors_over(uuid)', 'public_shot_sectors(uuid)', 'public_match_log(uuid,integer)'];
 BEGIN
   FOREACH f IN ARRAY calls || ARRAY['shot_detail_open(uuid)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
@@ -269,7 +292,7 @@ BEGIN
     END LOOP;
     IF f = ANY (calls) THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO scrbrd_app', f); END IF;
     SELECT * INTO p FROM pg_proc x WHERE x.oid = f::regprocedure;
-    IF p.prosecdef IS DISTINCT FROM (f NOT IN ('match_log_seen(uuid,integer)', 'shot_sectors_over(uuid)', 'shot_detail_strip(jsonb)'))
+    IF p.prosecdef IS DISTINCT FROM (f NOT IN ('match_log_seen(uuid,integer)', 'shot_sectors_over(uuid)', 'shot_chart_told(text[])', 'shot_detail_strip(jsonb)'))
        OR NOT coalesce('search_path=pg_catalog, public, pg_temp' = ANY (p.proconfig), false) THEN
       RAISE EXCEPTION 'db/262: % runs as the wrong hand, or its path is not pinned', f;
     END IF;
