@@ -82176,7 +82176,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _assert(NOT EXISTS (SELECT 1 FROM phone_add_state(S)) AND NOT EXISTS (SELECT 1 FROM phone_office_asked(S)) AND (SELECT y.reason FROM pupil_phone_yes(S, 'a b', NULL) y) = 'not_signed_in' AND (SELECT y.reason FROM pupil_phone_his(S, (b->>'key')::uuid, true) y) = 'not_signed_in', '§244 (add): signed out, somebody is answered');
   END;
   DECLARE
-    SCH uuid := _v212_sql('SELECT id FROM school WHERE code = ''V265''')::uuid; a jsonb; b jsonb; k text; got text; tok text; told text; inv uuid; BORN date := (sa_today() - interval '13 years 200 days')::date; S uuid; T uuid; U uuid; x uuid;
+    SCH uuid := _v212_sql('SELECT id FROM school WHERE code = ''V265''')::uuid; a jsonb; b jsonb; c jsonb; k text; got text; tok text; told text; inv uuid; BORN date := (sa_today() - interval '13 years 200 days')::date; S uuid; T uuid; U uuid; x uuid;
   BEGIN
     PERFORM _v216_do('DELETE FROM pupil_claim_wait');
     FOREACH k IN ARRAY ARRAY['ma', 'pa', 'coachdad', 'coachb'] LOOP
@@ -82251,6 +82251,16 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _assert(_v265_coach('coach', b->>'user', _v264_words(b->>'user')) = 'office_answers' AND _v265_coach_list('coach', SCH, 'U14A') IS NULL, '§244 (coach): and then the office');
     got := _v264_yes('pa', b->>'user', _v264_words(b->>'user'), '4826'); got := got || ' ' || _v264_office(b->>'user', U);
     PERFORM _assert(got = 'ok ok' AND _v169_open((b->>'user')::uuid), format('§244 (coach): and the office cannot: %s', got));
+    -- Two phones for one boy, one from each parent: the one whose words his mother and his coach both gave opens, and the other does not.
+    PERFORM _v216_do('DELETE FROM pupil_claim_wait');
+    S := _v264_boy(SCH, 'Jabu', BORN + 3, ARRAY['ma', 'pa']);
+    b := _v264_start(S, 'pa'); c := _v264_start(S, 'ma');
+    got := _v264_yes('ma', c->>'user', _v264_words(c->>'user'), '4826') || ' ' || _v265_coach('coach', c->>'user', _v264_words(b->>'user') || 'x');
+    PERFORM _assert(got = 'ok words_wrong 2' AND NOT _v169_open((c->>'user')::uuid), format('§244 (coach): the words of the other phone: %s', got));
+    got := _v265_coach('coach', c->>'user', _v264_words(c->>'user'));
+    PERFORM _assert(got = 'ok' AND _v169_open((c->>'user')::uuid) AND NOT _v169_open((b->>'user')::uuid), format('§244 (coach): his father''s request, which nobody at school has seen, holds it up: %s', got));
+    got := _v265_coach('coach', b->>'user', _v264_words(b->>'user'));
+    PERFORM _assert(got IN ('office_answers', 'already_answered') AND NOT _v169_open((b->>'user')::uuid), format('§244 (coach): and the other opens too: %s', got));
     -- The one parent who said yes to his page is paused: his other parent is still asked about his phone, and none is added while it is shut.
     PERFORM _v216_do('DELETE FROM pupil_claim_wait');
     b := _v265_add(T, 'ma');
