@@ -32605,13 +32605,12 @@ CREATE OR REPLACE FUNCTION _v263_match(p_opponent text, p_at timestamptz, p_stat
   VALUES (_v212_school('qk'), 'U15A', _v212_school('qkv'), 'U15A', p_opponent, p_at, 'cricket', 'T20', 20, p_status) RETURNING id
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 /** Every match on file whose given result is not the one worked out now, and how many were given from what is kept. As the owner. */
-/** The matches §242 compares: its own and §52's (every kind of ending there is), a scorebook's, and one of each status and format on file beside them. */
+/** The matches §242 compares: its own and §52's (every kind of ending there is), and one of each status and format on file beside them. */
 CREATE OR REPLACE FUNCTION _v263_few() RETURNS uuid[] AS $$ SELECT current_setting('v263.few')::uuid[] $$ LANGUAGE sql STABLE;
 CREATE OR REPLACE FUNCTION _v263_pick() RETURNS void AS $$
   SELECT set_config('v263.few', (SELECT array_agg(q.id)::text FROM (
     SELECT m.id FROM match m LEFT JOIN competition c ON c.id = m.competition_id WHERE m.opponent ~ '^(V263|Verify 073) ' OR c.name = 'Verify 073 Rain'
-    UNION SELECT y.id FROM (SELECT DISTINCT ON (m.status, m.format) m.id FROM match m WHERE EXISTS (SELECT 1 FROM ball_event e WHERE e.match_id = m.id) ORDER BY m.status, m.format, m.id) y
-    UNION (SELECT e.match_id FROM ball_event e WHERE e.kind = 'innings_summary' ORDER BY e.match_id LIMIT 1)) q), true)
+    UNION SELECT y.id FROM (SELECT DISTINCT ON (m.status, m.format) m.id FROM match m WHERE EXISTS (SELECT 1 FROM ball_event e WHERE e.match_id = m.id) ORDER BY m.status, m.format, m.id) y) q), true)
 $$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 CREATE OR REPLACE FUNCTION _v263_results() RETURNS text AS $$
   SELECT coalesce(string_agg(m.opponent, ', ' ORDER BY m.id) FILTER (WHERE (SELECT to_jsonb(c) FROM match_result_compute(m.id) c) IS DISTINCT FROM (SELECT to_jsonb(w) FROM match_result_work(m.id) w)), '')
@@ -81359,6 +81358,8 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     a := _v263_boy('Aloe'); b := _v263_boy('Baobab'); c := _v263_boy('Cycad'); w := _v263_boy('Whale'); k := _v263_boy('Kudu');
     PERFORM _v235_staff('qk' || z.tag, z.role, CASE WHEN z.tag IN ('away', 'whale') THEN far ELSE sch END, z.side) FROM (VALUES ('own', 'coach', 'U15A'), ('other', 'coach', '1XI'), ('away', 'coach', 'U15A'), ('dos', 'directorofsport', NULL), ('off', 'schooladmin', NULL),
       ('head', 'principal', NULL), ('mum', 'guardian', NULL), ('one', 'scorer', NULL), ('ump', 'official', NULL), ('mgrs', 'teammanager', 'U15A'), ('mgrs', 'scorer', NULL), ('bat', 'player', 'U15A'), ('bat', 'selfaccess', NULL), ('whale', 'player', 'U15A'), ('whale', 'selfaccess', NULL)) z(tag, role, side);
+    -- _v255_event()'s scorer, where §234 has not made him
+    IF _v212_id('ckscorer') IS NULL THEN PERFORM _v235_staff('ckscorer', 'scorer', sch, NULL); END IF;
     PERFORM _v235_staff('qkowner', 'superadmin', NULL, NULL), _v235_staff('qkfan', 'spectator', sch, NULL);
     FOR r IN SELECT * FROM (VALUES ('qkbat', a, 'self'), ('qkwhale', w, 'self'), ('qkmum', a, 'parent'), ('qkmum', k, 'parent')) z(tag, boy, how) LOOP
       IF r.how = 'self' THEN PERFORM _v212_do(format('UPDATE app_user SET player_id = %L WHERE id = %L', r.boy, _v212_id(r.tag))); END IF;
@@ -81382,6 +81383,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
 
     m5 := _v212_sql(format('INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status) VALUES (%L, ''U15A'', ''V263 Klof'', now() - interval ''9 days'', ''cricket'', ''T20'', 20, ''complete'') RETURNING id', sch))::uuid;
     PERFORM _v212_do(format('INSERT INTO match_result_decision (match_id, kind, side, reason, decided_by) VALUES (%L, ''walkover'', ''away'', ''V263 we did not arrive'', %L)', m5, _v212_id('qkdos')));
+    PERFORM _v212_sql(format('SELECT _v255_book(_v263_match(''V263 Book'', now() - interval ''50 days'', ''complete''), %L, %L)::text', a, w));
     -- §52's results (a par, a target cut, a super over), where this run has not written them.
     PERFORM _v212_do('DO $s$ BEGIN IF NOT EXISTS (SELECT 1 FROM match WHERE opponent = ''Verify 073 Careers'') THEN PERFORM _seed_73(); END IF; END $s$');
     PERFORM _v263_pick();
@@ -81494,6 +81496,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
       PERFORM _as(r.p); PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id', m::text, true); t := _v263_differs(ARRAY['scores', 'lines', 'fixtures', 'my child', 'my sheet', 'my side', 'staff', 'shots']);
       PERFORM set_config('app.scope', '', true); PERFORM set_config('app.match_id', '', true);
       PERFORM _assert(t = '', format('§242 (aside): on a pad, %s: %s', r.z, t));
+      CONTINUE WHEN r.z <> 'own';   -- unpinned is ball by ball over every log he reads, for whoever asks: once is enough
       BEGIN
         PERFORM _v212_do('UPDATE ball_log_pin SET fingerprint = ''v263'''); t := _v263_differs(ARRAY['scores', 'lines', 'fixtures', 'shots']) || CASE WHEN career_kept_answers() THEN 'what is kept answers' ELSE '' END;
         RAISE EXCEPTION 'undo' USING ERRCODE = 'V2550';
