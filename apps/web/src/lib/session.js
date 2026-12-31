@@ -76,11 +76,11 @@ async function signedInWith(r, made) {
  * Throws when nobody answered: that ends nothing, and it is asked again.
  * @param {string | null} [pin]  what he typed, on a phone that opens with one (db/264)
  * @param {boolean} [choose]  it is the new PIN he chose (db/265)
- * @returns {Promise<{ how: "renewed" | "over" | "ended" | "pin", profile?: any, why?: string, tries?: number | null }>}
+ * @returns {Promise<{ how: "renewed" | "over" | "ended" | "pin", profile?: any, why?: string, tries?: number | null, words?: string }>}
  */
 export async function resumeHere(pin = null, choose = false) {
   const r = await (await import("./deviceKey.js")).resume(pin, choose);
-  if (!r.token) return pinPhone() && r.how === "over" ? { how: "pin", why: "over" } : { how: r.how, why: r.why, tries: r.tries };
+  if (!r.token) return pinPhone() && r.how === "over" ? { how: "pin", why: "over" } : { how: r.how, why: r.why, tries: r.tries, words: r.words };
   const p = await enter(r.token, { sameKey: true });
   r.resumed?.();
   window.dispatchEvent(new Event("scrbrd:signed-in"));

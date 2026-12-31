@@ -31,7 +31,7 @@ import { stepForget, whoIsAsked } from "./secondStep.js";
 
 /** @typedef {{ key: string, privateKey: CryptoKey, kept: boolean, over?: boolean, pin?: boolean }} DeviceKey */
 /** @typedef {"renewed" | "over" | "ended" | "pin"} How */
-/** @typedef {{ how: How, token?: string, resumed?: boolean, why?: string, tries?: number | null }} Answer */
+/** @typedef {{ how: How, token?: string, resumed?: boolean, why?: string, tries?: number | null, words?: string }} Answer */
 
 /** How long a page may be left untouched where that counts (idle). */
 export const IDLE_MS = 30 * 60 * 1000;
@@ -115,7 +115,7 @@ const post = (/** @type {string} */ what, /** @type {any} */ body) => api(`/api/
 const sessionOf = (token) => { try { return JSON.parse(atob(String(token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sid ?? null; } catch { return null; } };
 
 /** What a phone that opens with a PIN may be answered. */
-const PIN_ASKS = new Set(["pin_needed", "pin_wrong", "pin_locked", "pin_not_set", "phone_removed", "pin_choose", "pin_weak", "pin_second"]);
+const PIN_ASKS = new Set(["pin_needed", "pin_wrong", "pin_locked", "pin_not_set", "phone_removed", "pin_choose", "pin_weak", "pin_second", "phone_waits", "phone_asked"]);
 
 /** @param {DeviceKey} k @param {string | null} session @param {string | null} [pin] @param {boolean} [choose]  the PIN is a new one, not a go @returns {Promise<Answer>} */
 async function exchange(k, session, pin = null, choose = false) {
@@ -130,7 +130,7 @@ async function exchange(k, session, pin = null, choose = false) {
       const code = e?.status === 401 ? e.code : null;
       if (code === "stay_proof" && !again) continue;
       if (code === "session_revoked") return { how: "ended" };
-      if (PIN_ASKS.has(code)) return { how: "pin", why: code, tries: e.data?.tries ?? null };
+      if (PIN_ASKS.has(code)) return { how: "pin", why: code, tries: e.data?.tries ?? null, ...(e.data?.words ? { words: e.data.words } : {}) };
       if (code !== "stay_over") throw e;
       // Kept in its place, so that another tab still sees its own key there; no refresh asks with it again.
       k.over = true;

@@ -8,6 +8,10 @@
  * and the PIN they choose; and what the school does next. "Is this him?" on her
  * Home and Family (signinAsk.jsx) opens the same screen at the words.
  *
+ * "Add a phone" (db/265) is the same screen for a boy whose page is open: her
+ * code, his new phone, its two words, and his PIN as it is or a new one. The
+ * school has seen him already and is told, not asked.
+ *
  * She is beside him: the code lasts ten minutes and works once, and the words
  * are read off his phone. The PIN is sent and never kept: it leaves this page's
  * memory with the answer.
@@ -16,7 +20,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { T } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";
-import { afterYes, READ_OFF, countdown, herRefusal, herWords, missedWords, phoneUrl } from "../../lib/boysPhone.js";
+import { afterAdded, afterYes, OTHERS_SAY, READ_OFF, countdown, herRefusal, herWords, missedWords, phoneUrl } from "../../lib/boysPhone.js";
 import { longDate } from "../../lib/family.js";
 import { useBackCloses } from "../../lib/steps.js";
 import { bothWords } from "../../lib/twoWords.js";
@@ -33,10 +37,11 @@ const button = (/** @type {any} */ look, /** @type {boolean} */ off) => ({ ...lo
 
 /**
  * The screen over the page.
- * @param {{ player: { id: string }, name: string, from: "ask" | "words", onClose: () => void }} p  `from`: "words" where his phone is set up and waits for her
+ * @param {{ player: { id: string }, name: string, from: "ask" | "words", more?: boolean, onClose: () => void }} p  `from`: "words" where his phone is set up and waits for her; `more`: another phone, his page being open
  */
-export function HisPhone({ player, name, from, onClose }) {
-  const [step, setStep] = useState(/** @type {"ask" | "google" | "code" | "words" | "done"} */ (from));
+export function HisPhone({ player, name, from, more = false, onClose }) {
+  const [step, setStep] = useState(/** @type {"ask" | "google" | "code" | "words" | "done"} */ (more && from === "ask" ? "code" : from));
+  const [keep, setKeep] = useState(true);   // his PIN as it is
   const [code, setCode] = useState(/** @type {{ url: string, ends: number } | null} */ (null));
   const [now, setNow] = useState(() => Date.now());
   const [state, setState] = useState(/** @type {any} */ (null));
@@ -45,21 +50,25 @@ export function HisPhone({ player, name, from, onClose }) {
   const [open, setOpen] = useState(false);
   const head = useRef(/** @type {HTMLHeadingElement | null} */ (null));
   const before = useRef(/** @type {string | null} */ (null));   // a phone set up earlier today is not the one she waits for
-  const back = () => { if (step === "code" || step === "google") { setProblem(""); setStep("ask"); } else onClose(); };
-  useBackCloses(from === "ask" && (step === "code" || step === "google") ? 2 : 1, back, { harmless: step !== "words" });
+  const inside = !more && (step === "code" || step === "google");
+  const back = () => { if (inside) { setProblem(""); setStep("ask"); } else onClose(); };
+  useBackCloses(from === "ask" && inside ? 2 : 1, back, { harmless: step !== "words" });
   useEffect(() => { head.current?.focus({ preventScroll: true }); }, [step]);
 
   const read = useCallback(async () => { const s = await api(`/api/players/${player.id}/phone`); setState(s); return s; }, [player.id]);
+  /** The phone that waits for her, whichever kind it is. */
+  const waiting = useCallback((/** @type {any} */ s) => (more ? s.add?.waits?.key ?? null : s.claim), [more]);
   const show = async () => {
     if (busy) return;
     setBusy(true); setProblem("");
     try {
-      before.current = (await read()).claim;
+      before.current = waiting(await read());
       const r = await api(`/api/players/${player.id}/phone/code`, { method: "POST", body: {} });
       setCode({ url: phoneUrl(window.location.origin, r.code), ends: Date.now() + Number(r.seconds) * 1000 }); setNow(Date.now()); setStep("code");
     } catch (e) { setProblem(herWords(e, name)); }
     setBusy(false);
   };
+  useEffect(() => { if (more && from === "ask") void show(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- once, as it opens
   // While her code is up: the minutes left, and whether his phone has opened it.
   const live = step === "code" && !!code && code.ends > now;
   useEffect(() => {
@@ -70,11 +79,11 @@ export function HisPhone({ player, name, from, onClose }) {
   useEffect(() => {
     if (step !== "code") return undefined;
     let off = false;
-    const ask = () => { if (document.visibilityState !== "hidden") read().then((s) => { if (!off && s.claim && s.claim !== before.current) { setCode(null); setStep("words"); } }, () => { /* asked again */ }); };
+    const ask = () => { if (document.visibilityState !== "hidden") read().then((s) => { const w = waiting(s); if (!off && w && w !== before.current) { setCode(null); setStep("words"); } }, () => { /* asked again */ }); };
     const every = setInterval(ask, 3000);
     document.addEventListener("visibilitychange", ask);
     return () => { off = true; clearInterval(every); document.removeEventListener("visibilitychange", ask); };
-  }, [step, read]);
+  }, [step, read, waiting]);
   useEffect(() => {
     if (step !== "words" || state) return undefined;
     let off = false;
@@ -82,16 +91,17 @@ export function HisPhone({ player, name, from, onClose }) {
     return () => { off = true; };
   }, [step, state, read, name]);
 
-  const left = tries ?? state?.tries ?? 3;
+  const left = tries ?? (more ? state?.add?.waits?.tries : state?.tries) ?? 3;
   const first = state?.officeFirst && !state?.schoolSaid;
+  const his = more && keep && !state?.locked, ready = !!bothWords(two) && (his || !!pin);
   const yes = async () => {
     const words = bothWords(two);
-    if (busy || !words || !pin) return;
+    if (busy || !words || !ready) return;
     setBusy(true); setProblem("");
     try {
-      const r = await api(`/api/players/${player.id}/phone/yes`, { method: "POST", body: { words, pin } });
+      const r = await api(`/api/players/${player.id}/phone/yes`, { method: "POST", body: his ? { words } : { words, pin } });
       if (r?.ok === false) { setTwo(""); setTries(r.tries ?? 0); setProblem(missedWords(r)); }
-      else { setOpen(r?.open === true); setPin(null); setStep("done"); }
+      else { setOpen(r?.open === true); setKeep(his); setPin(null); setStep("done"); }
     } catch (e) { setProblem(herWords(e, name)); }
     setBusy(false);
   };
@@ -101,7 +111,7 @@ export function HisPhone({ player, name, from, onClose }) {
     : step === "google" ? <>He signs in <span style={{ color: NIGHT_LIME }}>himself</span></>
     : step === "code" ? (live || !code ? <>Point <span style={{ color: NIGHT_LIME }}>his camera</span> at this</> : <>That code has <span style={{ color: NIGHT_LIME }}>ended</span></>)
     : step === "words" ? <>What two words does <span style={{ color: NIGHT_LIME }}>his phone</span> show?</>
-    : <>Your yes is <span style={{ color: NIGHT_LIME }}>in</span></>;
+    : more ? <>His phone is <span style={{ color: NIGHT_LIME }}>added</span></> : <>Your yes is <span style={{ color: NIGHT_LIME }}>in</span></>;
   return createPortal(
     <div data-testid="his-phone" data-step={step} role="dialog" aria-modal="true" aria-labelledby="his-phone-h"
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); back(); } }}
@@ -113,25 +123,35 @@ export function HisPhone({ player, name, from, onClose }) {
           <button type="button" className="pressBtn" disabled={busy} data-testid="his-phone-google" onClick={() => { setProblem(""); setStep("google"); }} style={quietPill()}>Yes, Google</button>
         </>}
         {step === "google" && <p data-testid="his-phone-google-how" style={words()}>On his own phone he opens SCRBRD, taps Sign up, signs in with Google and says he is a pupil at his school. You are asked here, with the two words his page shows.</p>}
+        {step === "code" && !code && !problem && <p role="status" style={words()}>Making a code…</p>}
+        {step === "code" && !code && problem && <button type="button" className="pressBtn" disabled={busy} data-testid="his-phone-again" onClick={show} style={button(mainPill(), busy)}>Try again</button>}
         {step === "code" && code && (live ? <>
+          {more && <p data-testid="his-phone-new" style={words()}>Use {name}'s new phone, with him beside you.</p>}
           <div style={{ background: "#ffffff", borderRadius: "18px", padding: "6px", border: `1px solid ${T.line.normal}`, display: "grid", placeItems: "center" }}>
             <QrCode url={code.url} label="Code for his phone's camera" testId="his-phone-qr" size="min(100%, 340px, 50dvh)"/>
           </div>
           <p data-testid="his-phone-left" style={{ ...words(20), textAlign: "center", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}><span aria-hidden="true">{countdown(code.ends - now)}</span><span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)" }}>It works for ten minutes, once.</span></p>
         </> : <button type="button" className="pressBtn" disabled={busy} data-testid="his-phone-new-code" onClick={show} style={button(mainPill(), busy)}>Show a new one</button>)}
         {step === "words" && (!state ? !problem && <p role="status" style={words()}>Reading…</p>
-          : !state.claim ? <p data-testid="his-phone-answered" style={words()}>There is nothing to answer any more.</p>
-          : first ? <p data-testid="his-phone-office-first" style={words()}>The school answers this one first. Take {name} and his phone to the school office.</p>
+          : !waiting(state) ? <p data-testid="his-phone-answered" style={words()}>There is nothing to answer any more.</p>
+          : first && !more ? <p data-testid="his-phone-office-first" style={words()}>The school answers this one first. Take {name} and his phone to the school office.</p>
           : left <= 0 ? <p data-testid="his-phone-office-now" style={words()}>The office answers now. Take {name} and his phone to the school office.</p>
           : <>
             <TwoWords value={two} onChange={(v) => { setTwo(v); setProblem(""); }} label="His two words" hint={READ_OFF} disabled={busy} invalid={tries !== null && !!problem} testid="his-words"/>
-            <TwoPins onPin={(p) => { setPin(p); if (p) setProblem(""); }} disabled={busy} label="Choose his PIN"/>
-            <button type="button" className="pressBtn" disabled={busy || !pin || !bothWords(two)} data-testid="his-phone-yes" onClick={yes} style={button(mainPill(), busy || !pin || !bothWords(two))}>Yes, this is his phone</button>
+            {his ? <div data-testid="his-phone-keeps-pin" style={{ display: "grid", gap: "8px" }}>
+              <p style={words()}>It opens with the PIN he has now.</p>
+              <button type="button" className="pressBtn" disabled={busy} data-testid="his-phone-new-pin" onClick={() => { setKeep(false); setProblem(""); }} style={quietPill()}>Choose a new PIN</button>
+            </div> : <>
+              {more && state.locked && <p style={words()}>His PIN is locked, so choose a new one with him.</p>}
+              <TwoPins onPin={(p) => { setPin(p); if (p) setProblem(""); }} disabled={busy} label={more ? "Choose his new PIN" : "Choose his PIN"}/>
+              {more && !state.locked && <button type="button" className="pressBtn" disabled={busy} data-testid="his-phone-keep-pin" onClick={() => { setKeep(true); setPin(null); setProblem(""); }} style={quietPill()}>Keep the PIN he has</button>}
+            </>}
+            <button type="button" className="pressBtn" disabled={busy || !ready} data-testid="his-phone-yes" onClick={yes} style={button(mainPill(), busy || !ready)}>Yes, this is his phone</button>
           </>)}
-        {step === "done" && <p role="status" data-testid="his-phone-done" style={words(17)}>{afterYes(name, open)}</p>}
+        {step === "done" && <p role="status" data-testid="his-phone-done" style={words(17)}>{more ? afterAdded(name, !keep) : afterYes(name, open)}</p>}
         {problem && <p role="alert" data-testid="his-phone-problem" style={{ ...words(), fontWeight: 600 }}>{problem}</p>}
-        <button type="button" className="pressBtn" data-testid="his-phone-close" onClick={step === "code" || step === "google" ? back : onClose} style={quietPill()}>
-          {step === "done" ? "Done" : step === "code" || step === "google" ? "Back" : "Not now"}</button>
+        <button type="button" className="pressBtn" data-testid="his-phone-close" onClick={inside ? back : onClose} style={quietPill()}>
+          {step === "done" ? "Done" : inside ? "Back" : "Not now"}</button>
       </div>
     </div>, document.body);
 }
@@ -142,7 +162,7 @@ const opened = (p) => (p.openedAt ? `last opened ${longDate(p.openedAt)}` : "not
 /** @param {{ child: { id: string }, name: string, onChanged: () => void }} p */
 export function BoysPhone({ child, name, onChanged }) {
   const [s, setS] = useState(/** @type {any} */ (undefined)), [nonce, setNonce] = useState(0);
-  const [over, setOver] = useState(/** @type {"ask" | "words" | null} */ (null));
+  const [over, setOver] = useState(/** @type {"ask" | "words" | "more" | "more-words" | null} */ (null));
   const [choosing, setChoosing] = useState(false), [pin, setPin] = useState(/** @type {string | null} */ (null));
   const [removing, setRemoving] = useState(/** @type {string | null} */ (null));
   const [busy, setBusy] = useState(false), [said, setSaid] = useState(/** @type {{ bad: boolean, words: string } | null} */ (null));
@@ -181,19 +201,23 @@ export function BoysPhone({ child, name, onChanged }) {
         {!s.opened && <Line testid="boys-phone-school-next">{s.schoolSaid ? "You and the school have both said yes. The office has one thing left to do before his page opens." : `You said yes. The school has to see his phone too: ${name} shows his two words at the school office.`}</Line>}
         {s.locked && <Line strong testid="boys-phone-locked">Five wrong PINs were typed, so his phone is locked. Choose a new PIN with him.</Line>}
         {s.phones.length === 0
-          ? <Line testid="boys-phone-gone">No phone opens his page now. To put it on another phone, go to the school office with him: it takes this sign-in off his record, and then you start again here.</Line>
+          ? <Line testid="boys-phone-gone">{s.opened ? "No phone opens his page now. Add one here, with him beside you." : "The phone you set up for him was removed."}</Line>
           : <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: T.space.sm }}>
             {s.phones.map((/** @type {any} */ p) => (
               <li key={p.key} data-testid="boys-phone-row" style={{ display: "grid", gap: T.space.xs, padding: T.space.md, borderRadius: T.radius.md, border: `1px solid ${T.line.normal}` }}>
                 <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere" }}>{p.name}</span>
                 <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>Added by {p.addedBy ?? "a parent"} on {longDate(p.addedAt)}, {opened(p)}</span>
+                {p.asked && removing !== p.key && <Line strong testid="boys-phone-asked">{p.asked === "you" ? "Is this his phone? It opens nothing until you say so." : OTHERS_SAY}</Line>}
                 {removing === p.key ? <>
-                  <Line>{s.opened ? "Remove this phone? His page stops opening on it at once. To put it on another phone, the school office takes this sign-in off his record first." : "Remove this phone? It signs him in no more."}</Line>
+                  <Line>{s.opened ? "Remove this phone? His page stops opening on it at once. You can add another one here." : "Remove this phone? It signs him in no more."}</Line>
                   <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
                     <Action primary disabled={busy} onClick={() => send(`/api/players/${child.id}/phone/remove`, { key: p.key }, "Removed. That phone opens his page no more.")} testid="boys-phone-remove-yes">Remove this phone</Action>
                     <Action disabled={busy} onClick={() => setRemoving(null)} testid="boys-phone-remove-no">Keep it</Action>
                   </div>
-                </> : <div><Action disabled={busy} onClick={() => { setSaid(null); setChoosing(false); setRemoving(p.key); }} testid="boys-phone-remove">Remove this phone</Action></div>}
+                </> : <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
+                  {p.asked === "you" && <Action primary disabled={busy} onClick={() => send(`/api/players/${child.id}/phone/his`, { key: p.key }, "Saved. That phone opens his page again.")} testid="boys-phone-his">Yes, it is his</Action>}
+                  <Action disabled={busy} onClick={() => { setSaid(null); setChoosing(false); setRemoving(p.key); }} testid="boys-phone-remove">Remove this phone</Action>
+                </div>}
               </li>
             ))}
           </ul>}
@@ -204,9 +228,16 @@ export function BoysPhone({ child, name, onChanged }) {
             <Action disabled={busy} onClick={() => { setChoosing(false); setPin(null); setSaid(null); }} testid="boys-phone-pin-cancel">Cancel</Action>
           </div>
         </div> : <div><Action primary={s.locked} disabled={busy} onClick={() => { setSaid(null); setChoosing(true); }} testid="boys-phone-new-pin">New PIN</Action></div>)}
+        {!s.opened && s.phones.length === 0 && !s.refusal && <div><Action primary onClick={() => setOver("ask")} testid="boys-phone-start-again">Start again with a new code</Action></div>}
+        {s.add?.waits && <>
+          <Line testid="boys-phone-new-waits">{name}'s new phone ({s.add.waits.name}) waits for the two words it shows.</Line>
+          <div><Action primary onClick={() => setOver("more-words")} testid="boys-phone-new-words">Type its two words</Action></div>
+        </>}
+        {s.add && !removing && !choosing && (s.add.refusal ? <Line quiet testid="boys-phone-add-no">{herRefusal(s.add.refusal, name)}</Line>
+          : <div><Action primary={s.phones.length === 0 && !s.add.waits} disabled={busy} onClick={() => { setSaid(null); setOver("more"); }} testid="boys-phone-add">Add a phone</Action></div>)}
       </>}
       {said && <div role={said.bad ? "alert" : "status"}><Line testid="boys-phone-said">{said.words}</Line></div>}
-      {over && <HisPhone player={child} name={name} from={over} onClose={() => { setOver(null); again(); }}/>}
+      {over && <HisPhone player={child} name={name} from={over === "words" || over === "more-words" ? "words" : "ask"} more={over.startsWith("more")} onClose={() => { setOver(null); again(); }}/>}
     </div>
   );
 }

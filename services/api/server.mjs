@@ -823,7 +823,7 @@ const follows = followRoutes({ pool, secret: SECRET, today: publicSite.followedT
 NO_STORE_ROUTES.add(follows.list);
 NO_STORE_ROUTES.add(follows.today);
 NO_STORE_ROUTES.add(pupilClaims.state);
-for (const h of [boysPhone.state, boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.remove, boysPhone.office, boysPhone.letHimChoose]) NO_STORE_ROUTES.add(h);
+for (const h of [boysPhone.state, boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.remove, boysPhone.his, boysPhone.office, boysPhone.letHimChoose, boysPhone.officeHis]) NO_STORE_ROUTES.add(h);
 NO_STORE_ROUTES.add(pupilClaims.list);
 NO_STORE_ROUTES.add(pupilClaims.asked);
 NO_STORE_ROUTES.add(pupilClaims.seconds);
@@ -1324,8 +1324,10 @@ const PLAYER_ROUTES = [
   [/^\/api\/players\/([^/]+)\/phone\/pin$/,          "POST", boysPhone.pin],
   [/^\/api\/players\/([^/]+)\/phone\/remove$/,       "POST", boysPhone.remove],
   // The school office's part of it, with him there (db/265).
+  [/^\/api\/players\/([^/]+)\/phone\/his$/,          "POST", boysPhone.his],
   [/^\/api\/players\/([^/]+)\/phone\/office$/,       "GET",  boysPhone.office],
   [/^\/api\/players\/([^/]+)\/phone\/office\/new-pin$/, "POST", boysPhone.letHimChoose],
+  [/^\/api\/players\/([^/]+)\/phone\/office\/his$/, "POST", boysPhone.officeHis],
   [/^\/api\/players\/([^/]+)\/own-signin$/,          "GET",  ownSignin.state],
   [/^\/api\/players\/([^/]+)\/own-signin$/,          "POST", ownSignin.set],
   [/^\/api\/players\/([^/]+)\/own-signin\/office$/,  "POST", ownSignin.office],
@@ -2494,7 +2496,9 @@ async function answer(req, res) {
     return json(res, err.status || 500, { error: err.code || err.message || "internal_error",
                                          ...(err.status && typeof err.detail === "string" ? { detail: err.detail } : {}),
                                          // How many goes at his PIN are left (db/264).
-                                         ...(err.status && Number.isInteger(err.tries) ? { tries: err.tries } : {}) });
+                                         ...(err.status && Number.isInteger(err.tries) ? { tries: err.tries } : {}),
+                                         // The two words another phone of his shows, to that phone alone (db/265).
+                                         ...(err.status && typeof err.words === "string" ? { words: err.words } : {}) });
   }
 }
 

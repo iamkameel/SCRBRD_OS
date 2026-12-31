@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** A boy with no email: the words on his phone and his parent's (lib/boysPhone.js, db/264). Invented names. */
 import assert from "node:assert/strict";
-import { CODE_ENDED, LET_HIM, officeWords, afterYes, codeIn, countdown, herRefusal, herWords, missedWords, phoneStateWords, phoneUrl, pinWords, startOver, startWords } from "../src/lib/boysPhone.js";
+import { CODE_ENDED, LET_HIM, officeWords, afterAdded, afterYes, codeIn, countdown, herRefusal, herWords, missedWords, phoneStateWords, phoneUrl, pinWords, startOver, startWords } from "../src/lib/boysPhone.js";
 
 let pass = 0;
 const it = (name, fn) => { try { fn(); pass++; } catch (e) { console.log("  ✗", name, "—", e.message); process.exitCode = 1; } };
@@ -34,6 +34,13 @@ it("a PIN of his own at the office: chosen, refused, waiting for a second person
   assert.deepEqual([pinWords({ why: "pin_needed", late: true }).type, pinWords({ why: "pin_locked", late: true }).type], [true, false]);
   assert.match(LET_HIM(false), /parents have been told/); assert.match(LET_HIM(true), /second person/);
   assert.match(officeWords(no("not_here", 422)), /Tick/); assert.match(officeWords({}), /signal/);
+});
+it("another phone of his: its two words, or somebody has to say that it is his", () => {
+  assert.deepEqual([pinWords({ why: "phone_waits", words: "river lemon" }).words, pinWords({ why: "phone_waits" }).type, pinWords({ why: "phone_waits" }).gone], ["river lemon", false, false]);
+  assert.match(pinWords({ why: "phone_waits" }).says, /mum or dad\. Don't send them to anybody\./);
+  assert.deepEqual([pinWords({ why: "phone_asked" }).type, pinWords({ why: "phone_asked" }).gone], [false, false]);
+  assert.equal(herWords(no("two_phones"), "Sipho"), "He has two phones. Remove one first.");
+  assert.match(afterAdded("Sipho", false), /with his PIN\. His other parents and the school office have been told\./); assert.match(afterAdded("Sipho", true), /his new PIN/);
 });
 it("whom he shows his words to is the one who has not answered", () => {
   const at = (state, phone) => { const w = phoneStateWords({ state, phone, schoolName: "Hilton College" }); return w && `${w.title} ${w.line}`; };

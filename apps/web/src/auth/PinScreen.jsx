@@ -3,6 +3,7 @@ import { T } from "../design/tokens.js";
 import { resumeHere } from "../lib/session.js";
 import { FORGOTTEN, pinWords } from "../lib/boysPhone.js";
 import { PinBoxes, TwoPins } from "../ui/pinBoxes.jsx";
+import { ShowWords } from "../ui/twoWords.jsx";
 import { mainPill, quietPill } from "./ParentCode.jsx";
 import { NIGHT_LIME, NightTop, nightHead } from "./NightTop.jsx";
 
@@ -17,6 +18,9 @@ import { NIGHT_LIME, NightTop, nightHead } from "./NightTop.jsx";
 //
 //  "Choose a PIN only you know" (db/265, H6): the school office let him, with
 //  him there, for ten minutes. Twice, and Save.
+//
+//  Another phone of his (db/265, H1): the two words his parent reads off it,
+//  until she has. Nothing else of his is on it.
 // ══════════════════════════════════════════════════════
 
 /** @param {{ first: any, held?: any, onIn: (profile: any) => void, onGone: () => void }} p  `first`: why it was asked, as the server said it; `held`: a match this phone is scoring */
@@ -60,17 +64,18 @@ export default function PinScreen({ first, held = null, onIn, onGone }) {
   useEffect(() => {
     if (w.choose || w.gone || (w.type && (pin || busy))) return undefined;
     const again = () => { if (document.visibilityState !== "hidden") void ask(null); };
-    const every = setInterval(again, 15_000);
+    const every = setInterval(again, w.words ? 5000 : 15_000);
     document.addEventListener("visibilitychange", again); window.addEventListener("online", again);
     return () => { clearInterval(every); document.removeEventListener("visibilitychange", again); window.removeEventListener("online", again); };
-  }, [w.type, w.gone, w.choose, pin, busy, ask]);
+  }, [w.type, w.gone, w.choose, w.words, pin, busy, ask]);
 
   return (
     <main data-testid="pin-screen" data-why={now?.why} style={{ minHeight: "100dvh", boxSizing: "border-box", background: T.surface.canvas }}>
-      <NightTop width={420}><h1 data-testid="pin-title" style={nightHead}>{w.choose ? <>Choose a PIN <span style={{ color: NIGHT_LIME }}>only you know</span></> : <>Your <span style={{ color: NIGHT_LIME }}>PIN?</span></>}</h1></NightTop>
+      <NightTop width={420}><h1 data-testid="pin-title" style={nightHead}>{w.words ? <>Your phone, <span style={{ color: NIGHT_LIME }}>your words</span></> : w.choose ? <>Choose a PIN <span style={{ color: NIGHT_LIME }}>only you know</span></> : <>Your <span style={{ color: NIGHT_LIME }}>PIN?</span></>}</h1></NightTop>
       <div style={{ maxWidth: "420px", margin: "0 auto", padding: "24px 16px 32px", boxSizing: "border-box", display: "grid", gap: "16px" }}>
         {held && <div>{held}</div>}
         {w.type && <PinBoxes value={pin} onChange={type} label="Your PIN, four digits" hideLabel disabled={busy} bad={now?.why === "pin_wrong"} says="pin-says" testid="pin-input" inputRef={box} size={72}/>}
+        {w.words && <ShowWords words={w.words} alone/>}
         {w.choose && <TwoPins key={round} onPin={setMine} disabled={busy} label="Your new PIN"/>}
         <p id="pin-says" role={w.says || now?.again ? "alert" : undefined} data-testid="pin-says" style={{ margin: 0, minHeight: "24px", fontFamily: "'DM Sans',sans-serif", fontSize: "17px", lineHeight: 1.45, fontWeight: 600, color: T.content.primary }}>{w.says ?? now?.again}</p>
         {w.choose && <button type="button" className="pressBtn" data-testid="pin-save" disabled={busy || !mine} onClick={save} style={{ ...mainPill(), ...(busy || !mine ? { opacity: 0.55, cursor: "default" } : null) }}>{busy ? "Saving…" : "Save"}</button>}

@@ -42,9 +42,9 @@ export function PhoneStart() {
     let off = false;
     (async () => {
       if (keyKept()) {
-        // His own phone again, after it was removed or left too long: what it kept is over, and this is a fresh start.
+        // His own phone again, after it was removed or left too long, or before anybody said yes to it: this is a fresh start.
         const r = pinPhone() ? await (await import("../lib/deviceKey.js")).resume() : null;
-        if (!r || !(r.how === "over" || r.why === "phone_removed")) return { no: SOMEBODY_HERE };
+        if (!r || !(r.how === "over" || r.why === "phone_removed" || r.why === "phone_waits")) return { no: SOMEBODY_HERE };
         forgetKey();
       }
       return api("/api/auth/phone/look", { method: "POST", body: { code } });
@@ -64,7 +64,9 @@ export function PhoneStart() {
         got.current = { made, r: await api("/api/auth/phone/start", { method: "POST", body: { code, deviceId: deviceId(), stay: { jwk: made.jwk } } }) };
       }
       const { made, r } = got.current;
-      await signInWithToken(r.token, r.stay, { ...made, keep: true, pin: true });
+      // Another phone of his (db/265) is given its key and no sign-in: the app opens on the two words his parent reads off it.
+      if (r.token) await signInWithToken(r.token, r.stay, { ...made, keep: true, pin: true });
+      else await (await import("../lib/deviceKey.js")).hold({ key: r.stay.key, privateKey: made.privateKey, kept: true, pin: true });
       // The app from its beginning, on the key this phone now holds.
       window.location.replace("/app");
     } catch (e) {

@@ -28,6 +28,8 @@ const START = {
   code_used: "That code has been used. Ask your parent to show a new one.",
   has_a_sign_in: "You already have a sign-in. Ask your parent, or go to the school office.",
   phones_off: "A phone can't be set up this way just now. Ask your school office.",
+  two_phones: "Two phones open your page already. Ask your parent to remove one first.",
+  office_first: "Your school answers this one first. Go to the school office with your phone.",
   too_many_today: "Your parent has shown four codes today. Try again tomorrow, or go to the school office.",
   rate_limited: WAIT,
 };
@@ -38,9 +40,9 @@ export const startOver = (e) => e?.status != null && e.code !== "rate_limited" &
 
 /**
  * "Your PIN?": what is said under it, and whether he may type.
- * @param {{ why?: string, tries?: number | null, late?: boolean } | null | undefined} a
+ * @param {{ why?: string, tries?: number | null, late?: boolean, words?: string } | null | undefined} a
  * `late`: he saved a new PIN after his ten minutes.
- * @returns {{ says: string | null, type: boolean, gone: boolean, choose?: boolean }}
+ * @returns {{ says: string | null, type: boolean, gone: boolean, choose?: boolean, words?: string }}  `words`: what this phone shows his parent
  */
 export function pinWords(a) {
   if (a?.late && (a.why === "pin_needed" || a.why === "pin_locked")) return { says: "The ten minutes ended before it was saved. Ask the school office to start again.", type: a.why === "pin_needed", gone: false };
@@ -51,6 +53,8 @@ export function pinWords(a) {
     case "pin_wrong": return { says: `Not right. ${left(Number(a.tries ?? 1))}`, type: true, gone: false };
     case "pin_locked": return { says: "Too many wrong goes. Ask your parent for a new PIN, or go to the school office.", type: false, gone: false };
     case "pin_not_set": return { says: "Your parent hasn't chosen your PIN yet.", type: false, gone: false };
+    case "phone_waits": return { says: "Show these two words to your mum or dad. Don't send them to anybody.", type: false, gone: false, words: a.words };
+    case "phone_asked": return { says: "Somebody has to say that this phone is yours before it opens your page. Ask your parent, or go to the school office with it.", type: false, gone: false };
     case "phone_removed": return { says: "This phone was removed. Ask your parent to add it again.", type: false, gone: true };
     case "over": return { says: "This phone was not opened for a long time, so it no longer signs you in. Ask your parent to add it again.", type: false, gone: true };
     case "no_answer": return { says: `${NO_SIGNAL} Type it again.`, type: true, gone: false };
@@ -85,6 +89,7 @@ export const PHONE_REMOVE_ASK = "Remove this account now? This phone's sign-in a
 
 // ── Hers ──
 export const READ_OFF = "Read them off his phone yourself. Never take them by message.";
+export const OTHERS_SAY = "This phone opens nothing until another parent of his, or the school office with him there, says that it is his.";
 export const PIN_WEAK = "Choose a PIN that is harder to guess: not his birthday, not 1234.";
 export const PIN_TWICE = "Those two PINs are not the same. Type it again.";
 /** @type {Record<string, (name: string) => string>} */
@@ -96,6 +101,9 @@ const HERS = {
   not_at_a_school: (n) => `${n} is not at this school now, so nothing new can be set up here.`,
   phones_off: () => "Signing in with a phone and a PIN is not switched on yet. The school office can tell you when it is.",
   too_many_today: () => "You have shown four codes today. Try again tomorrow, or go to the school office with him.",
+  two_phones: () => "He has two phones. Remove one first.",
+  office_first: () => "The school answers this one first. Take him and his phone to the school office.",
+  other_says: () => OTHERS_SAY,
   no_phone_account: () => "He has no phone set up yet.",
   no_such_phone: () => "That phone is not on his sign-in any more.",
   pin_required: () => "Choose four digits.",
@@ -109,6 +117,8 @@ export const herWords = (e, name) => (e?.status == null ? NO_SIGNAL : HERS[e.cod
 export const herRefusal = (code, name) => HERS[code]?.(name) ?? null;
 /** A go at his two words that missed. @param {any} r */
 export const missedWords = (r) => (r?.tries ? `Those aren't the words on his phone. ${left(r.tries)}` : "The office answers now.");
+/** After her yes to another phone of his. @param {string} name @param {boolean} pin  she chose a new one with it */
+export const afterAdded = (name, pin) => `${name}'s page opens on this phone too, with his ${pin ? "new PIN" : "PIN"}. His other parents and the school office have been told.`;
 /** After her yes, what comes next. @param {string} name @param {boolean} open */
 export const afterYes = (name, open) => (open ? `The school has said yes too. ${name}'s own page is open: he types his PIN.`
   : `The school has to see his phone too: ${name} shows his two words at the school office. We tell you when his page opens.`);
@@ -119,6 +129,8 @@ const OFFICES = {
   own_child: "He is family of yours, so somebody else at the office does this.",
   not_here: "Tick that he is here with you first.",
   no_phone: "No phone opens his page now, so there is none to choose a PIN on.",
+  phone_asked: "Say first whether that phone is his.",
+  no_such_phone: "That phone is not on his sign-in any more, or it has been answered.",
   no_phone_account: "He has no page that opens with a phone and a PIN.",
   phones_off: "Signing in with a phone and a PIN is switched off just now.",
   not_permitted: "Only the school office can do this.",

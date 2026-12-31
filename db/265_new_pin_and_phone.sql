@@ -93,13 +93,13 @@ COMMENT ON TABLE pupil_phone_added IS
   'db/265: a phone a parent added to a pupil''s own sign-in after his page had opened, and who says that it is his. A phone with no row here was seen by the school. No policy: read and written by its functions alone.';
 
 -- ── 2 · What a phone waits for, before any PIN ─────────────────────
--- Whether whoever said that a phone is his still may: linked to him now, and not paused. His parents' links end because he
--- is grown, and that says nothing about his phone; one that was paused does, whatever his age.
+-- Whether whoever said that a phone is his still may: linked to him now, and not paused. A grown pupil's parents' links run
+-- out, and that says nothing about his phone; one that is paused or was refused does, whatever his age.
 CREATE OR REPLACE FUNCTION phone_vouch_stands(p_player uuid, p_by uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   SELECT p_by IS NOT NULL AND (EXISTS (SELECT 1 FROM ask_parents(p_by) a WHERE a.player_id = p_player)
-      OR (adult_by(p_player, sa_today()) AND NOT EXISTS (SELECT 1 FROM duty_suspension d JOIN role_assignment r ON r.id = d.assignment_id JOIN assignment_subject g ON g.assignment_id = r.id
-                                                          WHERE r.person_id = p_by AND g.player_id = p_player AND d.lifted_at IS NULL)))
+      OR (adult_by(p_player, sa_today()) AND (SELECT coalesce(bool_and(g.verification_state = 'verified' AND NOT EXISTS (SELECT 1 FROM duty_suspension d WHERE d.assignment_id = r.id AND d.lifted_at IS NULL)), false)
+                                                FROM role_assignment r JOIN assignment_subject g ON g.assignment_id = r.id WHERE r.person_id = p_by AND r.role = 'guardian' AND g.player_id = p_player)))
 $$;
 
 -- 'phone_waits': she has not said yes to it. 'phone_asked': somebody else has to say that it is his. NULL: it is one of his.

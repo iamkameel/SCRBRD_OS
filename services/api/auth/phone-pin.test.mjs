@@ -79,6 +79,38 @@ await it("his phone: its key is kept with the account, and it is signed in", asy
   assert.deepEqual([r.stay, verifyToken(r.token, APP).sub], [{ key: KEY }, HIM]);
   assert.deepEqual(asked[0][1].slice(0, 7), [PAIR, BOY, MUM, until(), "his", JSON.stringify(jwk), "Android phone, Chrome"]);
 });
+await it("another phone of his is given its key and no sign-in, and his PIN stays unless she chose one", async () => {
+  const code = phoneCode(APP, { pair: PAIR, player: BOY, by: MUM, until: until() });
+  asked = []; says = { phone_account_start: { ok: false, reason: "has_a_sign_in" }, phone_add_start: { ok: true, reason: null, key_id: KEY }, phone_code_look: { reason: "has_a_sign_in" }, phone_add_look: { reason: null, first_name: "Sipho" } };
+  assert.deepEqual(await routes().look({ code }, req), { name: "Sipho" });
+  assert.deepEqual(await routes().start({ code, deviceId: "his", stay: { jwk } }, req), { stay: { key: KEY } });
+  says = { phone_account_start: { ok: false, reason: "has_a_sign_in" }, phone_add_start: { ok: false, reason: "two_phones" } };
+  await refused(routes().start({ code, deviceId: "his", stay: { jwk } }, req), "two_phones");
+  says = { phone_signin_state: { claim_id: CLAIM, opened: true, refusal: "has_a_sign_in" }, phone_birth_digits: DIGITS, pupil_phone_yes: { ok: true }, phone_add_state: { refusal: null }, "app_user_id() as id": { id: MUM } };
+  assert.equal((await hers(routes().code)).status, 200);
+  asked = [];
+  assert.deepEqual((await hers(routes().yes, { words: "river lemon" })).body, { ok: true, open: true, held: null });
+  assert.deepEqual(asked.find(([s]) => s.includes("pupil_phone_yes"))[1], [BOY, "river lemon", null]);
+  await hers(routes().yes, { words: "river lemon", pin: "4826" });
+  assert.equal(asked.filter(([s]) => s.includes("pupil_phone_yes"))[1][1][2], pinMac(APP, HIM, "4826"));
+  assert.equal((await hers(routes().yes, { words: "river lemon", pin: "1409" })).body.error, "pin_weak");
+  assert.equal(JSON.stringify(asked).includes("4826") || asked.some(([s]) => s.includes("pupil_pin_yes")), false);
+  says = { ...says, phone_add_state: { refusal: "two_phones" } };
+  assert.deepEqual(await hers(routes().code), { status: 409, body: { error: "two_phones" } });
+});
+await it("until she has said yes that phone is told its two words, and nobody else is", async () => {
+  const s = stayRoutes({ pool, secret: APP, now: () => clock, production: false });
+  says = { stay_challenge_start: { ok: true }, stay_key_public: { jwk }, stay_renew: { ok: false, reason: "phone_waits" }, phone_waits_words: { words: "river lemon" } };
+  const { challenge } = /** @type {any} */ (await s.challenge({ key: KEY }, req));
+  asked = [];
+  await refused(s.renew({ key: KEY, challenge, session: null, sig: "AAAA" }, req), "stay_proof");
+  assert.equal(asked.some(([q]) => q.includes("phone_waits_words")), false);
+  const sig = await sign(stayWords(KEY, challenge, null));
+  await assert.rejects(s.renew({ key: KEY, challenge, session: null, sig }, req), (/** @type {any} */ e) => e.code === "phone_waits" && e.words === "river lemon" && e.status === 401);
+  says = { ...says, stay_renew: { ok: false, reason: "phone_asked" } }; asked = [];
+  await assert.rejects(s.renew({ key: KEY, challenge, session: null, sig }, req), (/** @type {any} */ e) => e.code === "phone_asked" && !("words" in e));
+  assert.equal(asked.some(([q]) => q.includes("phone_asked_now")), true);
+});
 await it("one code is tried so often and no more, and one address too", async () => {
   says = { phone_code_look: { reason: "code_used" } };
   const s = routes(), code = phoneCode(APP, { pair: PAIR, player: BOY, by: MUM, until: until() });
@@ -150,8 +182,8 @@ await it("the PIN he chooses: refused here when it is easy, never compared as a 
   assert.equal(JSON.stringify(asked).includes("4826"), false);
 });
 await it("the office: the tick is a plain yes and nothing like one, and what it is told holds no PIN", async () => {
-  says = { phone_office: { phones: 1, locked: true, choosing_until: null, second_waits: false, own_child: false }, pupil_pin_reset_open: { ok: false, reason: "not_here" } };
-  assert.deepEqual((await hers(routes().office)).body, { phone: { phones: 1, locked: true, choosingUntil: null, secondWaits: false, ownChild: false } });
+  says = { "from phone_office(": { phones: 1, locked: true, choosing_until: null, second_waits: false, own_child: false }, pupil_pin_reset_open: { ok: false, reason: "not_here" } };
+  assert.deepEqual((await hers(routes().office)).body, { phone: { phones: 1, locked: true, choosingUntil: null, secondWaits: false, ownChild: false, asked: [] } });
   for (const here of [undefined, "true", 1, false]) {
     asked = [];
     assert.deepEqual(await hers(routes().letHimChoose, { here }), { status: 422, body: { error: "not_here" } });
@@ -159,7 +191,7 @@ await it("the office: the tick is a plain yes and nothing like one, and what it 
   }
   says = { pupil_pin_reset_open: { ok: true, until: "2027-01-20T12:10:00Z", second: true } };
   assert.deepEqual((await hers(routes().letHimChoose, { here: true })).body, { ok: true, until: "2027-01-20T12:10:00Z", second: true });
-  says = { phone_office: null };
+  says = { "from phone_office(": null };
   assert.deepEqual((await hers(routes().office)).body, { phone: null });
 });
 await it("a session that went on a phone of this kind is its key's to answer, and on any other is signed out", async () => {

@@ -5,6 +5,10 @@
  *
  *   GET  /api/players/:id/phone/office
  *   POST /api/players/:id/phone/office/new-pin { here: true }
+ *   POST /api/players/:id/phone/office/his { key, here: true }
+ *
+ * A phone whose adding parent's link has ended or is paused is asked about
+ * here too: he shows it, and she says that it is his.
  *
  * He is at the desk with his phone: she ticks that he is, and for ten minutes
  * his own phone asks him to choose a PIN. She never sees one. Who may, and who
@@ -14,6 +18,7 @@ import { useEffect, useState } from "react";
 import { D } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { HE_IS_HERE, LET_HIM, countdown, officeWords } from "../lib/boysPhone.js";
+import { longDate } from "../lib/family.js";
 import { DBtn, dHead, dNote } from "./publicname.jsx";
 
 /** @param {{ player: { id: string, name: string } }} p */
@@ -34,6 +39,14 @@ export function OfficePhone({ player }) {
     return () => { clearInterval(tick); clearInterval(ask); };
   }, [choosing]);
   if (!s) return null;
+  const his = async (/** @type {string} */ key) => {
+    if (busy) return;
+    setBusy(true); setProblem("");
+    try { await api(`/api/players/${player.id}/phone/office/his`, { method: "POST", body: { key, here } }); setNonce((n) => n + 1); }
+    catch (e) { setProblem(officeWords(e)); }
+    setBusy(false);
+  };
+  const asked = s.asked ?? [], opens = s.phones - asked.length, tick = s.phones > 0 && !s.ownChild && !choosing;
   const go = async () => {
     if (busy) return;
     setBusy(true); setProblem("");
@@ -48,15 +61,22 @@ export function OfficePhone({ player }) {
       <p style={line} data-testid="office-phone-words">{s.phones === 0 ? "No phone opens his page now. His parent adds one on Family, under his own sign-in."
         : s.secondWaits ? "He has chosen a new PIN. It works when a second person at the school has said yes to it on Today."
         : s.locked ? "Five wrong PINs were typed, so his phone is locked until he has a new one."
-        : `He opens his page on ${s.phones === 1 ? "his phone" : `${s.phones} phones`} with a PIN.`}</p>
+        : opens === 0 ? "The phone on his sign-in opens nothing for now."
+        : `He opens his page on ${opens === 1 ? "his phone" : `${opens} phones`} with a PIN.`}</p>
       {choosing ? <p role="status" data-testid="office-phone-choosing" style={{ ...line, fontWeight: 600 }}>{done ? LET_HIM(done.second) : "He is choosing it on his own phone now. You don't see it."} <span aria-hidden="true" style={{ fontVariantNumeric: "tabular-nums" }}>{countdown(left)} left.</span></p>
-        : s.phones > 0 && (s.ownChild ? <p style={line} data-testid="office-phone-own">{officeWords({ status: 403, code: "own_child" })}</p> : <>
+        : s.phones > 0 && s.ownChild && <p style={line} data-testid="office-phone-own">{officeWords({ status: 403, code: "own_child" })}</p>}
+      {tick && <>
           <label style={{ ...line, display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", fontWeight: 600 }}>
             <input type="checkbox" checked={here} disabled={busy} onChange={(e) => { setHere(e.target.checked); setProblem(""); }} data-testid="office-phone-here" style={{ width: "22px", height: "22px", flex: "none" }}/>
             {HE_IS_HERE}
           </label>
-          <DBtn disabled={busy || !here} onClick={go} testid="office-phone-new-pin">{busy ? "Working…" : "Let him choose a new PIN"}</DBtn>
-        </>)}
+          {asked.map((/** @type {any} */ a) => (
+            <div key={a.key} data-testid="office-phone-asked" style={{ margin: "0 0 12px" }}>
+              <p style={line}>Is this his phone? {a.name}, added by {a.addedBy} on {longDate(a.addedAt)}. It opens nothing until another parent of his says so, or you do with the phone in his hand.</p>
+              <DBtn disabled={busy || !here} onClick={() => his(a.key)} testid="office-phone-his">{busy ? "Working…" : "Yes, this is his phone"}</DBtn>
+            </div>))}
+          {opens > 0 && <DBtn disabled={busy || !here} onClick={go} testid="office-phone-new-pin">{busy ? "Working…" : "Let him choose a new PIN"}</DBtn>}
+        </>}
       {problem && <p role="alert" data-testid="office-phone-problem" style={{ ...dNote(true), fontSize: "14px" }}>{problem}</p>}
     </div>
   );

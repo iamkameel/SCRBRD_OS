@@ -16,7 +16,8 @@
  * 401 stay_proof is a proof that was not right: it ends nothing, and the phone asks
  * for another challenge. 429 ends nothing either. A phone whose boy has no email (db/264) may be answered
  * pin_needed, pin_wrong and pin_locked (with `tries`), pin_not_set or phone_removed, and
- * pin_choose, pin_second and pin_weak while the office lets him choose a new one (db/265): his screens say each in words.
+ * pin_choose, pin_second and pin_weak while the office lets him choose a new one (db/265), and phone_waits (with the two `words`
+ * his parent reads off it) or phone_asked, where nobody has said yet that this phone is his: his screens say each in words.
  *
  * The pad's own key (pad-resume.mjs) is another thing altogether and is not touched.
  */
@@ -109,7 +110,12 @@ export function stayRoutes({ pool, secret, trustProxyHops = 0, now = Date.now, p
       const plain = pin === null || (body.choose === true && !mine);
       const { rows: [r] } = plain ? await pool.query(`select * from stay_renew($1, $2, $3, $4)`, [key, hashOf(challenge), session, TOKEN.ttlSec])
         : await pool.query(mine ? `select * from phone_choose($1, $2, $3, $4, $5)` : `select * from phone_renew($1, $2, $3, $4, $5)`, [key, hashOf(challenge), session, TOKEN.ttlSec, pinMac(secret, /** @type {any} */ (who).id, pin)]);
-      if (!r?.ok) throw Object.assign(new AuthError(r?.reason ?? "stay_proof"), Number.isInteger(r?.tries) ? { tries: r.tries } : {});
+      if (!r?.ok) {
+        const more = Number.isInteger(r?.tries) ? { tries: r.tries } : {};
+        if (r?.reason === "phone_waits") Object.assign(more, { words: (await pool.query(`select phone_waits_words($1) as words`, [key])).rows[0]?.words ?? undefined });
+        if (r?.reason === "phone_asked") await pool.query(`select phone_asked_now($1)`, [key]);   // a link that ran out on its day: this is when they are told
+        throw Object.assign(new AuthError(r?.reason ?? "stay_proof"), more);
+      }
       return { token: signToken({ userId: r.user_id, deviceId: r.device_id, sessionId: r.session_id, epoch: r.epoch }, secret), resumed: r.resumed };
     },
   };
