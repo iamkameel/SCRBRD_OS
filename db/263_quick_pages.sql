@@ -87,10 +87,12 @@ ALTER TABLE match_result_kept ENABLE ROW LEVEL SECURITY;
 COMMENT ON TABLE match_result_kept IS
   'db/263: match_result_work()''s answer, and what it was worked out from (match_result_inputs()). Given by match_result_compute() only while the inputs are the same. Nobody reads it directly.';
 
--- What a result is worked out by. A rule written again is another row of the
+-- What a result is worked out by (plpgsql, here and below: planned once a
+-- session, not at every question). A rule written again is another row of the
 -- catalogue (xmin, ctid), so what was kept under the old one no longer stands.
 CREATE OR REPLACE FUNCTION match_result_rules() RETURNS text AS $$
-  SELECT string_agg(p.xmin::text || p.ctid::text, '' ORDER BY p.oid)
+BEGIN
+  RETURN (SELECT string_agg(p.xmin::text || p.ctid::text, '' ORDER BY p.oid)
          || (SELECT string_agg(r.xmin::text || r.ctid::text, '' ORDER BY r.ev_class) FROM pg_rewrite r
               WHERE r.ev_class IN ('ball_event_live'::regclass, 'match_live_score'::regclass) AND r.rulename = '_RETURN')
     FROM pg_proc p WHERE p.oid = ANY (ARRAY[
@@ -102,20 +104,21 @@ CREATE OR REPLACE FUNCTION match_result_rules() RETURNS text AS $$
       'innings_over_reason(integer,integer,integer,integer,integer,integer)', 'penalty_carried_as_folded(uuid,smallint)', 'penalty_credit_as_folded(uuid,smallint)',
       'penalty_runs_as_folded(text,jsonb)', 'penalty_to_fielding_as_folded(text,jsonb)', 'play_overs(jsonb,integer)', 'scorebook_balls(jsonb)', 'scorebook_overs_balls(text)',
       'scorebook_is_count(jsonb)', 'to_over_end(integer)', 'ball_type_as_folded(text,text)', 'innings_super_over(jsonb)', 'retirement_resumed(uuid,smallint,integer,text)',
-      'over_places(uuid,smallint,integer,text,text,jsonb)', 'over_end_places(uuid,smallint,integer)', 'balls_since_the_umpires_word(uuid,smallint,integer)']::regprocedure[])
-$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+      'over_places(uuid,smallint,integer,text,text,jsonb)', 'over_end_places(uuid,smallint,integer)', 'balls_since_the_umpires_word(uuid,smallint,integer)']::regprocedure[]));
+END $$ LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public, pg_temp;
 
 -- The log is only ever added to, so its last ball and how many there are say
 -- which log it is. The rest are the rows themselves.
 CREATE OR REPLACE FUNCTION match_result_inputs(p_match uuid) RETURNS text AS $$
-  SELECT md5(concat_ws('|', m::text,
+BEGIN
+  RETURN (SELECT md5(concat_ws('|', m::text,
            (SELECT count(*) || ':' || max(e.seq) FROM ball_event e WHERE e.match_id = m.id),
            (SELECT md5(c.doc::text) FROM match_conditions c WHERE c.match_id = m.id),
            '/', (SELECT string_agg(d::text, ',' ORDER BY d.id) FROM match_result_decision d WHERE d.match_id = m.id),
            '/', (SELECT string_agg(j::text, ',' ORDER BY j.seq) FROM ball_event_rejudged j WHERE j.match_id = m.id),
            '/', match_result_rules()))
-    FROM match m WHERE m.id = p_match
-$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+    FROM match m WHERE m.id = p_match);
+END $$ LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public, pg_temp;
 
 CREATE OR REPLACE FUNCTION match_result_compute(p_match uuid)
 RETURNS TABLE (match_id uuid, outcome text, margin_kind text, margin integer, decided_by text, winner_side text, winner_school_id uuid,
@@ -456,6 +459,22 @@ $now$);
   END IF;
   EXECUTE v_new;
 END $records$;
+
+-- venue_par_pool() (db/74), the same pool: each match's first innings is the
+-- one its result was worked out from, and not worked out again. Its question
+-- to innings_result_state() was match_result_work()'s own, word for word.
+DO $par$
+DECLARE v_def text := pg_get_functiondef('venue_par_pool(uuid,integer,date)'::regprocedure); v_new text;
+BEGIN
+  IF position('match_result_compute' IN v_def) > 0 THEN RETURN; END IF;
+  v_new := regexp_replace(v_def, 'CROSS JOIN LATERAL innings_result_state\(m\.id, f\.i, .*?\) s\n',
+    E'CROSS JOIN LATERAL (SELECT (j->>''runs'')::integer AS runs, (j->>''overs'')::integer AS overs, j->>''end_reason'' AS end_reason,\n'
+    '                              (j->>''sealed'')::boolean AS sealed, (j->>''summarised'')::boolean AS summarised\n'
+    '                         FROM match_result_compute(m.id) r, jsonb_array_elements(r.innings) j\n'
+    '                        WHERE (j->>''innings'')::smallint = f.i) s\n');
+  IF v_new = v_def OR position('innings_result_state' IN v_new) > 0 THEN RAISE EXCEPTION 'db/263: venue_par_pool() is not the text this file changes'; END IF;
+  EXECUTE v_new;
+END $par$;
 
 -- ── 9 · Who may call what, and what there is, worked out ───────────
 DO $grants$
