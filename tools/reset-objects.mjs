@@ -58,10 +58,12 @@ export const PROJECT_SCHEMAS = Object.freeze(["pilot"]);
  * Functions a migration makes by editing the text of an older one and running
  * it, so that no CREATE in any file spells their names: db/238 cuts the lift
  * watch's work out of its route's function, db/236 keeps the old body of
- * public_name_facts() under another name. One joins this list in the same
+ * public_name_facts() under another name, and db/263 the old bodies of four
+ * lists of fixtures, each beside its new one. One joins this list in the same
  * change as its migration; tools/smoke-reset-objects.mjs finds any that has not.
  */
-const MADE_FROM_ANOTHER = Object.freeze(["lift_missed_told", "public_name_facts_own"]);
+const MADE_FROM_ANOTHER = Object.freeze(["lift_missed_told", "public_name_facts_own",
+  "my_child_fixtures_each", "my_fixture_ends_each", "my_own_sheet_fixtures_each", "my_own_side_fixtures_each"]);
 
 /** `public.foo` → foo; `"Foo"` → Foo; bare → lower case; another schema → null. */
 const nameOf = (/** @type {string} */ raw) => {
