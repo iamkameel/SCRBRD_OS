@@ -17350,7 +17350,10 @@ BEGIN
          -- principal, officer or office (guardian_links_reader()), never who did the first half; pupil_account_waits() the office and that parent.
          -- (officer), (two people) and (enrolled) prove those.
          || 'player_return(uuid,date,text),pupil_account_waits(uuid),pupil_claim_family_not_him(uuid),pupil_claim_family_yes(uuid,text),pupil_claim_not_him(uuid),'
-         || 'pupil_claim_recognise(uuid,uuid,text,boolean),pupil_claim_send(uuid,text,text,date),pupil_signin_account(uuid),'
+         || 'pupil_claim_recognise(uuid,uuid,text,boolean),pupil_claim_send(uuid,text,text,date),'
+         -- db/264: pupil_pin_yes() is pupil_claim_family_yes() with the PIN beside the words: the linked guardian whose code the phone opened,
+         -- by the same words and the same tries (phone_parent_refusal(), pupil_signins_asked()). §243 (asked) and (yes) prove it.
+         || 'pupil_pin_yes(uuid,text,text),pupil_signin_account(uuid),'
          || 'pupil_signin_consent_set(uuid,boolean),pupil_signin_office_set(uuid,boolean,text,date),'
          || 'pupil_signin_state(uuid),pupil_signins_mine(),pupil_signins_opened(),recognition_review_stand(uuid),recognition_reviews_open(uuid),'
          || 'safeguarding_concern_open(uuid),safeguarding_family(uuid),'
@@ -30358,6 +30361,8 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'ask_stop_stands:12e0bae5843b0f79d258034177cec510 school_has_keeper:4df23338acb3bd000e00ddeb59e5b86d stop_lifters:2d4b757fc4531ecdf99b6401ca408467'),
     ('trigger', 'A role, a link, a duty or a trip that would give new work to somebody stopped (db/251): it refuses the write or lets it by, and reads whose the assignment is.',
      'safeguarding_stop_refuses:e7ad80671f098523ca5f4c34a8b0a286'),
+    ('internal', 'Whether this parent may bring in his phone (db/264): a word saying why not, or nothing. Asked by the functions a parent and his phone call, and by no reader.',
+     'phone_parent_refusal:7276ff1ffa332d28f1d10160394b4f62'),
     ('internal', 'Who is linked to a boy, or which account is his own: a lookup inside a function that has its own refusals.',
      'family_child_has_account:1bfbba251f71a74735fda42d931d3c9e family_link_ended_on:2b7bb11ae9173fb6ffd93304b422097e
       family_link_live:6d00dde2035a22775e1acce869bf635c guardian_link_made_by:c8da034e4320a47161fbb9b120409558
@@ -30367,7 +30372,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
       lift_live_link:a56a07876fbcf0f1388513186b608ae8 lift_self_accounts:5cb09cd35828cfb8c2dd4da72e66e4e4
       person_pupil_of_age:c3592f7289e27bfb898ec7be6edc8c93 player_assignment_disagreements:d229bd5302e7cd656fa6e0bb565dd5f9
       player_own_accounts:ccfc9f97449056c93c835e7704e82860 potm_is_the_boy:02ec806e8da84e1762c1d5aadd3e3531
-      public_name_live_link:78a8ba5e49c6099584130dd625a8b595 pupil_signin_after_yes:e04979e73df31d4f58e0c178c7dc1494
+      public_name_live_link:78a8ba5e49c6099584130dd625a8b595 pupil_signin_after_yes:f7ae97c7485662c666177ac64d73129e
       pupil_signin_child_account:00798ea618e82fe239e326a058f6567e pupil_signin_is_pupils:a83da6862e6fa71bfea7b7c9fb23af6c
       pupil_signin_my_link:47f6cee3dbf99f16985def32edbd5ab4 pupil_signin_open:47907029920707411390f6f1319cd3b3
       pupil_signin_yes_stands:cbecc0c0e80d6619285ffd685daa5154 recognition_self_players:a4f9c4c349b736e143c3d669111e088b')
@@ -79542,7 +79547,7 @@ $m130$;
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     CREATE TEMP TABLE _v251_list ON COMMIT DROP AS SELECT x.why, unnest(string_to_array(x.names, ' ')) AS name FROM (VALUES
       ('about a parent''s own link, which a stop never touches', 'guardian_link_needs_second guardian_link_waits_again account_address_checks account_address_correct account_only_parent_for ask_family auth_guardian_account availability_ask_again availability_guardians family_first_aid born_after_change born_change_followthrough born_confirm_followthrough born_followups born_link_reopen born_links_to_review born_own_child_ever born_reread dob_gaps family_link_ended_on family_link_live family_register_after_end family_register_claim family_register_due_on family_register_rows guardian_code_sessions_sweep guardian_consent_record guardian_consent_withdraw guardian_link_family_ever guardian_link_made_by guardian_link_marked_told guardian_link_office_finishes guardian_link_revoke guardian_link_stands_besides guardian_link_told guardian_link_verify guardian_link_waits guardian_links_between guardian_links_by_hand guardian_links_close_on_leaving guardian_links_reopen_at_school guardian_signin_boys guardian_signin_withheld guardian_terms_recorded hurt_off_parents injury_writer_is_family lift_acting_for lift_guardians_of lift_link_changed lift_links_settle lift_my_sides lift_seat_asker match_award_guardian_of pending_claim_about player_born_own_child player_guardian_link_counts player_join_second_of player_leave_guardians player_leave_other_child player_linked public_name_facts_own public_name_giver_is_me'),
-      ('about a pupil''s own account, which is never stopped', 'pupil_account_taken_back pupil_added_by_hand pupil_added_his audit_names_pupil auth_identity_pupil_consent born_corrected_on family_address_pupil_here family_child_has_account lift_is_pupil lift_self_accounts my_own_boy my_own_signin person_is_pupil person_pupil_of_age player_assignment_carry player_assignment_disagreements player_join_check player_leave player_leave_roles player_own_accounts player_return player_scoring_now potm_is_the_boy pupil_account_opened pupil_claim_not_him pupil_claim_recognise pupil_claim_remove_account pupil_claim_send pupil_side_on pupil_signin_carry_over pupil_signin_child_account pupil_signin_is_pupils pupil_signin_link_no pupil_account_boys pupil_own_account pupil_signin_open safeguarding_not_an_adult'),
+      ('about a pupil''s own account, which is never stopped', 'pupil_account_taken_back pupil_added_by_hand pupil_added_his audit_names_pupil auth_identity_pupil_consent born_corrected_on family_address_pupil_here family_child_has_account lift_is_pupil lift_self_accounts my_own_boy my_own_signin person_is_pupil person_pupil_of_age player_assignment_carry player_assignment_disagreements player_join_check player_leave player_leave_roles player_own_accounts player_return player_scoring_now potm_is_the_boy pupil_account_opened pupil_claim_not_him pupil_claim_recognise pupil_claim_remove_account pupil_claim_send pupil_side_on pupil_signin_carry_over pupil_signin_child_account pupil_signin_is_pupils pupil_signin_link_no pupil_account_boys pupil_own_account pupil_signin_open safeguarding_not_an_adult phone_role_needs_pin'),
       ('the child is his by a link, and app_can() is asked beside it', 'fixture_end_reach health_monitoring_consent_set identity_number_holds my_child_fixtures my_child_fixtures_each my_fixture_ends my_fixture_ends_each my_sides player_born_correct_preview side_reach_on'),
       ('only whether any row of hers names a fixture, so that each one is asked of app_can(): it gives nothing', 'app_can_minds_the_fixture'),
       ('the caller is asked by app_can() or its like; the row read is somebody else''s', 'account_disable_refusal account_offboard_preview account_rename account_rename_refusal account_schools app_user_email_seen assignment_suspended auth_office_refusal clearance_of_family clearance_register colours_sides duty_suspend enrol_person guardian_links_second lift_contacts login_code_issue match_award match_award_role_word match_umpire_also official_conflict recognition_review_tell register_upload safeguarding_dso_end safeguarding_family scorebook_import_actors team_invite_make team_poster_make'),
@@ -81739,6 +81744,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _assert(got = 'ok open' AND _v264_go(c->>'key') = 'pin_needed', format('§243 (yes): hers after it: %s', got));
 
     -- (goes)
+    PERFORM _assert(phone_key_account((a->>'key')::uuid) = (a->>'user')::uuid AND phone_key_account(gen_random_uuid()) IS NULL, '§243 (goes): whose phone it is');
     PERFORM _assert(_v264_go(a->>'key', '1111', false) = 'stay_proof' AND _v264_go(gen_random_uuid()::text, '1111') = 'stay_proof' AND _v264_pin(a->>'user') = '0', '§243 (goes): a go with no phone''s proof was counted');
     x := (SELECT o.key_id FROM auth_session_open_by(_v264_id('stranger'), 'v264-other', 1800, false, '{"kty":"EC","crv":"P-256","x":"a","y":"b"}', true, 'iPhone, Safari') o);
     PERFORM _assert(_v264_go(x::text, '4826') = 'stay_proof' AND _v264_pin(a->>'user') = '0', '§243 (goes): from somebody else''s phone');

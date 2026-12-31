@@ -320,6 +320,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
                   WHERE k.user_id = p_user AND k.device_id = p_device AND (k.ended_at IS NULL OR k.ended_why = 'phone_removed'))
 $$;
 
+-- Whose phone it is, so that the server can make the HMAC a PIN is compared by. An account of this kind alone.
+CREATE OR REPLACE FUNCTION phone_key_account(p_key uuid) RETURNS uuid
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT k.user_id FROM auth_device_key k JOIN pupil_pin p ON p.user_id = k.user_id WHERE k.id = p_key
+$$;
+
 -- ── 6 · His parent ─────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION phone_signin_state(p_player uuid)
 RETURNS TABLE (refusal text, claim_id uuid, opened boolean, school_said boolean, you_said boolean, needs_pin boolean, tries integer, office_first boolean, locked boolean, phones integer, sent_at timestamptz)
@@ -583,7 +589,7 @@ DO $grants$
 DECLARE
   f text; r text; p record;
   app constant text[] := ARRAY['phone_code_look(uuid,uuid,uuid,timestamptz)', 'phone_account_start(uuid,uuid,uuid,timestamptz,text,jsonb,text,integer)', 'phone_renew(uuid,text,uuid,integer,text)',
-    'phone_asks_again(uuid,text)', 'phone_signin_state(uuid)', 'phone_requests()', 'phone_birth_digits(uuid)', 'pupil_pin_yes(uuid,text,text)', 'pupil_pin_set(uuid,text)', 'pupil_phones(uuid)',
+    'phone_key_account(uuid)', 'phone_asks_again(uuid,text)', 'phone_signin_state(uuid)', 'phone_requests()', 'phone_birth_digits(uuid)', 'pupil_pin_yes(uuid,text,text)', 'pupil_pin_set(uuid,text)', 'pupil_phones(uuid)',
     'pupil_phone_remove(uuid,uuid)', 'phone_claims(uuid)'];
   own constant text[] := ARRAY['phone_account(uuid)', 'phone_pin_missing(uuid)', 'phone_pin_due(uuid)', 'phone_lock(uuid,text)', 'phone_keys_end(uuid,uuid)', 'phone_claim_declined()', 'phone_claim_his()',
     'phone_role_needs_pin()', 'phone_parent_refusal(uuid,uuid)', 'phone_start_refusal(uuid,uuid)', 'phone_account_of(uuid,uuid)', 'phone_tell(uuid,text,text,uuid)', 'phone_code_refusal(uuid,uuid,uuid,timestamptz)',
