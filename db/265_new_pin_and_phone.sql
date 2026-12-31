@@ -701,7 +701,7 @@ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $
   SELECT p.school_id, NULL, 'school', 'system', 'medium', 'A boy has his phone to show you',
          format('A parent has set up his own sign-in for a boy on your %s side. When you see him at school, ask for the two words on his phone and type them under Squad, Invite families, Boys to confirm. The school office can do it instead.', p.team_code),
          'news.read', false, 'system', c.id, a.person_id
-    FROM pupil_claim c JOIN player p ON p.id = c.match_id JOIN LATERAL (SELECT DISTINCT r.person_id FROM role_assignment r WHERE r.school_id = p.school_id AND r.role = 'coach' AND r.team_code = p.team_code AND r.active) a ON phone_coach_may(p.id, a.person_id)
+    FROM pupil_claim c JOIN player p ON p.id = c.match_id JOIN LATERAL (SELECT DISTINCT r.person_id FROM role_assignment r WHERE r.school_id = p.school_id AND r.role = 'coach' AND r.team_code = p.team_code AND r.active AND NOT assignment_stopped(r.id)) a ON phone_coach_may(p.id, a.person_id)
    WHERE c.id = p_claim AND c.pair IS NOT NULL AND c.state = 'with_office' AND c.coach_said_at IS NULL
 $$;
 
