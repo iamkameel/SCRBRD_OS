@@ -416,7 +416,10 @@ try {
                                           // db/255: each match's figures, worked out once, and whether they still stand: RLS on,
                                           // nothing granted to scrbrd_app, written by db/255's triggers and career_keep(), read
                                           // only through career_line, by whoever reads the match's balls.
-                                          "career_kept", "career_match"]);
+                                          "career_kept", "career_match",
+                                          // db/263: each match's result, worked out once, and what it was worked out from: RLS on,
+                                          // nothing granted to scrbrd_app, read by match_result_compute() alone.
+                                          "match_result_kept"]);
   const policyless = (await q(
     `select c.relname, count(p.polname)::int as policies
        from pg_class c
