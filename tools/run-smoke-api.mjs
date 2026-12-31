@@ -462,6 +462,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-invite",
   // The boys' poster (db/249): the wall, his request and his thanks, his parent's phone, that evening, and the switch off.
   "browser-boys-poster",
+  // A boy with no email (db/264): his mother's phone and his own, from her Family page to his, the PIN and its lock, and the phone removed.
+  "browser-boys-phone",
   // A parent who hasn't answered (db/201): the pushed reminder's address opens its notice, one tap answers it, at
   // 390; "Change it" on the coach's answer at 1366 in dark; an answered reminder's address said in one sentence.
   "browser-availability-remind",
@@ -1056,7 +1058,7 @@ const WEIGHTS = {
   "browser-office": 330, "browser-check-book": 290, "browser-lifts": 260, "browser-padfeel": 250,
   "browser-scorer-missing": 250, "browser-stay": 240, "browser-push": 230, "browser-queue": 230,
   "browser-pad-steps": 220, "browser-keeper-bowls": 200, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220, "browser-pad-opens": 260,
-  "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-own-phone": 40, "browser-own-hand": 70, "browser-hold-back": 90, "browser-dso-stop": 200, "browser-scorebook": 200, "browser-team-page": 200,
+  "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-boys-phone": 120, "browser-own-phone": 40, "browser-own-hand": 70, "browser-hold-back": 90, "browser-dso-stop": 200, "browser-scorebook": 200, "browser-team-page": 200,
   "browser-whole-match": 200, "browser-saturday-more": 190, "browser-first-run": 180, "browser-league": 180,
   "browser-menu": 180, "browser-saturday-signal": 180, "browser-deck": 170, "browser-scorer-home": 170,
   "browser-skills-history": 170, "browser-injuries": 160, "browser-management": 160, "browser-pick-side": 160,

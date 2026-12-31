@@ -1,0 +1,290 @@
+#!/usr/bin/env node
+/**
+ * A boy with no email, on two phones at 390 (db/264, docs/design/BOY_NO_EMAIL.md, slice 1): his mother's, already on
+ * SCRBRD, and his own, which has nothing on it. Every person is invented.
+ *
+ *   1. HER FAMILY PAGE offers him his own sign-in; an email of his own sends him to Google; none shows a code.
+ *   2. HIS PHONE'S CAMERA opens it: his first name, one button, and two words. An ended or a used code says so.
+ *   3. SHE TYPES HIS TWO WORDS and a PIN twice: other words and an easy PIN are refused in words. Nothing opens.
+ *   4. HE TYPES HIS PIN and reads whom he shows his words to next.
+ *   5. THE OFFICE reads "Phone and PIN, no email" and which boy it is for, sees his phone, and says yes. His page opens.
+ *   6. FIVE WRONG PINS lock his phone, his parents are told at three, and she chooses a new one with him.
+ *   7. SHE REMOVES the phone, and it opens nothing. THE OTHER ORDER: the school first, then her yes opens it.
+ *   8. While phones can't stay signed in (db/220 off), she is told, and nothing is made.
+ *
+ *   node tools/migrate.mjs --reset --seed
+ *   pnpm build && node tools/smoke-browser-boys-phone.mjs      BOYS_PHONE_SHOTS=<dir> for pictures
+ */
+import { chromium } from "playwright-core";
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { mkdir, readFile } from "node:fs/promises";
+import { join, extname } from "node:path";
+import pg from "pg";
+import { launchOptions } from "./chromium.mjs";
+import { offline } from "./offline-browser.mjs";
+import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
+import { afterReads, watchReads } from "./walk-wait.mjs";
+import { destLocator } from "./walk-nav.mjs";
+import { qrMatrix, qrPath } from "../apps/web/src/lib/qr.js";
+import { WORDS } from "../apps/web/src/lib/twoWords.js";
+
+refuseUnlessLocal("smoke-browser-boys-phone");
+const HIL = "11111111-1111-1111-1111-111111111111", SIDE = "U14D", RUN = Date.now().toString(36);
+const WEB_PORT = port(4517), API_PORT = port(8977), API = `http://127.0.0.1:${API_PORT}`, WEB = `http://localhost:${WEB_PORT}`;
+const SHOTS = process.env.BOYS_PHONE_SHOTS;
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+let pass = 0, fail = 0;
+const ok = (n, c, d = "") => { if (c) pass++; else { fail++; console.log("  ✗", n, d === "" ? "" : `— ${String(d).replace(/\s+/g, " ").slice(0, 500)}`); } };
+const group = (t) => console.log("\n" + t);
+
+let said = "";
+const srv = spawn(process.execPath, ["services/api/server.mjs"], { env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(API_PORT), NODE_ENV: "development", ALLOW_DEV_LOGIN: "1",
+  SESSION_SECRET: "walk-not-a-key", WEB_ORIGIN: WEB, PUBLIC_TRUST_PROXY_HOPS: "0" }, stdio: ["ignore", "pipe", "pipe"] });
+for (const s of [srv.stdout, srv.stderr]) s.on("data", (d) => { said += d; });
+const web = createServer(async (req, res) => {
+  const url = new URL(req.url, "http://x").pathname;
+  let body, type;
+  try { const f = join("apps/web/dist", url === "/" ? "index.html" : url); body = await readFile(f); type = TYPES[extname(f)] ?? "application/octet-stream"; }
+  catch { body = await readFile("apps/web/dist/index.html"); type = "text/html"; }
+  res.writeHead(200, { "content-type": type }); res.end(body);
+});
+await new Promise((r) => web.listen(WEB_PORT, r));
+const pool = new pg.Pool({ connectionString: ownerUrl() });
+const q = async (t, p) => (await pool.query(t, p)).rows;
+const browser = await chromium.launch({ ...launchOptions() });
+
+const tid = (page, id) => page.locator(`[data-testid="${id}"]`);
+const see = (page, id, ms = 12000) => tid(page, id).first().waitFor({ timeout: ms }).then(() => true, () => false);
+const read = (page, id) => tid(page, id).first().innerText().then((s) => s.replace(/\s+/g, " ").trim(), () => "");
+const until = async (fn, ms = 12000) => { for (const end = Date.now() + ms; Date.now() < end;) { if (await fn().catch(() => false)) return true; await new Promise((r) => setTimeout(r, 200)); } return !!(await fn().catch(() => false)); };
+const says = (page, id, words, ms) => until(async () => (await read(page, id)).includes(words), ms);
+const tap = async (page, id) => { try { await tid(page, id).first().click({ timeout: 8000 }); return true; } catch { return false; } };
+const text = (page) => page.$eval("body", (el) => el.innerText).catch(() => "");
+/** Nothing read under 12px, nothing tapped under 44px, no sideways scroll, inside `region`. */
+const floors = (page, region) => page.evaluate((region) => {
+  const small = [], tiny = [], root = document.querySelector(region);
+  if (!root) return ["no such region " + region];
+  for (const n of [root, ...root.querySelectorAll("*")]) {
+    if (n.closest("svg")) continue;
+    const cs = getComputedStyle(n), own = [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim());
+    if (own && cs.display !== "none" && parseFloat(cs.fontSize) < 12) small.push(`${n.tagName} ${cs.fontSize} "${n.textContent.trim().slice(0, 30)}"`);
+    if (/^(BUTTON|SELECT|TEXTAREA)$/.test(n.tagName) || (n.tagName === "INPUT" && !["checkbox", "radio"].includes(n.type))) {
+      const r = n.getBoundingClientRect(); if (r.height && r.height < 43.5) tiny.push(`${n.tagName} ${Math.round(r.height)}px "${(n.textContent || n.id).trim().slice(0, 30)}"`);
+    }
+  }
+  return [...small, ...tiny, ...(document.documentElement.scrollWidth > window.innerWidth + 1 ? ["sideways"] : [])];
+}, region);
+const errors = [];
+/** 390 in both themes and 320 in the light, and the floors on each. */
+async function look(page, region, name) {
+  const was = page.viewportSize();
+  for (const [tag, width, height, colorScheme] of [["390-dark", 390, 844, "dark"], ["390-light", 390, 844, "light"], ["320-light", 320, 640, "light"]]) {
+    await page.setViewportSize({ width, height }); await page.emulateMedia({ colorScheme }); await page.waitForTimeout(350);
+    const f = await floors(page, region);
+    ok(`${name}, ${tag}: 12px, 44px, no sideways scroll`, f.length === 0, f.join(" | "));
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}-${tag}.png`), fullPage: true });
+  }
+  await page.setViewportSize(was); await page.emulateMedia({ colorScheme: null });
+}
+async function phone(path, { desk = false, dark = false } = {}) {
+  const ctx = await browser.newContext({ colorScheme: dark ? "dark" : "light", reducedMotion: "reduce", ...(desk ? { viewport: { width: 1366, height: 900 } } : { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }) });
+  await offline(ctx);
+  await ctx.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
+  const page = await ctx.newPage();
+  watchReads(page);
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text().slice(0, 300)); });
+  await page.goto(WEB + path, { waitUntil: "networkidle" });
+  return { ctx, page };
+}
+async function signIn(page, email) {
+  await page.getByRole("button", { name: /Get Started|Log In/ }).first().click({ timeout: 4000 }).catch(() => {});
+  await page.waitForSelector("#login-email", { timeout: 8000 });
+  await page.locator("#login-email").fill(email);
+  await page.locator("button:not([disabled])", { hasText: /^Sign In$/ }).first().click({ timeout: 5000 });
+  await afterReads(page, 2500);
+  return see(page, "os-main");
+}
+async function go(page, key) {
+  const l = await destLocator(page, key);
+  if (!(await l.count())) return false;
+  try { await l.click({ timeout: 6000 }); } catch { return false; }
+  await afterReads(page, 1500);
+  return true;
+}
+const mail = (k) => `walk.boysphone.${k}.${RUN}@example.invalid`;
+
+try {
+  await until(async () => (await fetch(`${API}/api/health`).then((r) => r.json())).db === "ok", 20000);
+  if (SHOTS) await mkdir(SHOTS, { recursive: true });
+  const boys = {};
+  for (const [k, first, no] of [["a", "Sipho", 191], ["b", "Thabo", 192]])
+    [boys[k]] = await q(`insert into player (school_id, team_code, full_name, surname, known_as, squad_no, playing_role, born)
+      values ($1, $2, $3, 'Phoneboy', $4, $5, 'batter', (sa_today() - make_interval(years => 13, days => $6))::date) returning id, full_name, to_char(born, 'DDMM') as easy`, [HIL, SIDE, `${first} Phoneboy`, first, no, 40 + (Date.now() % 280)]);
+  const [office] = await q("select id from app_user where email = 'registrar@example.invalid'");
+  for (const k of ["mum", "dad"]) {
+    const [u] = await q("insert into app_user (school_id, email, name, role) values ($1, $2, $3, 'guardian') returning id", [HIL, mail(k), k === "mum" ? "Nomsa Phoneboy" : "Vusi Phoneboy"]);
+    const [r] = await q("insert into role_assignment (person_id, role, school_id, valid_from) values ($1, 'guardian', $2, sa_today() - 30) returning id", [u.id, HIL]);
+    for (const b of Object.values(boys)) await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at)
+      values ($1, $2, 'parent', 'verified', $3, now(), 'granted', 'popia-2026-01', now())`, [r.id, b.id, office.id]);
+  }
+  await q("delete from stay_switch");
+  const panel = async (page, b) => { await tid(page, `family-open-signin-${b.id}`).click(); return see(page, `boys-phone-${b.id}`); };
+  const told = async (k, like) => Number((await q("select count(*) n from notification n join app_user u on u.id = n.recipient_id where u.email = $1 and n.title ilike $2", [mail(k), like]))[0].n);
+
+  const her = await phone("/app", { dark: true }), H = her.page;
+  ok("his mother signs in and opens Family", await signIn(H, mail("mum")) && await go(H, "family") && await see(H, `family-open-signin-${boys.a.id}`), await text(H));
+
+  /** Her page read again; signed in again where the reload asks (she is not on a kept phone until the switch is on). */
+  const herAgain = async () => { await H.reload({ waitUntil: "networkidle" }); if (!(await see(H, "os-main", 5000))) await signIn(H, mail("mum")); await go(H, "family"); };
+
+  group("8. Before phones can stay signed in, she is told, and nothing is made");
+  ok("no button, and a sentence that says so", await panel(H, boys.a) && await see(H, "boys-phone-no") && /not switched on yet/.test(await read(H, "boys-phone-no")) && (await tid(H, "boys-phone-give").count()) === 0, await text(H));
+  await q("insert into stay_switch default values");
+  await herAgain();
+
+  group("1. Her Family page gives him his own sign-in");
+  ok("his panel says it by his name", await panel(H, boys.a) && (await read(H, "boys-phone-give")) === "Give Sipho his own sign-in", await text(H));
+  await look(H, `[data-testid="own-signin-${boys.a.id}"]`, "P0-family-panel");
+  ok("one question first", await tap(H, "boys-phone-give") && (await read(H, "his-phone-title")) === "Does Sipho have an email address of his own?", await text(H));
+  await look(H, '[data-testid="his-phone"]', "P1-has-he-an-email");
+  ok("he has: he signs in himself, and nothing is made", await tap(H, "his-phone-google") && /signs in with Google/.test(await read(H, "his-phone-google-how")));
+  await H.goBack(); await H.waitForTimeout(400);
+  ok("Back goes to the question", /email address/.test(await read(H, "his-phone-title")), await text(H));
+  ok("he has none: a code, with ten minutes on it", await tap(H, "his-phone-no-email") && await see(H, "his-phone-qr") && /^(10:00|9:5\d)/.test(await read(H, "his-phone-left")), await read(H, "his-phone-left"));
+  const url = await tid(H, "his-phone-qr").getAttribute("data-url");
+  ok("the code drawn is his phone's address, with the code after the #", (await tid(H, "his-phone-qr").locator("path").first().getAttribute("d")) === qrPath(qrMatrix(url)).d && url.startsWith(`${WEB}/phone#`), url);
+  ok("and it says nothing about him", !/sipho|phoneboy/i.test(url) && !url.includes(boys.a.id));
+  await look(H, '[data-testid="his-phone"]', "P2-point-his-camera");
+
+  group("2. His phone's camera opens it");
+  const his = await phone(new URL(url).pathname + new URL(url).hash), B = his.page;
+  ok("his first name and one button, and nothing else of his", await see(B, "phone-start-go") && (await read(B, "phone-start-title")) === "Set up SCRBRD on this phone for Sipho?" && !/Phoneboy|Hilton/.test(await text(B)), await text(B));
+  await look(B, '[data-testid="phone-start"]', "H1-set-up-this-phone");
+  ok("Start: two words, for his mum or dad", await tap(B, "phone-start-go") && await see(B, "pupil-words-two", 20000) && (await read(B, "pupil-state")).includes("Show these two words to your mum or dad") && (await text(B)).includes("Don't send them to anybody."), await text(B));
+  const words = (await read(B, "pupil-words-two")).toLowerCase();
+  await look(B, '[data-testid="pupil-basic"]', "H2-two-words");
+  ok("the code is gone from the address bar", !B.url().includes("#"), B.url());
+  ok("no Google, no email, no way out that would lose his place", !/Google|@|invalid/.test(await text(B)) && (await tid(B, "no-school-sign-out").count()) === 0, await text(B));
+  const second = await phone(new URL(url).pathname + new URL(url).hash);
+  ok("the same code on another phone is over", await see(second.page, "phone-start-no") || (await tap(second.page, "phone-start-go") && await see(second.page, "phone-start-problem")), await text(second.page));
+  ok("...in words", /has been used|has ended/.test(await text(second.page)), await text(second.page));
+  await second.ctx.close();
+  const junk = await phone(`/phone#${"A".repeat(91)}`);
+  ok("a code that is not one says it has ended", await see(junk.page, "phone-start-no") && /That code has ended\. Ask your parent to show it again\./.test(await read(junk.page, "phone-start-no")), await text(junk.page));
+  await look(junk.page, '[data-testid="phone-start"]', "H1-code-ended");
+  await junk.ctx.close();
+
+  group("3. She types his two words and chooses his PIN");
+  ok("her page goes on by itself", await until(async () => /What two words does his phone show/.test(await read(H, "his-phone-title"))) && await see(H, "his-words") && /Read them off his phone yourself\. Never take them by message\./.test(await text(H)), await text(H));
+  await look(H, '[data-testid="his-phone"]', "P3-his-words-and-pin");
+  const answer = async (page, w, a, b = a) => { await tid(page, "his-words").fill(w); await tid(page, "his-pin").fill(a); await tid(page, "his-pin-again").fill(b); };
+  await answer(H, words, "4826", "4827");
+  ok("two PINs that differ: said, and nothing to press", /not the same/.test(await text(H)) && await tid(H, "his-phone-yes").isDisabled());
+  await answer(H, words, "1234");
+  ok("1234 is refused in words, and no go is taken", await tap(H, "his-phone-yes") && await says(H, "his-phone-problem", "Choose a PIN that is harder to guess: not his birthday, not 1234."), await text(H));
+  await answer(H, words, boys.a.easy);
+  ok("so is his birthday", await tap(H, "his-phone-yes") && await says(H, "his-phone-problem", "harder to guess"), await text(H));
+  await answer(H, WORDS.filter((w) => !words.includes(w)).slice(0, 2).join(" "), "4826");
+  ok("other words: two goes left", await tap(H, "his-phone-yes") && await says(H, "his-phone-problem", "Those aren't the words on his phone. 2 goes left."), await text(H));
+  await look(H, '[data-testid="his-phone"]', "P3-wrong-words");
+  await answer(H, words, "4826");
+  ok("the right ones: her yes is in, and the school is next", await tap(H, "his-phone-yes") && await says(H, "his-phone-done", "The school has to see his phone too"), await text(H));
+  await look(H, '[data-testid="his-phone"]', "P4-her-yes-is-in");
+  ok("the PIN is nowhere on her page", !(await H.content()).includes("4826"));
+  await tap(H, "his-phone-close");
+  ok("her Family page lists his phone, and says who is next", await see(H, "boys-phone-row") && /Added by you/.test(await read(H, "boys-phone-row")) && /shows his two words at the school office/.test(await read(H, "boys-phone-school-next")), await text(H));
+
+  group("4. He types his PIN");
+  ok("his page asks for it by itself", await see(B, "pin-input", 40000) && (await read(B, "pin-title")) === "Your PIN?", await text(B));
+  await look(B, '[data-testid="pin-screen"]', "H4-your-pin");
+  await tid(B, "pin-input").fill("0000");
+  ok("a wrong one is counted", await says(B, "pin-says", "Not right. 4 goes left."), await text(B));
+  await look(B, '[data-testid="pin-screen"]', "H4-not-right");
+  await tid(B, "pin-input").fill("4826");
+  ok("the right one: whom he shows his words to next, and no page yet", await see(B, "pupil-words-two", 20000) && /Your parent has said yes/.test(await read(B, "pupil-state")) && /the office at school/.test(await read(B, "pupil-state")), await text(B));
+  await look(B, '[data-testid="pupil-basic"]', "H3-show-the-school");
+
+  group("5. The office sees his phone and says yes");
+  const o = await phone("/app", { desk: true }), O = o.page;
+  ok("the office opens School, People, Pupil claims", await signIn(O, "registrar@example.invalid") && await go(O, "staff") && await see(O, "pupil-claims"), await text(O));
+  const row = (b) => O.locator('[data-testid="pupil-claim"]', { hasText: b.full_name }).first();
+  await row(boys.a).waitFor({ timeout: 8000 }).catch(() => {});
+  const r = await row(boys.a).innerText().catch(() => "");
+  ok("Phone and PIN, no email; who started it; which boy; and nobody to look for", /Phone and PIN, no email/.test(r) && /started by Nomsa Phoneboy/.test(r) && /On your list: Sipho Phoneboy/.test(r) && !/@|Google/.test(r) && (await row(boys.a).locator('[data-testid="pupil-claim-search"]').count()) === 0, r);
+  if (SHOTS) { await row(boys.a).scrollIntoViewIfNeeded(); await row(boys.a).screenshot({ path: join(SHOTS, "O1-office-row-1366-light.png") }); }
+  const nowWords = (await read(B, "pupil-words-two")).toLowerCase();
+  await row(boys.a).locator('[data-testid="pupil-claim-words"]').fill(nowWords);
+  await row(boys.a).locator('[data-testid="pupil-claim-recognise"]').click();
+  ok("his page opens on his phone by itself", await until(async () => (await tid(B, "os-main").count()) === 1 || (await tid(B, "persona-bar").count()) === 1, 45000), await text(B));
+  if (SHOTS) for (const colorScheme of ["dark", "light"]) { await B.emulateMedia({ colorScheme }); await B.waitForTimeout(600); await B.screenshot({ path: join(SHOTS, `H5-his-page-390-${colorScheme}.png`) }); }
+  ok("both his parents are told", await told("mum", "%own%") >= 1 && await told("dad", "%own%") >= 1, JSON.stringify(await q("select u.email, n.title from notification n join app_user u on u.id = n.recipient_id where u.email like $1", [`%${RUN}%`])));
+
+  group("6. Five wrong PINs lock it, and she chooses a new one");
+  const HIS = "(select user_id from pupil_claim where player_id = $1 and state = 'open')";
+  await q(`update auth_device_key set pin_at = now() - interval '13 hours' where user_id = ${HIS}`, [boys.a.id]);
+  await q(`delete from auth_session where user_id = ${HIS}`, [boys.a.id]);
+  await B.goto(`${WEB}/app`, { waitUntil: "networkidle" });
+  ok("the next morning his phone asks for his PIN, and shows nothing of his page", await see(B, "pin-input") && (await tid(B, "os-main").count()) === 0, await text(B));
+  for (let i = 1; i <= 5; i++) {
+    await tid(B, "pin-input").fill("0000").catch(() => {});
+    ok(`wrong ${i}`, await says(B, "pin-says", i < 5 ? `Not right. ${5 - i} go` : "Too many wrong goes. Ask your parent for a new PIN."), await text(B));
+    if (i === 3) ok("at three both parents are told", await told("mum", "%PIN%") >= 1 && await told("dad", "%PIN%") >= 1);
+  }
+  ok("there is nothing to type in", (await tid(B, "pin-input").count()) === 0);
+  await look(B, '[data-testid="pin-screen"]', "H4-locked");
+  await herAgain(); await panel(H, boys.a);
+  ok("her page says it is locked", await see(H, "boys-phone-locked"), await text(H));
+  await look(H, `[data-testid="own-signin-${boys.a.id}"]`, "P5-locked");
+  ok("she taps New PIN and chooses one", await tap(H, "boys-phone-new-pin") && await see(H, "his-pin"));
+  await tid(H, "his-pin").fill("7391"); await tid(H, "his-pin-again").fill("7391");
+  await look(H, `[data-testid="own-signin-${boys.a.id}"]`, "P5-new-pin");
+  ok("saved", await tap(H, "boys-phone-pin-save") && await says(H, "boys-phone-said", "His phone asks for the new PIN now."), await text(H));
+  ok("his phone asks again by itself", await see(B, "pin-input", 40000), await text(B));
+  await tid(B, "pin-input").fill("4826");
+  ok("the old one is not it", await says(B, "pin-says", "Not right"), await text(B));
+  await tid(B, "pin-input").fill("7391");
+  ok("the new one opens his page", await see(B, "os-main", 20000), await text(B));
+
+  group("7. She removes his phone");
+  ok("she is asked first", await tap(H, "boys-phone-remove") && await see(H, "boys-phone-remove-yes"));
+  await look(H, `[data-testid="own-signin-${boys.a.id}"]`, "P5-remove");
+  ok("removed", await tap(H, "boys-phone-remove-yes") && await see(H, "boys-phone-gone"), await text(H));
+  await B.goto(`${WEB}/app`, { waitUntil: "networkidle" });
+  ok("his phone opens nothing, and says why", await says(B, "pin-says", "This phone was removed. Ask your parent to add it again.") && (await tid(B, "os-main").count()) === 0, await text(B));
+  await look(B, '[data-testid="pin-screen"]', "H4-removed");
+
+  group("7b. The other order: the school first, then his mother");
+  await herAgain(); await panel(H, boys.b);
+  await tap(H, "boys-phone-give"); await tap(H, "his-phone-no-email"); await see(H, "his-phone-qr");
+  const u2 = new URL(await tid(H, "his-phone-qr").getAttribute("data-url"));
+  const t = await phone(u2.pathname + u2.hash, { dark: true });
+  await tap(t.page, "phone-start-go"); await see(t.page, "pupil-words-two", 20000);
+  const w2 = (await read(t.page, "pupil-words-two")).toLowerCase();
+  await O.reload({ waitUntil: "networkidle" }); if (!(await see(O, "os-main", 5000))) await signIn(O, "registrar@example.invalid"); if (!(await see(O, "pupil-claims", 4000))) await go(O, "staff");
+  await row(boys.b).waitFor({ timeout: 8000 }).catch(() => {});
+  await row(boys.b).locator('[data-testid="pupil-claim-words"]').fill(w2);
+  await row(boys.b).locator('[data-testid="pupil-claim-recognise"]').click();
+  ok("the school has said yes, and his page is still not open: no PIN", await see(O, "pupil-claims-done") && await says(t.page, "pupil-state", "Your school has said yes", 40000), await text(t.page));
+  await herAgain();
+  ok("her card on Family asks for his two words, and opens the same screen", await tap(H, "signin-ask-phone") && await see(H, "his-words"), await text(H));
+  await answer(H, w2, "5820");
+  ok("her yes and the PIN open it", await tap(H, "his-phone-yes") && await says(H, "his-phone-done", "he types his PIN"), await text(H));
+  ok("his phone asks for the PIN", await see(t.page, "pin-input", 40000), await text(t.page));
+  await tid(t.page, "pin-input").fill("5820");
+  ok("and his page is open", await see(t.page, "os-main", 20000), await text(t.page));
+  ok("no PIN was written down by the server", !/4826|7391|5820/.test(said));
+  ok("no page errors", errors.length === 0, errors.join(" | "));
+} catch (e) {
+  ok("the walk ran to its end", false, e.stack);
+  for (const [i, c] of browser.contexts().entries()) for (const p of c.pages()) { console.log(`    page ${i}: ${p.url()} ${(await text(p)).replace(/\s+/g, " ").slice(0, 400)}`); if (SHOTS) await p.screenshot({ path: join(SHOTS, `x-stopped-${i}.png`) }).catch(() => {}); }
+}
+finally {
+  await q("delete from stay_switch").catch(() => {});
+  await browser.close().catch(() => {});
+  srv.kill("SIGKILL"); web.close(); await pool.end().catch(() => {});
+}
+if (fail) console.log(said.split("\n").filter((l) => /error/i.test(l)).slice(-8).join("\n").slice(-1500));
+console.log(`\n${"─".repeat(52)}\nBOYS' PHONE WALK: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
