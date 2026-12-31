@@ -10,6 +10,9 @@
  *   5. THE OFFICE reads "Phone and PIN, no email" and which boy it is for, sees his phone, and says yes. His page opens.
  *   6. FIVE WRONG PINS lock his phone, his parents are told at three, and she chooses a new one with him.
  *   6b. THE OFFICE LETS HIM CHOOSE a new PIN (db/265), with him there; both parents are told; he chooses it on his own phone.
+ *   7a. SHE ADDS A PHONE for him, with nobody at the school: his PIN as it is, then a new one; never a third.
+ *   7c. HER LINK IS PAUSED: the phones she added open nothing until his father, or the office with him there, says they are his.
+ *   7d. Two at once: two yeses add one phone, and two new PINs are one.
  *   7. SHE REMOVES the phone, and it opens nothing. THE OTHER ORDER: the school first, then her yes opens it.
  *   8. While phones can't stay signed in (db/220 off), she is told, and nothing is made.
  *   9. With no parent on SCRBRD to tell, the PIN he chose waits for a second person at the school.
@@ -284,6 +287,89 @@ try {
   ok("his phone opens nothing, and says why", await says(B, "pin-says", "This phone was removed. Ask your parent to add it again.") && (await tid(B, "os-main").count()) === 0, await text(B));
   await look(B, '[data-testid="pin-screen"]', "H4-removed");
 
+  group("7a. She adds a phone for him, with nobody at the school");
+  await look(H, `[data-testid="own-signin-${boys.a.id}"]`, "P5-no-phone");
+  await q("delete from pupil_claim_wait");
+  /** Her code on Family, and the address it is. */
+  const addCode = async (page) => { await tap(page, "boys-phone-add"); await see(page, "his-phone-qr"); const u = new URL(await tid(page, "his-phone-qr").getAttribute("data-url")); return u.pathname + u.hash; };
+  ok("Family says to add one, and her code is up with no question first", (await read(H, "boys-phone-gone")).includes("Add one here") && /^\/phone#/.test(await addCode(H)) && /Use Sipho's new phone, with him beside you\./.test(await read(H, "his-phone-new")), await text(H));
+  await look(H, '[data-testid="his-phone"]', "P7-new-phone-code");
+  const n1 = await phone(new URL(await tid(H, "his-phone-qr").getAttribute("data-url")).pathname + new URL(await tid(H, "his-phone-qr").getAttribute("data-url")).hash), N = n1.page;
+  ok("his new phone: the same one question", await see(N, "phone-start-go") && (await read(N, "phone-start-title")) === "Set up SCRBRD on this phone for Sipho?", await text(N));
+  ok("Start: two words for his mum or dad, and nothing of his page", await tap(N, "phone-start-go") && await see(N, "pupil-words-two", 20000) && await says(N, "pin-says", "Show these two words to your mum or dad. Don't send them to anybody.") && (await tid(N, "os-main").count()) === 0 && (await tid(N, "pin-input").count()) === 0, await text(N));
+  await look(N, '[data-testid="pin-screen"]', "H1-new-phone-two-words");
+  const w3 = (await read(N, "pupil-words-two")).toLowerCase();
+  ok("her page goes on by itself, and keeps the PIN he has", await see(H, "his-words") && await see(H, "his-phone-keeps-pin"), await text(H));
+  await look(H, '[data-testid="his-phone"]', "P7-its-words");
+  await tid(H, "his-words").fill(WORDS.filter((w) => !w3.includes(w)).slice(0, 2).join(" "));
+  ok("other words: two goes left", await tap(H, "his-phone-yes") && await says(H, "his-phone-problem", "2 goes left."), await text(H));
+  await tid(H, "his-words").fill(w3);
+  ok("the right ones: it is his, with the PIN he has", await tap(H, "his-phone-yes") && await says(H, "his-phone-done", "Sipho's page opens on this phone too, with his PIN. His other parents and the school office have been told."), await text(H));
+  await look(H, '[data-testid="his-phone"]', "P7-added");
+  await tap(H, "his-phone-close");
+  ok("his new phone asks for his PIN by itself, and opens", await see(N, "pin-input", 40000) && await tid(N, "pin-input").fill("6042").then(() => see(N, "os-main", 20000)), await text(N));
+  const office2 = async (title) => Number((await q("select count(*) n from notification where school_id = $1 and title = $2 and body like '%Phoneboy%'", [HIL, title]))[0].n);
+  ok("his father is told, she is not, and the office is", await told("dad", "A phone was added for your child") === 1 && await told("mum", "A phone was added for your child") === 0 && await office2("A phone was added to a pupil's sign-in") === 1);
+  ok("the phone that was removed is set up again from a new code", await (async () => { await B.goto("about:blank"); await B.goto(WEB + await addCode(H), { waitUntil: "networkidle" }); return await tap(B, "phone-start-go") && await see(B, "pupil-words-two", 20000); })(), await text(B));
+  await see(H, "his-words"); await tid(H, "his-words").fill(await read(B, "pupil-words-two"));
+  await tap(H, "his-phone-new-pin"); await tid(H, "his-pin").fill("5193"); await tid(H, "his-pin-again").fill("5193");
+  await look(H, '[data-testid="his-phone"]', "P7-a-new-pin-with-it");
+  ok("with a new PIN, for both his phones", await tap(H, "his-phone-yes") && await says(H, "his-phone-done", "with his new PIN"), await text(H));
+  await tap(H, "his-phone-close");
+  await N.goto(`${WEB}/app`, { waitUntil: "networkidle" });
+  for (const [k, page] of [["the new one", N], ["the old one", B]]) ok(`${k} opens with it`, await see(page, "pin-input", 40000) && await tid(page, "pin-input").fill("5193").then(() => see(page, "os-main", 20000)), await text(page));
+  ok("and he has two: no third", await says(H, "boys-phone-add-no", "He has two phones. Remove one first.") && (await tid(H, "boys-phone-add").count()) === 0 && (await tid(H, "boys-phone-row").count()) === 2, await text(H));
+  await look(H, `[data-testid="own-signin-${boys.a.id}"]`, "P5-two-phones");
+
+  group("7c. The link of the parent who added them is paused");
+  const pause = (state) => q("update assignment_subject g set verification_state = $3 from role_assignment r join app_user u on u.id = r.person_id where r.id = g.assignment_id and u.email = $1 and g.player_id = $2", [mail("mum"), boys.a.id, state]);
+  await pause("pending");
+  await B.goto(`${WEB}/app`, { waitUntil: "networkidle" });
+  ok("his phone opens nothing, and says whom to ask", await says(B, "pin-says", "Somebody has to say that this phone is yours before it opens your page. Ask your parent, or go to the school office with it.", 20000) && (await tid(B, "os-main").count()) === 0 && (await tid(B, "pin-input").count()) === 0, await text(B));
+  await look(B, '[data-testid="pin-screen"]', "H7-whose-phone");
+  const dadsPhone = await phone("/app"), D = dadsPhone.page;
+  ok("his father was told, and is asked on Family", await told("dad", "Is this your child's phone?") === 2 && await signIn(D, mail("dad")) && await go(D, "family") && await panel(D, boys.a) && (await tid(D, "boys-phone-his").count()) === 2, await text(D));
+  await look(D, `[data-testid="own-signin-${boys.a.id}"]`, "P8-is-this-his-phone");
+  const oldRow = tid(D, "boys-phone-row").first();
+  ok("he says that one is his", await oldRow.getByTestId("boys-phone-his").click().then(() => says(D, "boys-phone-said", "That phone opens his page again."), () => false), await text(D));
+  const K = await sheet(boys.a);
+  ok("the office is asked about the other, and presses nothing before the tick", (await tid(K, "office-phone-asked").count()) === 1 && /added by Nomsa Phoneboy/.test(await read(K, "office-phone-asked")) && await tid(K, "office-phone-his").isDisabled(), await text(K));
+  await look(K, '[data-testid="office-phone"]', "O4-is-this-his-phone");
+  await tid(K, "office-phone-here").check();
+  ok("with him there it says that it is his", await tap(K, "office-phone-his") && await until(async () => (await tid(K, "office-phone-asked").count()) === 0), await text(K));
+  ok("both open again with his PIN", await see(B, "pin-input", 40000) && await tid(B, "pin-input").fill("5193").then(() => see(B, "os-main", 20000)) && await N.goto(`${WEB}/app`, { waitUntil: "networkidle" }).then(() => see(N, "pin-input", 40000)) && await tid(N, "pin-input").fill("5193").then(() => see(N, "os-main", 20000)), await text(N));
+  await pause("verified");
+  await see(H, "boys-phone-row"); await q("delete from pupil_claim_wait");
+
+  group("7d. Two at once");
+  {
+    const sql = async (t, p) => (await q(t, p))[0];
+    const as = {};
+    for (const k of ["mum", "dad"]) as[k] = (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: mail(k), deviceId: `race-${k}` }) }).then((r) => r.json())).token;
+    const post = (k, path, body, headers = {}) => fetch(`${API}${path}`, { method: "POST", headers: { "content-type": "application/json", ...(k ? { authorization: `Bearer ${as[k]}` } : {}), ...headers }, body: JSON.stringify(body) }).then((r) => r.json());
+    const at = `/api/players/${boys.a.id}/phone`, HIM = await sql("select user_id from pupil_claim where player_id = $1 and state = 'open'", [boys.a.id]);
+    const [old] = await q("select k.id from auth_device_key k where k.user_id = $1 and k.ended_at is null order by k.made_at limit 1", [HIM.user_id]);
+    await post("dad", `${at}/remove`, { key: old.id });
+    const waiting = {};
+    for (const k of ["mum", "dad"]) {
+      const { code } = await post(k, `${at}/code`, {}), pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+      const { kty, crv, x, y } = await crypto.subtle.exportKey("jwk", pair.publicKey);
+      const r = await post(null, "/api/auth/phone/start", { code, deviceId: `race-his-${k}`, stay: { jwk: { kty, crv, x, y } } });
+      ok(`${k}'s code gives a phone a key and no sign-in`, !!r.stay?.key && !("token" in r), JSON.stringify(r));
+      waiting[k] = { key: r.stay?.key, words: (await sql("select words from pupil_phone_added where key_id = $1", [r.stay?.key]))?.words };
+    }
+    const both = await Promise.all(["mum", "dad", "mum", "dad"].map((k) => post(k, `${at}/yes`, { words: waiting[k].words })));
+    const live = await sql("select count(*)::int n from auth_device_key k where k.user_id = $1 and k.ended_at is null and not exists (select 1 from pupil_phone_added a where a.key_id = k.id and a.confirmed_at is null)", [HIM.user_id]);
+    ok("both parents say yes to another phone at the same moment, each twice: one is added", both.filter((r) => r.ok === true).length === 1 && live.n === 2, `${JSON.stringify(both)} ${live.n}`);
+    await q("insert into pupil_pin_reset (user_id, player_id, school_id, opened_by, until, second) values ($1, $2, $3, $4, now() + interval '10 minutes', false)", [HIM.user_id, boys.a.id, HIL, office.id]);
+    const keys = await q("select k.id from auth_device_key k join pupil_phone_added a on a.key_id = k.id and a.confirmed_at is not null where k.user_id = $1 and k.ended_at is null union select k.id from auth_device_key k where k.user_id = $1 and k.ended_at is null and not exists (select 1 from pupil_phone_added a where a.key_id = k.id)", [HIM.user_id]);
+    const mac = (i) => String(i).repeat(64), hash = (i) => `${i}${"c".repeat(63)}`;
+    for (const [i, k] of keys.entries()) await q("insert into stay_challenge (hash, key_id, expires_at) values ($1, $2, now() + interval '1 minute')", [hash(i), k.id]);
+    const chose = await Promise.all(keys.map((k, i) => sql("select ok, reason from phone_choose($1, $2, null, 1800, $3)", [k.id, hash(i), mac(i + 1)])));
+    const kept = await sql("select pin_mac from pupil_pin where user_id = $1", [HIM.user_id]);
+    ok("he chooses a PIN on both his phones at the same moment: one of them is his PIN", keys.length === 2 && chose.filter((r) => r.ok).length === 1 && kept.pin_mac === mac(chose.findIndex((r) => r.ok) + 1), JSON.stringify(chose));
+  }
+
   group("7b. The other order: the school first, then his mother");
   await herAgain(); await panel(H, boys.b);
   await tap(H, "boys-phone-give"); await tap(H, "his-phone-no-email"); await see(H, "his-phone-qr");
@@ -341,7 +427,7 @@ try {
   ok("the principal's yes", await wait.getByTestId("second-page-yes").click().then(() => see(P, "second-page-said"), () => false));
   ok("his phone asks for his PIN by itself, and the one he chose opens his page", await see(t.page, "pin-input", 40000) && await tid(t.page, "pin-input").fill("8053").then(() => see(t.page, "os-main", 20000)), await text(t.page));
   ok("her page says which account it opened for, in words", openedFor.some((x) => /It opened for the account on his phone, with a PIN and no email\./.test(x)), await text(H));
-  ok("no PIN was written down by the server", !/4826|7391|5820|6042|8053/.test(said));
+  ok("no PIN was written down by the server", !/4826|7391|5820|6042|8053|5193/.test(said));
   ok("no page errors", errors.length === 0, errors.join(" | "));
 } catch (e) {
   ok("the walk ran to its end", false, e.stack);

@@ -98,7 +98,7 @@ COMMENT ON TABLE pupil_phone_added IS
 CREATE OR REPLACE FUNCTION phone_vouch_stands(p_player uuid, p_by uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   SELECT p_by IS NOT NULL AND (EXISTS (SELECT 1 FROM ask_parents(p_by) a WHERE a.player_id = p_player)
-      OR (adult_by(p_player, sa_today()) AND (SELECT coalesce(bool_and(g.verification_state = 'verified' AND NOT EXISTS (SELECT 1 FROM duty_suspension d WHERE d.assignment_id = r.id AND d.lifted_at IS NULL)), false)
+      OR (adult_by(p_player, sa_today()) AND (SELECT coalesce(bool_and(g.verification_state = 'verified' AND NOT EXISTS (SELECT 1 FROM duty_suspension d WHERE d.assignment_id = r.id AND d.lifted_at IS NULL) AND NOT assignment_stopped(r.id)), false)
                                                 FROM role_assignment r JOIN assignment_subject g ON g.assignment_id = r.id WHERE r.person_id = p_by AND r.role = 'guardian' AND g.player_id = p_player)))
 $$;
 
