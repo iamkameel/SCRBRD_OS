@@ -30333,6 +30333,8 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'guardian_link_waits_again:5f5d85012365b50bafee3f95032cb76c'),
     ('internal', 'Whether a parent link needs the second person, and an account the school added by hand and whose it is, or is no longer (db/252). None answers a caller.',
      'guardian_link_needs_second:39eebcf839bf3b3a1622861172368e74 guardian_needs_second:f5138fbddc2edbb1431f9db5c76a4b64 pupil_added_his:9ffc8b15d956c68247c1c30479c58514 pupil_account_taken_back:52505b849e883a0f2efdcb75b84840b3'),
+    ('internal', 'What the caller is to a boy, and that boy''s own live account, for how he bats and bowls (db/261): yes, no or an id to player_hand() and player_hand_say(), which answer the boy, his family and his side''s staff.',
+     'own_hand_as:ebbd5ed84be675481a0569519acd4772 own_hand_signin:735eb202bdd0b38501120cc6a8ccb633'),
     ('internal', 'A stop on an adult''s work (db/251): who may lift one, whether the school still has somebody who can give or end a role, and the weekly question to whoever may lift one that stands. The owner''s own: the officer''s doors ask safeguarding_authority() first.',
      'ask_stop_stands:12e0bae5843b0f79d258034177cec510 school_has_keeper:4df23338acb3bd000e00ddeb59e5b86d stop_lifters:2d4b757fc4531ecdf99b6401ca408467'),
     ('trigger', 'A role, a link, a duty or a trip that would give new work to somebody stopped (db/251): it refuses the write or lets it by, and reads whose the assignment is.',

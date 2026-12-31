@@ -98,7 +98,7 @@ CREATE OR REPLACE FUNCTION own_hand_signin(p_player uuid) RETURNS uuid AS $$
               THEN EXISTS (SELECT 1 FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id
                             WHERE a.person_id = u.id AND a.role = 'selfaccess' AND g.player_id = p_player AND g.relationship = 'self'
                               AND a.active AND (a.valid_from IS NULL OR a.valid_from <= sa_today()) AND (a.valid_until IS NULL OR a.valid_until > sa_today())
-                              AND (a.expires_at IS NULL OR a.expires_at > now()) AND NOT EXISTS (SELECT 1 FROM duty_suspension d WHERE d.assignment_id = a.id AND d.lifted_at IS NULL)
+                              AND (a.expires_at IS NULL OR a.expires_at > now()) AND NOT EXISTS (SELECT 1 FROM duty_suspension d WHERE d.assignment_id = a.id AND d.lifted_at IS NULL) AND NOT safeguarding_stops(a.person_id, a.school_id, a.role)
                               AND g.verification_state = 'verified' AND g.valid_from <= sa_today() AND (g.valid_until IS NULL OR g.valid_until > sa_today()))
               ELSE person_live_at(u.id, p.school_id, ARRAY['player']) END
    ORDER BY u.created_at, u.id LIMIT 1
@@ -120,7 +120,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM role_assignment a JOIN assignment_subject g ON g.assignment_id = a.id
                   WHERE a.person_id = v_me AND a.role = 'guardian' AND g.player_id = p_player AND g.relationship IS DISTINCT FROM 'self' AND g.relationship IS DISTINCT FROM 'enquiry'
                     AND a.active AND (a.valid_from IS NULL OR a.valid_from <= sa_today()) AND (a.valid_until IS NULL OR a.valid_until > sa_today())
-                    AND (a.expires_at IS NULL OR a.expires_at > now()) AND NOT EXISTS (SELECT 1 FROM duty_suspension d WHERE d.assignment_id = a.id AND d.lifted_at IS NULL)
+                    AND (a.expires_at IS NULL OR a.expires_at > now()) AND NOT EXISTS (SELECT 1 FROM duty_suspension d WHERE d.assignment_id = a.id AND d.lifted_at IS NULL) AND NOT safeguarding_stops(a.person_id, a.school_id, a.role)
                     AND g.verification_state = 'verified' AND g.valid_from <= sa_today() AND (g.valid_until IS NULL OR g.valid_until > sa_today())
                     AND (g.consent_state = 'granted' OR (g.consent_state = 'withdrawn' AND g.consent_at IS NOT NULL))) THEN RETURN NULL; END IF;
   RETURN CASE WHEN v_own IS NULL THEN 'family' ELSE 'own_sign_in' END;
