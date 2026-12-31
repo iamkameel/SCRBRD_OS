@@ -119,6 +119,12 @@ try {
     const rows = await q(`select ${EVENT_COLUMNS} from ball_event where match_id = $1 and innings = 0 order by seq`, [MATCH]);
     return { rows, inn: deriveInnings(rows.map(fromRow)) };
   };
+  /** What the server holds, once it holds what the pad was told: a busy machine sends later. Twenty seconds, and then it is judged as it stands. */
+  const serverWhen = async (/** @type {(s: Awaited<ReturnType<typeof server>>) => boolean} */ there) => {
+    let s = await server();
+    for (const end = Date.now() + 20_000; !there(s) && Date.now() < end; s = await server()) await page.waitForTimeout(400);
+    return s;
+  };
   /** The sheet as it stands: every button and word, whole, on the screen, and big enough. */
   const fits = (/** @type {string} */ id) => page.evaluate((/** @type {string} */ sel) => {
     const box = document.querySelector(`[data-testid="${sel}"]`), bad = [];
@@ -197,7 +203,7 @@ try {
   ok("his second over: nothing is asked", await asked() === "nothing");
   await dots(6);
   await settle();
-  const two = await server();
+  const two = await serverWhen((s) => s.inn.balls >= 24);
   ok("the phone's overs with no signal are on the server", two.inn.balls === 24 && two.inn.wickets === 1, `${two.inn.balls} balls, ${two.inn.wickets} out`);
   ok("...the stumping the new keeper's, the wicket the bowler's, and nobody's while nobody was named",
      two.inn.keepers.map((k) => `${k.id}:${k.stumpings}`).join() === `${CELE}:0,${NEW}:1` && two.inn.bowlers.find((b) => b.id === CELE)?.wickets === 1
@@ -223,10 +229,11 @@ try {
   ok("...whoever kept earlier is at the top, and marked", await tid("keeper-choice").first().getAttribute("data-id") === NEW && /Kept earlier/.test(await tid("keeper-choice").first().innerText()));
   await tid("keeper-choice").first().click(); await page.waitForTimeout(500);
   await settle();
-  ok("both are on the server", (await server()).inn.keeper === NEW && (await server()).inn.bowler === CELE);
+  const both = await serverWhen((s) => s.inn.keeper === NEW && s.inn.bowler === CELE);
+  ok("both are on the server", both.inn.keeper === NEW && both.inn.bowler === CELE, { keeper: both.inn.keeper, bowler: both.inn.bowler });
   await page.getByRole("button", { name: /^undo/i }).first().click({ timeout: 5000 }); await page.waitForTimeout(900);
   await settle();
-  const back = await server();
+  const back = await serverWhen((s) => s.inn.bowler === null);
   ok("one Undo: nobody is on to bowl, and Cele has the gloves", back.inn.keeper === CELE && back.inn.bowler === null, { keeper: back.inn.keeper, bowler: back.inn.bowler });
   if (await tid("scoring-blocked-fix").count()) await tap("scoring-blocked-fix");
   await pickBowler(player(2));
@@ -234,7 +241,7 @@ try {
   await dots(1); await settle();
 
   group("E. The server, the scorecard and both boys' pages");
-  const end = await server();
+  const end = await serverWhen((s) => s.inn.ballLog.length >= 43);
   const sql = await q(`select b.seq, k.keeper_ref from ball_event_live b left join lateral keeper_at(b.match_id, b.innings, b.seq) k on true where b.match_id = $1 and b.kind = 'ball' order by b.seq`, [MATCH]);
   ok(`the keeper at every ball: the fold and SQL agree (${sql.length})`, sql.length === 43 && JSON.stringify(sql.map((r) => r.keeper_ref)) === JSON.stringify(end.inn.ballLog.map((b) => b.keeperId ?? null)));
   const kept = Object.fromEntries((await q(`select player_id, innings_kept::int i, catches::int c, stumpings::int s from player_keeping_career where player_id = any($1)`, [[CELE, NEW]])).map((r) => [r.player_id, `${r.i}/${r.c}/${r.s}`]));
