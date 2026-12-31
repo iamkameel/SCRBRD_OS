@@ -5,6 +5,7 @@ import { LoginPage } from "../auth/LoginPage.jsx";
 import { api } from "../lib/api.js";
 import { onStanding, signalNow } from "../lib/standing.js";
 import { saClock } from "../lib/saTime.js";
+import { useBackCloses } from "../lib/steps.js";
 
 /**
  * The sign-in over a page whose time ran out. The page stays under it with
@@ -16,6 +17,8 @@ import { saClock } from "../lib/saTime.js";
  */
 export function SignInCover({ onLogin, held = null }) {
   const box = useRef(/** @type {HTMLDivElement | null} */ (null));
+  // The phone's Back takes nobody from under it.
+  useBackCloses(true, null);
   useEffect(() => {
     const from = /** @type {HTMLElement | null} */ (document.activeElement);
     /** @type {Map<HTMLElement, { inert: boolean, visibility: string }>} */

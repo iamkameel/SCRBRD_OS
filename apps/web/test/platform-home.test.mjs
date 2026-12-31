@@ -80,7 +80,7 @@ group("Where they land");
   ok("an empty menu lands on Today", landingFor([]) === "dashboard");
   ok("it widens nothing: what it returns is in the menu, or Today", POLICY_ROLES.every((r) => { const m = navForRoles([r]); const l = landingFor(m); return m.includes(l) || l === "dashboard"; }));
   const app = src("App.jsx");
-  ok("App's sign-in lands by the rule", /replacePage\(landingFor\(menu\)\)/.test(app));
+  ok("App's sign-in lands by the rule", /const to = landingFor\(menu\);\s+beginAgain\(to, to\)/.test(app));
   ok("App's home for a role whose menu holds Platform is Platform", /includes\("platform"\) \? "platform" : "dashboard"/.test(app));
 }
 
@@ -88,9 +88,12 @@ group("The address: /app/platform, as /app/matches is the Match Centre's");
 {
   const app = src("App.jsx");
   ok("the path", PLATFORM_PATH === "/app/platform");
-  ok("arriving on it opens the home for a reader who reaches it, else /app", /const p = pageAddress\(\); if \(p\) p === "me" \|\| reaches\(p\) \? \(arrive \? replacePage : setPage\)\(p\) : toApp\(\)/.test(app));
-  ok("open, the address says so; it never writes over another page's own address", /const own = page === "platform" \|\| page === "me", was = pageAddress\(\);\s+if \(own && \(was \|\| window\.location\.pathname === "\/app"\)\)/.test(app));
-  ok("leaving the home leaves the address", /else if \(was\) toApp\(\)/.test(app));
+  ok("arriving on it opens the home for a reader who reaches it, else /app", /return own && \(own === "me" \|\| reaches\(own\)\) \? \{ page: own, to: `\/app\/\$\{own\}` \} : null;/.test(app)
+     && /arrive: b\.go === undefined \? addressNames\(\) : b\.go/.test(app));
+  // Walked through a browser's history in steps.test.mjs ("The platform's home, and My profile, at their own addresses").
+  const steps = src("lib/steps.js");
+  ok("open, the address says so; leaving it leaves the address", /const own = \(page\) => \(\/\^\(matches\|me\|platform\)\$\/\.test\(page\) \? `\/app\/\$\{page\}` : "\/app"\) \+ query\(\);/.test(steps));
+  ok("...and the shell writes no address of its own", !/history\.(push|replace)State\((?!window\.history\.state)/.test(app), app.match(/history\.(push|replace)State\([^\n]*/g)?.join(" | "));
 }
 
 group("The pitch deck stays lazy, and out of the home's chunk");

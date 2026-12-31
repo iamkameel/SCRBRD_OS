@@ -30,6 +30,8 @@ import { useFold } from "./useFold.js";
 import { CaptainSection, useFixtureCaptaincy } from "./captain.jsx";
 import { FixturePlan } from "./plan.jsx";
 import { backTo, pageName, useCameFrom } from "../../lib/backStack.js";
+import { useBackCloses } from "../../lib/steps.js";
+import { againWords, useOpenAgain } from "./openAgain.js";
 // SCRBRD-124 (db/70): lifts to this fixture, where a family or a pupil asks for a seat.
 import { FixtureLifts } from "../lifts.jsx";
 
@@ -135,6 +137,8 @@ export function ChildMatches({ child, role, self = false, head = null }) {
   }, [loading, matches, child]);
   const came = useCameFrom();
   const back = backTo({ here: self ? "mymatches" : "fixtures", arrived: !!open?.arrived, came, close: () => setOpen(null) });
+  useBackCloses(!!open && !back.away, () => setOpen(null), { name: back.name, again: open && againWords(open.kind, open.match, child) });
+  useOpenAgain(matches, [child], (match, _kid, kind) => setOpen({ kind, match }));
   if (open?.kind === "fixture") return <FixtureDetail match={open.match} child={child} role={role} self={self} onBack={back.go} backLabel={back.name}/>;
   if (open?.kind === "match") return <MatchFor match={open.match} child={child} role={role} self={self} matches={matches} onBack={back.go} backLabel={back.name}/>;
   const { live, upcoming, postponed, played } = fixturesOf(matches, child, now());
@@ -182,6 +186,7 @@ export function PastMatches({ child, role, heading = "His matches", testid = "pa
   const his = { ...child, sheets };
   const { played } = fixturesOf(matchesRead.rows, his, now());
   const said = readState(sheetsRead.error ? sheetsRead : matchesRead, { what: "his matches" });
+  useBackCloses(!!open, () => setOpen(null), { name: pageName("family") });
   if (open) return <MatchFor match={open} child={his} role={role} matches={matchesRead.rows} onBack={() => setOpen(null)} backLabel="Family"/>;
   return (
     <Card label={heading} testid={testid}>

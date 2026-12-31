@@ -14,6 +14,7 @@ import { roleGrants } from "@scrbrd/policy/roles";
 import { UnionNumber } from "../ui/unionNumber.jsx";
 import { bareName } from "../lib/bareName.js";
 import { shareList, shareWords } from "../lib/shareWith.js";
+import { useBackCloses } from "../lib/steps.js";
 
 /**
  * Safeguarding, phase 1 (db/57; docs/design/SAFEGUARDING_DSO.md §8).
@@ -260,6 +261,9 @@ function SafeguardingLive({ role }) {
   // Read from the capability, never the role's name (separation.test §21.1).
   const isDso = (profile()?.assignments ?? []).some((a) => roleGrants(a.role, "safeguarding.concern.read"));
   const home = () => { setScreen({ at: "home" }); again(); };
+
+  // Every screen here is one step in: Back is the page itself.
+  useBackCloses(screen.at !== "home", home, { name: pageName("safeguarding") });
 
   if (screen.at === "raise") return <RaiseForm role={role} isDso={isDso} contacts={contacts} onSent={(r) => setScreen({ at: "sent", r })} onCancel={home}/>;
   if (screen.at === "sent") return <Receipt r={screen.r} guardianAppUrl={contacts.guardianAppUrl} onDone={home}/>;

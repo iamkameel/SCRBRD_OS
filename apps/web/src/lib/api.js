@@ -158,7 +158,10 @@ export async function api(path, { method = "GET", body, timeoutMs, authorize, ke
   try {
     const wait = authorize ? null : due(path, writes);
     if (wait && !(await wait)) throw lapsed(path);
-    return await send();
+    const answer = await send();
+    // What he wrote is sent, so Back need not ask about it (lib/steps.js).
+    if (writes) globalThis.dispatchEvent?.(new Event("scrbrd:saved"));
+    return answer;
   } catch (/** @type {any} */ e) {
     // Refused because the time ran out: it never ran. The phone's key gets the next token, and it is sent again, once.
     if (e?.ending !== "ranOut") throw e;

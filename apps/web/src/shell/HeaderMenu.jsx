@@ -7,6 +7,7 @@ import { usePlaces } from "../lib/homeNav.js";
 import { rolesHeld, useShownAs, whatHeIs } from "../lib/showAs.js";
 import { Icon } from "../ui/icons.jsx";
 import { LockNow } from "../ui/lockNow.jsx";
+import { useBackCloses } from "../lib/steps.js";
 import { useLeaves } from "../ui/arrive.js";
 import { MyCard } from "./MyCard.jsx";
 
@@ -64,28 +65,6 @@ export const headStyle = () => ({
   padding: "10px 14px 4px", fontFamily: T.type.head, fontSize: "12px", fontWeight: 700, letterSpacing: "0.1em",
   textTransform: "uppercase", color: T.content.tertiary,
 });
-
-/**
- * The phone's own Back closes what is open instead of leaving the page: opening puts one step on the history, which
- * Back, or closing any other way, takes off again. `leave(then)` closes, and does `then` once the step is off, so a
- * page it opens is not the one taken back.
- * @param {boolean} open @param {(on: boolean) => void} setOpen
- */
-function useBackCloses(open, setOpen) {
-  const then = useRef(/** @type {(() => void) | null} */ (null));
-  useEffect(() => {
-    const popped = () => { setOpen(false); const go = then.current; then.current = null; go?.(); };
-    window.addEventListener("popstate", popped);
-    return () => window.removeEventListener("popstate", popped);
-  }, [setOpen]);
-  useEffect(() => { if (open && !window.history.state?.menuOpen) window.history.pushState({ ...window.history.state, menuOpen: true }, ""); }, [open]);
-  return useCallback((/** @type {() => void} */ go = () => {}) => {
-    setOpen(false);
-    if (!window.history.state?.menuOpen) { go(); return; }
-    then.current = go;
-    window.history.back();
-  }, [setOpen]);
-}
 
 const rule = () => ({ borderTop: `1px solid ${T.line.subtle}`, marginTop: T.space.xs, paddingTop: T.space.xs });
 const pic = () => ({ display: "flex", flexShrink: 0, color: T.content.secondary });
@@ -184,8 +163,10 @@ export function HeaderMenu({ name, role, demo, active, open, setOpen, onNav, onS
   const btn = useRef(/** @type {HTMLButtonElement | null} */ (null));
   const menu = useRef(/** @type {HTMLDivElement | null} */ (null));
   const leaves = useLeaves(menu);
-  const leave = useBackCloses(open, setOpen);
-  const close = useCallback(() => leave(), [leave]);
+  const close = useCallback(() => setOpen(false), [setOpen]);
+  useBackCloses(open, close);
+  /** Closed, and on to what he chose. */
+  const leave = (/** @type {() => void} */ go) => { close(); go(); };
   useMenuKeys(open, close, btn, menu);
   const places = usePlaces(role);
   const as = useShownAs();

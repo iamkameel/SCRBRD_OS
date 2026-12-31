@@ -12,6 +12,7 @@ import { heldRoles, navOff, useFeatures, useNav } from "../lib/features.js";
 import { Icon } from "../ui/icons.jsx";
 import { sidesLine } from "../lib/matchCentre.js";
 import { teamId, thingPath } from "../lib/things.js";
+import { useBackCloses } from "../lib/steps.js";
 import { requestCompetition } from "../lib/competitionNav.js";
 import { capped, dateWords, rankFound, searchable, sideSearchName, typePlural } from "../lib/search.js";
 
@@ -38,6 +39,7 @@ function GlobalSearch({ role, onNav, onClose, onOpen = null }) {
   const [aiLoading, setAiLoading] = useState(false);
   const inputRef = useRef(null);
   const panel = useRef(/** @type {HTMLDivElement | null} */ (null));
+  useBackCloses(true, onClose);
 
   // A modal: focus starts in the field, Tab stays inside, Escape closes from anywhere in it (it used to close only from
   // the field), and what opened it gets focus back (AppHeader's closeSearch) (I32).

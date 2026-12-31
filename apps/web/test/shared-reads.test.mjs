@@ -247,8 +247,11 @@ group("A list's cards: one GET /api/match-cards for the moment's asks");
 group("Wired: the app forgets on a move, and the homes' lists read their cards in one read");
 {
   const app = src("../src/App.jsx");
-  ok("every move of the page forgets the shared reads", /const moveTo = \(\/\*\* @type \{any\} \*\/ step\) => \{ forgetReads\(\); moveStep\(/.test(app));
-  ok("...and a role switch moves (forget), so it forgets too", /handleRoleChange[\s\S]{0,400}moveTo\(\{ type: "forget" \}\)/.test(app));
+  // The moves are lib/steps.js's (held one by one in steps.test.mjs); the shell's own, before anybody's steps begin.
+  ok("every move of the page forgets the shared reads", /if \(by\(at, section, to\)\) return;\s+forgetReads\(\); setPut\(/.test(app)
+     && /const setPage = [^\n]*move\(stepTo,/.test(app) && /const replacePage = [^\n]*move\(stepOver,/.test(app) && (app.match(/setPut\(/g) ?? []).length === 3 && (app.match(/forgetReads\(\);[^\n]*setPut\(/g) ?? []).length === 3);
+  ok("...and a role switch begins his steps again, so it forgets too", /const beginAgain = [^\n]*forgetSteps\(\); forgetReads\(\);/.test(app)
+     && /handleRoleChange = [\s\S]{0,560}beginAgain\(/.test(app) && /handleShow = [\s\S]{0,200}beginAgain\(/.test(app));
   const dash = src("../src/views/DashboardView.jsx");
   ok("Today's This week reads its results as cards", /function useWeekResults[\s\S]{0,400}useMatchCards\(ids\)/.test(dash) && !/api\(`\/api\/matches\/\$\{id\}\/result`\)/.test(dash));
   const recent = src("../src/views/cockpit/RecentMatches.jsx");

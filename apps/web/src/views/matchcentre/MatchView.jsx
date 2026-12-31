@@ -1,5 +1,5 @@
 import { PAST_WORDS, pastOf } from "../../lib/matchDay.js";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { useTheme } from "../../design/theme.js";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
@@ -43,6 +43,8 @@ import { clockWords, correctedAt, correctionsOf, inningsWords, correctionText, w
 import { ballLine } from "../../lib/correctionEffect.js";
 import { CorrectedChip, StaleLine } from "./corrected.jsx";
 import { CorrectionsSheet, pendingWords } from "./corrections.jsx";
+import { backWord } from "../../lib/backStack.js";
+import { useBackCloses, useBackSays } from "../../lib/steps.js";
 import { StateLabel } from "../../ui/stateLabel.jsx";
 import { PadGate } from "../../ui/padGate.jsx";
 import { TabStrip, panelLabel } from "./tabStrip.jsx";
@@ -618,6 +620,12 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const boardInn = played[bi.index] ?? null;
   const shownRuns = useTicker(boardInn?.runs, `${match.id}:${bi.index}`);
   const [big, setBig] = useState(false);
+  useBackCloses(big, () => setBig(false));
+  // The tabs under More: Back closes them.
+  const [shutMore, setShutMore] = useState(/** @type {false | (() => void)} */ (false));
+  const onMore = useCallback((/** @type {false | (() => void)} */ shut) => setShutMore(() => shut), []);
+  useBackCloses(!!shutMore, () => { if (shutMore) shutMore(); }, { harmless: true });
+  const headerSays = useBackSays();
   // The big screen (PUBLIC_BY_TERMS §2.5; Kameel, 12 Nov 2026, (a)): offered
   // only to a reader the server answers, the host's staff who are not pupils,
   // on the staff screen; the answer says which sides it shows by position.
@@ -767,7 +775,9 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
           style={{ minHeight: "44px", padding: `0 ${T.space.md}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
             background: "transparent", border: `1px solid ${T.line.normal}`, borderRadius: T.radius.pill, cursor: "pointer",
             color: T.content.primary, fontFamily: T.type.body, fontSize: "14px", fontWeight: 500 }}>
-          <Icon name="chevron-left"/> {backLabel}
+          {/* The arrow is Back's alone: it is on this one only where it does what the header's does. Further into the match
+              the header goes back a tab, and this is the way out to the page it names. */}
+          {(!headerSays || headerSays === backWord(backLabel)) && <Icon name="chevron-left"/>} {backLabel}
         </button>
         <span style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", alignItems: "center", marginLeft: "auto" }}>
         {/* CRI-1.4: the one way from reading this match into scoring it — an explicit tap, offered only where the
@@ -900,7 +910,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
         </div>
       )}
 
-      <TabStrip tabs={tabs} tab={tab} setTab={setTab} narrow={phone} label="Match Centre"/>
+      <TabStrip tabs={tabs} tab={tab} setTab={setTab} narrow={phone} label="Match Centre" onMore={onMore}/>
 
       <div role="tabpanel" id={`mc-panel-${tab}`} aria-labelledby={panelLabel(tabs, tab, phone)} data-testid={`mc-panel-${tab}`} tabIndex={0} ref={panelRef}
         style={{ outline: "none" }}>

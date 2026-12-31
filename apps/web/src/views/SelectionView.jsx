@@ -32,6 +32,7 @@ import { Card, EmptyState, SectionHeader } from "../ui/primitives.jsx";
 import { api, signedIn } from "../lib/api.js";
 import { AGE_GROUPS, asRow, canList, closedWords, emptyWords, listQuery, showsChip } from "../lib/selection.js";
 import { humanDay } from "../lib/format.js";
+import { useBackCloses } from "../lib/steps.js";
 
 const CONFIDENCE_TONE = themed(() => ({ derived: D.emerald, verified: D.emerald, asserted: D.amber, seeded: D.textMuted }));
 
@@ -118,6 +119,8 @@ function SelectionView() {
     if (asked) runList(asked);
     requestAnimationFrame(() => listHead.current?.focus());
   };
+
+  useBackCloses(!!open, back, { name: pageName("selection") });
 
   const institution = orgs.rows.find((o) => o.org_id === org)?.name ?? null;
 
