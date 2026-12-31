@@ -107,6 +107,18 @@ export const PILLAY_PLAN = [
   [11, 0], [35, 0], [55, 1], [6, 0], [29, 0], [63, 0], [16, 0], [39, 0], [0, 0], [57, 0], [21, 0], [33, 0],
 ];
 
+/** The shots a ball may be played with, by what it brought. */
+const SHOTS = { none: ["fwd_def", "leave", "drive"], some: ["drive", "cut", "pull", "flick", "glance", "sweep"], six: ["loft", "slog", "pull"] };
+/**
+ * Where ball `n` of an innings went, and how it was played: worked out from its
+ * number, here and in the SQL alike, so the files need not carry it.
+ */
+function placeOf(m, innings, n, runs) {
+  const h = createHash("md5").update(`${m}:${innings}:${n}`).digest("hex"), at = (i) => parseInt(h.slice(i, i + 6), 16);
+  const shots = runs === 0 ? SHOTS.none : runs >= 6 ? SHOTS.six : SHOTS.some;
+  return { angle: at(0) % 360, radius: (runs === 0 ? 25 : runs >= 4 ? 95 : 45 + (at(6) % 31)) / 100, shot: shots[at(12) % shots.length] };
+}
+
 /** What a batter is going to make, by where he bats. */
 function planFor(rng, pos, collapse) {
   if (collapse) return { target: weighted(rng, [[0, 4], [2, 3], [6, 3], [11, 2], [19, 1]]), out: true };
@@ -119,9 +131,9 @@ function planFor(rng, pos, collapse) {
 
 /**
  * One innings, as a scorer's pad would log it.
- * @param {{ rng: () => number, innings: number, idp: string, t0: number, overs: number, bat: any, field: any, plans: any[], target: number|null, hot: string|null }} a
+ * @param {{ rng: () => number, m: number, innings: number, idp: string, t0: number, overs: number, bat: any, field: any, plans: any[], target: number|null, hot: string|null }} a
  */
-function inningsLog({ rng, innings, idp, t0, overs, bat, field, plans, target, hot, bowlersDay }) {
+function inningsLog({ rng, m, innings, idp, t0, overs, bat, field, plans, target, hot, bowlersDay }) {
   const log = [];
   let n = 0;
   const add = (ev) => { const e = { ...ev, innings, id: `${idp}-${innings}-${++n}`, clientTs: t0 + n * 25000 }; log.push(e); return e; };
@@ -164,10 +176,10 @@ function inningsLog({ rng, innings, idp, t0, overs, bat, field, plans, target, h
     const due = got >= plan.target && plan.out;
     const free = afterNoBall; afterNoBall = false;
     const tap = (runs) => {
-      const angle = Math.floor(rng() * 360), radius = runs >= 4 ? 0.95 : runs === 0 ? 0.25 : 0.45 + rng() * 0.3;
-      const shot = runs === 0 ? pick(rng, ["fwd_def", "leave", "drive"]) : runs >= 6 ? pick(rng, ["loft", "slog", "pull"])
-        : pick(rng, ["drive", "cut", "pull", "flick", "glance", "sweep"]);
-      return { shot, ...placementFromTap({ angle, radius: Math.round(radius * 100) / 100 }) };
+      // The draws it once took are still taken: every score in the history stays as it was.
+      rng(); rng(); if (runs > 0 && runs < 4) rng();
+      const { shot, angle, radius } = placeOf(m, innings, n + 1, runs);
+      return { shot, ...placementFromTap({ angle, radius }) };
     };
     const extra = rng();
     if (extra < 0.035) { add(ball({ ...who, type: BALL_TYPE.WIDE, value: rng() < 0.12 ? 1 : 0 })); continue; }
@@ -295,8 +307,8 @@ export function history() {
     const bowlers = f.m % 5 === 2 && !(pillayPlan && pillayPlan[0] >= 90);
     const t0 = Date.parse(`${f.day}T${overs === 50 ? "07:30" : "12:00"}:00Z`);
     const hot = (side) => (f.m % 5 === 2 ? (side.attack.includes(PILLAY) ? PILLAY : side.attack[1]) : side.attack[0]);
-    const one = inningsLog({ rng, innings: 0, idp: `hist-${f.m}`, t0: t0 + 60000, overs, bat: first, field: second, plans: p1, target: null, hot: hot(second), bowlersDay: bowlers });
-    const two = inningsLog({ rng, innings: 1, idp: `hist-${f.m}`, t0: t0 + (overs === 50 ? 4 : 2) * 3600000, overs, bat: second, field: first, plans: p2, target: one.runs + 1, hot: hot(first), bowlersDay: bowlers });
+    const one = inningsLog({ rng, m: f.m, innings: 0, idp: `hist-${f.m}`, t0: t0 + 60000, overs, bat: first, field: second, plans: p1, target: null, hot: hot(second), bowlersDay: bowlers });
+    const two = inningsLog({ rng, m: f.m, innings: 1, idp: `hist-${f.m}`, t0: t0 + (overs === 50 ? 4 : 2) * 3600000, overs, bat: second, field: first, plans: p2, target: one.runs + 1, hot: hot(first), bowlersDay: bowlers });
     return {
       ...f, overs, home, away: awayOurs, opponent: oppName, homeSide, awaySide, t0,
       toss: first === homeSide ? ["home", "bat"] : ["away", "bat"],
@@ -313,7 +325,6 @@ export function history() {
 export const ALPHABET = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i)).filter((c) => !"'\\$|".includes(c)).join("");
 /** A ball's kind is a letter's place in this list: lower case unplaced, upper case placed. */
 const CODES = ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "B1", "B2", "B4", "L1", "w0", "w1", "n0", "n1", "n4", "Wb", "Wc", "Wl", "Ws", "Wr"];
-const SHOTS = ["fwd_def", "leave", "drive", "loft", "slog", "pull", "cut", "flick", "glance", "sweep"];
 const DISMISSALS = { bowled: "Wb", caught: "Wc", lbw: "Wl", stumped: "Ws", run_out: "Wr" };
 const TYPE_CODE = { [BALL_TYPE.RUN]: "r", [BALL_TYPE.BYE]: "B", [BALL_TYPE.LEG_BYE]: "L", [BALL_TYPE.WIDE]: "w", [BALL_TYPE.NO_BALL]: "n" };
 /** Our own players, each a character in the files: [ref, name]; a blank name is read from the player table. */
@@ -321,25 +332,18 @@ const ROSTER = [...new Set(Object.values(SIDES).flatMap((s) => [...s.xi, ...s.be
 
 const must = (cond, what) => { if (!cond) throw new Error(`the compact form cannot hold ${what}`); };
 const chr = (n) => { must(n >= 0 && n < ALPHABET.length, `the number ${n}`); return ALPHABET[n]; };
-const digits = (n, width) => {
-  must(Number.isInteger(n) && n >= 0 && n < 90 ** width, `the number ${n}`);
-  let out = "";
-  for (let i = width - 1; i >= 0; i--) out += ALPHABET[Math.floor(n / 90 ** i) % 90];
-  return out;
-};
-
 /**
  * One innings' balls as a string. Tokens:
  *   *ab  both batters come in      +a  a new striker     -a  a new non-striker
  *   .a   a new over, by bowler a (the batters change ends, except at the first)
  *   ~    before a ball: the batters are the other way round from expected
  *   =ab  before a ball: these two are at the crease (no event)
- *   else a ball: its letter; a placed one then its shot and point; a catch,
- *        stumping or run out then its fielder.
+ *   else a ball: its letter; a placed one in upper case (placeOf() says
+ *        where); a catch, stumping or run out then its fielder.
  * Batters are places in the batting order, bowlers and fielders in the
  * fielding side's. The batters are expected to cross on an odd value.
  */
-export function encode(events, bat, field) {
+export function encode(events, bat, field, m) {
   let out = "", s = null, ns = null, b = null, overs = 0;
   const at = (side, ref) => { const i = side.order.indexOf(ref); must(i >= 0, `${ref}, who is not on the sheet`); return i; };
   for (const e of events) {
@@ -364,11 +368,9 @@ export function encode(events, bat, field) {
       if (placed) letter = letter.toUpperCase();
       out += letter;
       if (placed) {
-        const shot = SHOTS.indexOf(e.shot), r = Math.round(e.radius * 100);
-        must(shot >= 0 && Number.isInteger(e.theta) && e.closePosition == null && e.placementSource === "point", "that placement");
-        const runs = e.type === BALL_TYPE.WICKET ? 2 : e.value;   // a catch is placed as a two
-        if (runs === 0 || runs >= 4) { must(r === (runs ? 95 : 25), `a radius of ${r}`); out += digits(e.theta * 10 + shot, 2); }
-        else { must(r >= 45 && r <= 75, `a radius of ${r}`); out += digits((e.theta * 31 + r - 45) * 10 + shot, 3); }
+        const [, innings, n] = e.id.match(/(\d+)-(\d+)$/) ?? [];
+        const p = placeOf(m, Number(innings), Number(n), e.type === BALL_TYPE.WICKET ? 2 : e.value);   // a catch is placed as a two
+        must(e.shot === p.shot && e.theta === p.angle && Math.abs(e.radius - p.radius) < 1e-9 && e.closePosition == null && e.placementSource === "point", "that placement");
       }
       if (e.dismissal === "caught" || e.dismissal === "stumped" || e.dismissal === "run_out") out += chr(at(field, e.fielder));
       if (e.dismissal === "run_out") must(e.dismissed === e.nonStriker && e.outAt === "bowler_end", "that run out");
@@ -391,7 +393,7 @@ function matchLines(mt) {
     const evs = mt.events.filter((e) => e.innings === innings);
     const [start, keep] = evs, end = evs.at(-1);
     must(start.kind === "innings_start" && keep.kind === "keeper" && keep.keeper === field.keeper && end.kind === "innings_end", "that innings");
-    lines.push(encode(evs.slice(2, -1), bat, field), [end.reason, end.confirmed.runs, end.confirmed.wickets, end.confirmed.balls].join(","));
+    lines.push(encode(evs.slice(2, -1), bat, field, mt.m), [end.reason, end.confirmed.runs, end.confirmed.wickets, end.confirmed.balls].join(","));
   });
   return lines;
 }
@@ -471,12 +473,11 @@ DECLARE
   d text[] := string_to_array($d$${data}$d$, E'\\n');
   abc constant text := '${ALPHABET}';
   codes constant text[] := '{${CODES.join(",")}}';
-  shots constant text[] := '{${SHOTS.join(",")}}';
   roster constant uuid[] := '{${ROSTER.join(",")}}';
   typed constant text[] := ARRAY[${ROSTER.map((id) => lit(NAMES[id] ?? "")).join(",")}];
   h text[]; m int; mid uuid; t0 timestamptz; ov int; g uuid; scorer uuid; school uuid; away uuid; opp text;
   homes text[]; aways text[]; bats text[]; flds text[]; bnames text[]; fnames text[]; bkey text; fkey text; bcode text; fcode text;
-  st text; ev jsonb[]; ln int; inn int; base int; n int; i int; L int; c text; k int; code text; placed boolean; runs int; v int; num bigint;
+  st text; ev jsonb[]; ln int; inn int; base int; n int; i int; L int; c text; k int; code text; placed boolean; runs int; v int; num int; hx text; shots text[];
   s int; ns int; b int; nb int; target int; e jsonb; pl jsonb; fin text[];
 BEGIN
   FOR ln IN 0 .. array_length(d, 1) / 7 - 1 LOOP
@@ -566,11 +567,11 @@ BEGIN
             IF placed THEN
               -- The shot and where it went: theta, and the radius where the runs leave it open.
               v := CASE WHEN left(code, 1) = 'W' THEN 2 ELSE runs END;
-              num := 0;
-              FOR k IN 1 .. CASE WHEN v = 0 OR v >= 4 THEN 2 ELSE 3 END LOOP num := num * 90 + strpos(abc, substr(st, i, 1)) - 1; i := i + 1; END LOOP;
-              e := e || jsonb_build_object('shot', shots[num % 10 + 1], 'placement_source', 'point', 'capture_profile', 'full');
-              num := num / 10;
-              IF v = 0 THEN v := 25; ELSIF v >= 4 THEN v := 95; ELSE v := 45 + num % 31; num := num / 31; END IF;
+              hx := md5(m || ':' || inn || ':' || n + 1);
+              shots := CASE WHEN v = 0 THEN '{${SHOTS.none}}' WHEN v >= 6 THEN '{${SHOTS.six}}' ELSE '{${SHOTS.some}}' END;
+              e := e || jsonb_build_object('shot', shots[('x' || substr(hx, 13, 6))::bit(24)::int % cardinality(shots) + 1], 'placement_source', 'point', 'capture_profile', 'full');
+              num := ('x' || left(hx, 6))::bit(24)::int % 360;
+              v := CASE WHEN v = 0 THEN 25 WHEN v >= 4 THEN 95 ELSE 45 + ('x' || substr(hx, 7, 6))::bit(24)::int % 31 END;
               e := e || jsonb_build_object('theta', num, 'radius', round(v / 100.0, 2), 'seg', round(num / 30.0)::int % 12,
                 'zone', CASE WHEN v >= 84 THEN 'boundary' WHEN v > 45 THEN 'outer' ELSE 'inner' END);
             END IF;
