@@ -5623,5 +5623,5 @@ On `claude/release-next-1231`; no PR yet, and not live.
   **Decided (Kameel, 31 Dec 2026):** "Yes, happy with the Back button".
 - Commit 6a8d08a98: the demo history travels lighter.
 - Commit c4740f1dc: a page or the pad that did not load comes back on Try again.
-- Pages that stay quick with a long history (db/263): still in progress on `claude/wip-speed-1231`, not yet on the release branch.
+- Pages that stay quick with a long history: a result and a career are worked out once and kept (db/263).
 
