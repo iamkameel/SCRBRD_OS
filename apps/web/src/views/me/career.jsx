@@ -10,7 +10,8 @@
  * Speed is part of it: the header is drawn from what the page was handed, each block has its own shape while it
  * loads and arrives alone, and one that fails says so with Try again and takes nothing else down.
  */
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { lazyAgain as lazy } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { useBoyRead, useLive } from "../../lib/live.js";
 import { isTheirs, opponentOf } from "../../lib/family.js";

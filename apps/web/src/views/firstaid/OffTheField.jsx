@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
+import { lazyAgain as lazy } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";
 import { saClock } from "../../lib/saTime.js";

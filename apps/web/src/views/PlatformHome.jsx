@@ -1,4 +1,5 @@
-import { Fragment, Suspense, lazy, useEffect, useId, useState } from "react";
+import { Fragment, Suspense, useEffect, useId, useState } from "react";
+import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
 import { D, textOn } from "../design/tokens.js";
 import { ROLES } from "../design/roles.js";
 import { SectionHeader } from "../ui/primitives.jsx";

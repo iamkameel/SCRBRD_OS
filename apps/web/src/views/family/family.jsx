@@ -14,7 +14,8 @@
  * NOTHING HERE DECIDES ACCESS. Every read is the server's, under the
  * reader's own policy; the screens only choose what to draw.
  */
-import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { lazyAgain as lazy } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { useLive } from "../../lib/live.js";
 import { useNotifications, report, reportable, answersAvailability, noticeInAddress, dropNoticeFromAddress, snapshot } from "../../lib/notifications.js";

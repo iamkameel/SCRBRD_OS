@@ -1,5 +1,6 @@
 import { PAST_WORDS, pastOf } from "../../lib/matchDay.js";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazyAgain as lazy } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { useTheme } from "../../design/theme.js";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";

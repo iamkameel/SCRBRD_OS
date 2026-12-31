@@ -1,6 +1,7 @@
 import { backWords } from "../lib/injury.js";
 import { kindOf } from "../lib/matchDay.js";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { D, T } from "../design/tokens.js";
 import { addDays, dateStr, humanDate, today } from "../lib/format.js";

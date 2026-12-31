@@ -610,6 +610,8 @@ const SUITES = [
   // name kept; the pad's key and its result screen's "Back to …".
   ["back-stack", "apps/web/test/back-stack.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["steps", "apps/web/test/steps.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // Code that did not arrive on a weak signal: asked for again, and a card whose Try again works.
+  ["lazy-again", "apps/web/test/lazy-again.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The staff register's template, and its file reader held to the server's (it was in no runner until 24 Dec 2026).
   ["staff-register", "apps/web/test/staff-register.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["office", "apps/web/test/office.test.mjs", ["--import", "./tools/register-jsx.mjs"]],

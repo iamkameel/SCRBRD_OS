@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
 import { T } from "../design/tokens.js";
 import { useNav } from "../lib/features.js";
 import { askRows } from "../lib/asks.js";

@@ -1,4 +1,5 @@
-import { Suspense, lazy, useState, useEffect, useRef } from "react";
+import { Suspense, useState, useEffect, useRef } from "react";
+import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
 import { dayMonthYear } from "../lib/recognitionWords.js";
 import { roleColor, roleText, roleWord } from "../lib/playingRole.js";
 import { batWords, bowlWords } from "../lib/squadAnswers.js";

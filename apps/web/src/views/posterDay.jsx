@@ -1,4 +1,5 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
 import { D, T } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { addDays, saToday } from "../lib/league.js";

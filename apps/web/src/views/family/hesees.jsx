@@ -11,7 +11,8 @@
  * Never here, for either of them: a coach's note he has not shared, a coaching point, or the
  * reasoning behind a target (player.note.read, which neither holds).
  */
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
+import { lazyAgain as lazy } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { useBoyRead, useLive, useRatings } from "../../lib/live.js";
 import { sharedByline, takenBackLine } from "../../lib/coachNotes.js";

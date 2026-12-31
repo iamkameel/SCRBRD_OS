@@ -1,5 +1,6 @@
 import { PAST_WORDS, kindOf, pastOf } from "../lib/matchDay.js";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
 import { holdsCapability } from "../rbac/index.js";
 import { D } from "../design/tokens.js";
 

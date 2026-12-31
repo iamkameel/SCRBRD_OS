@@ -1,4 +1,5 @@
-import { Suspense, lazy, useCallback, useEffect, useId, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
+import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
 import { compareTeams, teamLabel } from "@scrbrd/policy/teams";
 import { ROLES } from "../design/roles.js";
 import { D, T, px, textOn } from "../design/tokens.js";

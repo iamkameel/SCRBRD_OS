@@ -19,7 +19,7 @@ import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
@@ -367,6 +367,28 @@ try {
       ok(`${who} at ${width}: Back first, every button whole and 44px`, row.length === 0 && ids.startsWith("header-back,") && ids.endsWith("topbar-alerts,header-account"), `${ids} ${row.join(" · ")}`);
       await shot(page, `header-${who.replace(/\W/g, "")}-${width}`);
     } finally { await ctx.close(); }
+  }
+  // Both used to be lost for good (lib/lazyAgain.jsx); the pad, which stands under no error boundary, took the screen with it.
+  group("the signal drops while a page's code, and the pad's, is on its way");
+  for (const [what, email, word] of /** @type {const} */ ([["the Match Centre", COACH, "mc-open-"], ["the pad", SCORER, "pad-app"]])) {
+    const files = [];
+    for (const f of await readdir("apps/web/dist/assets")) if (f.endsWith(".js") && (await readFile(join("apps/web/dist/assets", f), "utf8")).includes(word)) files.push(f);
+    const { ctx, page } = await open(), mine = errors.length; let gone = true, lost = 0;
+    await ctx.route((u) => files.some((f) => u.pathname.endsWith(`/${f}`)), (r) => { if (!gone) return r.continue(); lost++; return r.abort(); });
+    try {
+      await signIn(page, email);
+      const pad = email === SCORER;
+      await goTo(page, "matches");
+      if (pad) {
+        await tid(page, `mc-open-${fx.live}`).first().click({ position: { x: 14, y: 14 } }); await until(async () => (await tid(page, "match-view").count()) === 1); await afterReads(page, 700);
+        await page.locator('button[data-testid="mc-enter-scoring"]').first().click();
+      }
+      ok(`${what}: asked for twice, then a card and not a blank screen`, await until(async () => (await tid(page, "not-arrived").count()) === 1, 12000) && lost >= 2, `${files.join()} ${lost} lost; ${(await page.innerText("body")).slice(0, 200)}`);
+      gone = false;
+      await tid(page, "not-arrived-again").click({ timeout: 5000 });
+      const there = pad ? page.locator(".scorer-shell .os-exit-scorer") : tid(page, `mc-open-${fx.live}`);
+      ok(`${what}: Try again brings it, with the signal back`, await until(async () => (await there.count()) > 0, 15000) && await tid(page, "not-arrived").count() === 0, (await page.innerText("body")).slice(0, 300));
+    } finally { errors.length = mine; await ctx.close(); }
   }
   group("a laptop: the same place in the header");
   {

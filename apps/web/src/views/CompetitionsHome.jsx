@@ -1,4 +1,5 @@
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
+import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
 import { D } from "../design/tokens.js";
 import { HomeBar, useHomeSection } from "../shell/HomeBar.jsx";
 

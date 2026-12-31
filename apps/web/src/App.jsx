@@ -40,6 +40,7 @@ import { forgetPerson, profile, signOut, refreshProfile, resumeHere, stopKeys, s
 import { openPhoneNext, stepSignedOut, whoIsAsked } from "./lib/secondStep.js";
 import { primaryRole } from "./lib/primaryRole.js";
 import { ErrorBoundary } from "./ui/ErrorBoundary.jsx";
+import { lazyAgain } from "./lib/lazyAgain.jsx";
 import { BackContext, openedInside, pageName } from "./lib/backStack.js";
 import { addressesName, backToPlace, beginSteps, cameFrom, endSteps, followAddress, forgetSteps, onSteps, keepWriting, leaveAsked, pagesOpen, rememberPlace, stepNow, stepOut, stepOver, stepTo } from "./lib/steps.js";
 import { StateLabel } from "./ui/stateLabel.jsx";
@@ -70,8 +71,9 @@ import { StateLabel } from "./ui/stateLabel.jsx";
 // opened is unavailable offline, and that is fine: nothing on those screens
 // is scored.
 //
-// The views are named exports and lazy() wants a default, hence the adapter.
-const view = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })));
+// The views are named exports and lazy() wants a default, hence the adapter. lazyAgain: a page lost to a weak signal
+// can be asked for again (lib/lazyAgain.jsx).
+const view = (load, name) => lazyAgain(() => load().then((m) => ({ default: m[name] })));
 const AnalyticsView     = view(() => import("./views/AnalyticsView.jsx"),     "AnalyticsView");
 const CalendarView      = view(() => import("./views/CalendarView.jsx"),      "CalendarView");
 // The Competitions home (GA-I30): the competitions and leagues screens as the
@@ -148,8 +150,8 @@ if (inDemo()) void loadDemo();
 function StayHere() { useEffect(keepWriting, []); return null; }
 const LeaveAsk = lazy(() => import("./shell/LeaveAsk.jsx").then((m) => ({ default: m.LeaveAsk }), () => ({ default: StayHere })));
 const loadScorer = () => import("./scorer/index.jsx");
-const ScorerApp  = lazy(loadScorer);
-const OldMatchAsk = lazy(() => import("./views/pastMatch.jsx"));
+const ScorerApp  = lazyAgain(loadScorer);
+const OldMatchAsk = lazyAgain(() => import("./views/pastMatch.jsx"));
 // The sign-in page's card for a match this phone holds: fetched where there is one, and beforehand for anybody who
 // can score (the prefetch below), since the moment it is for has no signal to fetch it with.
 const loadHeld = () => import("./auth/HeldMatches.jsx");

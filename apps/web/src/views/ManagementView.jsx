@@ -1,6 +1,7 @@
 import { CoveredWhere } from "../ui/covered.jsx";
 import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
 import { ROLES } from "../design/roles.js";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { D, T, inkOn, textOn } from "../design/tokens.js";

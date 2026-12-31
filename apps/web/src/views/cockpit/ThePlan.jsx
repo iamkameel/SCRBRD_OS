@@ -25,7 +25,8 @@
  * is written for a fixture still to be played or in play (the innings break is
  * the moment 138 §2.2 names), never for one that is over.
  */
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { lazyAgain as lazy } from "../../lib/lazyAgain.jsx";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { T } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";

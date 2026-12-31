@@ -1,4 +1,5 @@
-import { Suspense, lazy, useState } from "react";
+import { Suspense, useState } from "react";
+import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
 import { SectionHeader } from "../ui/primitives.jsx";
 import { holdsCapability } from "../rbac/index.js";
 import { D, textOn } from "../design/tokens.js";

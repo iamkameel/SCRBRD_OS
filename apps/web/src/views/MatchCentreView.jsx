@@ -1,4 +1,5 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
 import { kindOf } from "../lib/matchDay.js";
 import { PastMatchCard } from "./pastMatch.jsx";
 import { D, T } from "../design/tokens.js";

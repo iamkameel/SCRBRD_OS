@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useId, useState } from "react";
+import { Suspense, useEffect, useId, useState } from "react";
+import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
 import { D, T, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { DOUBT_WORDS, NO_NUMBER, numberBody, numberFrom, numberSaid, readTyped } from "../lib/identityNumber.js";

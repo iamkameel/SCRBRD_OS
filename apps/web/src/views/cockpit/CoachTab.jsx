@@ -1,5 +1,6 @@
 import { backWords } from "../../lib/injury.js";
-import { Suspense, lazy, useMemo, useRef, useState } from "react";
+import { Suspense, useMemo, useRef, useState } from "react";
+import { lazyAgain as lazy } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { isOff, useFeatures, useNav } from "../../lib/features.js";
 import { roleGrants } from "@scrbrd/policy/roles";

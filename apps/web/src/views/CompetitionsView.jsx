@@ -1,5 +1,6 @@
 import { PAST_WORDS, kindOf, pastOf } from "../lib/matchDay.js";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
 import { pageName } from "../lib/backStack.js";
 import { useBackCloses } from "../lib/steps.js";
 import { humanDay } from "../lib/format.js";

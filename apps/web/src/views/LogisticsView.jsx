@@ -1,6 +1,7 @@
 
 import { kindOf } from "../lib/matchDay.js";
-import { Suspense, lazy, useState } from "react";
+import { Suspense, useState } from "react";
+import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
 import { HomeBar, useHomeSection } from "../shell/HomeBar.jsx";
 import { PageBand } from "../ui/pageBand.jsx";
 import { D } from "../design/tokens.js";

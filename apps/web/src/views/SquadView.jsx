@@ -1,6 +1,7 @@
 import { sameNameSaid } from "../lib/sameName.js";
 import { SameName } from "./samename.jsx";
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
 import { D, T, textOn } from "../design/tokens.js";
 import { ageGroupWords, ageOn, humanDay, humanDob, stat } from "../lib/format.js";
 import { SR } from "../scorer/format.js";
