@@ -241,7 +241,7 @@ export function whenReadsSettle(fn) {
 
 /** Does the server answer at all? One question at a time, outside api(): it is about the signal, and nobody's screen. `up`: it asks the database nothing, so a busy one doesn't keep it waiting. */
 let _hearing = /** @type {Promise<boolean> | null} */ (null);
-export const answers = () => (_hearing ??= fetch(`${BASE}/api/health?up=1`, { signal: AbortSignal.timeout(5000) }).then(() => true, () => false).finally(() => { _hearing = null; }));
+export const serverAnswers = () => (_hearing ??= fetch(`${BASE}/api/health?up=1`, { signal: AbortSignal.timeout(5000) }).then(() => true, () => false).finally(() => { _hearing = null; }));
 /**
  * A request got no answer. One read that failed among many that did not is that screen's to say; it is no signal
  * when the phone says so or the server's health gets no answer either. Then it is asked again until it does.
@@ -249,11 +249,11 @@ export const answers = () => (_hearing ??= fetch(`${BASE}/api/health?up=1`, { si
  * @param {boolean} save @param {boolean} [late]  a read, out of time
  */
 async function noAnswer(save, late = false) {
-  if (navigator.onLine !== false && await answers()) { if (late) slowed(); return; }
+  if (navigator.onLine !== false && await serverAnswers()) { if (late) slowed(); return; }
   const known = signalNow().lost;
   unheard(save);
   if (known) return;
-  const again = async () => { if (!signalNow().lost) return; if (await answers()) heard(); else listen(); };
+  const again = async () => { if (!signalNow().lost) return; if (await serverAnswers()) heard(); else listen(); };
   const listen = () => { /** @type {any} */ (setTimeout(again, 10_000))?.unref?.(); };
   listen();
 }

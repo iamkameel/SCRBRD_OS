@@ -582,10 +582,10 @@ DECLARE
   f text; r text;
   -- match_scores() reads as its caller.
   app_fns constant text[] := ARRAY['match_scores(uuid,jsonb)', 'match_kept_stands(uuid,text)', 'my_fixture_ends(text)', 'my_fixture_ends_each(text)', 'my_child_fixtures()', 'my_child_fixtures_each()',
-                                   'my_own_sheet_fixtures()', 'my_own_sheet_fixtures_each()', 'my_own_side_fixtures()', 'my_own_side_fixtures_each()', 'app_can_minds_the_fixture(text)', 'player_age_groups(uuid[])', 'shot_detail_matches(uuid)',
+                                   'my_own_sheet_fixtures()', 'my_own_sheet_fixtures_each()', 'my_own_side_fixtures()', 'my_own_side_fixtures_each()', 'player_age_groups(uuid[])', 'shot_detail_matches(uuid)',
                                    'app_can_list(text, uuid, text, uuid, uuid)'];
   own_fns constant text[] := ARRAY['ball_log_rows()', 'ball_log_repin()', 'match_result_work(uuid)', 'match_result_compute(uuid)', 'match_result_rules()',
-                                   'match_result_inputs(uuid)', 'match_result_keep(uuid)', 'career_keep_match(uuid)'];
+                                   'match_result_inputs(uuid)', 'match_result_keep(uuid)', 'career_keep_match(uuid)', 'app_can_minds_the_fixture(text)'];
 BEGIN
   FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
     CONTINUE WHEN r <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);

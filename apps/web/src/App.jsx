@@ -18,7 +18,7 @@ import { THING_PAGE, teamId, thingOf, thingPath } from "./lib/things.js";
 import { D, GLOBAL_CSS, clr } from "./design/tokens.js";
 import { useTheme } from "./design/theme.js";
 import { canScore, holdsCapability, loadDemo, scoped } from "./rbac/index.js";
-import { answers, api, forgetReads, signedIn, timeIsUp } from "./lib/api.js";
+import { api, forgetReads, serverAnswers, signedIn, timeIsUp } from "./lib/api.js";
 import { carryOn, choseDemo, drop, inDemo, keepPage, keyKept, onStanding, ranOut } from "./lib/standing.js";
 import { SignInCover, SignalLine } from "./shell/SignInCover.jsx";
 import { askFollow, dropFollowAsk, followAsked } from "./lib/follow.js";
@@ -456,7 +456,7 @@ export default function SCRBRD_OS() {
   openAgain.current = async () => {
     /** @type {any} */ let r;
     try { r = await resumeHere(); }
-    catch (/** @type {any} */ e) { if (keyKept()) setOpening(e?.status ? "server" : navigator.onLine !== false && await answers() ? "slow" : "signal"); return; }
+    catch (/** @type {any} */ e) { if (keyKept()) setOpening(e?.status ? "server" : navigator.onLine !== false && await serverAnswers() ? "slow" : "signal"); return; }
     setOpening(false);
     if (r.how === "ended") { onEnding.current("ended"); return; }
     // Over: the sign-in page, or the pad as it stands.
