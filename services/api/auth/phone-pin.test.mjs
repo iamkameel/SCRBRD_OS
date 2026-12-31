@@ -1,0 +1,142 @@
+/** A boy's phone and his PIN, the API's half (auth/phone-pin.mjs, db/264): her code, which PINs are too easy, and that none leaves this process. Run with: node services/api/auth/phone-pin.test.mjs */
+import assert from "node:assert/strict";
+import { CODE_SEC, PHONE_CODE_RATE, PHONE_RATE, isPin, phoneCode, phonePinRoutes, pinIsWeak, pinMac, readPhoneCode } from "./phone-pin.mjs";
+import { stayRoutes, stayWords } from "./stay.mjs";
+import { AuthError, signToken, verifyToken, withPrincipal } from "./auth.mjs";
+
+let n = 0;
+const it = async (/** @type {string} */ name, /** @type {() => unknown} */ fn) => { await fn(); n++; console.log(`  ✓ ${name}`); };
+const refused = (/** @type {Promise<unknown>} */ p, /** @type {string} */ code) => assert.rejects(p, (/** @type {any} */ e) => e.code === code);
+const APP = "walk-not-a-key", id = (/** @type {string} */ d) => `${d.repeat(8)}-${d.repeat(4)}-4${d.repeat(3)}-8${d.repeat(3)}-${d.repeat(12)}`;
+const PAIR = id("1"), BOY = id("2"), MUM = id("3"), KEY = id("4"), HIM = id("5"), CLAIM = id("6"), SESSION = id("7");
+const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+const jwk = await (async () => { const { kty, crv, x, y } = await crypto.subtle.exportKey("jwk", pair.publicKey); return { kty, crv, x, y }; })();
+const sign = async (/** @type {string} */ words) => Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, new TextEncoder().encode(words))).toString("base64url");
+
+/** @type {any[]} */
+let asked = [];
+/** @type {Record<string, any>} */
+let says = {};
+const query = async (/** @type {any} */ q, /** @type {any[]} */ params = []) => {
+  const sql = typeof q === "string" ? q : q.text; asked.push([sql, params]);
+  for (const [k, v] of Object.entries(says)) if (sql.includes(k)) { if (v instanceof Error) throw v; return { rows: v === null ? [] : [v] }; }
+  return { rows: [] };
+};
+const client = { query, release: () => {} }, pool = /** @type {any} */ ({ query, connect: async () => client });
+let clock = Date.UTC(2027, 0, 20, 12);
+const routes = () => phonePinRoutes({ pool, secret: APP, now: () => clock, production: false });
+const req = /** @type {any} */ ({ headers: { "user-agent": "Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile" }, socket: {} });
+const until = () => Math.floor(clock / 1000) + CODE_SEC;
+const token = signToken({ userId: MUM, deviceId: "hers", sessionId: SESSION, epoch: 0 }, APP);
+/** As the parent. @returns {Promise<{ status: number, body: any }>} */
+const hers = async (/** @type {any} */ route, /** @type {any} */ body = {}) => {
+  /** @type {any} */ const out = { status: 200 };
+  const res = { status: (/** @type {number} */ s) => { out.status = s; return res; }, json: (/** @type {any} */ b) => { out.body = b; } };
+  await route({ params: { id: BOY }, headers: { authorization: `Bearer ${token}` }, body }, res);
+  return out;
+};
+const DIGITS = { account_id: HIM, digits: ["2013", "1409", "0914"] };
+
+await it("her code says the boy, her and when it ends, and nobody else can write one", () => {
+  const c = { pair: PAIR, player: BOY, by: MUM, until: until() }, code = phoneCode(APP, c);
+  assert.deepEqual(readPhoneCode(APP, code), c);
+  assert.equal(code.length, 91);
+  assert.equal(readPhoneCode("another server", code), null);
+  for (const i of [0, 30, 50, 68, 88]) assert.equal(readPhoneCode(APP, code.slice(0, i) + (code[i] === "A" ? "B" : "A") + code.slice(i + 1)), null, `changed at ${i}`);
+  for (const bad of [null, 7, "", code + "A", code.slice(1), { code }]) assert.equal(readPhoneCode(APP, bad), null);
+});
+await it("a PIN is four digits, and not an easy four", () => {
+  for (const p of ["0000", "7777", "1234", "4321", "0123", "6789", "7890", "9876", "3210", "2109", "2013", "1409", "0914"]) assert.equal(pinIsWeak(p, DIGITS.digits), true, p);
+  for (const p of ["4826", "1357", "1123", "2014", "9140", "1212", "1243"]) assert.equal(pinIsWeak(p, DIGITS.digits), false, p);
+  for (const p of ["123", "12345", "12a4", "", null, 1234, "١٢٣٤", "123\n"]) assert.equal(isPin(p), false, String(p));
+});
+await it("what the database holds is not the PIN, and is another thing for another boy or another server", () => {
+  const m = pinMac(APP, HIM, "4826");
+  assert.match(m, /^[0-9a-f]{64}$/);
+  assert.equal(pinMac(APP, HIM.toUpperCase(), "4826"), m);
+  assert.equal(new Set([m, pinMac(APP, BOY, "4826"), pinMac("another server", HIM, "4826"), pinMac(APP, HIM, "4827")]).size, 4);
+});
+await it("his phone: a code that is not one of ours never reaches the database, and its refusals are named", async () => {
+  asked = []; says = {};
+  const good = phoneCode(APP, { pair: PAIR, player: BOY, by: MUM, until: until() });
+  await refused(routes().look({ code: good.replace(/^./, (c) => (c === "A" ? "B" : "A")) }, req), "code_ended");
+  await refused(routes().start({ code: "x", deviceId: "his", stay: { jwk } }, req), "code_ended");
+  assert.equal(asked.length, 0);
+  says = { phone_code_look: { reason: null, first_name: "Sipho" } };
+  assert.deepEqual(await routes().look({ code: good }, req), { name: "Sipho" });
+  says = { phone_code_look: { reason: "code_used", first_name: null } };
+  await refused(routes().look({ code: good }, req), "code_used");
+  says = { phone_account_start: { ok: false, reason: "has_a_sign_in" } };
+  await refused(routes().start({ code: good, deviceId: "his", stay: { jwk } }, req), "has_a_sign_in");
+  asked = [];
+  await refused(routes().start({ code: good, deviceId: "his" }, req), "phones_off");
+  await refused(routes().start({ code: good, stay: { jwk } }, req), "missing_device");
+  assert.equal(asked.length, 0);
+});
+await it("his phone: its key is kept with the account, and it is signed in", async () => {
+  asked = []; says = { phone_account_start: { ok: true, reason: null, user_id: HIM, session_id: SESSION, epoch: 0, key_id: KEY } };
+  const r = await routes().start({ code: phoneCode(APP, { pair: PAIR, player: BOY, by: MUM, until: until() }), deviceId: "his", stay: { jwk } }, req);
+  assert.deepEqual([r.stay, verifyToken(r.token, APP).sub], [{ key: KEY }, HIM]);
+  assert.deepEqual(asked[0][1].slice(0, 7), [PAIR, BOY, MUM, until(), "his", JSON.stringify(jwk), "Android phone, Chrome"]);
+});
+await it("one code is tried so often and no more, and one address too", async () => {
+  says = { phone_code_look: { reason: "code_used" } };
+  const s = routes(), code = phoneCode(APP, { pair: PAIR, player: BOY, by: MUM, until: until() });
+  for (let i = 0; i < PHONE_CODE_RATE.burst; i++) await refused(s.look({ code }, req), "code_used");
+  await assert.rejects(s.look({ code }, req), (/** @type {any} */ e) => e.status === 429);
+  const from = /** @type {any} */ ({ headers: {}, socket: { remoteAddress: "41.0.0.7" } }), t = phonePinRoutes({ pool, secret: APP, now: () => clock, production: false });
+  for (let i = 0; i < PHONE_RATE.burst; i++) await refused(t.look({ code: "x" }, from), "code_ended");
+  await assert.rejects(t.look({ code: "x" }, from), (/** @type {any} */ e) => e.status === 429);
+});
+await it("her code: ten minutes, this boy, and her; or why not", async () => {
+  says = { "app_user_id() as id": { id: MUM }, phone_signin_state: { refusal: null } };
+  const { body } = await hers(routes().code), c = readPhoneCode(APP, body.code);
+  assert.deepEqual([c?.player, c?.by, c?.until, body.until], [BOY, MUM, until(), new Date(until() * 1000).toISOString()]);
+  assert.notEqual(readPhoneCode(APP, (await hers(routes().code)).body.code)?.pair, c?.pair);
+  says = { phone_signin_state: { refusal: "has_a_sign_in" } };
+  assert.deepEqual(await hers(routes().code), { status: 409, body: { error: "has_a_sign_in" } });
+  says = {};
+  assert.deepEqual(await hers(routes().code), { status: 403, body: { error: "not_permitted" } });
+});
+await it("the PIN she chose reaches Postgres as its HMAC and nowhere as itself, right or refused", async () => {
+  asked = []; says = { phone_signin_state: { claim_id: CLAIM }, phone_birth_digits: DIGITS, pupil_pin_yes: { ok: true, is_open: false, held: null }, pupil_pin_set: { ok: true } };
+  assert.deepEqual(await hers(routes().yes, { words: "river lemon", pin: "4826" }), { status: 200, body: { ok: true, open: false, held: null } });
+  assert.deepEqual(asked.find(([s]) => s.includes("pupil_pin_yes"))[1], [CLAIM, "river lemon", pinMac(APP, HIM, "4826")]);
+  assert.deepEqual(await hers(routes().pin, { pin: "4826" }), { status: 200, body: { ok: true } });
+  assert.equal(JSON.stringify(asked).includes("4826"), false);
+  asked = [];
+  for (const [pin, code] of [["1409", "pin_weak"], ["1234", "pin_weak"], ["12", "pin_required"], [undefined, "pin_required"]])
+    for (const route of [routes().yes, routes().pin]) assert.deepEqual(await hers(route, { words: "river lemon", pin }), { status: 422, body: { error: code } });
+  assert.equal(asked.some(([s]) => /pupil_pin_(yes|set)/.test(s)), false);
+  assert.equal(/1409|1234/.test(JSON.stringify(asked.map(([, p]) => p))), false);
+});
+await it("the wrong words are an answer with the goes left, so that the go is kept", async () => {
+  says = { phone_signin_state: { claim_id: CLAIM }, phone_birth_digits: DIGITS, pupil_pin_yes: { ok: false, reason: "words_wrong", tries: 2 } };
+  assert.deepEqual(await hers(routes().yes, { words: "no no", pin: "4826" }), { status: 200, body: { ok: false, reason: "words_wrong", tries: 2 } });
+});
+await it("the renew: no PIN is looked at before the phone has proved itself", async () => {
+  const s = stayRoutes({ pool, secret: APP, now: () => clock, production: false });
+  says = { stay_challenge_start: { ok: true }, stay_key_public: { jwk }, phone_key_account: { id: HIM }, phone_renew: { ok: false, reason: "pin_wrong", tries: 4 } };
+  const { challenge } = await s.challenge({ key: KEY }, req);
+  asked = [];
+  await refused(s.renew({ key: KEY, challenge, session: null, sig: "AAAA", pin: "4826" }, req), "stay_proof");
+  assert.equal(asked.some(([q]) => /phone_/.test(q)), false);
+  const sig = await sign(stayWords(KEY, challenge, null));
+  await assert.rejects(s.renew({ key: KEY, challenge, session: null, sig, pin: "4826" }, req), (/** @type {any} */ e) => e.code === "pin_wrong" && e.tries === 4 && e.status === 401);
+  assert.equal(asked.find(([q]) => q.includes("phone_renew"))[1][4], pinMac(APP, HIM, "4826"));
+  assert.equal(JSON.stringify(asked).includes("4826"), false);
+  asked = [];
+  for (const pin of ["48 6", 4826, "48266"]) await refused(s.renew({ key: KEY, challenge, session: null, sig, pin }, req), "stay_proof");
+  says = { ...says, phone_key_account: { id: null } };
+  await refused(s.renew({ key: KEY, challenge, session: null, sig, pin: "4826" }, req), "stay_proof");
+  assert.equal(asked.some(([q]) => q.includes("phone_renew")), false, "another kind of phone has no PIN to try");
+});
+await it("a session that went on a phone of this kind is its key's to answer, and on any other is signed out", async () => {
+  const gone = Object.assign(new Error("revoked"), { code: "28000" }), who = { userId: HIM, deviceId: "his", sessionId: SESSION, epoch: 0 };
+  for (const [yes, code] of [[true, "token_expired"], [false, "session_revoked"]]) {
+    asked = []; says = { phone_asks_again: { yes }, app_session_begin: gone };
+    await assert.rejects(withPrincipal(client, /** @type {any} */ (who), () => 1), (e) => e instanceof AuthError && e.code === code);
+    assert.deepEqual(asked.slice(-2).map(([s]) => s.slice(0, 8)), ["ROLLBACK", "select p"]);
+  }
+});
+console.log(`phone-pin: ${n} passed`);

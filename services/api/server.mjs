@@ -91,6 +91,7 @@ import { stepAnswer, withStepHeaders } from "./auth/second-step.mjs";
 import { isPadAuthorization, padRoute, padPrincipal, padRefusal, padLimit, padCredentialRoutes } from "./auth/pad-resume.mjs";
 import { secondStepRoutes } from "./auth/second-step-api.mjs";
 import { signInToken, stayRoutes } from "./auth/stay.mjs";
+import { phonePinRoutes } from "./auth/phone-pin.mjs";
 import { signInRoutes, verifierFromEnv, redeemLimit, redeemRoute } from "./auth/signin-api.mjs";
 import { aiLimits } from "./ai/ai-limits.mjs";
 import { readRoute, exportRoute, liveResources, readIsNoStore } from "./read/read-api.mjs";
@@ -708,6 +709,7 @@ const step = stepKeys.routes;
 // (auth/pad-resume.mjs); and the AI routes', per address and per account
 // (ai/ai-limits.mjs). Each is this process's memory, kept across requests.
 const stay = stayRoutes({ pool, secret: SECRET, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
+const boysPhone = phonePinRoutes({ pool, secret: SECRET, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const redeem = redeemRoute({ pool, secret: SECRET, limit: redeemLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV }) });
 const padLimited = padLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const aiLimit = aiLimits({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
@@ -821,6 +823,7 @@ const follows = followRoutes({ pool, secret: SECRET, today: publicSite.followedT
 NO_STORE_ROUTES.add(follows.list);
 NO_STORE_ROUTES.add(follows.today);
 NO_STORE_ROUTES.add(pupilClaims.state);
+for (const h of [boysPhone.state, boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.remove]) NO_STORE_ROUTES.add(h);
 NO_STORE_ROUTES.add(pupilClaims.list);
 NO_STORE_ROUTES.add(pupilClaims.asked);
 NO_STORE_ROUTES.add(pupilClaims.seconds);
@@ -905,6 +908,9 @@ const EXACT = {
   // A phone's own key gets its next token (db/220, auth/stay.mjs).
   "POST /api/auth/stay/challenge": stay.challenge,
   "POST /api/auth/stay/renew": stay.renew,
+  // A boy with no email: his phone, from his parent's code (db/264, auth/phone-pin.mjs).
+  "POST /api/auth/phone/look": boysPhone.look,
+  "POST /api/auth/phone/start": boysPhone.start,
   // Sign-in with Google (SCRBRD-140): Google's signed statement, verified
   // here, exchanged for the same token a code ends in. Unauthenticated, rate
   // limited per address and per Google account; auth_identity_sign_in()
@@ -1311,6 +1317,12 @@ const PLAYER_ROUTES = [
   [/^\/api\/pupil-seconds\/([^/]+)$/,              "POST", pupilClaims.secondSay],
   // db/169: a boy's own sign-in, the family's yes or no and the office's form on
   // file. Every decision is a db/169 definer's, under the caller.
+  // A boy with no email: his phone and a PIN, from his parent's side (db/264).
+  [/^\/api\/players\/([^/]+)\/phone$/,               "GET",  boysPhone.state],
+  [/^\/api\/players\/([^/]+)\/phone\/code$/,         "POST", boysPhone.code],
+  [/^\/api\/players\/([^/]+)\/phone\/yes$/,          "POST", boysPhone.yes],
+  [/^\/api\/players\/([^/]+)\/phone\/pin$/,          "POST", boysPhone.pin],
+  [/^\/api\/players\/([^/]+)\/phone\/remove$/,       "POST", boysPhone.remove],
   [/^\/api\/players\/([^/]+)\/own-signin$/,          "GET",  ownSignin.state],
   [/^\/api\/players\/([^/]+)\/own-signin$/,          "POST", ownSignin.set],
   [/^\/api\/players\/([^/]+)\/own-signin\/office$/,  "POST", ownSignin.office],
@@ -2017,6 +2029,8 @@ const OWN_DEDUP = new Set([events.append, pilotMatch.append, dobCapture.preview]
 // The second step's: an answer that shows digits or codes is never kept as a receipt,
 // and a wrong try is committed and counted, each time it is sent.
 for (const h of Object.values(step)) OWN_DEDUP.add(h);
+// A PIN is in what is sent, and a receipt keeps a plain hash of that; a code is good for ten minutes and kept nowhere (db/264).
+for (const h of [boysPhone.code, boysPhone.yes, boysPhone.pin]) OWN_DEDUP.add(h);
 
 /**
  * THE OWNER'S KEY OFF THE READ PATH (PLATFORM_CONTROLS slice 6a, db/167).
@@ -2116,6 +2130,8 @@ const NOT_PLATFORM_LOGGED = new Set([
   signIn.stayState,
   // The caller's own claim state: his own account, not a child he reads.
   pupilClaims.state, pupilClaims.asked, pupilClaims.seconds,
+  // Her own child's phones and where his sign-in stands (db/264): a parent's link and no key of the platform's answers it.
+  boysPhone.state,
   // The check book's state (db/183): may I, is one open; no child.
   checkBook.state,
   // Am I this match's captain of the day (db/194): the caller about himself,
@@ -2472,7 +2488,9 @@ async function answer(req, res) {
     // A route's own refusal may carry the sentence a screen shows (`detail`,
     // only where the route set a status: never a Postgres error's).
     return json(res, err.status || 500, { error: err.code || err.message || "internal_error",
-                                         ...(err.status && typeof err.detail === "string" ? { detail: err.detail } : {}) });
+                                         ...(err.status && typeof err.detail === "string" ? { detail: err.detail } : {}),
+                                         // How many goes at his PIN are left (db/264).
+                                         ...(err.status && Number.isInteger(err.tries) ? { tries: err.tries } : {}) });
   }
 }
 

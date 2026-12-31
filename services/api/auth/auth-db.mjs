@@ -220,7 +220,8 @@ export async function sessionProfile(pool, secret, bearer) {
     // himself alone, so his app can tell him rather than look empty.
     const { rows: stops } = await client.query(`select school_id, school_name, since from my_work_stops()`);
     return {
-      user: me[0] ? { id: me[0].id, name: me[0].name, email: me[0].email } : null,
+      // db/264: a boy who signs in with his phone and a PIN has no address, and is never shown the one that stands in its place.
+      user: me[0] ? { id: me[0].id, name: me[0].name, ...(me[0].email === `phone+${me[0].id}@invalid` ? { email: null, phone: true } : { email: me[0].email }) } : null,
       deviceId: principal.deviceId,
       ...(closed ? { ownSignInClosed: true } : {}),
       ...(stops.length ? { workStops: stops.map(w => ({ school: w.school_id, schoolName: w.school_name, since: w.since })) } : {}),

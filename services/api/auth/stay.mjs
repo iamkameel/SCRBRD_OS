@@ -5,7 +5,7 @@
  * gets the next one, and does nothing else:
  *
  *   POST /api/auth/stay/challenge { key }                         → { challenge }
- *   POST /api/auth/stay/renew     { key, challenge, session, sig } → { token, resumed }
+ *   POST /api/auth/stay/renew     { key, challenge, session, sig, pin? } → { token, resumed }
  *
  * The public half arrives INSIDE A SIGN-IN (`stay: { jwk, keep }` on redeem, firebase
  * and dev-login), so a token can never add one. What the phone signs is always the
@@ -14,13 +14,15 @@
  * A refusal the phone acts on is 401 stay_over (the time is up: the page is kept
  * behind the sign-in) or 401 session_revoked (ended on purpose: the page goes).
  * 401 stay_proof is a proof that was not right: it ends nothing, and the phone asks
- * for another challenge. 429 ends nothing either.
+ * for another challenge. 429 ends nothing either. A phone whose boy has no email (db/264) may be answered
+ * pin_needed, pin_wrong and pin_locked (with `tries`), pin_not_set or phone_removed: his screens say each in words.
  *
  * The pad's own key (pad-resume.mjs) is another thing altogether and is not touched.
  */
 import { createHmac, createPublicKey, randomBytes, verify as verifySignature } from "node:crypto";
 import { AuthError, TOKEN, signToken } from "./auth.mjs";
 import { publicJwkOf } from "./pad-resume.mjs";
+import { isPin, pinMac } from "./phone-pin.mjs";
 import { RateLimit, limitAddress, rateLimited } from "../public/public-api.mjs";
 /** @import { Db, Pool, ExactHandler } from "../api-types.mjs" */
 
@@ -95,8 +97,14 @@ export function stayRoutes({ pool, secret, trustProxyHops = 0, now = Date.now, p
           { key: createPublicKey({ key: k.jwk, format: "jwk" }), dsaEncoding: "ieee-p1363" }, Buffer.from(sig, "base64url"));
       } catch { /* not a signature */ }
       if (!good) throw new AuthError("stay_proof");
-      const { rows: [r] } = await pool.query(`select * from stay_renew($1, $2, $3, $4)`, [key, hashOf(challenge), session, TOKEN.ttlSec]);
-      if (!r?.ok) throw new AuthError(r?.reason ?? "stay_proof");
+      // A PIN beside the proof (db/264), on a phone of that kind alone. A phone that has to give one is answered 401 pin_needed,
+      // and a wrong one says how many goes are left. It goes to the database as its HMAC, never as itself.
+      const pin = body.pin ?? null;
+      const { rows: [who] } = pin === null ? { rows: [] } : await pool.query(`select phone_key_account($1) as id`, [key]);
+      if (pin !== null && !(isPin(pin) && who?.id)) throw new AuthError("stay_proof");
+      const { rows: [r] } = pin === null ? await pool.query(`select * from stay_renew($1, $2, $3, $4)`, [key, hashOf(challenge), session, TOKEN.ttlSec])
+        : await pool.query(`select * from phone_renew($1, $2, $3, $4, $5)`, [key, hashOf(challenge), session, TOKEN.ttlSec, pinMac(secret, /** @type {any} */ (who).id, pin)]);
+      if (!r?.ok) throw Object.assign(new AuthError(r?.reason ?? "stay_proof"), Number.isInteger(r?.tries) ? { tries: r.tries } : {});
       return { token: signToken({ userId: r.user_id, deviceId: r.device_id, sessionId: r.session_id, epoch: r.epoch }, secret), resumed: r.resumed };
     },
   };

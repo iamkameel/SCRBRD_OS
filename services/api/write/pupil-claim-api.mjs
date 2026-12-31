@@ -95,6 +95,9 @@ export const PUPIL_CLAIM_STATUS = Object.freeze({
   words_required: 422,
   terms_not_agreed: 409,
   no_date_of_birth: 409,
+  // db/264: her yes to a boy with no email also chooses his PIN (POST /api/players/:id/phone/yes).
+  pin_required: 422,
+  phone_account: 409,
 });
 
 /** What a go at his two words may answer: kept by the database, so it goes back as an answer. A throw would roll it back. */
@@ -146,6 +149,8 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
       if (e.code === "22P02" || e.code === "22007" || e.code === "22008") return res.status(400).json({ error: "bad_request" });
       if (e.status && typeof e.code === "string") return res.status(e.status).json({ error: e.code });
       if (e.code === "42501") return res.status(403).json({ error: "not_permitted" });
+      // db/264: a parent started it for one boy, from her own link to him, and it is only ever about him.
+      if (e.code === "23514" && e.constraint === "phone_other_boy") return res.status(409).json({ error: "phone_other_boy" });
       console.error("pupil claim →", safeErr(e));
       res.status(500).json({ error: "error" });
     }
@@ -228,7 +233,10 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
       const school = schoolOf(req.query?.schoolId);
       const { rows } = await client.query(`select id, account_id, account_name, address, typed_name, typed_year, first_claim_at, last_claim_at, state,
                                                  keep_until::text, player_id, player_name, known_by_name, known_at, decided_at from pupil_claims($1)`, [school]);
-      return { rows: rows.map(officeClaim) };
+      // db/264: a request a parent started for a boy with no email, and which boy and which parent that is.
+      const { rows: phones } = await client.query(`select claim_id, player_id, player_name, team_code, parent_name from phone_claims($1)`, [school]);
+      const of = new Map(phones.map((/** @type {any} */ p) => [p.claim_id, { playerId: p.player_id, playerName: p.player_name, team: p.team_code ?? null, parent: p.parent_name ?? null }]));
+      return { rows: rows.map((/** @type {any} */ r) => ({ ...officeClaim(r), ...(of.has(r.id) ? { phone: of.get(r.id) } : {}) })) };
     }),
 
     recognise: handle(async (client, req) => {
@@ -264,11 +272,14 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
 
     asked: handle(async (client) => {
       const { rows } = await client.query(`select claim_id, player_id, player_name, typed_name, typed_year, sent_on::text, school_said, school_how, you_said, tries, turned_away_on::text, address, added_by from pupil_signins_mine()`);
+      // db/264: his phone and a PIN, with no email. needsPin: her yes has to choose it.
+      const { rows: phones } = await client.query(`select claim_id, needs_pin from phone_requests()`);
+      const pins = new Map(phones.map((/** @type {any} */ p) => [p.claim_id, p.needs_pin === true]));
       const { rows: opened } = await client.query(`select claim_id, player_id, player_name, address, opened_on::text, opened_time, until::text from pupil_signins_opened()`);
       return { rows: rows.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, typedName: r.typed_name, typedYear: r.typed_year ?? null,
         sentOn: r.sent_on, schoolSaid: r.school_said === true, schoolHow: r.school_how ?? null,
         // Only of an account the school added by hand: which one, whole, and who added it.
-        ...(r.address ? { address: r.address, addedBy: r.added_by ?? null } : {}), youSaid: r.you_said === true, tries: r.tries, turnedAwayOn: r.turned_away_on ?? null })),
+        ...(r.address ? { address: r.address, addedBy: r.added_by ?? null } : {}), youSaid: r.you_said === true, ...(pins.has(r.claim_id) ? { phone: true, needsPin: pins.get(r.claim_id) } : {}), tries: r.tries, turnedAwayOn: r.turned_away_on ?? null })),
         opened: opened.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, address: r.address, openedOn: r.opened_on, openedTime: r.opened_time, until: r.until })) };
     }),
 

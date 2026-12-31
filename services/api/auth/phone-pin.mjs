@@ -1,0 +1,173 @@
+/**
+ * SCRBRD — a boy with no email: his phone and a PIN (db/264, docs/design/BOY_NO_EMAIL.md, slice 1).
+ *
+ * His phone, with nobody signed in on it:
+ *   POST /api/auth/phone/look  { code }                       → { name }     whose phone his parent's code is for
+ *   POST /api/auth/phone/start { code, deviceId, stay: { jwk } } → { token, stay: { key } }
+ * and from then on it is its own key that signs him in, with the PIN beside it (stay.mjs's renew).
+ *
+ * His parent, signed in:
+ *   GET  /api/players/:id/phone               where it stands, and his phones
+ *   POST /api/players/:id/phone/code          { code, until }: ten minutes, once, and kept nowhere
+ *   POST /api/players/:id/phone/yes  { words, pin }   her yes to his request, and his PIN
+ *   POST /api/players/:id/phone/pin  { pin }          New PIN, once his page has opened
+ *   POST /api/players/:id/phone/remove { key }        this phone signs him in no more
+ *
+ * THE PIN stays in this process. What Postgres is given is its HMAC under this server's secret with the
+ * account in it, so the same four digits are never the same twice, and it is in no bind, log line or error.
+ * That is also why a route that takes one keeps no receipt (server.mjs, OWN_DEDUP): a receipt holds a
+ * plain hash of what was sent, and there are only ten thousand to try.
+ *
+ * WHAT THIS FILE DECIDES: only whether a PIN is four digits and hard enough to guess. Everything else is db/264's.
+ */
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { AuthError, TOKEN, signToken } from "./auth.mjs";
+import { runAsPrincipal } from "./auth-db.mjs";
+import { publicJwkOf } from "./pad-resume.mjs";
+import { phoneName } from "./stay.mjs";
+import { RateLimit, limitAddress, rateLimited } from "../public/public-api.mjs";
+import { safeErr } from "../log-safe.mjs";
+/** @import { RouteDeps, Handler, ExactHandler } from "../api-types.mjs" */
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** How long her code works. The screen counts it down. */
+export const CODE_SEC = 600;
+/** A side's worth of phones behind one ground's address; and one code's own. */
+export const PHONE_RATE = Object.freeze({ perMinute: 60, burst: 60 });
+export const PHONE_CODE_RATE = Object.freeze({ perMinute: 6, burst: 12 });
+
+// ── Her code ──
+const hex = (/** @type {string} */ id) => Buffer.from(id.replaceAll("-", ""), "hex");
+const uuidOf = (/** @type {Buffer} */ b) => b.toString("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+const sealOf = (/** @type {string} */ secret, /** @type {Buffer} */ body) => createHmac("sha256", secret).update("phone-code:").update(body).digest().subarray(0, 16);
+
+/** @param {string} secret @param {{ pair: string, player: string, by: string, until: number }} c  until: seconds */
+export function phoneCode(secret, { pair, player, by, until }) {
+  const end = Buffer.alloc(4); end.writeUInt32BE(until);
+  const body = Buffer.concat([hex(pair), hex(player), hex(by), end]);
+  return Buffer.concat([body, sealOf(secret, body)]).toString("base64url");
+}
+/** What a code says, or null: not one of ours. Whether it has ended is the database's to say. @param {string} secret @param {unknown} code */
+export function readPhoneCode(secret, code) {
+  if (typeof code !== "string" || !/^[\w-]{91}$/.test(code)) return null;
+  const raw = Buffer.from(code, "base64url");
+  if (raw.length !== 68 || !timingSafeEqual(raw.subarray(52), sealOf(secret, raw.subarray(0, 52)))) return null;
+  return { pair: uuidOf(raw.subarray(0, 16)), player: uuidOf(raw.subarray(16, 32)), by: uuidOf(raw.subarray(32, 48)), until: raw.readUInt32BE(48) };
+}
+
+// ── The PIN ──
+/** What Postgres holds and compares: never the PIN. @param {string} secret @param {string} account @param {string} pin */
+export const pinMac = (secret, account, pin) => createHmac("sha256", secret).update(`pin:${account.toLowerCase()}:${pin}`).digest("hex");
+export const isPin = (/** @type {unknown} */ pin) => typeof pin === "string" && /^\d{4}$/.test(pin);
+/** Four the same, a run either way (round past nought too), or one of his own: his birth year, his day and month. @param {string} pin @param {readonly string[]} [his] */
+export const pinIsWeak = (pin, his = []) => {
+  const step = (Number(pin[1]) - Number(pin[0]) + 10) % 10;
+  return ([0, 1, 9].includes(step) && [2, 3].every((i) => (Number(pin[i]) - Number(pin[i - 1]) + 10) % 10 === step)) || his.includes(pin);
+};
+
+/** Each answer of these doors, with its status. @type {Record<string, number>} */
+export const PHONE_STATUS = Object.freeze({
+  not_signed_in: 401, not_permitted: 403,
+  code_ended: 409, code_used: 409, has_a_sign_in: 409, too_many_today: 429, phones_off: 409, not_at_a_school: 409,
+  terms_not_agreed: 409, no_date_of_birth: 409, player_is_an_adult: 409, no_phone_account: 409, no_such_phone: 404,
+  pin_required: 422, pin_weak: 422, words_required: 422, already_answered: 409,
+});
+/** A go at the words that is kept by the database, so it goes back as an answer (pupil-claim-api.mjs). */
+const KEPT = ["words_wrong", "words_used_up"];
+
+/**
+ * @param {RouteDeps & { trustProxyHops?: number, now?: () => number, production?: boolean }} deps
+ * @returns {{ look: ExactHandler, start: ExactHandler, state: Handler, code: Handler, yes: Handler, pin: Handler, remove: Handler }}
+ */
+export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production" }) {
+  const err = (/** @type {string} */ code) => Object.assign(new Error(code), { code, status: PHONE_STATUS[code] ?? 409 });
+  const byAddress = new RateLimit(now, PHONE_RATE), byCode = new RateLimit(now, PHONE_CODE_RATE);
+  const codeOf = (/** @type {any} */ body, /** @type {any} */ req) => {
+    const address = limitAddress(req, trustProxyHops, production);
+    if (address !== null && byAddress.take(address)) throw rateLimited();
+    const c = readPhoneCode(secret, body?.code);
+    if (!c) throw err("code_ended");
+    if (byCode.take(c.pair)) throw rateLimited();
+    return c;
+  };
+
+  /** @param {(client: any, player: string, body: any) => Promise<unknown>} fn @returns {Handler} */
+  const hers = (fn) => async (req, res) => {
+    try {
+      const player = String(req.params?.id ?? "");
+      if (!UUID.test(player)) throw err("not_permitted");
+      res.json(await runAsPrincipal(pool, secret, req.headers?.authorization, (client) => fn(client, player, req.body ?? {})));
+    } catch (/** @type {any} */ e) {
+      if (e.status && typeof e.code === "string") return res.status(e.status).json({ error: e.code });
+      if (e.code === "42501") return res.status(403).json({ error: "not_permitted" });
+      console.error("a boy's phone →", safeErr(e));
+      res.status(500).json({ error: "error" });
+    }
+  };
+  const verdict = (/** @type {any} */ r) => { if (!r?.ok) throw err(r?.reason ?? "not_permitted"); return { ok: true }; };
+  const stateOf = async (/** @type {any} */ client, /** @type {string} */ player) => {
+    const { rows: [s] } = await client.query(`select * from phone_signin_state($1)`, [player]);
+    if (!s) throw err("not_permitted");
+    return s;
+  };
+  /** The PIN she chose, as Postgres may hold it. Refused here where it is not one, or is easy to guess. */
+  const macOf = async (/** @type {any} */ client, /** @type {string} */ player, /** @type {unknown} */ pin) => {
+    if (typeof pin !== "string" || !isPin(pin)) throw err("pin_required");
+    const { rows: [b] } = await client.query(`select account_id, digits from phone_birth_digits($1)`, [player]);
+    if (!b) throw err("not_permitted");
+    if (pinIsWeak(pin, b.digits)) throw err("pin_weak");
+    return pinMac(secret, b.account_id, pin);
+  };
+
+  return {
+    look: async (body, req) => {
+      const c = codeOf(body, req);
+      const { rows: [r] } = await pool.query(`select * from phone_code_look($1, $2, $3, to_timestamp($4))`, [c.pair, c.player, c.by, c.until]);
+      if (!r || r.reason) throw err(r?.reason ?? "code_ended");
+      return { name: r.first_name };
+    },
+    start: async (body, req) => {
+      const c = codeOf(body, req), jwk = publicJwkOf(body?.stay?.jwk), device = body?.deviceId;
+      if (typeof device !== "string" || !device.trim() || device.length > 200) throw new AuthError("missing_device");
+      if (!jwk) throw err("phones_off");   // a browser that can't keep a key: there is nothing here to sign him in with
+      const { rows: [r] } = await pool.query(`select * from phone_account_start($1, $2, $3, to_timestamp($4), $5, $6, $7, $8)`,
+        [c.pair, c.player, c.by, c.until, device, JSON.stringify(jwk), phoneName(req.headers?.["user-agent"]), TOKEN.ttlSec]);
+      if (!r?.ok) throw err(r?.reason ?? "code_ended");
+      return { token: signToken({ userId: r.user_id, deviceId: device, sessionId: r.session_id, epoch: r.epoch }, secret), stay: { key: r.key_id } };
+    },
+
+    state: hers(async (client, player) => {
+      const s = await stateOf(client, player);
+      const { rows } = await client.query(`select key_id, name, added_at, added_by, opened_at from pupil_phones($1)`, [player]);
+      return { refusal: s.refusal ?? null, claim: s.claim_id ?? null, opened: s.opened, schoolSaid: s.school_said, youSaid: s.you_said, needsPin: s.needs_pin, tries: s.tries ?? null,
+        officeFirst: s.office_first, locked: s.locked, sentAt: s.sent_at ?? null,
+        phones: rows.map((/** @type {any} */ r) => ({ key: r.key_id, name: r.name, addedAt: r.added_at, addedBy: r.added_by, openedAt: r.opened_at ?? null })) };
+    }),
+    code: hers(async (client, player) => {
+      const s = await stateOf(client, player);
+      if (s.refusal) throw err(s.refusal);
+      const { rows: [me] } = await client.query(`select app_user_id() as id`);
+      const until = Math.floor(now() / 1000) + CODE_SEC;
+      return { code: phoneCode(secret, { pair: randomUUID(), player, by: me.id, until }), until: new Date(until * 1000).toISOString(), seconds: CODE_SEC };
+    }),
+    yes: hers(async (client, player, body) => {
+      const s = await stateOf(client, player);
+      if (!s.claim_id) throw err("not_permitted");
+      const mac = await macOf(client, player, body.pin);
+      const { rows: [r] } = await client.query(`select * from pupil_pin_yes($1, $2, $3)`, [s.claim_id, typeof body.words === "string" ? body.words.slice(0, 100) : null, mac]);
+      if (KEPT.includes(r?.reason)) return { ok: false, reason: r.reason, ...(r.tries == null ? {} : { tries: r.tries }) };
+      return { ...verdict(r), open: r.is_open === true, held: r.held ?? null };
+    }),
+    pin: hers(async (client, player, body) => {
+      const mac = await macOf(client, player, body.pin);
+      const { rows: [r] } = await client.query(`select * from pupil_pin_set($1, $2)`, [player, mac]);
+      return verdict(r);
+    }),
+    remove: hers(async (client, player, body) => {
+      if (typeof body.key !== "string" || !UUID.test(body.key)) throw err("no_such_phone");
+      const { rows: [r] } = await client.query(`select * from pupil_phone_remove($1, $2)`, [player, body.key]);
+      return verdict(r);
+    }),
+  };
+}
