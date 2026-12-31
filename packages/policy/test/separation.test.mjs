@@ -713,6 +713,9 @@ group("READERS Q10–Q16  the narrowed reads stay narrow");
      LEVEL["player.lookup.read"] === 1 && !JSON.stringify(TABLES).includes("player.lookup.read"));
   ok("...and what stays with his own side's coach is still scoped to a side: ratings' history and targets, notes, injuries, load",
      TEAM_SCOPED_ROLES.includes("coach") && ["player.development.read", "player.note.read", "medical.nature.read", "player.workload.read"].every((c) => c !== "player.lookup.read" && caps("coach").includes(c)));
+  // db/262 (Kameel, 27 Dec 2026): after the match one boy's chart is his, his family's and his side's staff's.
+  ok("player.shots.read is held by a side's own staff alone: no director, head, office, scorer, analyst or pupil, and not the owner's key",
+     holders("player.shots.read").sort().join() === "assistantcoach,coach,teammanager" && ["assistantcoach", "coach", "teammanager"].every((r) => TEAM_SCOPED_ROLES.includes(r)), holders("player.shots.read").join(" "));
   ok("Q14  a pupil reads no access log: neither of his bundles holds audit.read (from eighteen, through its own door, when built)",
      !caps("player").includes("audit.read") && !caps("selfaccess").includes("audit.read"));
   // Changed 24 Dec 2026 (db/207). Q15 said a parent reads no disciplinary

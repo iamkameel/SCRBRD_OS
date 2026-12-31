@@ -720,6 +720,9 @@ export const EVENT_COLUMNS = `
  */
 export const LOG_SEEN = `select ${EVENT_COLUMNS} from match_log_seen($1, $2) order by seq`;
 
+/** A held ball's body (`q`) without its shot, for who may not have it once the match is over (db/262). */
+const BODY_HELD = `shot_detail_strip(q.body) || jsonb_build_object('payload', shot_detail_strip(q.body -> 'payload'))`;
+
 /**
  * A ball_event row as EVENT_COLUMNS reads it, through pg's default parsers:
  * smallint and integer arrive as numbers, numeric (radius) as a string,
@@ -1232,11 +1235,10 @@ export function quarantineRoutes({ pool, secret, onChange }) {
       const { rows } = await client.query(
         `select q.id, q.match_id, q.submitted_epoch, q.current_epoch, q.scorer_user_id, u.name as scorer_name,
                 q.device_id, q.idempotency_key,
-                -- db/262: one settled on a match that is over keeps no shot of his
-                case when q.resolved_at is null or shot_detail_live(q.match_id) then q.body
-                     else q.body || jsonb_build_object('payload', shot_detail_strip(q.body -> 'payload')) end as body,
+                case when d.seqs is null then q.body else ${BODY_HELD} end as body,
                 q.quarantined_at, q.resolved_at, q.resolution
            from ball_event_quarantine q
+          cross join (select shot_detail_balls($1) as seqs) d
            left join app_user u on u.id = q.scorer_user_id
           where q.match_id = $1 and q.kind <> 'check'
           order by (q.resolved_at is not null), q.quarantined_at, q.id`, [req.params.id]);
@@ -1377,22 +1379,24 @@ export function correctionRoutes({ pool, secret }) {
         const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
           const { rows: a } = await client.query(
             `select a.id, a.target_key, a.reason,
-                    -- db/262: one decided on a match that is over keeps no shot of his
-                    case when a.state = 'pending' or shot_detail_live(a.match_id) then a.asked else shot_detail_strip(a.asked) end as asked, a.state, a.requested_at, a.decided_at, a.decided_note, a.applied_key,
+                    -- db/262: its replacement is the whole ball, his shot too (askedOf()), so a coach who asked is not sent that back
+                    case when d.seqs is null then a.asked else shot_detail_strip(a.asked) end as asked, a.state, a.requested_at, a.decided_at, a.decided_note, a.applied_key,
                     (a.requested_by = app_user_id()) as mine,
                     (a.requested_by <> app_user_id() and ${decides("a")}) as can_decide,
                     case when ${decides("a")} then u.name end as requester_name,
                     b.innings as target_innings, b.seq as target_seq, b.kind as target_kind
                from scoring_amendment a
+              cross join (select shot_detail_balls($1) as seqs) d
                left join app_user u on u.id = a.requested_by
                left join ball_event b on b.match_id = a.match_id and b.idempotency_key = a.target_key
               where a.match_id = $1
               order by (a.state <> 'pending'), a.requested_at desc, a.id`, [req.params.id]);
           const { rows: h } = await client.query(
-            `select q.id, q.body, q.quarantined_at, q.submitted_epoch, q.current_epoch,
+            `select q.id, case when d.seqs is null then q.body else ${BODY_HELD} end as body, q.quarantined_at, q.submitted_epoch, q.current_epoch,
                     (q.scorer_user_id = app_user_id()) as mine,
                     (q.scorer_user_id <> app_user_id() and ${decides("q")}) as can_decide
                from ball_event_quarantine q
+              cross join (select shot_detail_balls($1) as seqs) d
               where q.match_id = $1 and q.resolved_at is null and q.kind <> 'check'
               order by q.quarantined_at, q.id`, [req.params.id]);
           const may = (await client.query(`select scoring_amend_asks($1) as asks`, [req.params.id])).rows[0];
