@@ -41,7 +41,7 @@ import { openPhoneNext, stepSignedOut, whoIsAsked } from "./lib/secondStep.js";
 import { primaryRole } from "./lib/primaryRole.js";
 import { ErrorBoundary } from "./ui/ErrorBoundary.jsx";
 import { BackContext, openedInside, pageName } from "./lib/backStack.js";
-import { backToPlace, beginSteps, cameFrom, endSteps, followAddress, forgetSteps, onSteps, keepWriting, leaveAsked, pagesOpen, rememberPlace, stepNow, stepOut, stepOver, stepTo } from "./lib/steps.js";
+import { addressesName, backToPlace, beginSteps, cameFrom, endSteps, followAddress, forgetSteps, onSteps, keepWriting, leaveAsked, pagesOpen, rememberPlace, stepNow, stepOut, stepOver, stepTo } from "./lib/steps.js";
 import { StateLabel } from "./ui/stateLabel.jsx";
 
 // ── Route-level code splitting (SCRBRD-020) ─────────────────────────────
@@ -845,7 +845,6 @@ export default function SCRBRD_OS() {
   // persona's four (Q2), which hold no staff screen, so a persona's app opens none by address. Nor is it only the
   // one role he asked to be shown (lib/showAs.js): a link still opens any page he may read.
   const reach = useNav(role);
-  const reachKey = reach.join(",");
   const reaches = (/** @type {string} */ k) => reach.includes(k);
   const atMatches = () => /^\/app\/matches(\/|$)/.test(window.location.pathname);
   /** What the address names, for him to arrive at: a pushed notice, a match, a boy, a side, a ground, or a page's own. */
@@ -863,6 +862,7 @@ export default function SCRBRD_OS() {
   // from his first screen; or that screen. The pad keeps its own entries, so it is waited for.
   const who = signedIn() ? profile()?.user?.id ?? "" : "demo";
   const asWhat = `${who} ${(profile()?.assignments ?? []).map((/** @type {any} */ a) => a.role).sort().join()} ${role} ${as?.key ?? ""}`;
+  useEffect(() => { addressesName(addressNames); });
   const wasPad = useRef(false);
   useEffect(() => {
     const closed = wasPad.current; wasPad.current = padUp;

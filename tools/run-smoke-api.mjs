@@ -708,6 +708,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // parent at 393 with text at 100 and 130 per cent and at 320: a place the dock does not show, light and dark, shown
   // as one role and back with what waits under the others counted, Raise a concern in two taps, and signing out.
   "browser-menu",
+  // Going back (Kameel, 31 Dec 2026): a coach, a parent and a pupil on a phone, five pages deep and home by the phone's
+  // Back and by the header's button; a match, its tabs, a boy, a sheet, words not sent, a link, a refresh, somebody
+  // else on the same phone, the pad, and the header at 390, 360, 320 and 200%.
+  "browser-back",
   // Redesign slice 24c: a player's page. The 320 panel beside the list at 1366 and the page alone at 390, both
   // themes and the floors; his answer, his form linking to its match; another school's coach and an id that names
   // nobody draw the same "You can't see this page"; a parent's reads hold his own child and no other.

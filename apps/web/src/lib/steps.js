@@ -29,6 +29,7 @@ const KEPT = "scrbrd:steps";
 /** The address of the place on screen. */ let path = "";
 let first = "dashboard", ended = false;
 /** Is a page one this person may still open? */ let mayOpen = (/** @type {string} */ _page, /** @type {boolean} */ _deep) => true;
+/** What an address names for him to open, or null: the shell's own reading of it. */ let names = () => /** @type {Goes | null} */ (null);
 /** How far down each place was, by where it lies. @type {Record<number, number>} */ let down = {};
 /** @typedef {{ depth: number, close: () => void, name: string | null, again?: string, harmless: boolean, top: number }} Layer */
 /** @type {Layer[]} */ const over = [];
@@ -254,6 +255,11 @@ function popped(/** @type {PopStateEvent} */ e) {
   const to = state();
   // Signed out: nobody's page is behind the sign-in page, nor ahead of it.
   if (!cur) { if (ended && to) window.history.replaceState(null, "", "/app"); return; }
+  // An address put in the bar by something other than the app, that names a page he may open: he goes there.
+  if (!to && window.location.pathname !== path.replace(/[?#].*/, "")) {
+    const n = names();
+    if (n) { rememberPlace(); forgetReads(); put(nextStep(cur, { page: n.page, deep: isDeep(address()) }), address(), true); toTop(); tell(); return; }
+  }
   // Not a step of his: a "Skip to content" jump, or somebody else's page. It is the page he is on.
   if (!to || to.s !== cur.s) { put({ ...cur, i: cur.i + 1, d: cur.d + 1 }, to ? path : address(), true); return; }
   const words = !sure && !asking && (to.n < cur.n || (to.n === cur.n && to.d < cur.d)) && unsent();
@@ -309,6 +315,8 @@ if (typeof window !== "undefined") {
 // ── Whose steps ─────────────────────────────────────────
 /** @param {(page: string, deep: boolean) => boolean} f */
 export const pagesOpen = (f) => { mayOpen = f; };
+/** @param {() => Goes | null} f */
+export const addressesName = (f) => { names = f; };
 
 /**
  * Somebody is in the app. His steps are carried on where this tab still holds them (a reload), and otherwise begin at
