@@ -83,7 +83,7 @@ async function look(page, region, name) {
     await page.setViewportSize({ width, height }); await page.emulateMedia({ colorScheme }); await page.waitForTimeout(350);
     const f = await floors(page, region);
     ok(`${name}, ${tag}: 12px, 44px, no sideways scroll`, f.length === 0, f.join(" | "));
-    if (SHOTS) await (region.includes("own-signin") ? page.locator(region) : page).screenshot({ path: join(SHOTS, `${name}-${tag}.png`), fullPage: !region.includes("his-phone") });
+    if (SHOTS) await (/own-signin|signin-/.test(region) ? page.locator(region).first() : page).screenshot({ path: join(SHOTS, `${name}-${tag}.png`), fullPage: !region.includes("his-phone") });
   }
   await page.setViewportSize(was); await page.emulateMedia({ colorScheme: null });
 }
@@ -269,6 +269,7 @@ try {
   await row(boys.b).locator('[data-testid="pupil-claim-recognise"]').click();
   ok("the school has said yes, and his page is still not open: no PIN", await see(O, "pupil-claims-done") && await says(t.page, "pupil-state", "Your school has said yes", 40000), await text(t.page));
   await herAgain();
+  await see(H, "signin-ask"); await look(H, '[data-testid="signin-ask"]', "P3-her-card-school-first");
   ok("her card on Family asks for his two words, and opens the same screen", await tap(H, "signin-ask-phone") && await see(H, "his-words"), await text(H));
   await answer(H, w2, "5820");
   ok("her yes and the PIN open it", await tap(H, "his-phone-yes") && await says(H, "his-phone-done", "he types his PIN"), await text(H));
@@ -292,6 +293,9 @@ try {
   ok("he signs out: his PIN is asked, and nobody else can sign in over it", await see(t.page, "pin-input", 20000) && (await tid(t.page, "os-main").count()) === 0 && (await t.page.locator("#login-email").count()) === 0, await text(t.page));
   await tid(t.page, "pin-input").fill("5820");
   ok("his PIN opens it again", await see(t.page, "os-main", 20000), await text(t.page));
+  await herAgain(); await see(H, "signin-opened");
+  ok("her page says which account it opened for, in words", (await tid(H, "signin-opened").allInnerTexts()).some((x) => /It opened for the account on his phone, with a PIN and no email\./.test(x)), await text(H));
+  await look(H, '[data-testid="signin-opened"]', "P6-opened");
   ok("no PIN was written down by the server", !/4826|7391|5820/.test(said));
   ok("no page errors", errors.length === 0, errors.join(" | "));
 } catch (e) {
