@@ -6585,6 +6585,30 @@ In this order:
 3. **The web app**, which asks him on My profile.
 <!-- ── end db/261 ── -->
 
+<!-- ── db/262: after the match, one boy's shots are his own ── -->
+#### After the match, one boy's shots are his own (db/262)
+
+`db/262_one_boys_shots.sql`. Not pasted yet. While a match is live, whoever may open it reads everything, as now. Once it is over, where
+one boy hit the ball, how he met it, and where a bowler was hit go to him, his parents and his own side's coach, assistant coach and team
+manager (Kameel, 27 Dec 2026). Everybody else keeps the scorecard, every ball's runs, the dismissals and the whole side's chart.
+
+- **Nothing kept is changed or deleted.** It changes what is read, and a match put back on is read whole again.
+- **A scorer or official with something open on the match has all of it until it is closed**: the pen on a match nobody has closed, the
+  check book, a correction waiting, a ball held for review.
+- **The public page** says no shot and no place once the match is over, and draws the side's chart by how many shots, not runs.
+- It adds one capability (`player.shots.read`), no table, and replaces two functions (`public_shot_sectors()`, `public_match_log()`). Its
+  proof is db/99 §241.
+- **db/121 and db/218 are not to be pasted again after it.** Each would undo part of it; paste this one again if one is.
+
+In this order:
+
+1. **Paste it after db/261, as the schema owner, as one transaction.** It can be pasted twice. The app that is live goes on working; its
+   public page draws a finished match's chart faintly and says 0 runs until steps 2 and 3.
+2. **The API**, whose `services/api/expected-migrations.json` lists 262. Not before the paste: it reads functions this adds. Until it is
+   live, a signed-in reader is still sent every shot.
+3. **The web app**, straight after the API: until it is live, a finished match's charts are drawn empty for whoever may not have them.
+<!-- ── end db/262 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

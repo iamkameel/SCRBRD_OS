@@ -619,10 +619,10 @@ function Phases({ role }) {
                         which is a different claim from "he middled nothing". */}
                     <Metric size="sm" label="Middled" value={pctText(ph.controlPct)}
                             data-testid={`control-${inn.innings}-${k}`}
-                            sub={ph.assessed?`${ph.middled} of ${ph.assessed} assessed`:"no contact recorded"}/>
+                            sub={ph.assessed?`${ph.middled} of ${ph.assessed} assessed`:inn.contactHeld?"each boy's own, once it is over":"no contact recorded"}/>
                     <Metric size="sm" label="Beaten" value={pctText(ph.beatenPct)}
                             data-testid={`beaten-${inn.innings}-${k}`}
-                            sub={ph.assessed?`${ph.beaten} of ${ph.assessed} assessed`:"no contact recorded"}
+                            sub={ph.assessed?`${ph.beaten} of ${ph.assessed} assessed`:inn.contactHeld?"each boy's own, once it is over":"no contact recorded"}
                             tone={ph.beatenPct!=null&&ph.beatenPct>=30?D.amber:undefined}/>
                   </MetricGroup>
                   {/* The comparison the fabricated table was reaching for,

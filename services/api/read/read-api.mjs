@@ -648,13 +648,17 @@ export const READ_QUERIES = {
    * dropping a third of an innings.
    */
   shot_points: {
-    text: `select b.seq, b.innings, b.ball_type, b.value, b.shot,
+    text: `with d as materialized (select shot_detail_balls($1) as seqs)
+           select b.seq, b.innings, b.ball_type, b.value, b.shot,
                   b.theta, b.radius, b.close_position, b.capture_profile,
                   b.striker_id, b.bowler_id
              -- The live log, as player_shot_points reads it: a delivery the
-             -- scorer voided is not drawn on the match's wagon wheel.
+             -- scorer voided is not drawn on the match's wagon wheel. Once the
+             -- match is over, only the balls whose shot is this reader's to have (db/262).
              from ball_event_live b
+            cross join d
             where b.match_id = $1
+              and (d.seqs is null or b.seq = any (d.seqs))
               and b.placement_source = 'point'
               and b.capture_profile in ('full','standard')
             order by b.seq`,
@@ -719,6 +723,9 @@ export const READ_QUERIES = {
               -- staff of his side; never a team-mate's (no exception).
               and exists (select 1 from player p where p.id = $1
                              and ${REACH_FAMILY_OR_STAFF})
+              -- And, of a match that is over, only to him, his family and the
+              -- staff of a side of his (db/262): not every coach at the school.
+              and b.match_id in (select shot_detail_matches($1))
               and b.kind = 'ball'
               and (b.theta is not null or b.seg is not null)
             order by m.starts_at, b.seq`,
@@ -1784,13 +1791,19 @@ export const READ_QUERIES = {
     // over count could move the death overs and change what the numbers mean.
     // It also survives an abandoned innings: a log that stops at over 12 does
     // not make it a twelve-over match.
-    text: `select b.innings, b.seq, b.epoch, b.kind, b.ball_type, b.value, b.shot,
-                  b.contact, b.trajectory,
+    text: `with d as materialized (select shot_detail_balls($1) as seqs)
+           select b.innings, b.seq, b.epoch, b.kind, b.ball_type, b.value,
+                  -- How the bat met it is said of a whole innings or not at all
+                  -- (db/262): from some of the balls it would be one boy's, and
+                  -- with himself taken away it would be another's.
+                  case when d.seqs is null or bool_and(b.kind <> 'ball' or b.seq = any (d.seqs)) over (partition by b.innings) then b.contact end as contact,
+                  d.seqs is not null and not bool_and(b.kind <> 'ball' or b.seq = any (d.seqs)) over (partition by b.innings) as contact_held,
                   b.striker_id, b.non_striker_id, b.bowler_id, b.dismissed_id,
-                  b.dismissal, b.payload,
+                  b.dismissal, case when d.seqs is null then b.payload else shot_detail_strip(b.payload) end as payload,
                   m.overs, m.format
              from ball_event_live b
              join match m on m.id = b.match_id
+            cross join d
             where b.match_id = $1
               -- A phase is an over number; a one-over super over would read
               -- as a powerplay (db/71, design §4: never).
@@ -4770,14 +4783,17 @@ function composePhases(rows) {
   // The match's format, joined the same way: whether a no-ball gives a free
   // hit, and so whether a wicket off the next ball stands (SCRBRD-113).
   const ctx = { format: rows[0]?.format ?? null };
-  const innings = [...byInnings.keys()].sort((a, b) => a - b)
+  const played = [...byInnings.keys()].sort((a, b) => a - b);
+  const innings = played
     .map((n) => deriveInnings(
       // n came from byInnings.keys(), so get() finds it.
       [{ kind: "innings_start", overs, squad: [], bowlingSquad: [] }, .../** @type {any[]} */ (byInnings.get(n))], ctx));
   const { first, second } = deriveMatchPhases(innings);
+  // How the bat met it is not this reader's in these innings (db/262): said, so "none recorded" is not.
+  const held = new Set(rows.filter((r) => r.contact_held).map((r) => r.innings ?? 1));
   // One row per innings, so the shape matches every other read: a list.
   return [first, second]
-    .map((ph, i) => (ph ? { innings: i + 1, phases: ph } : null))
+    .map((ph, i) => (ph ? { innings: i + 1, phases: ph, ...(held.has(played[i]) ? { contactHeld: true } : {}) } : null))
     .filter(Boolean);
 }
 

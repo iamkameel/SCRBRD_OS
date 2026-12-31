@@ -707,15 +707,21 @@ export const EVENT_COLUMNS = `
   recovered`;   // a ball released from quarantine says so on the way out
 
 /**
- * EVENT_COLUMNS with the payload as this reader may have it (db/118): a
- * retirement that is not a dismissal reads "not out" to a reader outside the
- * retiring boy's school, as the public page says it; a bowler change mid-over
- * keeps its reason only for a reader at the bowler's school. The fold reads both
- * alike. The handover's rebuild (session-routes.mjs) reads EVENT_COLUMNS: it
- * is the scorer's.
+ * The log of match $1 after seq $2, as this reader may have it: match_log_seen()
+ * (db/262), EVENT_COLUMNS under his own row security, less two things.
+ * A reason (db/118): a retirement that is not a dismissal reads "not out" to a
+ * reader outside the retiring boy's school, as the public page says it; a
+ * bowler change mid-over keeps its reason only for a reader at the bowler's
+ * school. And one boy's shots (db/262): once the match is over, where a ball
+ * went and how he met it are his, his family's and his side's staff's.
+ * The fold reads either alike. EVERY ANSWER THAT CARRIES THE LOG READS THIS.
+ * The handover's rebuild (session-routes.mjs) reads EVENT_COLUMNS: it is the
+ * scorer's, of a match still being played.
  */
-export const EVENT_COLUMNS_SEEN = EVENT_COLUMNS.replace(
-  /\bpayload\b/, "ball_event_payload_seen(match_id, kind, ball_type, bowler_id, payload) as payload");
+export const LOG_SEEN = `select ${EVENT_COLUMNS} from match_log_seen($1, $2) order by seq`;
+
+/** A held ball's body (`q`) without its shot, for who may not have it once the match is over (db/262). */
+const BODY_HELD = `shot_detail_strip(q.body) || jsonb_build_object('payload', shot_detail_strip(q.body -> 'payload'))`;
 
 /**
  * A ball_event row as EVENT_COLUMNS reads it, through pg's default parsers:
@@ -766,13 +772,45 @@ export const EVENT_COLUMNS_SEEN = EVENT_COLUMNS.replace(
 export async function readEvents(pool, secret, bearer, matchId, sinceSeq = 0) {
   return runAsPrincipal(pool, secret, bearer, async client => {
     const { rows } = await client.query(
-      `select ${EVENT_COLUMNS_SEEN}
-         from ball_event
-        where match_id = $1 and seq > $2
-        order by seq`, [matchId, sinceSeq]);
+      LOG_SEEN, [matchId, sinceSeq]);
     return rows;
   });
 }
+
+/**
+ * What a reader is told about the shots of a match that is over (db/262), or
+ * null while nothing is held from him. `boys`: the batters whose own shots he
+ * has. `side` and `bowlers`: an innings' chart, and where each bowler who is
+ * his to read was hit, as how many scoring shots went to each sector; one that
+ * would be nearly one batter's is `held`.
+ * @param {Pool} pool @param {string} secret
+ * @param {string | import("../auth/auth.mjs").Principal | undefined} bearer
+ * @param {string} matchId @param {BallEventRow[]} rows  the log as he was sent it
+ * @returns {Promise<{boys: string[], side: ShotChart[], bowlers: (ShotChart & {bowler: string})[]} | null>}
+ */
+export async function readShotsHeld(pool, secret, bearer, matchId, rows) {
+  if (!rows.some((r) => r.kind === KIND.BALL)) return null;
+  return runAsPrincipal(pool, secret, bearer, async (client) => {
+    const seqs = (await client.query(`select shot_detail_balls($1) as seqs`, [matchId])).rows[0]?.seqs ?? null;
+    if (seqs === null) return null;
+    const { rows: bat } = await client.query(
+      `select distinct striker_id from ball_event_live where match_id = $1 and kind = 'ball' and striker_id is not null and seq = any ($2::int[])`, [matchId, seqs]);
+    const { rows: told } = await client.query(`select innings, bowler_id, sector, shots from shot_sectors_over($1)`, [matchId]);
+    /** @type {Map<string, any>} */ const charts = new Map();
+    for (const r of told) {
+      const key = `${r.innings}:${r.bowler_id ?? ""}`;
+      const c = charts.get(key) ?? { innings: r.innings, ...(r.bowler_id ? { bowler: r.bowler_id } : {}), held: r.sector == null, sectors: [] };
+      if (r.sector != null) c.sectors.push({ sector: r.sector, shots: r.shots });
+      charts.set(key, c);
+    }
+    const all = [...charts.values()];
+    return {
+      boys: bat.map((r) => r.striker_id),
+      side: all.filter((c) => !c.bowler), bowlers: all.filter((c) => c.bowler),
+    };
+  });
+}
+/** @typedef {{innings: number, held: boolean, sectors: {sector: number, shots: number}[]}} ShotChart */
 
 /**
  * How to fold this match (matchFoldContext()), as the caller reads the
@@ -843,12 +881,15 @@ export function eventRoutes({ pool, secret }) {
     list: async (req, res) => {
       try {
         const principal = who(req);
-        const rows = await readEvents(pool, secret, principal, req.params.id, Number(req.query?.since || 0));
+        const since = Number(req.query?.since || 0);
+        const rows = await readEvents(pool, secret, principal, req.params.id, since);
         const quarantined = await quarantinedHere(pool, secret, principal, req.params.id);
         // How to fold it (SCRBRD-113): the fixture's start and format, so
         // every reader of the log folds it as the server does.
         const fold = await readFoldContext(pool, secret, principal, req.params.id);
-        res.json({ matchId: req.params.id, events: rows, quarantined, fold });
+        // The whole log of a match that is over: what is held of it (db/262).
+        const shots = since ? null : await readShotsHeld(pool, secret, principal, req.params.id, rows);
+        res.json({ matchId: req.params.id, events: rows, quarantined, fold, ...(shots ? { shots } : {}) });
       } catch (/** @type {any} */ e) {
         if (e.code === "42501") return res.status(403).json({ error: "not_permitted" });
         res.status(e.status || 500).json({ error: e.code || e.message });
@@ -1192,9 +1233,13 @@ export function quarantineRoutes({ pool, secret, onChange }) {
     // GET /matches/:id/quarantine  — unresolved first, oldest first
     list: handle(async (req) => runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
       const { rows } = await client.query(
-        `select q.id, q.match_id, q.submitted_epoch, q.current_epoch, q.scorer_user_id, u.name as scorer_name,
-                q.device_id, q.idempotency_key, q.body, q.quarantined_at, q.resolved_at, q.resolution
+        `with d as materialized (select shot_detail_balls($1) as seqs)
+           select q.id, q.match_id, q.submitted_epoch, q.current_epoch, q.scorer_user_id, u.name as scorer_name,
+                q.device_id, q.idempotency_key,
+                case when d.seqs is null then q.body else ${BODY_HELD} end as body,
+                q.quarantined_at, q.resolved_at, q.resolution
            from ball_event_quarantine q
+          cross join d
            left join app_user u on u.id = q.scorer_user_id
           where q.match_id = $1 and q.kind <> 'check'
           order by (q.resolved_at is not null), q.quarantined_at, q.id`, [req.params.id]);
@@ -1334,21 +1379,27 @@ export function correctionRoutes({ pool, secret }) {
       try {
         const out = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) => {
           const { rows: a } = await client.query(
-            `select a.id, a.target_key, a.reason, a.asked, a.state, a.requested_at, a.decided_at, a.decided_note, a.applied_key,
+            `with d as materialized (select shot_detail_balls($1) as seqs)
+           select a.id, a.target_key, a.reason,
+                    -- db/262: its replacement is the whole ball, his shot too (askedOf()), so a coach who asked is not sent that back
+                    case when d.seqs is null then a.asked else shot_detail_strip(a.asked) end as asked, a.state, a.requested_at, a.decided_at, a.decided_note, a.applied_key,
                     (a.requested_by = app_user_id()) as mine,
                     (a.requested_by <> app_user_id() and ${decides("a")}) as can_decide,
                     case when ${decides("a")} then u.name end as requester_name,
                     b.innings as target_innings, b.seq as target_seq, b.kind as target_kind
                from scoring_amendment a
+              cross join d
                left join app_user u on u.id = a.requested_by
                left join ball_event b on b.match_id = a.match_id and b.idempotency_key = a.target_key
               where a.match_id = $1
               order by (a.state <> 'pending'), a.requested_at desc, a.id`, [req.params.id]);
           const { rows: h } = await client.query(
-            `select q.id, q.body, q.quarantined_at, q.submitted_epoch, q.current_epoch,
+            `with d as materialized (select shot_detail_balls($1) as seqs)
+           select q.id, case when d.seqs is null then q.body else ${BODY_HELD} end as body, q.quarantined_at, q.submitted_epoch, q.current_epoch,
                     (q.scorer_user_id = app_user_id()) as mine,
                     (q.scorer_user_id <> app_user_id() and ${decides("q")}) as can_decide
                from ball_event_quarantine q
+              cross join d
               where q.match_id = $1 and q.resolved_at is null and q.kind <> 'check'
               order by q.quarantined_at, q.id`, [req.params.id]);
           const may = (await client.query(`select scoring_amend_asks($1) as asks`, [req.params.id])).rows[0];

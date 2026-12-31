@@ -34,7 +34,8 @@ import { FoldSources } from "../../ui/sourceLine.jsx";
 import { ProfileBanner } from "./banner.jsx";
 import { AskHand, ChangeHand, useOwnHand } from "./ownHand.jsx";
 import { lastSetWords, withHand } from "../../lib/ownHand.js";
-import { familyOf, toldOfHand } from "../../lib/held.js";
+import { familyOf, shotsHeldFrom, toldOfHand } from "../../lib/held.js";
+import { HELD_LINE } from "../../lib/shotsHeld.js";
 import { Scoreboard } from "./scoreboard.jsx";
 import { Story } from "./story.jsx";
 import { bowlsByTrade, doneOf, handsOf, drawnAs, leadsWith, partsOf } from "../../lib/careerStory.js";
@@ -390,7 +391,7 @@ export function CareerPage({ boy: row, role, self = false, captain = null, head 
         {withBall && <DismissalMethodCard title={self ? "How you take wickets" : "How he takes wickets"} testId="passport-how-wickets" color={T.sport.bowling} live={breakdown} playerId={boy.id} side="bowling" emptyMessage="No wickets yet."/>}
       </Suspense>)],
     ["wheel", "Wheel", "Wagon wheel", !placed && answered(shots)
-      ? <Card key="w" testid="profile-wheel-none"><Line>No shots placed yet. When a scorer marks where {self ? "your" : "his"} shots go, they are drawn here.</Line></Card>
+      ? <Card key="w" testid="profile-wheel-none"><Line>{!self && shotsHeldFrom(boy) ? HELD_LINE : `No shots placed yet. When a scorer marks where ${self ? "your" : "his"} shots go, they are drawn here.`}</Line></Card>
       : waiting(shots) ? <Shape key="w" what="the wagon wheel" tall={260}/> : <Suspense key="w" fallback={<Shape what="the wagon wheel" tall={260}/>}><CareerWagonWheel player={{ id: boy.id, name: boy.name, batHand: boy.batHand }} role={role} one self={self}/></Suspense>],
   ]);
   if (skills || radar) parts.push(["skills", "Skills", self ? "Your skills" : "Skills", <>{skills}{radar && <SkillsShape skills={radar} self={self}/>}</>]);

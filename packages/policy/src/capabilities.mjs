@@ -152,6 +152,9 @@ export const CAPABILITIES = {
   // nothing else, logged. No policy asks this name, so it opens no history,
   // target, note, injury or load, which stay with his own side's coaches.
   "player.lookup.read":          "Look up a boy at your school: his match figures and skill ratings",
+  // Kameel, 27 Dec 2026: "once it is over, one boy's chart goes back to him, his
+  // family and his side's staff." Asked by shot_detail_his() (db/262) alone.
+  "player.shots.read":           "See where a boy of your side hit it, and how he met it, after the match",
   // A COACH'S OWN WRITING ABOUT A CHILD, and narrower than the ratings it sits
   // beside. player.development.read is held by the pupil and by self-access —
   // a boy may read his own attribute scores, which is right. A note is a
@@ -601,6 +604,7 @@ export const LEVEL = Object.freeze({
   "player.performance.read": 0, "player.performance.write": 1,
   "player.development.read": 1, "player.development.write": 1,
   "player.lookup.read": 1,
+  "player.shots.read": 1,
   // Candid prose about a child, not a number — see the capability's own comment.
   "player.note.read": 3, "player.note.write": 3,
 

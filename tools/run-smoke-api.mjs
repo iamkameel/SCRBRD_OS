@@ -716,6 +716,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-my-profile",
   // A boy says how he bats and bowls, his coach reads it, the office corrects it, a parent where he has no sign-in (db/261).
   "browser-own-hand",
+  // After the match, one boy's shots are his own: what the server sends each reader, live, over, corrected and back on (db/262).
+  "browser-hold-back",
   // Stitch slice 28: Squad at a desk. The list beside the chosen boy's page panel at 1366 in both themes, the phone
   // unchanged at 390, each panel action only where the reader may already do it, "Left the school" the office's
   // alone and under the list, and a parent never reaching Squad.
@@ -1050,7 +1052,7 @@ const WEIGHTS = {
   "browser-office": 330, "browser-check-book": 290, "browser-lifts": 260, "browser-padfeel": 250,
   "browser-scorer-missing": 250, "browser-stay": 240, "browser-push": 230, "browser-queue": 230,
   "browser-pad-steps": 220, "browser-keeper-bowls": 200, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220, "browser-pad-opens": 260,
-  "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-own-phone": 40, "browser-own-hand": 70, "browser-dso-stop": 200, "browser-scorebook": 200, "browser-team-page": 200,
+  "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-own-phone": 40, "browser-own-hand": 70, "browser-hold-back": 90, "browser-dso-stop": 200, "browser-scorebook": 200, "browser-team-page": 200,
   "browser-whole-match": 200, "browser-saturday-more": 190, "browser-first-run": 180, "browser-league": 180,
   "browser-menu": 180, "browser-saturday-signal": 180, "browser-deck": 170, "browser-scorer-home": 170,
   "browser-skills-history": 170, "browser-injuries": 160, "browser-management": 160, "browser-pick-side": 160,

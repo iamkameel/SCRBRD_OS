@@ -243,7 +243,7 @@ group("A. Empty / read");
   ok("empty batch rejected", threw);
   await readEvents(db.pool, SECRET, bearer("uSpectator"), "m3", 5);
   ok("readEvents queries since seq under principal",
-     db.log.some(l => /seq > \$2/.test(l.text)) && db.log.some(l => l.text.includes("app_session_begin") && l.params?.[0] === "uSpectator"));
+     db.log.some(l => /match_log_seen\(\$1, \$2\)/.test(l.text) && l.params?.[0] === "m3" && l.params?.[1] === 5) && db.log.some(l => l.text.includes("app_session_begin") && l.params?.[0] === "uSpectator"));
 }
 
 // ── A. One identity per event ──

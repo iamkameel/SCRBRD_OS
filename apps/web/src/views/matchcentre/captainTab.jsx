@@ -10,6 +10,8 @@ import { Board } from "../../ui/board.jsx";
 import { atThisRate, boardFromInnings } from "../../scorer/boardData.js";
 import { bowlerCapWords } from "../../scorer/conditionsLine.jsx";
 import { ShotWheel } from "../../scorer/charts.jsx";
+import { HeldShots } from "../../ui/heldShots.jsx";
+import { heldIn } from "../../lib/shotsHeld.js";
 import { ReportPlan } from "../family/plan.jsx";
 import { CaptainPotm } from "./captainPotm.jsx";
 import { Panel, Quiet } from "./bits.jsx";
@@ -122,7 +124,7 @@ function PlanRow({ match, role, me }) {
   );
 }
 
-export function CaptainTab({ match, role, innings, result, commentary, overs, phone, captain, terms, shownRuns }) {
+export function CaptainTab({ match, role, innings, result, commentary, overs, phone, captain, terms, shownRuns, shots = null }) {
   const me = captain.me;
   const { rows: squad } = useLive("match_squad", role, 0, { matchId: match.id });
   const end = endOf(match, me);
@@ -218,10 +220,11 @@ export function CaptainTab({ match, role, innings, result, commentary, overs, ph
 
       {field.filter((x) => x.inn.ballLog?.length).map(({ inn: o, i }) => (
         <div key={`wheel-${i}`} data-testid="mc-captain-wheel">
+          {heldIn(shots, o, i) ? <HeldShots held={/** @type {any} */ (heldIn(shots, o, i))} title="Where they scored"/> : (
           <Sourced line={ballsLine("Their innings", o.ballLog.length,
             shotsCaptured(o.ballLog.filter((b) => b.theta != null || b.seg != null).length, o.ballLog.length))} testid="source-line-captain-wheel">
             <ShotWheel inn={o} playerId={null} title="Where they have scored" table={false}/>
-          </Sourced>
+          </Sourced>)}
         </div>
       ))}
 

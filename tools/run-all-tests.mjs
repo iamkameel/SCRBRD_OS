@@ -478,6 +478,7 @@ const SUITES = [
   ["profile-charts", "apps/web/test/profile-charts.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["my-work", "apps/web/test/my-work.test.mjs"],
   ["own-hand-web", "apps/web/test/own-hand.test.mjs"],
+  ["shots-held-web", "apps/web/test/shots-held.test.mjs"],
   ["career-page", "apps/web/test/career-page.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["career-story", "apps/web/test/career-story.test.mjs"],
   ["season-trend", "apps/web/test/season-trend.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
@@ -731,6 +732,8 @@ const SUITES = [
   // stripped without a decoder, and the private store's two backends.
   ["page-image", "services/api/io/page-image.test.mjs"],
   ["write",    "services/api/write/write.test.mjs"],
+  // After the match one boy's shots are his own (db/262): who reads a shot on the server, and what is said of what is held.
+  ["shots-held", "services/api/write/shots-held.test.mjs"],
   // The officer stops an adult (db/251): the words each door answers with, his own session, and the queries that ask.
   ["dso-stop", "services/api/write/dso-stop.test.mjs"],
   // The squad route's checks before the database and its answers to a

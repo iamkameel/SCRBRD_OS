@@ -169,6 +169,13 @@ What the log never carries about a boy: age, limit, injury, reason, note (`SCRBR
 
 *28 Oct 2026 (Kameel, R1 and R2):* a retirement's reason ("retired hurt") and a bowler change's or suspension's reason reach every reader of the log **at the boy's school**, as built: the school is the boundary. Outside it, and for any platform-wide caller (an assignment naming no school: the league account, the owner's key), the log reads "not out" and carries no reason (db/118 `ball_event_payload_seen()`).
 
+*27 Dec 2026 (Kameel):* **one boy's shots, once the match is over**: where he hit it, how he met it, which of his balls went nowhere, and
+where he was hit as a bowler. Read by him, his parents, and the coach, assistant coach and team manager who hold a side of his
+(`player.shots.read`), and by a scorer or official with something open on that match until it is closed. While it is live, everybody who may
+open the match reads them. After it, everybody else keeps the scorecard, each ball's runs, the dismissals and the whole side's chart, which
+is told only where at least four batters are in it and no one of them is most of it. The server leaves them out of what it sends
+(`shot_detail_balls()`, db/262).
+
 ### B2 · Career and season figures, per boy (the dossier)
 
 | reader | may | condition | source |

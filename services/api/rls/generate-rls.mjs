@@ -709,6 +709,8 @@ export const ADDED_SINCE_01 = {
   "boarding.house.manage":       "233_boarding_house.sql",
   // ── A coach looks up a boy at his school (Kameel, 29 Dec 2026): the coach alone (db/250) ──
   "player.lookup.read":          "250_coach_looks_up_a_boy.sql",
+  // ── After the match, one boy's shots are his own (Kameel, 27 Dec 2026): his side's staff (db/262) ──
+  "player.shots.read":           "262_one_boys_shots.sql",
 };
 const shippedIn01 = (/** @type {string} */ cap) => !(cap in ADDED_SINCE_01);
 

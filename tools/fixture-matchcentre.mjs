@@ -45,7 +45,7 @@ const KEARSNEY = ["F Kearsley", "G Oakes", "H Bramwell", "I Tatham", "J Wood"];
  * wicket, from the orders given.
  *
  *   "0".."6"        runs off the bat; "4:drive:270:1" adds the shot and a tap
- *                   (screen angle, radius)
+ *                   (screen angle, radius); "0:drive:90:0.6:middle" how he met it too
  *   "wd" "wd2"      a wide, and wides run
  *   "nb" "nb1"      a no-ball, and runs off the bat; "nbb2" byes off it
  *   "b2" "lb1"      byes, leg byes
@@ -56,7 +56,7 @@ const KEARSNEY = ["F Kearsley", "G Oakes", "H Bramwell", "I Tatham", "J Wood"];
  *   "keep:<ref>"    the wicket-keeper from here on (SCRBRD-126)
  *   "undo"          the scorer undoes the last event (a void)
  */
-function scoreInnings({ innings, idp, start, openers, order, attack, tokens }) {
+export function scoreInnings({ innings, idp, start, openers, order, attack, tokens }) {
   /** @type {any[]} */
   const log = [];
   let n = 0;
@@ -75,8 +75,8 @@ function scoreInnings({ innings, idp, start, openers, order, attack, tokens }) {
     }
     const [head, ...rest] = t.split(":");
     if (/^[0-6]$/.test(head)) {
-      const [shot, angle, radius] = rest;
-      add(ball({ type: BALL_TYPE.RUN, value: Number(head), ...(shot ? { shot } : {}),
+      const [shot, angle, radius, contact] = rest;
+      add(ball({ type: BALL_TYPE.RUN, value: Number(head), ...(shot ? { shot } : {}), ...(contact ? { contact } : {}),
         ...(angle ? placementFromTap({ angle: Number(angle), radius: Number(radius ?? 0.9) }) : {}) }));
     } else if (/^wd\d*$/.test(head)) add(ball({ type: BALL_TYPE.WIDE, value: Number(head.slice(2) || 0) }));
     else if (/^nbb\d+$/.test(head)) add(ball({ type: BALL_TYPE.NO_BALL, value: Number(head.slice(3)), nbRuns: "byes" }));
