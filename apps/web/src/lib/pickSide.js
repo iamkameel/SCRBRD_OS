@@ -153,6 +153,98 @@ export function findOthers(players, query, { school, teamCode, have }) {
   return { rows: hits.slice(0, FIND_LIMIT).map((p) => ({ id: p.id, name: p.name, team: p.team ?? null })), more: Math.max(0, hits.length - FIND_LIMIT) };
 }
 
+/** Who the filler may take, by the answer given: yes first, then whoever has not said. Never a no, a doubt or a boy who is restricted. */
+const FILL_TIERS = Object.freeze([["available"], ["needs_reconfirming"], ["unanswered", null]]);
+const ROLE_ORDER = Object.freeze({ batter: 0, keeper: 1, allrounder: 2, bowler: 3 });
+const roleRank = (/** @type {{role?: string | null} | undefined} */ b) => /** @type {Record<string, number>} */ (ROLE_ORDER)[b?.role ?? ""] ?? 1;
+const bowls = (/** @type {{role?: string | null}} */ b) => b.role === "bowler" || b.role === "allrounder";
+
+/**
+ * The fixtures this side played before this one, newest first, each with the
+ * end it was at: where the filler looks for the last side named.
+ * @param {any[] | null | undefined} matches  the `matches` read, adapted
+ * @param {{id: string, startsAt?: string | null}} match
+ * @param {{school: string | null, teamCode: string | null, now: number}} o
+ * @returns {{id: string, end: "home" | "away"}[]}
+ */
+export function earlierMatches(matches, match, { school, teamCode, now }) {
+  if (!school || !teamCode) return [];
+  const before = Math.min(now, match.startsAt ? Date.parse(match.startsAt) : now);
+  return (matches ?? []).flatMap((m) => {
+    const at = m.startsAt ? Date.parse(m.startsAt) : NaN;
+    if (m.id === match.id || m.calledOff || !(at < before)) return [];
+    const end = m.schoolId === school && m.homeTeam === teamCode ? /** @type {const} */ ("home")
+      : m.awaySchoolId === school && m.awayTeamCode === teamCode ? /** @type {const} */ ("away") : null;
+    return end ? [{ id: m.id, end, at }] : [];
+  }).sort((a, b) => b.at - a.at).map(({ id, end }) => ({ id, end }));
+}
+
+/**
+ * Fills the side for the coach to change. The boys he has picked stay where
+ * they are. With a last side, it is that side in that order, and whoever can
+ * no longer play gives his place to the next boy; without one, those who said
+ * yes come first, with a keeper and five who bowl where the list has them, and
+ * the batters bat first. Nothing is saved: it is a draft like any other.
+ * The captain and keeper are last match's where they still play. No captain is
+ * ever guessed; the keeper is, only where one boy alone of the side keeps.
+ * @param {Draft} d
+ * @param {{id: string, from?: string | null, state: string | null, role: string | null}[]} boys  the candidates
+ * @param {{cannot: {has: (id: string) => boolean}, last?: Draft | null}} o
+ * @returns {Draft}
+ */
+export function fillSide(d, boys, { cannot, last = null }) {
+  const byId = new Map(boys.map((b) => [b.id, b]));
+  const tierOf = (/** @type {{state: string | null}} */ b) => FILL_TIERS.findIndex((t) => t.includes(b.state === "unknown" ? null : b.state));
+  const used = new Set([...d.xi, ...(d.twelfth ? [d.twelfth] : [])]);
+  const able = (/** @type {string} */ id) => { const b = byId.get(id); return !!b && !used.has(id) && !cannot.has(id) && tierOf(b) >= 0; };
+  const xi = [...d.xi];
+  const add = (/** @type {string} */ id) => { xi.push(id); used.add(id); };
+
+  const before = (last?.xi ?? []).filter((id) => !used.has(id));
+  const keep = new Set(before.filter(able).slice(0, SIDE_SIZE - xi.length));
+  // The rest of the list, best answer first; a boy brought in from another side is only ever the coach's own choice.
+  const wanted = SIDE_SIZE - xi.length - keep.size;
+  const subs = /** @type {string[]} */ ([]);
+  const chosen = () => [...xi, ...keep, ...subs].map((id) => byId.get(id)).filter((b) => b != null);
+  for (let t = 0; t < FILL_TIERS.length && subs.length < wanted; t++) {
+    const tier = boys.filter((b) => able(b.id) && !b.from && !keep.has(b.id) && tierOf(b) === t);
+    const take = (/** @type {(b: any) => boolean} */ is, /** @type {number} */ upTo) => {
+      for (const b of tier) if (subs.length < wanted && !subs.includes(b.id) && is(b) && chosen().filter(is).length < upTo) subs.push(b.id);
+    };
+    take((b) => b.role === "keeper", 1);
+    take(bowls, 5);
+    take((b) => !bowls(b) && b.role !== "keeper", SIDE_SIZE);
+    take(() => true, SIDE_SIZE);
+  }
+  subs.sort((a, b) => roleRank(byId.get(a)) - roleRank(byId.get(b)));
+  // Last match's order, a new boy in the place of the one he is in for; any over go in at the foot.
+  for (const id of before) { if (xi.length >= SIDE_SIZE) break; if (keep.has(id)) add(id); else { const s = subs.shift(); if (s) add(s); } }
+  for (const s of subs) if (xi.length < SIDE_SIZE) add(s);
+
+  const keepers = xi.filter((id) => byId.get(id)?.role === "keeper");
+  const here = (/** @type {string | null | undefined} */ id) => (id && xi.includes(id) ? id : null);
+  return { ...d, xi, captain: d.captain ?? here(last?.captain), keeper: d.keeper ?? here(last?.keeper) ?? (keepers.length === 1 ? keepers[0] : null) };
+}
+
+/**
+ * What the filler did, in a line or two the coach can check.
+ * @param {Draft} was @param {Draft} now @param {Draft | null} last
+ * @param {Map<string, {name: string, state: string | null}>} boys @param {(id: string) => string} lastName  a boy of last match's side who may not be on the list now
+ */
+export function filledWords(was, now, last, boys, lastName) {
+  const added = now.xi.filter((id) => !was.xi.includes(id));
+  if (!added.length) return "Nobody else on the list can be picked: the rest said no, are restricted, or can't play yet.";
+  const names = (/** @type {string[]} */ ids) => ids.map((id) => boys.get(id)?.name ?? lastName(id)).join(", ");
+  const out = last ? last.xi.filter((id) => !now.xi.includes(id)) : [], fresh = last ? added.filter((id) => !last.xi.includes(id)) : [];
+  const silent = added.filter((id) => { const s = boys.get(id)?.state; return s !== "available"; }).length;
+  const lines = [last ? (out.length || fresh.length ? "Last match's side and order, with changes." : "The same side and order as last match.") : "Picked from the squad, those who said yes first. No earlier side was found."];
+  if (out.length) lines.push(`Out: ${names(out)}.`);
+  if (fresh.length) lines.push(`In: ${names(fresh)}.`);
+  if (silent) lines.push(`${silent} ${silent === 1 ? "has" : "have"} not said yes yet.`);
+  if (now.xi.length < SIDE_SIZE) lines.push(`${SIDE_SIZE - now.xi.length} still to find.`);
+  return lines.join(" ");
+}
+
 /**
  * Picks a boy for the XI, at the foot of the order. He leaves the twelfth's
  * place if he held it. A twelfth XI is not taken: the side stays at eleven.
