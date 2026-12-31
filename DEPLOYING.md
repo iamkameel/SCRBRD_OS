@@ -6651,6 +6651,29 @@ In this order:
 3. **The web app**, straight after.
 <!-- ── end db/264 ── -->
 
+<!-- ── db/265: a new PIN at the office, another phone, and the side's poster with no email ── -->
+#### A new PIN at the office, another phone, and the side's poster with no email (db/265)
+
+`db/265_new_pin_and_phone.sql`. Not pasted yet. What db/264 left for later:
+
+- **At the school office**, with him there and the box ticked, "Let him choose a new PIN": he chooses it on his own phone within ten
+  minutes, the office never sees it, and every parent who has agreed is told who did it and when. With no parent on SCRBRD to tell, it
+  opens nothing until a second person at the school has said yes.
+- **Another phone**, by a parent alone, from Family: two at most, and his other parents, his own phones and the office are told. When
+  that parent's link is paused or ends, the phone opens nothing until another parent, or the office with him there, says it is his.
+- **From the side's poster**, "No email address?": his name, his date of birth, and two words for his coach or the office. It works on
+  the poster's own day, counts among its forty, and only while the school lets a pupil ask for himself.
+- **His coach** may say yes to a phone a parent set up, for a boy on his side now and never for his own family.
+- **A boy with no parent on SCRBRD** chooses his first PIN at the office. His page waits for the signed form and a second person.
+
+It adds two closed tables (`pupil_pin_reset`, `pupil_phone_added`) and no capability. Its proof is db/99 §244.
+**If db/252 or db/264 is pasted again after it, paste this one again.** In this order:
+
+1. **Paste it after db/264, as the schema owner, as one transaction.** It can be pasted twice. The app that is live goes on working.
+2. **The API**, whose `services/api/expected-migrations.json` lists 265. Not before the paste: it reads what this adds.
+3. **The web app**, straight after.
+<!-- ── end db/265 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
