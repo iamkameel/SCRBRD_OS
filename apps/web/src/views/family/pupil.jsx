@@ -15,7 +15,7 @@
  * eighteen-year-old is not patronised (§1.2).
  */
 import { Suspense, useEffect, useRef, useState } from "react";
-import { lazyAgain as lazy } from "../../lib/lazyAgain.jsx";
+import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { useLive, useRatings } from "../../lib/live.js";
 import { signedIn } from "../../lib/api.js";
@@ -52,7 +52,7 @@ import { navOff, useFeatures } from "../../lib/features.js";
 // What he reads about himself, his parent reads too (db/207): one drawing of each.
 import { BowlingLoad, ConductRecord, RatingsLine, SharedNotes, SkillsView } from "./hesees.jsx";
 
-const FirstAidDoor = lazy(() => import("../firstaid/FirstAid.jsx").then((m) => ({ default: m.FirstAidDoor })));
+const FirstAidDoor = lazyAgain(() => import("../firstaid/FirstAid.jsx").then((m) => ({ default: m.FirstAidDoor })));
 
 /** The pupil himself, in the shape the shared cards take: his own player row. */
 function useSelf(role) {

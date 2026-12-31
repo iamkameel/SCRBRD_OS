@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
-import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { compareTeams, teamLabel } from "@scrbrd/policy/teams";
 import { ROLES } from "../design/roles.js";
 import { D, T, px, textOn } from "../design/tokens.js";
@@ -8,8 +8,8 @@ import { humanDay } from "../lib/format.js";
 import { GROUPS, OPEN_FIRST, addedSides, boysWords, byAge, coachWords, codesOf, sideRefused, standsWords } from "../lib/schoolSides.js";
 import { StepButton } from "../ui/stepAsk.jsx";
 
-const EnrolModal = lazy(() => import("./enrol.jsx").then((m) => ({ default: m.EnrolModal })));
-const IssuedCodeModal = lazy(() => import("./enrol.jsx").then((m) => ({ default: m.IssuedCodeModal })));
+const EnrolModal = lazyAgain(() => import("./enrol.jsx").then((m) => ({ default: m.EnrolModal })));
+const IssuedCodeModal = lazyAgain(() => import("./enrol.jsx").then((m) => ({ default: m.IssuedCodeModal })));
 
 const P = () => ({ margin: 0, fontFamily: D.body, fontSize: "14px", lineHeight: 1.5, color: D.textSecondary, overflowWrap: /** @type {const} */ ("anywhere") });
 const H = () => ({ margin: 0, fontFamily: D.head, fontSize: "14px", fontWeight: 700, color: D.textPrimary });

@@ -12,7 +12,7 @@
  * reasoning behind a target (player.note.read, which neither holds).
  */
 import { Suspense, useState } from "react";
-import { lazyAgain as lazy } from "../../lib/lazyAgain.jsx";
+import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { useBoyRead, useLive, useRatings } from "../../lib/live.js";
 import { sharedByline, takenBackLine } from "../../lib/coachNotes.js";
@@ -25,7 +25,7 @@ import { Line, Unread } from "./parts.jsx";
 
 // The Skills screen, in its own chunk, loaded only when somebody opens it
 // (GA-I26a §4, STEP4 item 7): the staff's screen, drawn for one boy.
-export const SkillsView = lazy(() => import("../SkillsView.jsx").then((m) => ({ default: m.SkillsView })));
+export const SkillsView = lazyAgain(() => import("../SkillsView.jsx").then((m) => ({ default: m.SkillsView })));
 
 /** His batting and bowling ratings, in one line. */
 export function RatingsLine({ child, role, name = null, self = false }) {

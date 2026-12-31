@@ -1,6 +1,6 @@
 import { backWords } from "../../lib/injury.js";
 import { Suspense, useMemo, useRef, useState } from "react";
-import { lazyAgain as lazy } from "../../lib/lazyAgain.jsx";
+import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { isOff, useFeatures, useNav } from "../../lib/features.js";
 import { roleGrants } from "@scrbrd/policy/roles";
@@ -37,7 +37,7 @@ import { useBowlerDay, useCockpit, useFeed } from "./useCockpit.js";
 import { Sourced, ballsLine, shotsCaptured } from "../../ui/sourced.jsx";
 
 // Hurt, off the field (db/226): its own chunk, on the day, for whoever picks the side and its assistant coach (db/235).
-const HurtOff = lazy(() => import("./HurtOff.jsx"));
+const HurtOff = lazyAgain(() => import("./HurtOff.jsx"));
 
 /**
  * THE COACH TAB (SCRBRD-136 phase A; docs/design/SCRBRD-136-137_coach_cockpit_and_feed.md

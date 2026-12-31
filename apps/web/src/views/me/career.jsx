@@ -11,7 +11,7 @@
  * loads and arrives alone, and one that fails says so with Try again and takes nothing else down.
  */
 import { Suspense, useEffect, useRef, useState } from "react";
-import { lazyAgain as lazy } from "../../lib/lazyAgain.jsx";
+import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { useBoyRead, useLive } from "../../lib/live.js";
 import { isTheirs, opponentOf } from "../../lib/family.js";
@@ -45,8 +45,8 @@ import { bowlWords } from "../../lib/squadAnswers.js";
 import { teamLabel } from "@scrbrd/policy/teams";
 import { callName, pictureOfPlayer } from "../../lib/myWork.js";
 
-const CareerWagonWheel = lazy(() => import("../ProfilesView.jsx").then((m) => ({ default: m.CareerWagonWheel })));
-const DismissalMethodCard = lazy(() => import("../ProfilesView.jsx").then((m) => ({ default: m.DismissalMethodCard })));
+const CareerWagonWheel = lazyAgain(() => import("../ProfilesView.jsx").then((m) => ({ default: m.CareerWagonWheel })));
+const DismissalMethodCard = lazyAgain(() => import("../ProfilesView.jsx").then((m) => ({ default: m.DismissalMethodCard })));
 
 /** How many innings are drawn before "Show all". */
 const FIRST = 10;

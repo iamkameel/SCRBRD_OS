@@ -26,7 +26,7 @@
  * the moment 138 §2.2 names), never for one that is over.
  */
 import { Suspense, useEffect, useRef, useState } from "react";
-import { lazyAgain as lazy } from "../../lib/lazyAgain.jsx";
+import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { T } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";
@@ -38,7 +38,7 @@ import { Action, Card, Line } from "../family/parts.jsx";
 import { PlanBlock } from "../family/plan.jsx";
 import { Said, useTurn } from "../../ui/said.jsx";
 
-const PlanComposer = lazy(() => import("./PlanComposer.jsx"));
+const PlanComposer = lazyAgain(() => import("./PlanComposer.jsx"));
 
 /**
  * @param {{ match: any, role: string, gate: { end: "home" | "away", role: string, school: string, teamCode: string | null }, sheet: any[] }} p

@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useId, useRef, useState } from "react";
-import { lazyAgain as lazy } from "../../lib/lazyAgain.jsx";
+import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { useLive } from "../../lib/live.js";
 import { api } from "../../lib/api.js";
@@ -13,7 +13,7 @@ import { AidTaps } from "../firstaid/AidTaps.jsx";
 import { HurtSteps } from "../firstaid/HurtSteps.jsx";
 import { HurtPast } from "../firstaid/HurtPast.jsx";
 
-const ContactParentSheet = lazy(() => import("../ContactParentSheet.jsx").then((m) => ({ default: m.ContactParentSheet })));
+const ContactParentSheet = lazyAgain(() => import("../ContactParentSheet.jsx").then((m) => ({ default: m.ContactParentSheet })));
 
 /**
  * HURT, OFF THE FIELD (db/226; Kameel, 24 Dec 2026): the word of the side's coach, assistant

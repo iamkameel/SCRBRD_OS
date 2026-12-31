@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useState } from "react";
-import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { T } from "../design/tokens.js";
 import { useNav } from "../lib/features.js";
 import { askRows } from "../lib/asks.js";
@@ -8,11 +8,11 @@ import { readLive } from "../lib/live.js";
 import { BentoCard } from "../ui/surfaces.jsx";
 
 // Two records of one boy, for whoever is the second person (db/243): fetched when it is opened.
-const JoinsForMe = lazy(() => import("./recordjoin.jsx").then((m) => ({ default: m.JoinsForMe })));
+const JoinsForMe = lazyAgain(() => import("./recordjoin.jsx").then((m) => ({ default: m.JoinsForMe })));
 
 // A parent who works at the school, for the second person (db/252): the same.
-const SecondPerson = lazy(() => import("./secondPerson.jsx").then((m) => ({ default: m.SecondPerson })));
-const SecondPage = lazy(() => import("./secondPerson.jsx").then((m) => ({ default: m.SecondPage })));
+const SecondPerson = lazyAgain(() => import("./secondPerson.jsx").then((m) => ({ default: m.SecondPerson })));
+const SecondPage = lazyAgain(() => import("./secondPerson.jsx").then((m) => ({ default: m.SecondPage })));
 
 /** How many boys a row shows before "Show all". */
 const SHOWN = 6;

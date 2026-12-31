@@ -1,12 +1,12 @@
 import { Suspense, useEffect, useRef, useState } from "react";
-import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { D, T } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { addDays, saToday } from "../lib/league.js";
 import { askedLine, inviteUrl, inviteWords, posterDay } from "../lib/invites.js";
 import { Btn, Card } from "../ui/primitives.jsx";
 
-const InvitePoster = lazy(() => import("./invitePoster.jsx").then((m) => ({ default: m.InvitePoster })));
+const InvitePoster = lazyAgain(() => import("./invitePoster.jsx").then((m) => ({ default: m.InvitePoster })));
 
 // ══════════════════════════════════════════════════════
 //  A SIDE'S POSTER DAY  (db/252; docs/pilot/SIGN_UP_DAY.md)

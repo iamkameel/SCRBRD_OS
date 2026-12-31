@@ -1,7 +1,7 @@
 import { isCovered } from "../lib/secondStep.js";
 import { CoveredWhere } from "../ui/covered.jsx";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import pkg from "../../package.json";
 import SCRBRD_LOGO from "../assets/scrbrd-logo.jpg";
 import { D, T, clr, textOn, themeName, themed } from "../design/tokens.js";
@@ -107,7 +107,7 @@ const SLIDES = [
 
 // The real screens, fetched on the first live slide: the pad, the Match Centre's
 // tabs and the consent and safeguarding cards stay out of the deck's own load.
-const Showcase = lazy(() => import("./pitchdeck/Showcase.jsx"));
+const Showcase = lazyAgain(() => import("./pitchdeck/Showcase.jsx"));
 
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 

@@ -3,7 +3,7 @@ import { NumberFields, NumbersPanel, useNumbers } from "./identitynumber.jsx";
 import { CoveredField, CoveredWhere } from "../ui/covered.jsx";
 import { NEEDED, isCovered } from "../lib/secondStep.js";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import pkg from "../../package.json";
 import { ROLES, ROLE_FAMILIES, ROLE_IDENTITY } from "../design/roles.js";
 import { boundaries, ROLE_CAPABILITIES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
@@ -62,8 +62,8 @@ import { ThemeChoice, VisionChoice } from "../ui/ThemeChoice.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
 import { useBackCloses } from "../lib/steps.js";
-const SoundChoice = lazy(() => import("../ui/soundChoice.jsx").then((m) => ({ default: m.SoundChoice })));
-const YourPhone = lazy(() => import("./yourphone.jsx").then((m) => ({ default: m.YourPhone })));
+const SoundChoice = lazyAgain(() => import("../ui/soundChoice.jsx").then((m) => ({ default: m.SoundChoice })));
+const YourPhone = lazyAgain(() => import("./yourphone.jsx").then((m) => ({ default: m.YourPhone })));
 
 // ══════════════════════════════════════════════════════
 //  SETTINGS, TAKEN APART  (EXPERIENCE_PASS §1.6, Slice 6)

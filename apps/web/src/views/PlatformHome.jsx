@@ -1,5 +1,5 @@
 import { Fragment, Suspense, useEffect, useId, useState } from "react";
-import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { D, textOn } from "../design/tokens.js";
 import { ROLES } from "../design/roles.js";
 import { SectionHeader } from "../ui/primitives.jsx";
@@ -49,9 +49,9 @@ import {
 const emptyWords = "Nobody is waiting for a school to be added.";
 
 // The owner's second sign-in step: turning it on, and his own phone's secret.
-const StaySwitch = lazy(() => import("./staySwitch.jsx").then((m) => ({ default: m.StaySwitch })));
-const SealNumbers = lazy(() => import("./sealnumbers.jsx").then((m) => ({ default: m.SealNumbers })));
-const OwnerStep = lazy(() => import("./ownerstep.jsx").then((m) => ({ default: m.OwnerStep })));
+const StaySwitch = lazyAgain(() => import("./staySwitch.jsx").then((m) => ({ default: m.StaySwitch })));
+const SealNumbers = lazyAgain(() => import("./sealnumbers.jsx").then((m) => ({ default: m.SealNumbers })));
+const OwnerStep = lazyAgain(() => import("./ownerstep.jsx").then((m) => ({ default: m.OwnerStep })));
 
 const SUB = () => ({ fontFamily: D.body, fontSize: "12px", color: D.textMuted, lineHeight: 1.5 });
 const TONE = () => ({ good: textOn(D.emerald), bad: textOn(D.rose), quiet: D.textSecondary });

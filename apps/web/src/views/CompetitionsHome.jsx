@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { D } from "../design/tokens.js";
 import { HomeBar, useHomeSection } from "../shell/HomeBar.jsx";
 
@@ -7,8 +7,8 @@ import { HomeBar, useHomeSection } from "../shell/HomeBar.jsx";
 // screen, which were two menu entries, as the two sections of one. Each is
 // the view that was already there, with its reads and its gates untouched;
 // the bar under its header switches between them. Loaded when first shown.
-const CompetitionsView = lazy(() => import("./CompetitionsView.jsx").then((m) => ({ default: m.CompetitionsView })));
-const LeagueView = lazy(() => import("./LeagueView.jsx").then((m) => ({ default: m.LeagueView })));
+const CompetitionsView = lazyAgain(() => import("./CompetitionsView.jsx").then((m) => ({ default: m.CompetitionsView })));
+const LeagueView = lazyAgain(() => import("./LeagueView.jsx").then((m) => ({ default: m.LeagueView })));
 
 /** @param {{ role: string, section?: string | null }} props */
 function CompetitionsHome({ role, section = null }) {

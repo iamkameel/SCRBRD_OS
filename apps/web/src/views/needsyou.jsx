@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useMemo, useState } from "react";
-import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { T } from "../design/tokens.js";
 import { signedIn } from "../lib/api.js";
 import { useNav } from "../lib/features.js";
@@ -19,7 +19,7 @@ import { officeTiles } from "../lib/officeTiles.js";
 import { OfficeTiles } from "./officeTiles.jsx";
 
 // The sheet is read only when its door is tapped (the bundle ceiling, tools/check-bundle.mjs).
-const ContactParentSheet = lazy(() => import("./ContactParentSheet.jsx").then((m) => ({ default: m.ContactParentSheet })));
+const ContactParentSheet = lazyAgain(() => import("./ContactParentSheet.jsx").then((m) => ({ default: m.ContactParentSheet })));
 
 /** How many rows Today shows before "See all on To resolve". */
 export const NEEDS_YOU_SHOWN = 3;

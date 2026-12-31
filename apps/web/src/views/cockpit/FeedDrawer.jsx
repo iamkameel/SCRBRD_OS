@@ -1,12 +1,12 @@
 import { Suspense, useEffect, useRef, useState } from "react";
-import { lazyAgain as lazy } from "../../lib/lazyAgain.jsx";
+import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { StaleLine } from "../matchcentre/corrected.jsx";
 import { useBackCloses } from "../../lib/steps.js";
 
 // The trail is fetched on the first "Where this comes from" (GA-I27 §5.1): the
 // cockpit's first lazy boundary. Named export, hence the adapter.
-const EvidenceTrail = lazy(() => import("./EvidenceTrail.jsx").then((m) => ({ default: m.EvidenceTrail })));
+const EvidenceTrail = lazyAgain(() => import("./EvidenceTrail.jsx").then((m) => ({ default: m.EvidenceTrail })));
 
 /**
  * THE FEED DRAWER (SCRBRD-137 phase A; design §4): a drawer of cards, each a

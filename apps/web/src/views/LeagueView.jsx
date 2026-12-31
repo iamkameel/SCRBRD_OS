@@ -1,6 +1,6 @@
 import { PAST_WORDS, kindOf, pastOf } from "../lib/matchDay.js";
 import { Suspense, useEffect, useState } from "react";
-import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { holdsCapability } from "../rbac/index.js";
 import { D } from "../design/tokens.js";
 
@@ -18,7 +18,7 @@ import { CompetitionBracket, KnockoutBracket } from "./bracket.jsx";
 import { demoBracket } from "../lib/bracket.js";
 
 // The fixture planner (SCRBRD-123) loads when its tab is first opened.
-const FixturePlanner = lazy(() => import("./planner.jsx").then((m) => ({ default: m.FixturePlanner })));
+const FixturePlanner = lazyAgain(() => import("./planner.jsx").then((m) => ({ default: m.FixturePlanner })));
 import { useLive, usePlayersWithCareerState, useRows, useWeather } from "../lib/live.js";
 import { readState } from "../lib/readState.js";
 import { T } from "../design/tokens.js";

@@ -1,6 +1,6 @@
 import { PAST_WORDS, pastOf } from "../../lib/matchDay.js";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { lazyAgain as lazy } from "../../lib/lazyAgain.jsx";
+import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { useTheme } from "../../design/theme.js";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
@@ -61,7 +61,7 @@ import { opensPassportOf } from "../../lib/passportLink.js";
 import { useScorers } from "../../ui/scorersLine.jsx";
 
 // CRI-3.2: a boy's passport over the scorecard, its own chunk, fetched on the first tap.
-const PassportSheet = lazy(() => import("./passportSheet.jsx"));
+const PassportSheet = lazyAgain(() => import("./passportSheet.jsx"));
 
 /**
  * CRI-3.2: the link on a scorecard row to a boy's passport, drawn here and not

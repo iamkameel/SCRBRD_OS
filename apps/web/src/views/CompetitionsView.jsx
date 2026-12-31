@@ -1,6 +1,6 @@
 import { PAST_WORDS, kindOf, pastOf } from "../lib/matchDay.js";
 import { Suspense, useEffect, useState } from "react";
-import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { pageName } from "../lib/backStack.js";
 import { useBackCloses } from "../lib/steps.js";
 import { humanDay } from "../lib/format.js";
@@ -24,11 +24,11 @@ import { competitionWord } from "../lib/words.js";
 // The league wizard (SCRBRD-127) and the fixture planner (SCRBRD-123) are opened
 // from here and are the largest screens in this view, so they load when first
 // asked for, not with the list of competitions.
-const LeagueWizard = lazy(() => import("./leaguewizard.jsx").then((m) => ({ default: m.LeagueWizard })));
-const FixturePlanner = lazy(() => import("./planner.jsx").then((m) => ({ default: m.FixturePlanner })));
+const LeagueWizard = lazyAgain(() => import("./leaguewizard.jsx").then((m) => ({ default: m.LeagueWizard })));
+const FixturePlanner = lazyAgain(() => import("./planner.jsx").then((m) => ({ default: m.FixturePlanner })));
 // SCRBRD-114 phase 3a: a league's table, its results and the organiser's
 // decisions and adjustments, from the server's competition_standing (db/69).
-const Standings = lazy(() => import("./standings.jsx").then((m) => ({ default: m.Standings })));
+const Standings = lazyAgain(() => import("./standings.jsx").then((m) => ({ default: m.Standings })));
 
 /** A 44px button in the wizard's style, for the competitions screen's league actions. */
 function leagueButton(primary) {

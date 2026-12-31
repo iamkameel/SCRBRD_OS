@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from "react";
-import { lazyAgain as lazy } from "../lib/lazyAgain.jsx";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { kindOf } from "../lib/matchDay.js";
 import { PastMatchCard } from "./pastMatch.jsx";
 import { D, T } from "../design/tokens.js";
@@ -47,7 +47,7 @@ import { navigate, usePath } from "../lib/route.js";
 import { followAddress, stepNow, stepOut, useBackCloses } from "../lib/steps.js";
 import { cameInto, backTo, openedInside, pageName, useCameFrom } from "../lib/backStack.js";
 
-const FirstAiders = lazy(() => import("./firstaid/PutOn.jsx").then((m) => ({ default: m.FirstAiders })));
+const FirstAiders = lazyAgain(() => import("./firstaid/PutOn.jsx").then((m) => ({ default: m.FirstAiders })));
 
 function MatchCentreView({ role, onOpenScorer, onNavProfile, onNav = null }) {
   useTheme();

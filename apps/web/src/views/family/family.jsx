@@ -15,7 +15,7 @@
  * reader's own policy; the screens only choose what to draw.
  */
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { lazyAgain as lazy } from "../../lib/lazyAgain.jsx";
+import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { useLive } from "../../lib/live.js";
 import { useNotifications, report, reportable, answersAvailability, noticeInAddress, dropNoticeFromAddress, snapshot } from "../../lib/notifications.js";
@@ -53,7 +53,7 @@ import { TermsGate } from "./terms.jsx";
 import { SigninAsk } from "./signinAsk.jsx";
 import { EmailAsk } from "../emailHere.jsx";
 
-const CareerPage = lazy(() => import("../me/career.jsx").then((m) => ({ default: m.CareerPage })));
+const CareerPage = lazyAgain(() => import("../me/career.jsx").then((m) => ({ default: m.CareerPage })));
 
 /**
  * A child whose terms are not agreed on her own link: what this device holds
