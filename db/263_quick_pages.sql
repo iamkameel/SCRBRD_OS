@@ -379,6 +379,56 @@ SELECT l.player_id, l.match_id, l.innings, l.card, l.bat, l.runs, l.balls, l.out
 COMMENT ON VIEW career_line_when IS
   'db/263: career_line with the first and last moment of its match''s log. Read by the ratings read.';
 
+-- ── 8 · A side's caps ──────────────────────────────────────────────
+-- team_cap (db/08), its rows unchanged. The sheets were read twice, and
+-- `match` and `player` asked again of every name on one: they are read once.
+CREATE OR REPLACE VIEW team_cap WITH (security_invoker = true) AS
+WITH fx AS MATERIALIZED (
+  SELECT m.id, m.starts_at, m.school_id, m.team_code, m.away_school_id, m.away_team_code FROM match m WHERE m.status IN ('live', 'complete')
+), boys AS MATERIALIZED (
+  SELECT p.id, p.school_id, p.full_name FROM player p
+), apps AS MATERIALIZED (
+  -- team_appearance (db/08), word for word over the two above.
+  SELECT p.school_id, CASE s.side WHEN 'home' THEN m.team_code ELSE m.away_team_code END AS team_code,
+         s.player_id, s.match_id, s.batting_no, (m.starts_at AT TIME ZONE 'Africa/Johannesburg')::date AS played_on
+    FROM match_squad s
+    JOIN fx m ON m.id = s.match_id
+    JOIN boys p ON p.id = s.player_id
+   WHERE NOT s.withdrawn AND NOT s.twelfth
+     AND s.player_id = ANY (ARRAY(SELECT y.id FROM boys y))   -- before the sheet's own policy is asked of the rest
+     AND (CASE s.side WHEN 'home' THEN m.school_id ELSE m.away_school_id END) = p.school_id
+), firsts AS (
+  SELECT DISTINCT ON (school_id, team_code, player_id)
+         school_id, team_code, player_id, played_on AS first_on, batting_no AS first_batting_no, match_id AS first_match_id
+    FROM apps
+   ORDER BY school_id, team_code, player_id, played_on, match_id
+), counts AS (
+  SELECT school_id, team_code, player_id, count(*)::int AS appearances, max(played_on) AS last_on
+    FROM apps GROUP BY school_id, team_code, player_id)
+SELECT f.school_id, f.team_code, f.player_id, p.full_name, c.appearances, f.first_on, c.last_on, f.first_match_id,
+       coalesce(b.caps_before, 0)
+         + rank() OVER (PARTITION BY f.school_id, f.team_code
+                        ORDER BY f.first_on, f.first_batting_no NULLS LAST, p.full_name)::int AS cap_no,
+       b.caps_before IS NOT NULL AS baseline_set
+  FROM firsts f
+  JOIN boys p ON p.id = f.player_id
+  JOIN counts c ON c.school_id = f.school_id AND c.team_code = f.team_code AND c.player_id = f.player_id
+  LEFT JOIN cap_baseline b ON b.school_id = f.school_id AND b.team_code = f.team_code;
+
+-- workload() (db/08 and after), the same figures: every over ever bowled
+-- was put together to find the spells of the last week. They are put together of
+-- that week's matches alone.
+DO $workload$
+DECLARE v_def text := pg_get_functiondef('workload(text)'::regprocedure); v_new text;
+BEGIN
+  IF position('db/263' IN v_def) > 0 THEN RETURN; END IF;
+  v_new := replace(v_def, E'      FROM bowler_spell_counted s JOIN boys b ON b.id = s.bowler_id\n     WHERE ',
+E'      FROM bowler_spell_counted s JOIN boys b ON b.id = s.bowler_id\n'
+'     WHERE s.match_id = ANY (ARRAY(SELECT m.id FROM match m WHERE (m.starts_at AT TIME ZONE ''Africa/Johannesburg'')::date > sa_today() - 7)) -- db/263\n       AND ');
+  IF v_new = v_def THEN RAISE EXCEPTION 'db/263: workload() is not the text this file changes'; END IF;
+  EXECUTE v_new;
+END $workload$;
+
 -- ── 9 · Who may call what, and what there is, worked out ───────────
 DO $grants$
 DECLARE

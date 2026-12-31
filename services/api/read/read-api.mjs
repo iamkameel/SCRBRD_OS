@@ -701,7 +701,7 @@ export const READ_QUERIES = {
            -- declared before its first (innings_declared_profile, db/31).
            log as materialized (
              select l.match_id, l.innings, l.seq, l.kind, l.ball_type, l.value, l.shot, l.theta, l.radius, l.seg, l.close_position,
-                    l.capture_profile, l.placement_source, l.striker_id, l.bowler_id, l.super_over,
+                    l.capture_profile, l.placement_source, l.striker_id, l.bowler_id, case when l.striker_id = $1 then l.super_over end as super_over,
                     min(case when l.kind = 'ball' then l.seq end) over (partition by l.match_id, l.innings) as first_ball
                from ball_event_live l where l.match_id = any ((select his.ids from his)::uuid[])),
            declared as (
