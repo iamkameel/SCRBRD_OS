@@ -429,6 +429,34 @@ E'      FROM bowler_spell_counted s JOIN boys b ON b.id = s.bowler_id\n'
   EXECUTE v_new;
 END $workload$;
 
+-- record_lines() (db/145), the same boards: a side's innings and spells are
+-- read from the kept lines (db/255), which are player_innings and
+-- bowler_innings_figures side by side, and not from every ball again. What he
+-- bowled in an innings is his balls and calls of over there, a card's with them.
+DO $records$
+DECLARE v_def text := pg_get_functiondef('record_lines(uuid,text)'::regprocedure); v_new text;
+BEGIN
+  IF position('kept_innings' IN v_def) > 0 THEN RETURN; END IF;
+  v_new := replace(v_def, E'      JOIN player_innings i ON i.match_id = f.id\n', E'      JOIN kept_innings i ON i.match_id = f.id AND i.bat\n');
+  v_new := replace(v_new, E'      JOIN bowler_innings_figures x ON x.match_id = f.id\n', E'      JOIN kept_innings x ON x.match_id = f.id AND x.bowled\n');
+  v_new := replace(v_new,
+$was$           (coalesce((SELECT sum(over_places(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.payload))
+                        FROM ball_event_career b
+                       WHERE b.match_id = f.id AND b.innings = x.innings AND b.bowler_id = x.player_id
+                         AND b.kind IN ('ball', 'over_call')), 0)
+            + coalesce((SELECT sum(s.legal_balls) FROM summary_bowling_line s
+                         WHERE s.match_id = f.id AND s.innings = x.innings AND s.player_id = x.player_id), 0))::integer AS lb
+$was$,
+$now$           coalesce((SELECT sum(l.legal_balls) FROM spells l
+                      WHERE l.match_id = f.id AND l.innings = x.innings AND l.player_id = x.player_id), 0)::integer AS lb
+$now$);
+  v_new := replace(v_new, E'  bowl AS (\n', E'  spells AS MATERIALIZED (\n    SELECT l.match_id, l.innings, l.player_id, l.legal_balls FROM kept_line l JOIN fx ON fx.id = l.match_id WHERE l.bowl\n  ),\n  bowl AS (\n');
+  IF length(v_new) - length(replace(v_new, 'kept_', '')) <> 3 * length('kept_') OR position('ball_event_career' IN v_new) > 0 THEN
+    RAISE EXCEPTION 'db/263: record_lines() is not the text this file changes';
+  END IF;
+  EXECUTE v_new;
+END $records$;
+
 -- ── 9 · Who may call what, and what there is, worked out ───────────
 DO $grants$
 DECLARE
