@@ -119,7 +119,7 @@ await it("from the poster: who he says he is goes as typed, a refusal is named, 
   await refused(at().poster(body, req), "poster_day");
   assert.ok(performance.now() - t >= 55);
   says = { phone_poster_start: { ok: true, reason: null, user_id: HIM, session_id: SESSION, epoch: 0, key_id: KEY } };
-  const r = await at().poster(body, req);
+  const r = /** @type {any} */ (await at().poster(body, req));
   assert.equal(verifyToken(r.token, APP).sub, HIM);
   assert.equal(r.stay?.key, KEY);
   assert.deepEqual(asked.find(([s]) => /phone_poster_start/.test(s))?.[1].slice(0, 5), ["a-poster", "Sipho Test", null, "2013-09-14", "his"]);

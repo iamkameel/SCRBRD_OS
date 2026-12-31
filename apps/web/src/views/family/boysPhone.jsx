@@ -37,10 +37,10 @@ const button = (/** @type {any} */ look, /** @type {boolean} */ off) => ({ ...lo
 
 /**
  * The screen over the page.
- * @param {{ player: { id: string }, name: string, from: "ask" | "words", more?: boolean, claim?: any, onClose: () => void }} p  `from`: "words" where his phone is set up and waits for her; `more`: another phone, his page being open;
- *   `claim`: one he set up himself from the side's poster, which only her card names
+ * @param {{ player: { id: string }, name: string, from: "ask" | "words", more?: boolean, claim?: any, allow?: (() => Promise<boolean>) | null, onClose: () => void }} p  `from`: "words" where his phone is set up and waits for her; `more`: another phone, his page being open;
+ *   `claim`: one he set up himself from the side's poster, which only her card names; `allow`: her yes to his own sign-in, where she has not said it: "Yes, Google" says it
  */
-export function HisPhone({ player, name, from, more = false, claim = null, onClose }) {
+export function HisPhone({ player, name, from, more = false, claim = null, allow = null, onClose }) {
   const [step, setStep] = useState(/** @type {"ask" | "google" | "code" | "words" | "done"} */ (more && from === "ask" ? "code" : from));
   const [keep, setKeep] = useState(true);   // his PIN as it is
   const [code, setCode] = useState(/** @type {{ url: string, ends: number } | null} */ (null));
@@ -48,7 +48,7 @@ export function HisPhone({ player, name, from, more = false, claim = null, onClo
   const [state, setState] = useState(/** @type {any} */ (claim && { claim: claim.id, tries: claim.tries }));
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
   const [two, setTwo] = useState(""), [pin, setPin] = useState(/** @type {string | null} */ (null)), [tries, setTries] = useState(/** @type {number | null} */ (null));
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), [allowed, setAllowed] = useState(false);
   const head = useRef(/** @type {HTMLHeadingElement | null} */ (null));
   const before = useRef(/** @type {string | null} */ (null));   // a phone set up earlier today is not the one she waits for
   const inside = !more && (step === "code" || step === "google");
@@ -107,6 +107,15 @@ export function HisPhone({ player, name, from, more = false, claim = null, onClo
     setBusy(false);
   };
 
+  const google = async () => {
+    if (busy) return;
+    setBusy(true); setProblem("");
+    const yes = allow ? await allow() : null;
+    if (yes !== false) { setAllowed((was) => was || yes === true); setStep("google"); }
+    else setProblem("That was not saved. Try again.");
+    setBusy(false);
+  };
+
   const words = (/** @type {number} */ size = 16) => ({ ...T.role.body, margin: 0, fontSize: `${size}px`, lineHeight: 1.5, color: T.content.primary });
   const title = step === "ask" ? <>Does {name} have an email address of <span style={{ color: NIGHT_LIME }}>his own?</span></>
     : step === "google" ? <>He signs in <span style={{ color: NIGHT_LIME }}>himself</span></>
@@ -121,8 +130,9 @@ export function HisPhone({ player, name, from, more = false, claim = null, onClo
       <div style={{ maxWidth: "420px", margin: "0 auto", padding: "20px 16px 32px", boxSizing: "border-box", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "16px" }}>
         {step === "ask" && <>
           <button type="button" className="pressBtn" disabled={busy} data-testid="his-phone-no-email" onClick={show} style={button(mainPill(), busy)}>No email</button>
-          <button type="button" className="pressBtn" disabled={busy} data-testid="his-phone-google" onClick={() => { setProblem(""); setStep("google"); }} style={quietPill()}>Yes, Google</button>
+          <button type="button" className="pressBtn" disabled={busy} data-testid="his-phone-google" onClick={google} style={quietPill()}>Yes, Google</button>
         </>}
+        {step === "google" && allowed && <p role="status" data-testid="his-phone-allowed" style={{ ...words(), fontWeight: 600 }}>You have allowed {name}'s own sign-in. You can stop it on Family at any time.</p>}
         {step === "google" && <p data-testid="his-phone-google-how" style={words()}>On his own phone he opens SCRBRD, taps Sign up, signs in with Google and says he is a pupil at his school. You are asked here, with the two words his page shows.</p>}
         {step === "code" && !code && !problem && <p role="status" style={words()}>Making a code…</p>}
         {step === "code" && !code && problem && <button type="button" className="pressBtn" disabled={busy} data-testid="his-phone-again" onClick={show} style={button(mainPill(), busy)}>Try again</button>}
@@ -160,8 +170,8 @@ export function HisPhone({ player, name, from, more = false, claim = null, onClo
 /** When a phone last opened his page, or that it never has. @param {any} p */
 const opened = (p) => (p.openedAt ? `last opened ${longDate(p.openedAt)}` : "not opened yet");
 
-/** @param {{ child: { id: string }, name: string, onChanged: () => void }} p */
-export function BoysPhone({ child, name, onChanged }) {
+/** `onGives`: whether "Give him his own sign-in" shows, so that the panel does not ask the same thing twice. @param {{ child: { id: string }, name: string, onChanged: () => void, onGives: (gives: boolean) => void, allow: (() => Promise<boolean>) | null }} p */
+export function BoysPhone({ child, name, onChanged, onGives, allow }) {
   const [s, setS] = useState(/** @type {any} */ (undefined)), [nonce, setNonce] = useState(0);
   const [over, setOver] = useState(/** @type {"ask" | "words" | "more" | "more-words" | null} */ (null));
   const [choosing, setChoosing] = useState(false), [pin, setPin] = useState(/** @type {string | null} */ (null));
@@ -172,6 +182,8 @@ export function BoysPhone({ child, name, onChanged }) {
     api(`/api/players/${child.id}/phone`).then((r) => { if (!off) setS(r); }, (e) => { if (!off) setS(e?.status === 403 ? null : "failed"); });
     return () => { off = true; };
   }, [child.id, nonce]);
+  const gives = !!s && s !== "failed" && !s.claim && !s.refusal;
+  useEffect(() => { if (s !== undefined) onGives(gives); }, [s, gives, onGives]);
   const again = () => { setNonce((n) => n + 1); onChanged(); };
   const send = async (/** @type {string} */ path, /** @type {any} */ body, /** @type {string} */ done) => {
     if (busy) return;
@@ -238,7 +250,7 @@ export function BoysPhone({ child, name, onChanged }) {
           : <div><Action primary={s.phones.length === 0 && !s.add.waits} disabled={busy} onClick={() => { setSaid(null); setOver("more"); }} testid="boys-phone-add">Add a phone</Action></div>)}
       </>}
       {said && <div role={said.bad ? "alert" : "status"}><Line testid="boys-phone-said">{said.words}</Line></div>}
-      {over && <HisPhone player={child} name={name} from={over === "words" || over === "more-words" ? "words" : "ask"} more={over.startsWith("more")} onClose={() => { setOver(null); again(); }}/>}
+      {over && <HisPhone player={child} name={name} from={over === "words" || over === "more-words" ? "words" : "ask"} more={over.startsWith("more")} allow={allow} onClose={() => { setOver(null); again(); }}/>}
     </div>
   );
 }

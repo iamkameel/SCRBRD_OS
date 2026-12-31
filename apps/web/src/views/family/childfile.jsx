@@ -509,6 +509,8 @@ export function OwnSignIn({ child, name, w }) {
   const [nonce, setNonce] = useState(0);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
+  const phones = signedIn() && !!state && !state.adult;
+  const [gives, setGives] = useState(/** @type {boolean | null} */ (null));   // "Give Sipho his own sign-in" shows, which asks the same thing
   useEffect(() => {
     let off = false;
     api(`/api/players/${child.id}/own-signin`)
@@ -523,10 +525,12 @@ export function OwnSignIn({ child, name, w }) {
       // S5: her yes is recorded, but his recognised account could not be opened by it: say why.
       setSaid(heldWords(r?.held, name) ?? "");
       setNonce((n) => n + 1);
+      return true;
     }
-    catch (e) { setSaid(OWN_SIGNIN_REFUSALS[/** @type {any} */ (e)?.code] ?? OWN_SIGNIN_REFUSALS.fallback); }
-    setBusy(false);
+    catch (e) { setSaid(OWN_SIGNIN_REFUSALS[/** @type {any} */ (e)?.code] ?? OWN_SIGNIN_REFUSALS.fallback); return false; }
+    finally { setBusy(false); }
   };
+  const mayAllow = state?.canAllow && !account && !(state.yours && state.held);
   return (
     <div data-testid={`own-signin-${child.id}`} style={{ display: "grid", gap: T.space.sm, padding: `0 ${T.space.xs}` }}>
       {state === undefined ? <Line quiet>Reading…</Line> : state === null ? <Unread what="his own sign-in"/> : (
@@ -540,9 +544,9 @@ export function OwnSignIn({ child, name, w }) {
           {state.canAllow && accountWords(account, w.place) && (
             <Line testid="own-signin-account">{accountWords(account, w.place)}</Line>
           )}
-          {signedIn() && !state.adult && <Suspense fallback={<Line quiet>Reading…</Line>}><BoysPhone child={child} name={name} onChanged={() => setNonce((n) => n + 1)}/></Suspense>}
+          {phones && <Suspense fallback={<Line quiet>Reading…</Line>}><BoysPhone child={child} name={name} onChanged={() => setNonce((n) => n + 1)} onGives={setGives} allow={mayAllow ? () => answer(true) : null}/></Suspense>}
           <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
-            {state.canAllow && !account && !(state.yours && state.held) && <Action disabled={busy} onClick={() => answer(true)} testid="own-signin-allow">Allow his own sign-in</Action>}
+            {mayAllow && (!phones || gives === false) && <Action disabled={busy} onClick={() => answer(true)} testid="own-signin-allow">Allow his own sign-in</Action>}
             {state.canStop && <Action disabled={busy} onClick={() => answer(false)} testid="own-signin-stop">Stop his own sign-in</Action>}
           </div>
         </>

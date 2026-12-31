@@ -19,6 +19,7 @@
  *   10. FROM THE SIDE'S POSTER, on its day and no other: his name and date of birth, two words, his coach, and that evening his
  *       mother's card asks for the words and his PIN together.
  *   11. HIS COACH says yes to a phone his mother set up, by its two words. He was told that it waits.
+ *   12. ONE BUTTON for his own sign-in on his panel, and "Yes, Google" records her yes.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-boys-phone.mjs      BOYS_PHONE_SHOTS=<dir> for pictures
@@ -127,7 +128,7 @@ try {
   await until(async () => (await fetch(`${API}/api/health`).then((r) => r.json())).db === "ok", 20000);
   if (SHOTS) await mkdir(SHOTS, { recursive: true });
   const boys = {};
-  for (const [k, first, no] of [["a", "Sipho", 191], ["b", "Thabo", 192], ["c", "Lwazi", 193], ["d", "Andile", 194]])
+  for (const [k, first, no] of [["a", "Sipho", 191], ["b", "Thabo", 192], ["c", "Lwazi", 193], ["d", "Andile", 194], ["e", "Bandile", 195]])
     [boys[k]] = await q(`insert into player (school_id, team_code, full_name, surname, known_as, squad_no, playing_role, born)
       values ($1, $2, $3, 'Phoneboy', $4, $5, 'batter', (sa_today() - make_interval(years => 13, days => $6))::date) returning id, full_name, to_char(born, 'DDMM') as easy, born::text as born`, [HIL, SIDE, `${first} Phoneboy`, first, no, 40 + (Date.now() % 280)]);
   const [office] = await q("select id from app_user where email = 'registrar@example.invalid'");
@@ -491,6 +492,15 @@ try {
   await atD.locator("input").first().fill(w5); await atD.locator('[data-testid^="boy-confirm-"]').click();
   ok("the right ones: he is confirmed", await says(C2, "boy-confirm-said", "Confirmed."), await text(C2));
   ok("and his page opens with his PIN", await see(A, "pin-input", 40000) && await tid(A, "pin-input").fill("3951").then(() => see(A, "os-main", 20000)), await text(A));
+
+  group("12. One button for his sign-in, and Google says what the older one said");
+  await herAgain(); await panel(H, boys.e);
+  ok("Give him his own sign-in is there, and no second button beneath it", await see(H, "boys-phone-give") && (await tid(H, "own-signin-allow").count()) === 0, await text(H));
+  ok("Yes, Google: her yes is recorded, and it says so", await tap(H, "boys-phone-give") && await tap(H, "his-phone-google") && await see(H, "his-phone-allowed") && /signs in with Google/.test(await read(H, "his-phone-google-how"))
+    && (await q("select count(*)::int n from pupil_signin_consent where player_id = $1 and answer = 'yes'", [boys.e.id]))[0].n === 1, await text(H));
+  await look(H, '[data-testid="his-phone"]', "P1-google");
+  await tap(H, "his-phone-close"); await tap(H, "his-phone-close");
+  ok("and she can stop it on his panel", await tap(H, "own-signin-stop") && await until(async () => /cannot sign in to his own page/.test(await read(H, "own-signin-words"))) && (await tid(H, "own-signin-allow").count()) === 0, await text(H));
 
   ok("her page says which account it opened for, in words", openedFor.some((x) => /It opened for the account on his phone, with a PIN and no email\./.test(x)), await text(H));
   ok("no PIN was written down by the server", !/4826|7391|5820|6042|8053|5193|7264|3951/.test(said));
