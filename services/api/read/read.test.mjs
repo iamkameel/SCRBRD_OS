@@ -277,7 +277,7 @@ group("A2. innings_figures (My profile): how he was out and what he bowled, unde
   ok("...asked of the one boy named, through the policed player and match tables",
      /join player p on p\.id = \$1/.test(t) && /join match m on m\.id = i\.match_id/.test(t) && /\) his where true and \(is_family_of/.test(flat));
   ok("never the raw ball log nor the live view", !/\bball_event\b(?!_career)|ball_event_live/.test(t));
-  const out = flat.slice(flat.lastIndexOf(" select p.id as player_id"), flat.indexOf(" from (select match_id, innings, bat.how_out"));
+  const out = flat.slice(flat.lastIndexOf(" select p.id as player_id"), flat.indexOf(" from i join player p"));
   ok("what leaves is this and nothing else: no name, no other child, no place on the ground", [...out.matchAll(/(?:as |[pmi]\.)(\w+)(?=,|$)/g)].map((m) => m[1]).join() ===
      "player_id,match_id,innings,starts_at,season,current_season,how_out,bowled,balls_bowled,runs_conceded,wickets");
   ok("...and nothing of another child is read to make it", !/fielder|catcher|full_name|seg\b|zone|theta|radius|\bshot\b|contact|trajectory/.test(t));
@@ -341,7 +341,8 @@ group("A. side_season (GA-I23 slice 2, B1): a side's completed matches, team-lev
 {
   const t = READ_QUERIES.side_season.text;
   ok("reads the fixtures through the policed match table", /from match m\b/.test(t));
-  ok("the figures from match_live_score, for and against", /left join match_live_score f\b/.test(t) && /left join match_live_score a\b/.test(t));
+  // kept_score (db/263): each match's figures as match_live_score works them out, kept where its row still stands.
+  ok("the figures from kept_score, for and against", /from kept_score k\)/.test(t) && /left join s f\b/.test(t) && /left join s a\b/.test(t));
   ok("which side batted, the allotment and the result from match_result()", /cross join lateral match_result\(m\.id\) r/.test(t)
      && /'overs'/.test(t) && /'revised'/.test(t) && /r\.outcome/.test(t));
   ok("a super over is not the match's runs", (t.match(/super_over' = 'null'::jsonb/g) ?? []).length === 3);
@@ -350,9 +351,9 @@ group("A. side_season (GA-I23 slice 2, B1): a side's completed matches, team-lev
   ok("the side at either end of the fixture", /m\.school_id = \$1 and m\.team_code = \$2/.test(t) && /m\.away_school_id = \$1 and m\.away_team_code = \$2/.test(t));
   ok("balls actually bowled (Q10): legal balls, never the allotment times six", /legal_balls::int as for_balls/.test(t) && !/\* 6/.test(t));
   const S = "11111111-1111-1111-1111-111111111111";
-  const { pool, log } = fakePool({ "match_live_score": [{ match_id: "m1", for_runs: 140 }] });
+  const { pool, log } = fakePool({ "kept_score": [{ match_id: "m1", for_runs: 140 }] });
   await readResource(pool, SECRET, bearer("uCoach"), "side_season", { schoolId: S, teamCode: "1XI", season: "2026" });
-  ok("school, side and season are parameters", JSON.stringify(log.filter((l) => l.text.includes("match_live_score")).at(-1)?.params) === `["${S}","1XI","2026"]`);
+  ok("school, side and season are parameters", JSON.stringify(log.filter((l) => l.text.includes("kept_score")).at(-1)?.params) === `["${S}","1XI","2026"]`);
   for (const [why, query] of /** @type {[string, Record<string, string>][]} */ ([["no school", { teamCode: "1XI" }], ["no side", { schoolId: S }],
                                                                                 ["a side that is not a side", { schoolId: S, teamCode: "1XI'; --" }],
                                                                                 ["a season that is not a season", { schoolId: S, teamCode: "1XI", season: "last" }]])) {
@@ -678,12 +679,13 @@ group("A. The cockpit's reads (SCRBRD-136/137 phase B §5, §1.4): the lead's fi
   const gate = "app_can('player.workload.read', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid)";
   const sp = flat(READ_QUERIES.shot_points.text), bs = flat(READ_QUERIES.bowling_spells.text);
   ok("shot_points reads the live log, so a voided ball is not drawn", /from ball_event_live b\b/.test(sp) && !/from ball_event /.test(sp));
-  ok("bowling_spells asks the load capability per bowler", bs.includes(`cross join lateral (select ${gate} as may) w`));
-  ok("...and joins the directive only on it", bs.includes("left join lateral bowling_directive_for(s.bowler_id) d on w.may"));
+  ok("bowling_spells asks the load capability per bowler", bs.includes(`w as materialized ( select p.id, p.full_name, ${gate} as may from player p where p.id in (select s.bowler_id from s))`));
+  ok("...and joins the directive only on it", bs.includes("d as materialized ( select w.id as bowler_id, k.* from w cross join lateral bowling_directive_for(w.id) k where w.may)")
+     && (bs.match(/bowling_directive_for/g) ?? []).length === 1);
   ok("...and says 'over the limit' only to that reader", bs.includes("(case when w.may then d.max_overs_per_spell is not null and s.overs > d.max_overs_per_spell end) as over_spell_limit"));
   // Away visibility (db/97): the visiting school reads a shared fixture's
   // balls, so a read of one boy across fixtures asks his record as well.
-  ok("bowling_spells names a bowler only through his record (join player, under player_read)", bs.includes("join player p on p.id = s.bowler_id"));
+  ok("bowling_spells names a bowler only through his record (join player, under player_read)", bs.includes("from s join w on w.id = s.bowler_id"));
   ok("player_shot_points draws a boy's wheel only for a reader of his record, and only where his figures are the reader's (REACH-D2)",
      flat(READ_QUERIES.player_shot_points.text).includes("where b.striker_id = $1 and exists (select 1 from player p where p.id = $1 and (is_family_of(p.id)"));
   ok("matchup_coverage counts a named batter's balls only for a reader of his record, and only where his figures are the reader's",
@@ -927,7 +929,7 @@ group("A. bowling_spells: the directive only under player.workload.read (GA-I24-
   // capability gets the spell with every directive column null, in SQL.
   const t = READ_QUERIES.bowling_spells.text.replace(/\s+/g, " ");
   ok("the gate asks player.workload.read for the boy", /app_can\('player\.workload\.read', p\.school_id, p\.team_code, p\.id,/.test(t));
-  ok("the directive is joined only on it", /left join lateral bowling_directive_for\(s\.bowler_id\) d on w\.may/.test(t));
+  ok("the directive is joined only on it", /from w cross join lateral bowling_directive_for\(w\.id\) k where w\.may\)/.test(t));
   ok("...and the limit flag asks it again", /case when w\.may then d\.max_overs_per_spell/.test(t));
   const directive = ["age_band", "pace", "max_overs_per_spell", "max_overs_per_day"];
   ok("every directive column comes from the gated join", directive.every((c) => t.includes(`d.${c}`))

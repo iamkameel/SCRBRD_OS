@@ -18,7 +18,7 @@ import { THING_PAGE, teamId, thingOf, thingPath } from "./lib/things.js";
 import { D, GLOBAL_CSS, clr } from "./design/tokens.js";
 import { useTheme } from "./design/theme.js";
 import { canScore, holdsCapability, loadDemo, scoped } from "./rbac/index.js";
-import { api, forgetReads, signedIn, timeIsUp } from "./lib/api.js";
+import { api, forgetReads, serverAnswers, signedIn, timeIsUp } from "./lib/api.js";
 import { carryOn, choseDemo, drop, inDemo, keepPage, keyKept, onStanding, ranOut } from "./lib/standing.js";
 import { SignInCover, SignalLine } from "./shell/SignInCover.jsx";
 import { askFollow, dropFollowAsk, followAsked } from "./lib/follow.js";
@@ -373,7 +373,7 @@ export default function SCRBRD_OS() {
   const lookedAt = useRef(0);
   // A phone kept signed in, opened again (lib/deviceKey.js): its key is asking for the person's screens. "asking", or
   // why there is no answer yet. The pad is drawn over it and waits for none of it.
-  const [opening, setOpening] = useState(/** @type {false | "asking" | "signal" | "server"} */ (() => (keyKept() && !inDemo() ? "asking" : false)));
+  const [opening, setOpening] = useState(/** @type {false | "asking" | "signal" | "slow" | "server"} */ (() => (keyKept() && !inDemo() ? "asking" : false)));
   // A pushed notice opened from inside the app: Notices is drawn afresh for each, and reads the address again.
   const [noticeKey, setNoticeKey] = useState(0);
   const isMobile = useIsMobile();
@@ -475,7 +475,7 @@ export default function SCRBRD_OS() {
   openAgain.current = async () => {
     /** @type {any} */ let r;
     try { r = await resumeHere(); }
-    catch (/** @type {any} */ e) { if (keyKept()) setOpening(e?.status ? "server" : "signal"); return; }
+    catch (/** @type {any} */ e) { if (keyKept()) setOpening(e?.status ? "server" : navigator.onLine !== false && await serverAnswers() ? "slow" : "signal"); return; }
     setOpening(false);
     if (r.how === "ended") { onEnding.current("ended"); return; }
     // Over: the sign-in page, or the pad as it stands.

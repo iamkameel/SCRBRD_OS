@@ -97,18 +97,35 @@ export const carryOn = () => settle(true);
 export const drop = () => settle(false);
 
 // ── Signal ──
-/** `lost`: the last request got no answer. `at`: when one last did. `unsaved`: what got none was a save. */
-let signal = { lost: false, unsaved: false, at: /** @type {number | null} */ (null), back: 0 };
+/**
+ * `lost`: the last request got no answer. `at`: when one last did. `unsaved`: what got none was a save.
+ * `slow`: when a read ran out of time while the server was there: slow, which is not lost. `back` counts the times to
+ * ask again what went unanswered: the signal is back, or she pressed Try again.
+ */
+let signal = { lost: false, unsaved: false, slow: 0, at: /** @type {number | null} */ (null), back: 0 };
 export const signalNow = () => signal;
-/** A request was answered, whatever the answer. */
-export function heard() {
-  if (!signal.lost) { signal.at = Date.now(); return; }
-  signal = { lost: false, unsaved: false, at: Date.now(), back: signal.back + 1 };
-  tell("signal");
+/** A request was answered, whatever the answer. One sent since the slow read ends the slowness. @param {number} [sentAt] */
+export function heard(sentAt = 0) {
+  if (signal.lost) { signal = { lost: false, unsaved: false, slow: 0, at: Date.now(), back: signal.back + 1 }; tell("signal"); return; }
+  signal.at = Date.now();
+  if (signal.slow && sentAt > signal.slow) { signal = { ...signal, slow: 0 }; tell("signal"); }
 }
 /** A request got no answer. @param {boolean} save */
 export function unheard(save) {
   if (signal.lost && (signal.unsaved || !save)) return;
-  signal = { ...signal, lost: true, unsaved: signal.unsaved || save };
+  signal = { ...signal, lost: true, slow: 0, unsaved: signal.unsaved || save };
+  tell("signal");
+}
+/** A read ran out of time, and the server answers. */
+export function slowed() {
+  if (signal.lost) return;
+  const said = !!signal.slow;
+  signal = { ...signal, slow: Date.now() };
+  if (!said) tell("signal");
+}
+/** Try again, of a slow page: what went unanswered is asked again. */
+export function askAgain() {
+  if (!signal.slow) return;
+  signal = { ...signal, slow: 0, back: signal.back + 1 };
   tell("signal");
 }
