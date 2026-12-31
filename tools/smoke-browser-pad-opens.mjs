@@ -198,6 +198,8 @@ try {
   const balls = async (id) => (await dbq(`select count(*)::int n from ball_event where match_id = $1 and kind = 'ball'`, [id]))[0].n;
   const startIn = (id, sql) => dbq(`update match set starts_at = now() + interval '${sql}' where id = $1`, [id]);
   const clock = async (id) => (await dbq(`select to_char((starts_at - interval '30 minutes') at time zone 'Africa/Johannesburg', 'HH24:MI') t from match where id = $1`, [id]))[0].t;
+  // The words for it: after 22:30 a match two hours off opens tomorrow, and the page says so.
+  const opensWords = async (id) => (await dbq(`select case when (starts_at - interval '30 minutes') at time zone 'Africa/Johannesburg' >= date_trunc('day', now() at time zone 'Africa/Johannesburg') + interval '1 day' then 'Opens tomorrow at ' else 'Opens at ' end || to_char((starts_at - interval '30 minutes') at time zone 'Africa/Johannesburg', 'HH24:MI') t from match where id = $1`, [id]))[0].t;
   const kept = () => page.evaluate(() => new Promise((resolve) => {
     const req = indexedDB.open("scrbrd", 1);
     req.onerror = () => resolve(null);
@@ -216,7 +218,7 @@ try {
   ok("he signs in and lands on Today", await home());
   ok("his match is there, with when its pad opens and no button", await until(async () => (await tid(`fixture-${SOON}-open-opens`).count()) === 1)
      && (await tid(`fixture-${SOON}-open`).count()) === 0, await text());
-  ok("...in South African time", (await tid(`fixture-${SOON}-open-opens`).innerText().catch(() => "")) === `Opens at ${await clock(SOON)}`, await tid(`fixture-${SOON}-open-opens`).innerText().catch(() => ""));
+  ok("...in South African time", (await tid(`fixture-${SOON}-open-opens`).innerText().catch(() => "")) === (await opensWords(SOON)), await tid(`fixture-${SOON}-open-opens`).innerText().catch(() => ""));
   ok("one 29 minutes away has its button, and no words about when", (await tid(`fixture-${MOVED}-open`).count()) === 1 && (await tid(`fixture-${MOVED}-open-opens`).count()) === 0);
   const later = await tid(`fixture-${LATER}-open-opens`).innerText().catch(() => "");
   ok("one on another day says the day", new RegExp(`^Opens on \\w+day at ${await clock(LATER)}$`).test(later), later);
@@ -255,7 +257,7 @@ try {
   const wasMoved = await marks(MOVED);
   await tap(`fixture-${MOVED}-open`);
   ok("the button he still had opens nothing: the page says when", await until(async () => (await tid("pad-opening").getAttribute("data-state").catch(() => "")) === "shut"
-     && (await tid("pad-opening-words").innerText()).includes(`Opens at ${await clock(MOVED)}.`), 15000), await text());
+     && (await tid("pad-opening-words").innerText()).includes(`${await opensWords(MOVED)}.`), 15000), await text());
   await both("2b-shut");
   ok("...on the flaps, with what is left and what he can do meanwhile", (await tid("pad-opening-flaps").getAttribute("data-time")) === (await clock(MOVED))
      && / to go$/.test(await tid("pad-opening-left").innerText()) && (await tid("pad-opening-practice").count()) === 1
@@ -272,7 +274,7 @@ try {
   await ctx.setOffline(true);
   await page.reload({ waitUntil: "domcontentloaded" });
   ok("opened again with no signal, his match is on the page", await until(async () => (await tid(`kept-${DARK}`).count()) === 1, 15000), await text());
-  ok("...and the later one says when", /^Opens at /.test(await tid(`kept-${FAST}-open-opens`).innerText().catch(() => "")));
+  ok("...and the later one says when", (await tid(`kept-${FAST}-open-opens`).innerText().catch(() => "")).startsWith(await opensWords(FAST)));
   await both("3-no-signal");
   await tap(`kept-${DARK}-open`);
   ok("the pad asks the toss", await until(async () => (await tid("toss-sheet").count()) === 1, 40000));
