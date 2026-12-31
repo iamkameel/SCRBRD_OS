@@ -30361,7 +30361,7 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
     ('trigger', 'Work given to an adult already linked as a parent by hand (db/252): his link waits for the second person, and nothing is returned.',
      'guardian_link_waits_again:5f5d85012365b50bafee3f95032cb76c'),
     ('internal', 'Whether a parent link needs the second person, and an account the school added by hand and whose it is, or is no longer (db/252). None answers a caller.',
-     'guardian_link_needs_second:39eebcf839bf3b3a1622861172368e74 guardian_needs_second:25c7aa1091e2467bd66b351f79039810 pupil_added_his:9ffc8b15d956c68247c1c30479c58514 pupil_account_taken_back:52505b849e883a0f2efdcb75b84840b3'),
+     'guardian_link_needs_second:39eebcf839bf3b3a1622861172368e74 guardian_needs_second:8a2b2ef47f220bba9e349bb43b66b7ab pupil_added_his:9ffc8b15d956c68247c1c30479c58514 pupil_account_taken_back:52505b849e883a0f2efdcb75b84840b3'),
     ('internal', 'What the caller is to a boy, and that boy''s own live account, for how he bats and bowls (db/261): yes, no or an id to player_hand() and player_hand_say(), which answer the boy, his family and his side''s staff.',
      'own_hand_as:ebbd5ed84be675481a0569519acd4772 own_hand_signin:735eb202bdd0b38501120cc6a8ccb633'),
     ('internal', 'A stop on an adult''s work (db/251): who may lift one, whether the school still has somebody who can give or end a role, and the weekly question to whoever may lift one that stands. The owner''s own: the officer''s doors ask safeguarding_authority() first.',
@@ -33038,6 +33038,24 @@ BEGIN
   RETURN v;
 END $$ LANGUAGE plpgsql;
 -- └── db/265 (section 244) helpers ─────────────────────────────────────────
+
+-- ┌── db/266 (section 245) helpers ─────────────────────────────────────────
+CREATE OR REPLACE FUNCTION _v266_id(p_tag text) RETURNS uuid AS $$ SELECT u.id FROM app_user u WHERE u.email = 'v266.' || p_tag || '@example.invalid' $$
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** Somebody's address on the school's own list beside a boy, put there by one person so many days ago. */
+CREATE OR REPLACE FUNCTION _v266_line(p_school uuid, p_boy uuid, p_tag text, p_by text, p_ago int) RETURNS uuid AS $$
+  INSERT INTO family_register (school_id, player_id, email, kind, relationship, valid_until, uploaded_by, upload_id, uploaded_at)
+  VALUES (p_school, p_boy, 'v266.' || p_tag || '@example.invalid', 'guardian', 'parent', sa_today() + 90, _v266_id(p_by), gen_random_uuid(), now() - interval '1 day' * p_ago) RETURNING id
+$$ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** The office links somebody to a boy by hand, as his parent: how the link stands. */
+CREATE OR REPLACE FUNCTION _v266_links(p_by text, p_tag text, p_boy uuid) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _as(_v266_id(p_by));
+  SELECT x.reason INTO v FROM enrol_person('v266.' || p_tag || '@example.invalid', 'V266 ' || p_tag, 'guardian', (SELECT player_school(p_boy)), NULL, p_boy) x;
+  RETURN coalesce(_v212_sql(format('SELECT g.verification_state FROM assignment_subject g WHERE g.id = %L', _v216_link(_v266_id(p_tag), p_boy))), v);
+END $$ LANGUAGE plpgsql;
+-- └── db/266 (section 245) helpers ─────────────────────────────────────────
 
 -- From here on we are the unprivileged application role, so every read below
 -- is subject to RLS exactly as it would be through the API.
@@ -79665,7 +79683,7 @@ $m130$;
       ('his sign-in, his switches and his own answers: he may still open the app', 'auth_identity_sign_in my_feature_enabled school_add_request_ask school_answer_subject_is_mine second_step_log stay_limits'),
       ('its grant is refused in words by role_request_grant_as()', 'register_claim'),
       ('one read asks, and the other is of the row itself, a platform role or a parent''s link', 'app_acts_for_platform first_aider_barred guardian_signin_refusal lift_driver_family_left recognition_decider_holds result_umpire_lapse_notices role_assignment_end role_platform_notice role_request_grant_as scouting_consent_set second_step_turn_on'),
-      ('what he works as now or did this season, stopped or not, so that a second person is asked (db/252)', 'guardian_needs_second'),
+      ('what he works as now or did this season, stopped or not, so that a second person is asked (db/252)', 'guardian_needs_second works_there_since'),
       ('the stop''s own', 'safeguarding_gaps_told safeguarding_stop_person')
     ) x(why, names);
     SELECT string_agg(u, ' ' ORDER BY u) INTO t FROM _v251_unasked() u WHERE u NOT IN (SELECT l.name FROM _v251_list l);
@@ -82318,6 +82336,34 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/265 (section 244) ─────────────────────────────────────────
+
+  -- ┌── db/266 (section 245) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§245 A parent signing up from home (db/266)');
+  --   (works)    a parent who works at the school: the school's own list answers for him only where his line is older than anything he held there
+  DECLARE
+    SCH uuid := gen_random_uuid(); k text; r record; got text; BORN date := (sa_today() - interval '13 years 100 days')::date; S uuid;
+  BEGIN
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v216_do(format('INSERT INTO school (id, code, name, born_confirm_only) VALUES (%L, ''V266'', ''Verify From Home High'', false)', SCH));
+    FOREACH k IN ARRAY ARRAY['office', 'office2', 'dso', 'principal', 'coach', 'umpire'] LOOP
+      PERFORM _v216_do(format('INSERT INTO app_user (email, name, role) VALUES (%L, %L, ''none'')', 'v266.' || k || '@example.invalid', 'V266 ' || k));
+      CONTINUE WHEN k = 'umpire';
+      PERFORM _v216_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code, valid_from) VALUES (%L, %L, %L, %L, sa_today() - 40)', _v266_id(k), CASE WHEN k LIKE 'office%' THEN 'schooladmin' ELSE k END, SCH, CASE k WHEN 'coach' THEN 'U14A' END));
+    END LOOP;
+    PERFORM _v216_do(format('INSERT INTO school_official (school_id, full_name, email, person_id, created_at) VALUES (%L, ''V266 umpire'', ''v266.umpire@example.invalid'', %L, now() - interval ''40 days'')', SCH, _v266_id('umpire')));
+
+    -- (works)
+    FOR r IN SELECT * FROM (VALUES ('coach', 'Lined', 39, 'pending'), ('coach', 'Lone', NULL, 'pending'), ('coach', 'Older', 41, 'verified'), ('umpire', 'Coat', 41, 'verified'), ('umpire', 'Whites', 39, 'pending')) v(who, boy, ago, want) LOOP
+      S := _v264_boy(SCH, r.boy, BORN, ARRAY[]::text[]);
+      IF r.ago IS NOT NULL THEN PERFORM _v266_line(SCH, S, r.who, 'office2', r.ago); END IF;
+      got := _v266_links('office', r.who, S);
+      PERFORM _assert(got = r.want, format('§245 (works): the %s, on the list for %s days, is %s', r.who, r.ago, got));
+    END LOOP;
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(split_part(u.name, '' '', 2), '' '') FROM ask_open(now(), NULL) o JOIN app_user u ON u.id = o.person_id JOIN assignment_subject g ON g.id = o.item_id WHERE o.kind = ''link_second'' AND g.player_id = %L', S)) = 'dso', '§245 (works): the safeguarding officer is not asked');
+    PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'works_there_since(uuid,uuid)', 'EXECUTE'), '§245: the application calls works_there_since()');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/266 (section 245) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

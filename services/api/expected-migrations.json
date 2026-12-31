@@ -252,5 +252,6 @@
   "262_one_boys_shots.sql",
   "263_quick_pages.sql",
   "264_phone_and_pin.sql",
-  "265_new_pin_and_phone.sql"
+  "265_new_pin_and_phone.sql",
+  "266_parent_from_home.sql"
 ]
