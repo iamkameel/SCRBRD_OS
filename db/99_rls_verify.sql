@@ -22637,7 +22637,7 @@ BEGIN
     -- db/263's list of the same name, which asks once a side: with the old body back it is that body and no other.
     IF r.fn LIKE '%\_each(%' THEN
       INSERT INTO _v187_def SELECT l.fn, pg_get_functiondef(l.fn::regprocedure),
-             replace(regexp_replace(pg_get_functiondef(r.fn::regprocedure), '\$function\$.*\$function\$', format('$function$ SELECT * FROM %s $function$', replace(r.fn, '(text)', '(p_capability)'))), '_each(', '(')
+             regexp_replace(replace(pg_get_functiondef(r.fn::regprocedure), '_each(', '('), '\$function\$.*\$function\$', format('$function$ SELECT * FROM %s $function$', replace(r.fn, '(text)', '(p_capability)')))
         FROM (SELECT replace(r.fn, '_each(', '(') AS fn) l;
     END IF;
   END LOOP;
