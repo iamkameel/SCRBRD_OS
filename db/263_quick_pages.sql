@@ -1,0 +1,214 @@
+-- ═══════════════════════════════════════════════════════════════════════
+--  263 · Pages that stay quick when a school has history
+-- ═══════════════════════════════════════════════════════════════════════
+SET lock_timeout = '10s';
+
+DO $guard$
+BEGIN
+  IF to_regprocedure('career_keep_match(uuid)') IS NULL OR to_regprocedure('ball_log_repin()') IS NULL OR to_regprocedure('shot_detail_matches(uuid)') IS NULL THEN
+    RAISE EXCEPTION 'db/263 needs the files up to db/262: paste them first';
+  END IF;
+  IF NOT pg_has_role(current_user, (SELECT c.relowner FROM pg_class c WHERE c.oid = 'ball_event'::regclass), 'MEMBER') THEN
+    RAISE EXCEPTION 'db/263: run this as the schema owner (current_user is %), not as the application', current_user;
+  END IF;
+END $guard$;
+
+-- ── 1 · The log's pin, asked cheaply ───────────────────────────────
+-- ball_log_pinned() (db/152) worked out an md5 of the view's whole rule at
+-- every use of the log, 0.7 ms a time and 84 times a match's result. The rows
+-- of the catalogue that md5 is of are now known by where they are and which
+-- transaction wrote them (oid, ctid, xmin): a row version is never changed in
+-- place, so the same version is the same policy and the same rule. Where they
+-- are not the same rows (a vacuum full, a restore) the md5 is asked as before.
+ALTER TABLE ball_log_pin ADD COLUMN IF NOT EXISTS rows_seen text;
+COMMENT ON COLUMN ball_log_pin.rows_seen IS
+  'db/263: the fingerprint, then the catalogue rows (oid, ctid, xmin) it was taken from. The same rows are the same fingerprint.';
+
+CREATE OR REPLACE FUNCTION ball_log_rows() RETURNS text AS $$
+  SELECT coalesce((SELECT string_agg(p.oid::text || p.ctid::text || p.xmin::text, ',' ORDER BY p.oid) FROM pg_policy p
+                    WHERE p.polrelid IN ('ball_event'::regclass, 'match'::regclass, 'ball_event_rejudged'::regclass) AND p.polcmd IN ('r', '*')), '')
+      || '|' || coalesce((SELECT r.oid::text || r.ctid::text || r.xmin::text FROM pg_rewrite r
+                           WHERE r.ev_class = 'ball_event_live'::regclass AND r.rulename = '_RETURN'), '')
+      || '|' || coalesce((SELECT coalesce(c.reloptions::text, '') || ':' || c.relowner::text FROM pg_class c WHERE c.oid = 'ball_event_live'::regclass), '')
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION ball_log_pinned() RETURNS boolean AS $$
+  SELECT coalesce((SELECT CASE WHEN p.rows_seen = p.fingerprint || '|' || ball_log_rows() THEN true
+                               ELSE p.fingerprint = ball_log_fingerprint() END FROM ball_log_pin p WHERE p.id = 1), false)
+$$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION ball_log_repin() RETURNS text AS $$
+BEGIN
+  IF NOT ball_log_text_pinned() THEN
+    RAISE EXCEPTION 'ball_log_repin: not pinned: %',
+      coalesce(ball_log_policies_unpinned(), 'ball_event_live is not db/152''s text');
+  END IF;
+  INSERT INTO ball_log_pin (id, fingerprint, rows_seen) VALUES (1, ball_log_fingerprint(), ball_log_fingerprint() || '|' || ball_log_rows())
+  ON CONFLICT (id) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, rows_seen = EXCLUDED.rows_seen, pinned_at = now();
+  RETURN ball_log_fingerprint();
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+UPDATE ball_log_pin SET rows_seen = fingerprint || '|' || ball_log_rows() WHERE fingerprint = ball_log_fingerprint();
+
+-- ── 2 · A match's result, worked out once ──────────────────────────
+-- match_result_compute() folds a whole match, and one screen asks it of every
+-- match of a season, some of them three times. Its answer is now kept beside
+-- match_result_inputs(): everything it was worked out from, read again at
+-- every use. The kept answer is given only while the two are the same, so a
+-- ball, a void, an approved correction, a decision made or withdrawn, a new
+-- status, name, start or playing condition, or a later file that changes a
+-- rule, is in the next answer whoever has kept what. Nothing is marked, so
+-- nothing can be missed.
+--
+-- Nobody reads match_result_kept: row security on, no policy, no grant, and
+-- who may read a result is asked where it always was (match_result_readable()
+-- and each caller's own check).
+DO $move$
+BEGIN
+  IF to_regprocedure('match_result_work(uuid)') IS NULL THEN
+    ALTER FUNCTION match_result_compute(uuid) RENAME TO match_result_work;
+  END IF;
+END $move$;
+COMMENT ON FUNCTION match_result_work(uuid) IS
+  'db/263: a match''s result worked out from its log (db/69, db/71, db/73, db/121: match_result_compute() until this file). Asked by match_result_compute() alone.';
+
+CREATE TABLE IF NOT EXISTS match_result_kept (
+  match_id uuid PRIMARY KEY REFERENCES match(id) ON DELETE CASCADE,
+  outcome text, margin_kind text, margin integer, decided_by text, winner_side text, winner_school_id uuid,
+  winner_team_code text, winner_key text, super_overs jsonb, decision jsonb, decision_applied boolean,
+  play_outcome text, play_winner_side text, play_winner_key text, play_margin_kind text, play_margin integer,
+  innings jsonb, result_hash text,
+  inputs  text NOT NULL,
+  kept_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE match_result_kept ENABLE ROW LEVEL SECURITY;
+COMMENT ON TABLE match_result_kept IS
+  'db/263: match_result_work()''s answer, and what it was worked out from (match_result_inputs()). Given by match_result_compute() only while the inputs are the same. Nobody reads it directly.';
+
+-- What a result is worked out by. A rule written again is another row of the
+-- catalogue (xmin, ctid), so what was kept under the old one no longer stands.
+CREATE OR REPLACE FUNCTION match_result_rules() RETURNS text AS $$
+  SELECT string_agg(p.xmin::text || p.ctid::text, '' ORDER BY p.oid)
+         || (SELECT r.xmin::text || r.ctid::text FROM pg_rewrite r WHERE r.ev_class = 'ball_event_live'::regclass AND r.rulename = '_RETURN')
+    FROM pg_proc p WHERE p.oid = ANY (ARRAY[
+      'match_result_work(uuid)', 'innings_result_state(uuid,smallint,jsonb,boolean)', 'innings_par_as_folded(uuid,smallint)', 'innings_stop_open(uuid,smallint)',
+      'result_key_eq(text,text)', 'ball_counts_in_over(text,jsonb)', 'ball_is_fair(text,jsonb)', 'ball_retirement_dismissal(text,text,text,jsonb)',
+      'ball_wicket_stands(uuid,smallint,integer,text,text,text)', 'ball_is_wicket(text,text)', 'ball_on_free_hit(uuid,smallint,integer)', 'ball_gives_free_hit(text,jsonb)',
+      'match_free_hits_apply(uuid)', 'play_free_hit(jsonb,text)', 'free_hits_apply(text)', 'dismissal_stands_on_free_hit(text)', 'dismissal_is_bowlers(text)',
+      'innings_end_squad(integer,smallint)', 'innings_over_said(integer,integer,integer,integer,integer,integer,boolean,boolean)',
+      'innings_over_reason(integer,integer,integer,integer,integer,integer)', 'penalty_carried_as_folded(uuid,smallint)', 'penalty_credit_as_folded(uuid,smallint)',
+      'penalty_runs_as_folded(text,jsonb)', 'penalty_to_fielding_as_folded(text,jsonb)', 'play_overs(jsonb,integer)', 'scorebook_balls(jsonb)', 'scorebook_overs_balls(text)',
+      'scorebook_is_count(jsonb)', 'to_over_end(integer)', 'ball_type_as_folded(text,text)', 'innings_super_over(jsonb)', 'retirement_resumed(uuid,smallint,integer,text)']::regprocedure[])
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+
+-- The log is only ever added to, so its last ball and how many there are say
+-- which log it is. The rest are the rows themselves.
+CREATE OR REPLACE FUNCTION match_result_inputs(p_match uuid) RETURNS text AS $$
+  SELECT md5(concat_ws('|', m::text,
+           (SELECT count(*) || ':' || max(e.seq) FROM ball_event e WHERE e.match_id = m.id),
+           (SELECT md5(c.doc::text) FROM match_conditions c WHERE c.match_id = m.id),
+           '/', (SELECT string_agg(d::text, ',' ORDER BY d.id) FROM match_result_decision d WHERE d.match_id = m.id),
+           '/', (SELECT string_agg(j::text, ',' ORDER BY j.seq) FROM ball_event_rejudged j WHERE j.match_id = m.id),
+           '/', match_result_rules()))
+    FROM match m WHERE m.id = p_match
+$$ LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION match_result_compute(p_match uuid)
+RETURNS TABLE (match_id uuid, outcome text, margin_kind text, margin integer, decided_by text, winner_side text, winner_school_id uuid,
+               winner_team_code text, winner_key text, super_overs jsonb, decision jsonb, decision_applied boolean, play_outcome text,
+               play_winner_side text, play_winner_key text, play_margin_kind text, play_margin integer, innings jsonb, result_hash text) AS $$
+#variable_conflict use_column
+BEGIN
+  -- Kept from the whole log, so only for a caller who reads the whole log: the owner, and what runs as him.
+  IF NOT row_security_active('ball_event'::regclass) THEN
+    RETURN QUERY SELECT k.match_id, k.outcome, k.margin_kind, k.margin, k.decided_by, k.winner_side, k.winner_school_id, k.winner_team_code, k.winner_key,
+                        k.super_overs, k.decision, k.decision_applied, k.play_outcome, k.play_winner_side, k.play_winner_key, k.play_margin_kind,
+                        k.play_margin, k.innings, k.result_hash
+                   FROM match_result_kept k WHERE k.match_id = p_match AND k.inputs = match_result_inputs(p_match);
+    IF FOUND THEN RETURN; END IF;
+  END IF;
+  RETURN QUERY SELECT w.* FROM match_result_work(p_match) w;
+END $$ LANGUAGE plpgsql STABLE SET search_path = pg_catalog, public, pg_temp;
+COMMENT ON FUNCTION match_result_compute(uuid) IS
+  'db/263: a match''s result, as describeResult() has it: kept, while everything it was worked out from is the same; else worked out now (match_result_work()).';
+
+-- One statement, so the inputs and the answer are of the same moment.
+CREATE OR REPLACE FUNCTION match_result_keep(p_match uuid) RETURNS void AS $$
+  INSERT INTO match_result_kept AS k
+  SELECT w.*, match_result_inputs(p_match), now() FROM match_result_work(p_match) w
+  ON CONFLICT (match_id) DO UPDATE SET (outcome, margin_kind, margin, decided_by, winner_side, winner_school_id, winner_team_code, winner_key, super_overs,
+      decision, decision_applied, play_outcome, play_winner_side, play_winner_key, play_margin_kind, play_margin, innings, result_hash, inputs, kept_at)
+    = (EXCLUDED.outcome, EXCLUDED.margin_kind, EXCLUDED.margin, EXCLUDED.decided_by, EXCLUDED.winner_side, EXCLUDED.winner_school_id, EXCLUDED.winner_team_code,
+      EXCLUDED.winner_key, EXCLUDED.super_overs, EXCLUDED.decision, EXCLUDED.decision_applied, EXCLUDED.play_outcome, EXCLUDED.play_winner_side,
+      EXCLUDED.play_winner_key, EXCLUDED.play_margin_kind, EXCLUDED.play_margin, EXCLUDED.innings, EXCLUDED.result_hash, EXCLUDED.inputs, EXCLUDED.kept_at)
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+-- Kept with the match's figures (db/255), by the server's own turn every few
+-- seconds: career_mark() already marks a match whose log, status or conditions
+-- changed; a decision and the sides' names are added. A mark that is missed
+-- costs time and never a wrong answer; career_keep_missed() finds it hourly.
+CREATE OR REPLACE FUNCTION career_keep_match(p_match uuid) RETURNS boolean AS $$
+DECLARE v_mixed boolean;
+BEGIN
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'career_keep_match: runs at read committed, so that it reads what was saved before it had the match';
+  END IF;
+  PERFORM 1 FROM match m WHERE m.id = p_match FOR UPDATE SKIP LOCKED;
+  IF NOT FOUND THEN RETURN false; END IF;
+  BEGIN
+    PERFORM match_result_keep(p_match);
+  EXCEPTION WHEN OTHERS THEN
+    -- The players' figures are kept all the same; the result is worked out when it is asked.
+    RAISE WARNING 'match_result_keep: match % was not kept (%)', p_match, SQLSTATE;
+  END;
+  v_mixed := EXISTS (SELECT 1 FROM ball_event e JOIN match m ON m.id = e.match_id WHERE e.match_id = p_match AND e.school_id <> m.school_id);
+  INSERT INTO career_match (match_id) VALUES (p_match) ON CONFLICT (match_id) DO NOTHING;
+  DELETE FROM career_kept k WHERE k.match_id = p_match;
+  IF NOT v_mixed THEN INSERT INTO career_kept SELECT f.* FROM career_fold(p_match) f; END IF;
+  UPDATE career_match c SET stale = v_mixed, mixed = v_mixed, kept_at = now(),
+         verified = (SELECT match_verified(m.id) FROM match m WHERE m.id = p_match AND m.status = 'complete'),
+         through_seq = (SELECT max(e.seq) FROM ball_event e WHERE e.match_id = p_match)
+   WHERE c.match_id = p_match;
+  RETURN true;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION career_keep_missed() RETURNS integer AS $$
+DECLARE v uuid[];
+BEGIN
+  SELECT coalesce(array_agg(m.id), '{}') INTO v
+    FROM match m
+   CROSS JOIN LATERAL (SELECT max(e.seq) AS seq FROM ball_event e WHERE e.match_id = m.id) e
+    LEFT JOIN career_match c ON c.match_id = m.id
+   WHERE e.seq IS NOT NULL
+     AND (c.match_id IS NULL OR (c.through_seq IS DISTINCT FROM e.seq AND NOT c.stale)
+          -- db/263: or its result is no longer the one kept.
+          OR (NOT c.stale AND NOT EXISTS (SELECT 1 FROM match_result_kept k WHERE k.match_id = m.id AND k.inputs = match_result_inputs(m.id))));
+  PERFORM career_mark(v);
+  RETURN cardinality(v);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+DROP TRIGGER IF EXISTS career_mark ON match_result_decision;
+CREATE TRIGGER career_mark AFTER INSERT OR UPDATE OR DELETE ON match_result_decision FOR EACH ROW EXECUTE FUNCTION career_mark_row('match_id');
+DROP TRIGGER IF EXISTS career_mark ON match;
+CREATE TRIGGER career_mark AFTER UPDATE OF format, school_id, status, starts_at, team_code, opponent, away_school_id, away_team_code ON match FOR EACH ROW
+  WHEN ((OLD.format, OLD.school_id, OLD.status, OLD.starts_at, OLD.team_code, OLD.opponent, OLD.away_school_id, OLD.away_team_code)
+        IS DISTINCT FROM (NEW.format, NEW.school_id, NEW.status, NEW.starts_at, NEW.team_code, NEW.opponent, NEW.away_school_id, NEW.away_team_code))
+  EXECUTE FUNCTION career_mark_row('id');
+
+-- ── 9 · Who may call what, and what there is, worked out ───────────
+DO $grants$
+DECLARE
+  f text; r text;
+  own_fns constant text[] := ARRAY['ball_log_rows()', 'ball_log_repin()', 'match_result_work(uuid)', 'match_result_compute(uuid)', 'match_result_rules()',
+                                   'match_result_inputs(uuid)', 'match_result_keep(uuid)', 'career_keep_match(uuid)'];
+BEGIN
+  FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
+    CONTINUE WHEN r <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON match_result_kept FROM %s', r);
+    FOREACH f IN ARRAY own_fns LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %s', f, r); END LOOP;
+  END LOOP;
+END $grants$;
+
+SELECT career_keep_missed() AS matches_marked;
+SELECT career_keep(2147483647) AS matches_kept;
+
+RESET lock_timeout;
