@@ -488,6 +488,9 @@ const HAND_WRITTEN_SINCE_47 = {
   account_name_change: {},
   // db/252: an account added by hand as a boy's own, waiting for a yes to it, is never public as a whole (N4).
   pupil_added: {},
+  // db/265: his new PIN at the office, and the phones added to his sign-in. Never public, whole (N4).
+  pupil_pin_reset: {},
+  pupil_phone_added: {},
   // db/255: what each match was worked out to, a line for each player. Figures a scorecard shows, and none of N1 to N5;
   // nothing is granted on it, and a public page reads the match's own score as before, under its own consent.
   career_kept: {
