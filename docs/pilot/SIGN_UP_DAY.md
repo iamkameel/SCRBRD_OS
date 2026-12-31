@@ -39,7 +39,7 @@ After three wrong goes the office takes over. Whatever you said about his sign-i
 
 When his page opens, every parent linked to him is told, whoever opened it, and reads which account it opened for and at what time. Ask him whether his page opened today. For 30 days any of you can tap **Not him**. It shuts his page at once, tells his other parents that a parent or guardian shut it, and tells the office and the safeguarding officers who it was. If you tap it again for the same boy within 90 days, nothing is shut: the office looks into it with you.
 
-If the school added his account by hand, SCRBRD asks you about that account instead: "Is … his own account?", with part of its address and who added it. Check the address with him, and tap **Yes, it is his**. It opens nothing until you do.
+If the school added his account by hand, SCRBRD asks you about that account instead: "Is … his own account?", with its whole address and who added it. Check the address with him, and tap **Yes, it is his**. It opens nothing until you do.
 
 ## That evening: the office
 

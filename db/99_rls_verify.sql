@@ -80911,7 +80911,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
       PERFORM _assert(_v212_sql(format('SELECT string_agg(u.name, '' '') FROM ask_open(now(), NULL) o JOIN app_user u ON u.id = o.person_id WHERE o.kind = ''signin_him'' AND o.item_id = %L', a)) = 'V252 mum', '§235 (enrolled): she is not asked');
       PERFORM _as((z->>'mum')::uuid);
       SELECT m.address || '|' || m.added_by || '|' || m.school_how || '|' || (m.sent_on - sa_today()) INTO got FROM pupil_signins_mine() m WHERE m.claim_id = a;
-      PERFORM _assert(got = 'v25...@example.invalid|V252 office|added|0', format('§235 (enrolled): her card says %s', got));
+      PERFORM _assert(got = 'v252.' || r.k || '@example.invalid|V252 office|added|0', format('§235 (enrolled): her card, which gives the whole address, says %s', got));
       PERFORM pupil_signin_consent_set((b->>r.boy)::uuid, true);
       PERFORM _assert(NOT _v169_open((z->>r.k)::uuid) AND NOT EXISTS (SELECT 1 FROM pupil_signins_opened() o WHERE o.claim_id = a), '§235 (enrolled): a yes to no account in particular opened it');
       SELECT x.ok || ':' || x.is_open INTO got FROM pupil_claim_family_yes(a, NULL) x;

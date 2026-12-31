@@ -37,7 +37,7 @@
 --   itself. What only the office can finish is asked of it daily.
 --
 -- 4 · AN ACCOUNT ADDED BY HAND for a boy under eighteen (pupil_added) opens nothing by an
---   earlier yes: it waits for a parent's yes to that account, shown its address and who
+--   earlier yes: it waits for a parent's yes to that account, shown its whole address and who
 --   added it; or, where he has no parent on SCRBRD, for the signed form and a second
 --   person at the school. The same second person where one person at the office both said
 --   that he was there and recorded the form (pupil_second_said, pages_second()).
@@ -428,12 +428,17 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalo
 $$;
 
 -- ── 4 · An account added by hand, and a second person ──────────────
+CREATE OR REPLACE FUNCTION pupil_claim_address_whole(p_user uuid)
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  -- The one he signs in with. Read out whole in one place: to his parent, of an account the school added by hand (Kameel, 31 Dec 2026).
+  SELECT coalesce((SELECT i.email_at_link FROM auth_identity i WHERE i.user_id = p_user AND i.revoked_at IS NULL AND i.email_at_link IS NOT NULL ORDER BY i.linked_at, i.id LIMIT 1),
+                  (SELECT u.email FROM app_user u WHERE u.id = p_user))
+$$;
 CREATE OR REPLACE FUNCTION pupil_claim_address(p_user uuid)
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   -- Three letters of it, fewer where it has few, and where it is kept.
   SELECT left(split_part(x.a, '@', 1), greatest(1, least(3, length(split_part(x.a, '@', 1)) - 2))) || '...@' || split_part(x.a, '@', 2)
-    FROM (SELECT coalesce((SELECT i.email_at_link FROM auth_identity i WHERE i.user_id = p_user AND i.revoked_at IS NULL AND i.email_at_link IS NOT NULL ORDER BY i.linked_at, i.id LIMIT 1),
-                          (SELECT u.email FROM app_user u WHERE u.id = p_user)) AS a) x
+    FROM (SELECT pupil_claim_address_whole(p_user) AS a) x
 $$;
 
 CREATE OR REPLACE FUNCTION pupil_added_by_hand()
@@ -653,8 +658,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
     FROM pupil_signins_asked(app_user_id()) a JOIN pupil_claim c ON c.id = a.claim_id JOIN player p ON p.id = a.player_id
    WHERE app_user_id() IS NOT NULL AND NOT app_pad_scoped()
   UNION ALL
-  -- An account the school added by hand: which one, and who added it. There are no words to ask for: the yes is to that address.
-  SELECT w.id, w.player_id, p.full_name, NULL, NULL, sa_date(w.added_at), true, 'added', false, NULL, pupil_office_first(w.player_id), pupil_claim_address(w.user_id), actor_words(w.added_by)
+  -- An account the school added by hand: which one, whole, and who added it. There are no words to ask for: the yes is to that address.
+  SELECT w.id, w.player_id, p.full_name, NULL, NULL, sa_date(w.added_at), true, 'added', false, NULL, pupil_office_first(w.player_id), pupil_claim_address_whole(w.user_id), actor_words(w.added_by)
     FROM pupil_added_asked(app_user_id()) a JOIN pupil_added w ON w.id = a.added_id JOIN player p ON p.id = w.player_id
    WHERE app_user_id() IS NOT NULL AND NOT app_pad_scoped()
    ORDER BY 6, 1
@@ -1466,7 +1471,7 @@ DECLARE
     'pupil_claim_wait_put(uuid,text)', 'pupil_claim_her_yes(uuid,uuid)', 'pupil_claim_school_said(uuid)', 'pupil_claim_back(uuid)', 'pupil_claim_coach_gone()', 'pupil_claim_rival(uuid,uuid,boolean)', 'pupil_claim_two_ask(uuid,uuid)', 'pupil_form_for(uuid)', 'pupil_added_by_hand()', 'pupil_added_his(uuid)', 'pupil_parent_here(uuid,uuid)', 'pupil_seconds_wait(uuid)', 'pupil_second_needed(uuid)',
     'pupil_added_waits(uuid)', 'pupil_added_asked(uuid)', 'pupil_added_family_yes(uuid)', 'pupil_account_taken_back(uuid,uuid,uuid)', 'guardian_link_needs_second(uuid)', 'guardian_link_waits_again()', 'ask_page_second(uuid)',
     'pupil_claim_yes_counts(uuid)', 'pupil_claim_school_next(uuid)', 'pupil_claim_words_out(uuid)', 'pupil_claim_office_next(uuid)', 'pupil_claims_settle(uuid)', 'pupil_office_first(uuid)',
-    'pupil_signins_asked(uuid)', 'pupil_page_opened_told()', 'pupil_pages_opened(uuid)', 'pupil_claim_address(uuid)', 'guardian_needs_second(uuid,uuid,uuid,date,uuid)', 'guardian_link_seconds(uuid)', 'guardian_link_waits(uuid)',
+    'pupil_signins_asked(uuid)', 'pupil_page_opened_told()', 'pupil_pages_opened(uuid)', 'pupil_claim_address(uuid)', 'pupil_claim_address_whole(uuid)', 'guardian_needs_second(uuid,uuid,uuid,date,uuid)', 'guardian_link_seconds(uuid)', 'guardian_link_waits(uuid)',
     'guardian_links_by_hand(uuid,uuid)', 'ask_signin_him()', 'ask_link_second(uuid)', 'ask_add_school()'];
 BEGIN
   FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP

@@ -267,7 +267,7 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
       const { rows: opened } = await client.query(`select claim_id, player_id, player_name, address, opened_on::text, opened_time, until::text from pupil_signins_opened()`);
       return { rows: rows.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, typedName: r.typed_name, typedYear: r.typed_year ?? null,
         sentOn: r.sent_on, schoolSaid: r.school_said === true, schoolHow: r.school_how ?? null,
-        // Only of an account the school added by hand: which one, masked, and who added it.
+        // Only of an account the school added by hand: which one, whole, and who added it.
         ...(r.address ? { address: r.address, addedBy: r.added_by ?? null } : {}), youSaid: r.you_said === true, tries: r.tries, turnedAwayOn: r.turned_away_on ?? null })),
         opened: opened.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, address: r.address, openedOn: r.opened_on, openedTime: r.opened_time, until: r.until })) };
     }),
