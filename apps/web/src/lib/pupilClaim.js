@@ -184,7 +184,7 @@ export const OPEN_WAITING = Object.freeze({
 });
 
 /** What the office is told before it decides. */
-export const OFFICE_INTRO = "A pupil under 18 signed in with Google and said he is at this school. His own page shows two words: ask him for them, there or on the phone and never by message, or tap \"He is here with me\". Recognising him matches his account to his place on your list: it opens nothing, not his team, his matches or his record. His own page opens when a parent or guardian says yes in SCRBRD, or when you record that the school has their signed consent form. If you do not know him, decline: the school's safeguarding officers are told that a claim was declined, without his name. An account is kept 30 days from its last claim, or from your answer.";
+export const OFFICE_INTRO = "A pupil under 18 signed in with Google and said he is at this school, or his parent set up his phone for him, with a PIN and no email. His own page shows two words: ask him for them, there or on the phone and never by message, or tap \"He is here with me\". Recognising him matches his account to his place on your list: it opens nothing, not his team, his matches or his record. His own page opens when a parent or guardian says yes in SCRBRD, or when you record that the school has their signed consent form. If you do not know him, decline: the school's safeguarding officers are told that a claim was declined, without his name. An account is kept 30 days from its last claim, or from your answer.";
 
 const OFFICE_FALLBACK = "That did not go through. Try again.";
 /** Each refusal of recognise and decline, in the office's words. */
@@ -197,6 +197,8 @@ export const OFFICE_WORDS = Object.freeze({
   player_is_an_adult: "By the school's list that pupil is 18 or older, so he needs no parent's yes. Enrol his account from People with the address shown here.",
   player_required: "Choose his place on the school's list first.",
   words_required: "Type the two words on his phone, or tap \"He is here with me\".",
+  // db/264: a boy with no email, whose parent started it for him.
+  phone_other_boy: "His parent started this for one boy on your list, so it can be nobody else. If that is wrong, decline it.",
   not_recognised: "This claim names nobody on your list. Decline it instead.",
 });
 

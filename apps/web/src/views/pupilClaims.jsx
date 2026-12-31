@@ -5,6 +5,7 @@ import { D, T, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { schoolsWhere } from "../lib/session.js";
 import { NEW_WORDS, NOT_HIM, OFFICE_INTRO, OFFICE_STATE_WORDS, OPEN_WAITING, clearWords, dayWords, officeMiss, officeWords, rosterMatches } from "../lib/pupilClaim.js";
+import { PHONE_ACCOUNT } from "../lib/boysPhone.js";
 import { heldWords } from "../lib/ownSignin.js";
 import { bothWords } from "../lib/twoWords.js";
 import { TwoWords } from "../ui/twoWords.jsx";
@@ -50,7 +51,7 @@ const todayIso = () => {
 /** One claim, with the office's two answers. */
 export function PupilClaimRow({ c, players, school, busy, onRecognise, onDecline, onNotHim, onOpen, onNewWords = null }) {
   const [q, setQ] = useState("");
-  const [pick, setPick] = useState(""), [two, setTwo] = useState(""), [here, setHere] = useState(false);
+  const [pick, setPick] = useState(c.phone?.playerId ?? ""), [two, setTwo] = useState(""), [here, setHere] = useState(false);
   const [declining, setDeclining] = useState(false);
   const [notHim, setNotHim] = useState(false);
   // db/169 (S10): a claim matched to a boy (recognised, opened, or closed again) can be taken back.
@@ -64,13 +65,16 @@ export function PupilClaimRow({ c, players, school, busy, onRecognise, onDecline
       <div style={{ fontFamily: D.head, fontSize: "14px", fontWeight: 700, color: D.textPrimary, overflowWrap: "anywhere" }}>
         {c.name}{c.year ? <span style={{ fontWeight: 400, color: D.textSecondary }}> · {c.year}</span> : null}
       </div>
-      <div style={sub()}>Signed in with Google as <span data-testid="pupil-claim-address" style={{ color: D.textPrimary, overflowWrap: "anywhere" }}>{c.address ?? "(not shown)"}</span></div>
+      {/* db/264: his parent started it on his phone, for this one boy, so there is no address and nobody to look for. */}
+      {c.phone ? <div style={sub()}><span data-testid="pupil-claim-address" style={{ color: D.textPrimary }}>{PHONE_ACCOUNT}</span>{c.phone.parent ? <span data-testid="pupil-claim-parent">{` · started by ${c.phone.parent}`}</span> : null}</div>
+        : <div style={sub()}>Signed in with Google as <span data-testid="pupil-claim-address" style={{ color: D.textPrimary, overflowWrap: "anywhere" }}>{c.address ?? "(not shown)"}</span></div>}
       <div style={sub()}><span data-testid="pupil-claim-state">{OFFICE_STATE_WORDS[c.state] ?? c.state}</span>
         {c.playerName ? <> · on your list as <span data-testid="pupil-claim-player" style={{ color: D.textPrimary }}>{c.playerName}</span></> : null}
         {c.knownBy ? <> · by {c.knownBy}</> : null}</div>
       {c.keepUntil && <div style={sub()} data-testid="pupil-claim-keep">Kept until {dayWords(c.keepUntil)}</div>}
       {waiting && (
         <div style={{ display: "grid", gap: "8px", marginTop: "10px" }}>
+          {c.phone?.playerId ? <div data-testid="pupil-claim-his" style={{ ...sub(), fontWeight: 700, color: D.textPrimary }}>{`On your list: ${c.phone.playerName}${c.phone.team ? ` (${c.phone.team})` : ""}`}</div> : <>
           <label htmlFor={searchId} style={{ ...sub(), fontWeight: 700, color: D.textPrimary }}>Find him on your list</label>
           <input id={searchId} value={q} onChange={(e) => { setQ(e.target.value); setPick(""); }} autoComplete="off" data-testid="pupil-claim-search"
             style={{ minHeight: "44px", padding: "10px 12px", borderRadius: D.md, border: `1px solid ${D.border}`, background: D.surf1, color: D.textPrimary, fontFamily: D.body, fontSize:T.role.control.fontSize, boxSizing: "border-box" }}/>
@@ -79,7 +83,7 @@ export function PupilClaimRow({ c, players, school, busy, onRecognise, onDecline
             style={{ minHeight: "44px", padding: "10px 12px", borderRadius: D.md, border: `1px solid ${D.border}`, background: D.surf1, color: D.textPrimary, fontFamily: D.body, fontSize:T.role.control.fontSize, boxSizing: "border-box" }}>
             <option value="">Choose…</option>
             {matches.map((p) => <option key={p.id} value={p.id}>{p.name}{p.team ? ` (${p.team})` : ""}</option>)}
-          </select>
+          </select></>}
           {!here && <TwoWords value={two} onChange={setTwo} disabled={busy} testid="pupil-claim-words"/>}
           <label style={{ ...sub(), display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", color: D.textPrimary, fontWeight: 600 }}>
             <input type="checkbox" checked={here} onChange={(e) => setHere(e.target.checked)} data-testid="pupil-claim-here" style={{ width: "22px", height: "22px", flex: "none" }}/>

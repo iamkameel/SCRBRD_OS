@@ -1,0 +1,111 @@
+/**
+ * A boy with no email of his own (db/264, docs/design/BOY_NO_EMAIL.md): the
+ * words his phone and his parent's say, and the address in her code. He signs
+ * in with his phone and four digits; she starts it, reads the two words off
+ * his phone, and chooses the PIN with him beside her.
+ *
+ * Pure: no fetch and no React. The screens are auth/PhoneStart.jsx,
+ * auth/PinScreen.jsx and views/family/boysPhone.jsx; the server is
+ * services/api/auth/phone-pin.mjs. Nothing here says that a later step of the
+ * design is there: a second phone, the office's own New PIN and a PIN he
+ * chooses himself are not.
+ */
+
+/** Her code, as his camera opens it. After the #, so no server and no log is sent it. @param {string} origin @param {string} code */
+export const phoneUrl = (origin, code) => `${origin}/phone#${code}`;
+/** @param {string} hash */
+export const codeIn = (hash) => { const c = String(hash ?? "").replace(/^#/, ""); return /^[A-Za-z0-9_-]{40,200}$/.test(c) ? c : null; };
+
+export const NO_SIGNAL = "Could not reach SCRBRD. Check your signal and try again.";
+const WAIT = "That was a lot of goes at once. Wait a minute, then try again.";
+const left = (/** @type {number} */ n) => (n === 1 ? "1 go left." : `${n} goes left.`);
+
+// ── His ──
+export const CODE_ENDED = "That code has ended. Ask your parent to show it again.";
+export const SOMEBODY_HERE = "Somebody is signed in on this phone already. Use your own phone, or ask them to sign out here first.";
+export const CANT_KEEP = "This browser can't keep you signed in, so it can't be set up here. Open the camera again and choose Safari or Chrome, not a private window.";
+/** @type {Record<string, string>} */
+const START = {
+  code_ended: CODE_ENDED,
+  code_used: "That code has been used. Ask your parent to show a new one.",
+  has_a_sign_in: "You already have a sign-in. Ask your parent, or go to the school office.",
+  phones_off: "A phone can't be set up this way just now. Ask your school office.",
+  too_many_today: "Your parent has shown four codes today. Try again tomorrow, or go to the school office.",
+  rate_limited: WAIT,
+};
+/** Why his phone was not set up. @param {any} e */
+export const startWords = (e) => (e?.status == null ? NO_SIGNAL : START[e.code] ?? CODE_ENDED);
+/** Refusals another tap cannot change: the button goes. @param {any} e */
+export const startOver = (e) => e?.status != null && e.code !== "rate_limited" && e.status < 500;
+
+/**
+ * "Your PIN?": what is said under it, and whether he may type.
+ * @param {{ why?: string, tries?: number | null } | null | undefined} a
+ * @returns {{ says: string | null, type: boolean, gone: boolean }}
+ */
+export function pinWords(a) {
+  switch (a?.why) {
+    case "pin_wrong": return { says: `Not right. ${left(Number(a.tries ?? 1))}`, type: true, gone: false };
+    case "pin_locked": return { says: "Too many wrong goes. Ask your parent for a new PIN.", type: false, gone: false };
+    case "pin_not_set": return { says: "Your parent hasn't chosen your PIN yet.", type: false, gone: false };
+    case "phone_removed": return { says: "This phone was removed. Ask your parent to add it again.", type: false, gone: true };
+    case "over": return { says: "This phone was not opened for a long time, so it no longer signs you in. Ask your parent to add it again.", type: false, gone: true };
+    case "no_answer": return { says: `${NO_SIGNAL} Type it again.`, type: true, gone: false };
+    case "rate_limited": return { says: WAIT, type: true, gone: false };
+    default: return { says: null, type: true, gone: false };
+  }
+}
+
+/**
+ * His page while it waits: whom he shows his two words to. `phone`: the server's (my_phone_signin()).
+ * @param {{ state: string, schoolName?: string, phone?: string | null }} claim
+ * @returns {{ title: string, line: string, how: string | null } | null}
+ */
+export function phoneStateWords(claim) {
+  const at = claim.schoolName || "your school";
+  if (claim.state === "with_office") {
+    if (claim.phone === "pin") return { title: "Your parent has said yes.", line: "Show these two words to the office at school.", how: null };
+    if (claim.phone === "school_first") return { title: "Your school answers this one first.", line: `Go to the office at ${at} and show them these two words.`, how: null };
+    return { title: "Show these two words to your mum or dad.", line: "Don't send them to anybody.", how: null };
+  }
+  if (claim.state === "recognised") return { title: "Your school has said yes.", line: "Show these two words to your mum or dad. Don't send them to anybody.", how: null };
+  return null;
+}
+/** How long it is kept while nobody has answered. @param {string} until  the day, in words */
+export const phoneKeepWords = (until) => `If your own page has not opened by ${until}, this sign-in is removed and your parent starts again.`;
+export const PHONE_ACCOUNT = "Phone and PIN, no email";
+export const PHONE_ACCOUNT_HOW = "You open SCRBRD on this phone with your PIN. If you forget it, your parent chooses a new one with you, under Family.";
+export const PHONE_REMOVE_ASK = "Remove this account now? This phone's sign-in and the schools you follow go with it. Your parent can start again.";
+
+// ── Hers ──
+export const READ_OFF = "Read them off his phone yourself. Never take them by message.";
+export const PIN_WEAK = "Choose a PIN that is harder to guess: not his birthday, not 1234.";
+export const PIN_TWICE = "Those two PINs are not the same. Type it again.";
+/** @type {Record<string, (name: string) => string>} */
+const HERS = {
+  has_a_sign_in: () => "He already has a sign-in.",
+  terms_not_agreed: () => "Agree to the school's terms first. Then you can give him his own sign-in.",
+  no_date_of_birth: (n) => `The school has no date of birth for ${n}. Ask the school office to record it first.`,
+  player_is_an_adult: (n) => `${n} is 18, so his sign-in is his own. The school office helps him with it.`,
+  not_at_a_school: (n) => `${n} is not at this school now, so nothing new can be set up here.`,
+  phones_off: () => "Signing in with a phone and a PIN is not switched on yet. The school office can tell you when it is.",
+  too_many_today: () => "You have shown four codes today. Try again tomorrow, or go to the school office with him.",
+  no_phone_account: () => "He has no phone set up yet.",
+  no_such_phone: () => "That phone is not on his sign-in any more.",
+  pin_required: () => "Choose four digits.",
+  pin_weak: () => PIN_WEAK,
+  not_permitted: () => "This has been answered already, or it is not yours to answer.",
+  rate_limited: () => WAIT,
+};
+/** @param {any} e @param {string} name */
+export const herWords = (e, name) => (e?.status == null ? NO_SIGNAL : HERS[e.code]?.(name) ?? "That did not go through. Try again.");
+/** @param {string} code @param {string} name */
+export const herRefusal = (code, name) => HERS[code]?.(name) ?? null;
+/** A go at his two words that missed. @param {any} r */
+export const missedWords = (r) => (r?.tries ? `Those aren't the words on his phone. ${left(r.tries)}` : "The office answers now.");
+/** After her yes. @param {string} name @param {boolean} open */
+export const saidYes = (name, open) => (open ? `Your yes is in, and the school has said yes too. ${name}'s own page is open: he types his PIN.`
+  : `Your yes is in. The school has to see his phone too: ${name} shows his two words at the school office. We tell you when his page opens.`);
+
+/** m:ss left. @param {number} ms */
+export function countdown(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }

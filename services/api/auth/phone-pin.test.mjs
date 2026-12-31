@@ -75,7 +75,7 @@ await it("his phone: a code that is not one of ours never reaches the database, 
 });
 await it("his phone: its key is kept with the account, and it is signed in", async () => {
   asked = []; says = { phone_account_start: { ok: true, reason: null, user_id: HIM, session_id: SESSION, epoch: 0, key_id: KEY } };
-  const r = await routes().start({ code: phoneCode(APP, { pair: PAIR, player: BOY, by: MUM, until: until() }), deviceId: "his", stay: { jwk } }, req);
+  const r = /** @type {any} */ (await routes().start({ code: phoneCode(APP, { pair: PAIR, player: BOY, by: MUM, until: until() }), deviceId: "his", stay: { jwk } }, req));
   assert.deepEqual([r.stay, verifyToken(r.token, APP).sub], [{ key: KEY }, HIM]);
   assert.deepEqual(asked[0][1].slice(0, 7), [PAIR, BOY, MUM, until(), "his", JSON.stringify(jwk), "Android phone, Chrome"]);
 });
@@ -117,7 +117,7 @@ await it("the wrong words are an answer with the goes left, so that the go is ke
 await it("the renew: no PIN is looked at before the phone has proved itself", async () => {
   const s = stayRoutes({ pool, secret: APP, now: () => clock, production: false });
   says = { stay_challenge_start: { ok: true }, stay_key_public: { jwk }, phone_key_account: { id: HIM }, phone_renew: { ok: false, reason: "pin_wrong", tries: 4 } };
-  const { challenge } = await s.challenge({ key: KEY }, req);
+  const { challenge } = /** @type {any} */ (await s.challenge({ key: KEY }, req));
   asked = [];
   await refused(s.renew({ key: KEY, challenge, session: null, sig: "AAAA", pin: "4826" }, req), "stay_proof");
   assert.equal(asked.some(([q]) => /phone_/.test(q)), false);

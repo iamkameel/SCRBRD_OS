@@ -17,6 +17,11 @@
  * TWO TABS share the key and ask in turn. A tab whose key is no longer the one kept
  * here (somebody signed in or out in another) renews no more.
  *
+ * A PHONE THAT OPENS WITH A PIN (db/264, a boy with no email) has a key of this kind, marked `pin`. The server
+ * asks for the PIN beside the key's proof, and says so in a refusal that ends nothing: `pin`, and the page is opened
+ * afresh on the screen that asks (auth/PinScreen.jsx). Signing out there locks it: the key stays, because
+ * nothing else signs him in.
+ *
  * The pad's key (padKey.js) is another thing, and nothing here touches it.
  */
 import { newPadKeyPair, padCryptoAvailable, padPublicJwk } from "@scrbrd/sync/pad-proof";
@@ -24,8 +29,9 @@ import { api, getToken, renewBy, renewToken, signInLine } from "./api.js";
 import { noteKey, ranOut } from "./standing.js";
 import { stepForget, whoIsAsked } from "./secondStep.js";
 
-/** @typedef {{ key: string, privateKey: CryptoKey, kept: boolean, over?: boolean }} DeviceKey */
-/** @typedef {"renewed" | "over" | "ended"} How */
+/** @typedef {{ key: string, privateKey: CryptoKey, kept: boolean, over?: boolean, pin?: boolean }} DeviceKey */
+/** @typedef {"renewed" | "over" | "ended" | "pin"} How */
+/** @typedef {{ how: How, token?: string, resumed?: boolean, why?: string, tries?: number | null }} Answer */
 
 /** How long a page may be left untouched where that counts (idle). */
 export const IDLE_MS = 30 * 60 * 1000;
@@ -87,12 +93,17 @@ export async function newKey() {
   return { jwk: await padPublicJwk(pair), privateKey: pair.privateKey };
 }
 
+/** Can this browser keep one? Asked before a sign-in that is nothing without it: a private window may refuse. */
+export async function canKeep() {
+  try { await inStore("readwrite", (s) => s.put(1, "try")); await inStore("readwrite", (s) => s.delete("try")); localStorage.setItem("scrbrd:try", "1"); localStorage.removeItem("scrbrd:try"); return true; } catch { return false; }
+}
+
 /** The sign-in took it. @param {DeviceKey} key */
 export async function hold(key) {
   const line = signInLine();
   if (key.kept) {
     // Refused storage: it serves this page, and a refresh asks for a sign-in.
-    try { await inStore("readwrite", (s) => s.put(key, "me")); noteKey(); } catch { key = { ...key, kept: false }; }
+    try { await inStore("readwrite", (s) => s.put(key, "me")); noteKey(key.pin ? "pin" : "1"); } catch { key = { ...key, kept: false }; }
   }
   if (line === signInLine()) start(key);
 }
@@ -103,19 +114,23 @@ const post = (/** @type {string} */ what, /** @type {any} */ body) => api(`/api/
 /** The session a token names. @param {string | null} token @returns {string | null} */
 const sessionOf = (token) => { try { return JSON.parse(atob(String(token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sid ?? null; } catch { return null; } };
 
-/** @param {DeviceKey} k @param {string | null} session @returns {Promise<{ how: How, token?: string, resumed?: boolean }>} */
-async function exchange(k, session) {
+/** What a phone that opens with a PIN may be answered. */
+const PIN_ASKS = new Set(["pin_needed", "pin_wrong", "pin_locked", "pin_not_set", "phone_removed"]);
+
+/** @param {DeviceKey} k @param {string | null} session @param {string | null} [pin] @returns {Promise<Answer>} */
+async function exchange(k, session, pin = null) {
   for (let again = false; ; again = true) {
     try {
       const { challenge } = await post("challenge", { key: k.key });
       // The same words as services/api/auth/stay.mjs stayWords().
       const sig = b64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, new TextEncoder().encode(`scrbrd-stay-1.${k.key}.${challenge}.${session ?? "-"}`)));
-      const r = await post("renew", { key: k.key, challenge, session, sig });
+      const r = await post("renew", { key: k.key, challenge, session, sig, ...(pin ? { pin } : {}) });
       return { how: "renewed", token: r.token, resumed: r.resumed };
     } catch (/** @type {any} */ e) {
       const code = e?.status === 401 ? e.code : null;
       if (code === "stay_proof" && !again) continue;
       if (code === "session_revoked") return { how: "ended" };
+      if (PIN_ASKS.has(code)) return { how: "pin", why: code, tries: e.data?.tries ?? null };
       if (code !== "stay_over") throw e;
       // Kept in its place, so that another tab still sees its own key there; no refresh asks with it again.
       k.over = true;
@@ -147,6 +162,8 @@ async function once() {
     if (!here) { k.over = true; return "over"; }
   }
   const r = await exchange(k, sessionOf(getToken()));
+  // His PIN is asked for on a page of its own, with nothing of his behind it.
+  if (r.how === "pin" || (k.pin && r.how === "over")) { location.reload(); return new Promise(() => {}); }
   if (r.token && renewToken(r.token, line)) {
     asked = false;
     // Another session: what the last one's second step opened is shut.
@@ -158,11 +175,32 @@ async function once() {
 /**
  * After a refresh: a token by the key kept here. It is held by nobody until
  * session.js enter() has asked whose it is; then resumed() keeps it going.
- * @returns {Promise<{ how: How, token?: string, resumed?: () => void }>}
+ * @param {string | null} [pin]  what he typed, on a phone that opens with one
+ * @returns {Promise<Omit<Answer, "resumed"> & { resumed?: () => void }>}
  */
-export async function resume() {
+export async function resume(pin = null) {
   const k = await stored();
   if (!k || k.over) return { how: "over" };
-  const r = await inTurn(() => exchange(k, null));
-  return { how: r.how, token: r.token, resumed: () => start(k) };
+  const r = await inTurn(async () => {
+    // He signed out with no signal: that is done first, and then he is asked.
+    if (isLocked()) {
+      const was = await exchange(k, null);
+      if (was.token) await signOutOf(was.token);
+      setLocked(false);
+    }
+    return exchange(k, null, pin);
+  });
+  return { ...r, resumed: () => start(k) };
+}
+
+// ── Signing out of a phone that opens with a PIN ──
+const LOCKED = "scrbrd:locked";
+const isLocked = () => { try { return localStorage.getItem(LOCKED) === "1"; } catch { return false; } };
+const setLocked = (/** @type {boolean} */ on) => { try { if (on) localStorage.setItem(LOCKED, "1"); else localStorage.removeItem(LOCKED); } catch { /* the server was told */ } };
+const signOutOf = (/** @type {string | null} */ token) => api("/api/auth/sign-out", { method: "POST", authorize: async () => `Bearer ${token}`, timeoutMs: 4000 });
+/** The next to open it is asked for the PIN, signal or none; its key stays. */
+export async function lock() {
+  setLocked(true);
+  try { await signOutOf(getToken()); setLocked(false); } catch { /* done when it is next opened (resume) */ }
+  location.reload();
 }

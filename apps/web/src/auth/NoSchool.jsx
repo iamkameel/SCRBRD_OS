@@ -532,7 +532,7 @@ function AnsweredNotices({ match = false, onDoor }) {
   );
 }
 
-export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOpenPad = null, joinFirst = 0, kindFirst = null }) {
+export function NoSchool({ name, onSignOut, onRemoved = onSignOut, onSignInAgain = null, onJoined, onOpenPad = null, joinFirst = 0, kindFirst = null }) {
   const [nudge, setNudge] = useState(0);
   const asked = useLive("role_requests", "spectator", nudge);
   const rows = asked.rows;
@@ -720,7 +720,7 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
   }
   if (pupil) {
     const out = () => { dropForParent(); onSignOut(); };
-    return <PupilBasic name={name} claim={pupil} to={forParent(pupil.schoolId)} onSignOut={out} onRemoved={out} onOpen={openHis} onBusy={onBusy} onOpenPad={onOpenPad}/>;
+    return <PupilBasic name={name} claim={pupil} to={forParent(pupil.schoolId)} onSignOut={out} onRemoved={() => { dropForParent(); onRemoved(); }} onOpen={openHis} onBusy={onBusy} onOpenPad={onOpenPad}/>;
   }
 
   // Held up for him, or for her (a side's poster, a boy's own code): the form he came for is the first thing here.

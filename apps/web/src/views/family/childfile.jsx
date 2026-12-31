@@ -11,7 +11,7 @@
  */
 import { identityLine } from "@scrbrd/policy/identity-number";
 import { numberFrom } from "../../lib/identityNumber.js";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { T } from "../../design/tokens.js";
 import { PERSONA_NAV, ROLE_IDENTITY } from "../../design/roles.js";
@@ -40,6 +40,10 @@ import { ADDED_WAITS, OWN_SIGNIN_REFUSALS, accountWords, heldWords, ownSigninWor
 import { correctedWords } from "@scrbrd/policy/date-of-birth";
 import { HurtSteps } from "../firstaid/HurtSteps.jsx";
 import { HurtPast } from "../firstaid/HurtPast.jsx";
+import { lazyAgain } from "../../lib/lazyAgain.jsx";
+
+/** db/264: his phone and a PIN, with no email. Fetched when his panel is opened. */
+const BoysPhone = lazyAgain(() => import("./boysPhone.jsx").then((m) => ({ default: m.BoysPhone })));
 
 /** Roles that never belong in "who else can see this": the break-glass keys and the platform. */
 const NOT_A_PERSON_AT_SCHOOL = new Set(["superadmin", "platformadmin"]);
@@ -536,8 +540,9 @@ export function OwnSignIn({ child, name, w }) {
           {state.canAllow && accountWords(account, w.place) && (
             <Line testid="own-signin-account">{accountWords(account, w.place)}</Line>
           )}
+          {signedIn() && !state.adult && <Suspense fallback={<Line quiet>Reading…</Line>}><BoysPhone child={child} name={name} onChanged={() => setNonce((n) => n + 1)}/></Suspense>}
           <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
-            {state.canAllow && !account && !(state.yours && state.held) && <Action primary disabled={busy} onClick={() => answer(true)} testid="own-signin-allow">Allow his own sign-in</Action>}
+            {state.canAllow && !account && !(state.yours && state.held) && <Action disabled={busy} onClick={() => answer(true)} testid="own-signin-allow">Allow his own sign-in</Action>}
             {state.canStop && <Action disabled={busy} onClick={() => answer(false)} testid="own-signin-stop">Stop his own sign-in</Action>}
           </div>
         </>

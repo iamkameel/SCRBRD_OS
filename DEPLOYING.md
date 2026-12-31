@@ -6630,6 +6630,27 @@ In this order:
 3. **The web app**, straight after: it asks the API's new line whether the server is up before it says there is no signal.
 <!-- ── end db/263 ── -->
 
+<!-- ── db/264: a boy with no email signs in with his phone and a PIN ── -->
+#### A boy with no email signs in with his phone and a PIN (db/264)
+
+`db/264_phone_and_pin.sql`. Not pasted yet. A parent who is already linked to her son, and has agreed to the terms, gives him his own
+sign-in from Family. His phone's camera opens her code; she types the two words his phone shows and a PIN they choose together; the
+school answers on its Pupil claims list as it does today. His page opens when both have said yes, and he types his PIN when he opens it.
+
+- **It works only while staying signed in is on** (db/220): his phone's own key is what signs him in. With it off, she is told so.
+- The PIN reaches the database as the server's HMAC of it, and is in no log, no notice and no answer. The HMAC is made with
+  `SESSION_SECRET`: **a new `SESSION_SECRET` ends every PIN**, and each parent then chooses a new one.
+- Three wrong PINs tell his parents. Five lock his phone until a parent chooses a new one.
+- It adds two closed tables (`pupil_pin`, `phone_code_used`), four columns and no capability. Its proof is db/99 §243.
+- **If db/81, db/122, db/169, db/198, db/220, db/230 or db/252 is pasted again after it, paste this one again.**
+
+In this order:
+
+1. **Paste it after db/263, as the schema owner, as one transaction.** It can be pasted twice. The app that is live goes on working.
+2. **The API**, whose `services/api/expected-migrations.json` lists 264. Not before the paste: it reads what this adds.
+3. **The web app**, straight after.
+<!-- ── end db/264 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh
