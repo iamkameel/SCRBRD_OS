@@ -22608,6 +22608,10 @@ $$ LANGUAGE sql IMMUTABLE;
 
 -- Each definition as db/187 wrote it and as it stood before, kept for the swap.
 CREATE TEMP TABLE IF NOT EXISTS _v187_def (fn text PRIMARY KEY, new_def text NOT NULL, old_def text NOT NULL);
+-- db/254's line since: an umpire acts at a match he is on.
+CREATE OR REPLACE FUNCTION _v254_undo(p_src text) RETURNS text AS $$
+  SELECT regexp_replace(p_src, '\n       -- db/254: an umpire acts[^\n]*\n       AND \(a\.role <> ''official'' OR rc\.capability NOT IN \(''officiating\.report'', ''discipline\.write''\) OR umpire_acts\(a\.fixture_id, p_fixture\)\)', '')
+$$ LANGUAGE sql IMMUTABLE;
 CREATE OR REPLACE FUNCTION _v187_defs() RETURNS jsonb AS $$
 DECLARE r record; src text; bad jsonb := '[]';
 BEGIN
@@ -22615,7 +22619,7 @@ BEGIN
   FOR r IN SELECT * FROM _v187_fns() LOOP
     SELECT p.prosrc INTO src FROM pg_proc p WHERE p.oid = r.fn::regprocedure;
     -- db/209's lines since: out of the body compared, kept in the body swapped.
-    IF _v187_fold(_v209_undo(_v187_undo(src))) IS DISTINCT FROM r.was OR position('db/187' IN _v187_undo(src)) > 0 THEN
+    IF _v187_fold(_v254_undo(_v209_undo(_v187_undo(src)))) IS DISTINCT FROM r.was OR position('db/187' IN _v187_undo(src)) > 0 THEN
       bad := bad || to_jsonb(r.fn);
     END IF;
     INSERT INTO _v187_def VALUES (r.fn, pg_get_functiondef(r.fn::regprocedure), _v187_undo(pg_get_functiondef(r.fn::regprocedure)));
@@ -29546,7 +29550,7 @@ BEGIN
 
     -- His mother works at the office: her yes is a mother's, never the office's.
     B := _v188_boy('p2062', D18, 'U16A'); U := _v206_self(B, 'p2062'); M := _v206_mum(B, 'p2062');
-    PERFORM _v206_office(M);
+    PERFORM _v252_word(M); PERFORM _v206_office(M);   -- a second person has said she is his mother (db/252)
     O := _v206_lift(DV, now() + interval '6 days');
     PERFORM _v206_seat(O, C, CM, NULL); PERFORM _v206_seat(O, D, DM, NULL); SB := _v206_seat(O, B, NULL, U);
     PERFORM _as(U);
@@ -32022,6 +32026,10 @@ BEGIN
   PERFORM _assert(got = 'ok', format('the second person is told %s', got));
   PERFORM set_config('app.user_id', was, true);
 END $$ LANGUAGE plpgsql;
+/** A second person has said that somebody who works at the school is the parent of each child they are linked to (sections 186, 219). */
+CREATE OR REPLACE FUNCTION _v252_word(p_person uuid) RETURNS void AS $$
+  INSERT INTO guardian_link_word (link_id, school_id, person_id, what) SELECT g.id, a.school_id, NULL, 'second' FROM assignment_subject g JOIN role_assignment a ON a.id = g.assignment_id WHERE a.person_id = p_person AND a.role = 'guardian'
+$$ LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 /** And to an account the office recognised as this boy, whose form it recorded: the school's principal, whoever was signed in stays so (section 141). */
 CREATE OR REPLACE FUNCTION _v252_second_claim(p_boy uuid) RETURNS void AS $$
 DECLARE r uuid; d uuid; was text := current_setting('app.user_id', true); got text;
@@ -77776,6 +77784,7 @@ $m130$;
     PERFORM _assert(_v212_sql('SELECT verified_by::text FROM adult_clearance WHERE reference = ''FA-FORGED''') = _v212_id('fadir')::text, '§219 (joins): somebody else''s name on a certificate');
 
     -- (on) one keeper left: the principal may; and the visitors' school puts on its own, for its own boys
+    PERFORM _v252_word(_v212_id('famum'));   -- she is about to help here, and a second person has said she is his mother (db/252)
     PERFORM _v212_do(format('UPDATE role_assignment SET active = false WHERE person_id = %L', _v212_id('faadm')));
     PERFORM _assert(_v239_on('faprin', m, sch, 'fadir', '-10 300') = 'done' AND _v239_page('favdso', oth, true, 'Off for the day, and his parents fetch him.') = 'done' AND _v239_on('fdos', m, oth, 'famum', '-10 300') = 'done', '§219 (on): the principal for the only keeper, and the visitors'' own');
     PERFORM _v212_do('UPDATE match_first_aider SET put_on_at = put_on_at - interval ''1 day'', understood_at = now()'); PERFORM _v212_do('UPDATE safeguarding_register SET signed_at = signed_at - interval ''2 days'' WHERE agreed AND withdrawn_at IS NULL');
@@ -79972,8 +79981,10 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _v235_staff('ckscorer', 'scorer', sch, NULL), _v235_staff('cmown', 'coach', sch, '1XI'), _v235_staff('cmother', 'coach', sch, 'U15A'), _v235_staff('cmaway', 'coach', far, '1XI'), _v235_staff('cmdos', 'directorofsport', sch, NULL),
             _v235_staff('cmoff', 'schooladmin', sch, NULL), _v235_staff('cmmum', 'guardian', sch, NULL), _v235_staff('cmmum2', 'guardian', sch, NULL), _v235_staff('cmone', 'scorer', sch, NULL),
             _v235_staff('cmboy', 'player', sch, '1XI'), _v235_staff('cmboy', 'selfaccess', sch, NULL), _v235_staff('cmmate', 'player', sch, '1XI'), _v235_staff('cmmate', 'selfaccess', sch, NULL);
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);   -- nobody signed in: one added by hand waits (db/252)
     PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at) SELECT r.id, z.boy, z.rel, ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now() FROM role_assignment r JOIN (VALUES (%L::uuid, ''guardian'', %L::uuid, ''parent''), (%L, ''guardian'', %L, ''parent''), (%L, ''selfaccess'', %L, ''self''), (%L, ''selfaccess'', %L, ''self'')) z(who, role, boy, rel) ON z.who = r.person_id AND z.role = r.role',
       _v212_id('cmoff'), _v212_id('cmmum'), a, _v212_id('cmmum2'), b, _v212_id('cmboy'), a, _v212_id('cmmate'), b));
+    PERFORM _v212_do(format('INSERT INTO pupil_signin_consent (player_id, answer, how, given_by_name, school_id) SELECT x, ''yes'', ''enrolled'', ''V258'', %L FROM unnest(ARRAY[%L, %L]::uuid[]) x', sch, a, b));
     PERFORM _v212_do(format($q$INSERT INTO match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
       VALUES (%1$L, '1XI', %2$L, '1XI', 'V258 Day', now() - interval '20 days', 'cricket', 'T20', 20, 'complete'), (%1$L, '1XI', %2$L, '1XI', 'V258 Old', now() - interval '400 days', 'cricket', 'T20', 20, 'complete')$q$, sch, far));
     m := _v212_sql(format('SELECT id FROM match WHERE school_id = %L AND starts_at > now() - interval ''100 days''', sch))::uuid; old := _v212_sql(format('SELECT id FROM match WHERE school_id = %L AND starts_at < now() - interval ''100 days''', sch))::uuid;
@@ -80177,6 +80188,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     -- Nobody signed in: an account added by hand by a member of staff waits for the second person (db/252).
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     PERFORM _v212_role('bdhimself', 'selfaccess', sch);
+    PERFORM _v212_do(format('INSERT INTO pupil_signin_consent (player_id, answer, how, given_by_name, school_id) VALUES (%L, ''yes'', ''enrolled'', ''V260'', %L)', a, sch));
     PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at, valid_from) SELECT ra.id, %L, ''self'', ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now(), sa_today() - 1 FROM role_assignment ra WHERE ra.person_id = %L', a, _v212_id('fdos'), _v212_id('bdhimself')));
     k := '';
     FOREACH t IN ARRAY ARRAY['pbdown', 'pbdother', 'bdhimself', 'bdaway', 'bdmate', 'bdsco', 'bdoff'] LOOP k := k || t || ' ' || _v260_reads(t) || ', '; END LOOP;
