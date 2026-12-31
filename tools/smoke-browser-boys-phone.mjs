@@ -20,6 +20,8 @@
  *       mother's card asks for the words and his PIN together.
  *   11. HIS COACH says yes to a phone his mother set up, by its two words. He was told that it waits.
  *   12. ONE BUTTON for his own sign-in on his panel, and "Yes, Google" records her yes.
+ *   13. WITH NO PARENT ON SCRBRD: the poster, the office with him there, his first PIN on his own phone, the signed form, and
+ *       nothing opens until a second person has said yes.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-boys-phone.mjs      BOYS_PHONE_SHOTS=<dir> for pictures
@@ -128,14 +130,14 @@ try {
   await until(async () => (await fetch(`${API}/api/health`).then((r) => r.json())).db === "ok", 20000);
   if (SHOTS) await mkdir(SHOTS, { recursive: true });
   const boys = {};
-  for (const [k, first, no] of [["a", "Sipho", 191], ["b", "Thabo", 192], ["c", "Lwazi", 193], ["d", "Andile", 194], ["e", "Bandile", 195]])
+  for (const [k, first, no] of [["a", "Sipho", 191], ["b", "Thabo", 192], ["c", "Lwazi", 193], ["d", "Andile", 194], ["e", "Bandile", 195], ["f", "Unathi", 196]])
     [boys[k]] = await q(`insert into player (school_id, team_code, full_name, surname, known_as, squad_no, playing_role, born)
       values ($1, $2, $3, 'Phoneboy', $4, $5, 'batter', (sa_today() - make_interval(years => 13, days => $6))::date) returning id, full_name, to_char(born, 'DDMM') as easy, born::text as born`, [HIL, SIDE, `${first} Phoneboy`, first, no, 40 + (Date.now() % 280)]);
   const [office] = await q("select id from app_user where email = 'registrar@example.invalid'");
   for (const k of ["mum", "dad"]) {
     const [u] = await q("insert into app_user (school_id, email, name, role) values ($1, $2, $3, 'guardian') returning id", [HIL, mail(k), k === "mum" ? "Nomsa Phoneboy" : "Vusi Phoneboy"]);
     const [r] = await q("insert into role_assignment (person_id, role, school_id, valid_from) values ($1, 'guardian', $2, sa_today() - 30) returning id", [u.id, HIL]);
-    for (const b of Object.values(boys)) await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at)
+    for (const b of Object.values(boys)) if (b !== boys.f) await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at)
       values ($1, $2, 'parent', 'verified', $3, now(), 'granted', 'popia-2026-01', now())`, [r.id, b.id, office.id]);
   }
   await q("delete from stay_switch");
@@ -502,8 +504,38 @@ try {
   await tap(H, "his-phone-close"); await tap(H, "his-phone-close");
   ok("and she can stop it on his panel", await tap(H, "own-signin-stop") && await until(async () => /cannot sign in to his own page/.test(await read(H, "own-signin-words"))) && (await tid(H, "own-signin-allow").count()) === 0, await text(H));
 
+  group("13. A boy with no parent on SCRBRD");
+  const p3 = await phone(`/j/${poster.token}?for=pupil`), U = p3.page;
+  await tap(U, "join-link-no-email"); await tid(U, "poster-phone-name").fill(boys.f.full_name); await tid(U, "poster-phone-born").fill(boys.f.born); await tap(U, "poster-phone-go");
+  ok("he sets himself up from the poster", await see(U, "pupil-words-two", 20000), await text(U));
+  await O.reload({ waitUntil: "networkidle" }); if (!(await see(O, "os-main", 5000))) await signIn(O, "registrar@example.invalid"); if (!(await see(O, "pupil-claims", 4000))) await go(O, "staff");
+  const his6 = row(boys.f);
+  ok("the office's list says how he signs in, and that he came by the poster", await his6.waitFor({ timeout: 15000 }).then(() => true, () => false) && /Phone and PIN, no email · from his side's poster/.test(await his6.innerText()), await text(O));
+  await his6.getByTestId("pupil-claim-search").fill("Unathi"); await his6.getByTestId("pupil-claim-pick").selectOption(boys.f.id); await his6.getByTestId("pupil-claim-here").check();
+  await his6.getByTestId("pupil-claim-recognise").click();
+  ok("the office recognises him, there with his phone", await see(O, "pupil-claims-done") && await says(U, "pupil-state", "Your school has said yes", 40000), await text(O));
+  const V = await sheet(boys.f);
+  ok("on his sheet: he has no PIN, nobody at home can choose it with him, and what his page waits for", /has no PIN yet\. No parent of his on SCRBRD/.test(await read(V, "office-phone-words")) && /a second person at the school has said yes/.test(await read(V, "office-phone-words")) && await tid(V, "office-phone-new-pin").isDisabled(), await text(V));
+  await tid(V, "office-phone-here").check();
+  await look(V, '[data-testid="office-phone"]', "O3-first-pin");
+  ok("Let him choose his PIN", (await read(V, "office-phone-new-pin")) === "Let him choose his PIN" && await tap(V, "office-phone-new-pin") && await says(V, "office-phone-choosing", "You don't see it. His page opens when a second person"), await text(V));
+  ok("his own phone asks him for it, and he chooses it", await see(U, "his-pin", 40000) && await choose(U, "9046") && await see(U, "pupil-state", 20000) && (await tid(U, "persona-bar").count()) === 0, await text(U));
+  await V.reload({ waitUntil: "networkidle" }); await V.close();
+  const V2 = await sheet(boys.f);
+  await tap(V2, "office-own-signin-form"); await tid(V2, "office-own-signin-signed-by").fill("Walk Aunt"); await tap(V2, "office-own-signin-form-save");
+  ok("the signed form is recorded, and his page is still shut", await see(V2, "office-own-signin-said") && await says(U, "pupil-state", "Your page opens when a second person at your school has said yes too.", 40000), await text(U));
+  await look(U, '[data-testid="pupil-basic"]', "H5-second-person-next");
+  await P.reload({ waitUntil: "networkidle" }); if (!(await see(P, "os-main", 5000))) await signIn(P, "principal@example.invalid");
+  await see(P, "ask-open-page_second", 15000); await tap(P, "ask-open-page_second");
+  const w6 = P.locator('[data-testid="second-page-row"]', { hasText: boys.f.full_name });
+  ok("the principal is asked about that phone, and reads who saw him and who signed", await w6.waitFor({ timeout: 15000 }).then(() => true, () => false) && /Is this Unathi Phoneboy.*'s own phone\?/.test(await w6.innerText()) && /signed by Walk Aunt/.test(await w6.innerText()) && /to that phone/.test(await w6.innerText()), await text(P));
+  await look(P, '[data-testid="asks-mine"]', "S1-second-person-no-parent");
+  ok("the principal's yes", await w6.getByTestId("second-page-yes").click().then(() => says(P, "second-page-said", "own page opens with his PIN"), () => false), await text(P));
+  ok("and his page opens, with the PIN he chose", await until(async () => (await tid(U, "pin-input").count()) > 0 || (await tid(U, "persona-bar").count()) > 0 || (await tid(U, "os-main").count()) > 0, 45000)
+    && ((await tid(U, "pin-input").count()) === 0 || await tid(U, "pin-input").fill("9046").then(() => see(U, "os-main", 20000))) && await until(async () => (await tid(U, "pupil-state").count()) === 0), await text(U));
+
   ok("her page says which account it opened for, in words", openedFor.some((x) => /It opened for the account on his phone, with a PIN and no email\./.test(x)), await text(H));
-  ok("no PIN was written down by the server", !/4826|7391|5820|6042|8053|5193|7264|3951/.test(said));
+  ok("no PIN was written down by the server", !/4826|7391|5820|6042|8053|5193|7264|3951|9046/.test(said));
   ok("no page errors", errors.length === 0, errors.join(" | "));
 } catch (e) {
   ok("the walk ran to its end", false, e.stack);

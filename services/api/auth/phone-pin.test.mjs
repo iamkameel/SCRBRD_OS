@@ -208,8 +208,8 @@ await it("the PIN he chooses: refused here when it is easy, never compared as a 
   assert.equal(JSON.stringify(asked).includes("4826"), false);
 });
 await it("the office: the tick is a plain yes and nothing like one, and what it is told holds no PIN", async () => {
-  says = { "from phone_office(": { phones: 1, locked: true, choosing_until: null, second_waits: false, own_child: false }, pupil_pin_reset_open: { ok: false, reason: "not_here" } };
-  assert.deepEqual((await hers(routes().office)).body, { phone: { phones: 1, locked: true, choosingUntil: null, secondWaits: false, ownChild: false, asked: [] } });
+  says = { "from phone_office(": { phones: 1, locked: true, choosing_until: null, second_waits: false, own_child: false, first: false, opened: true }, pupil_pin_reset_open: { ok: false, reason: "not_here" } };
+  assert.deepEqual((await hers(routes().office)).body, { phone: { phones: 1, locked: true, choosingUntil: null, secondWaits: false, ownChild: false, first: false, opened: true, asked: [] } });
   for (const here of [undefined, "true", 1, false]) {
     asked = [];
     assert.deepEqual(await hers(routes().letHimChoose, { here }), { status: 422, body: { error: "not_here" } });
