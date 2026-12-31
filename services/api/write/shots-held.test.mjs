@@ -48,6 +48,11 @@ const reads = readFileSync(join(API, "read/read-api.mjs"), "utf8");
 const texts = reads.split(/^ {2}(?=\w+: \{$)/m).slice(1).map((t) => ({ name: String(t.match(/^\w+/)?.[0]), text: t.replace(/--.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "") }));
 const naming = texts.filter((t) => NAMED.test(t.text));
 ok("reads were found at all", texts.length > 100, texts.length);
+// Pulled up into the query it would be asked again of every ball: a minute for a match (the phases read, 31 Dec 2026).
+for (const f of ["services/api/write/events-api.mjs", "services/api/read/read-api.mjs"]) {
+  const asks = [...readFileSync(f, "utf8").matchAll(/(.{0,30})\(select shot_detail_balls\(/g)];
+  ok(`${f}: each query asks it once, and not of every row`, asks.length > 0 && asks.every((a) => a[1].endsWith("with d as materialized ")), asks.map((a) => a[1]));
+}
 ok("every read that names a ball's shot asks whose it is", naming.map((t) => t.name).join() === "shot_points,player_shot_points,phases" && naming.every((t) => /shot_detail_(balls|matches)\(\$1\)/.test(t.text)),
   naming.map((t) => t.name).join(" "));
 for (const f of files(API).filter((x) => x !== "read/read-api.mjs")) {

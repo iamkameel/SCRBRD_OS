@@ -648,14 +648,15 @@ export const READ_QUERIES = {
    * dropping a third of an innings.
    */
   shot_points: {
-    text: `select b.seq, b.innings, b.ball_type, b.value, b.shot,
+    text: `with d as materialized (select shot_detail_balls($1) as seqs)
+           select b.seq, b.innings, b.ball_type, b.value, b.shot,
                   b.theta, b.radius, b.close_position, b.capture_profile,
                   b.striker_id, b.bowler_id
              -- The live log, as player_shot_points reads it: a delivery the
              -- scorer voided is not drawn on the match's wagon wheel. Once the
              -- match is over, only the balls whose shot is this reader's to have (db/262).
              from ball_event_live b
-            cross join (select shot_detail_balls($1) as seqs) d
+            cross join d
             where b.match_id = $1
               and (d.seqs is null or b.seq = any (d.seqs))
               and b.placement_source = 'point'
@@ -1790,7 +1791,8 @@ export const READ_QUERIES = {
     // over count could move the death overs and change what the numbers mean.
     // It also survives an abandoned innings: a log that stops at over 12 does
     // not make it a twelve-over match.
-    text: `select b.innings, b.seq, b.epoch, b.kind, b.ball_type, b.value,
+    text: `with d as materialized (select shot_detail_balls($1) as seqs)
+           select b.innings, b.seq, b.epoch, b.kind, b.ball_type, b.value,
                   -- How the bat met it is said of a whole innings or not at all
                   -- (db/262): from some of the balls it would be one boy's, and
                   -- with himself taken away it would be another's.
@@ -1801,7 +1803,7 @@ export const READ_QUERIES = {
                   m.overs, m.format
              from ball_event_live b
              join match m on m.id = b.match_id
-            cross join (select shot_detail_balls($1) as seqs) d
+            cross join d
             where b.match_id = $1
               -- A phase is an over number; a one-over super over would read
               -- as a powerplay (db/71, design §4: never).

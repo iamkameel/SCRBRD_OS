@@ -127,10 +127,11 @@ CREATE OR REPLACE FUNCTION shot_detail_balls(p_match uuid) RETURNS integer[] AS 
 DECLARE v_boys uuid[]; v_seqs integer[];
 BEGIN
   IF shot_detail_open(p_match) THEN RETURN NULL; END IF;
-  SELECT coalesce(array_agg(x.id), '{}') INTO v_boys FROM (
+  -- MATERIALIZED, here and below: asked once of each boy, not of each ball.
+  WITH x AS MATERIALIZED (
     SELECT b.striker_id AS id FROM ball_event b WHERE b.match_id = p_match AND b.kind = 'ball' AND b.striker_id IS NOT NULL
-    UNION SELECT r.striker_id FROM ball_event_rejudged r WHERE r.match_id = p_match AND r.striker_id IS NOT NULL) x
-   WHERE shot_detail_his(p_match, x.id);
+    UNION SELECT r.striker_id FROM ball_event_rejudged r WHERE r.match_id = p_match AND r.striker_id IS NOT NULL)
+  SELECT coalesce(array_agg(x.id), '{}') INTO v_boys FROM x WHERE shot_detail_his(p_match, x.id);
   IF v_boys = '{}' THEN RETURN '{}'; END IF;
   SELECT coalesce(array_agg(b.seq), '{}') INTO v_seqs
     FROM ball_event b LEFT JOIN ball_event_rejudged r ON r.match_id = b.match_id AND r.seq = b.seq
@@ -141,8 +142,9 @@ END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pu
 
 /** The matches this reader may have one boy's shots of: the wheel across his innings. */
 CREATE OR REPLACE FUNCTION shot_detail_matches(p_boy uuid) RETURNS SETOF uuid AS $$
-  SELECT k.id FROM (SELECT b.match_id FROM ball_event b WHERE b.striker_id = p_boy AND b.kind = 'ball'
-                    UNION SELECT r.match_id FROM ball_event_rejudged r WHERE r.striker_id = p_boy) k(id)
+  WITH k(id) AS MATERIALIZED (SELECT b.match_id FROM ball_event b WHERE b.striker_id = p_boy AND b.kind = 'ball'
+                              UNION SELECT r.match_id FROM ball_event_rejudged r WHERE r.striker_id = p_boy)
+  SELECT k.id FROM k
    WHERE shot_detail_open(k.id) OR shot_detail_his(k.id, p_boy)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
@@ -207,9 +209,8 @@ RETURNS TABLE (innings smallint, bowler_id uuid, sector smallint, shots integer)
        -- public_shot_sectors()'s rule (db/121): runs off the bat
        AND (b.ball_type = 'run' OR (b.ball_type IN ('Nb', 'W') AND coalesce(b.payload ->> 'nbRuns', '') NOT IN ('byes', 'leg_byes')))
   ),
-  his AS MATERIALIZED (
-    SELECT x.id FROM (SELECT DISTINCT s.bowler_id AS id FROM s WHERE s.bowler_id IS NOT NULL) x WHERE shot_detail_his(p_match, x.id)
-  ),
+  bowlers AS MATERIALIZED (SELECT DISTINCT s.bowler_id AS id FROM s WHERE s.bowler_id IS NOT NULL),
+  his AS MATERIALIZED (SELECT x.id FROM bowlers x WHERE shot_detail_his(p_match, x.id)),
   -- His bowlers' charts, the shortest first; `up_to` is how many of an innings' must be held as well for what is left of it to be nobody's.
   bowl AS (
     SELECT s.innings, s.bowler_id, shot_chart_told(array_agg(s.who)) AS told,
