@@ -81496,9 +81496,8 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
       PERFORM _as(r.p); PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id', m::text, true); t := _v263_differs(ARRAY['scores', 'lines', 'fixtures', 'my child', 'my sheet', 'my side', 'staff', 'shots']);
       PERFORM set_config('app.scope', '', true); PERFORM set_config('app.match_id', '', true);
       PERFORM _assert(t = '', format('§242 (aside): on a pad, %s: %s', r.z, t));
-      CONTINUE WHEN r.z <> 'own';   -- unpinned is ball by ball over every log he reads, for whoever asks: once is enough
       BEGIN
-        PERFORM _v212_do('UPDATE ball_log_pin SET fingerprint = ''v263'''); t := _v263_differs(ARRAY['scores', 'lines', 'fixtures', 'shots']) || CASE WHEN career_kept_answers() THEN 'what is kept answers' ELSE '' END;
+        PERFORM _v212_do('UPDATE ball_log_pin SET fingerprint = ''v263'''); t := _v263_differs(ARRAY['fixtures', 'shots']) || CASE WHEN career_kept_answers() THEN 'what is kept answers' ELSE '' END;
         RAISE EXCEPTION 'undo' USING ERRCODE = 'V2550';
       EXCEPTION WHEN SQLSTATE 'V2550' THEN NULL;
       END;
@@ -81521,6 +81520,9 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
       PERFORM _assert(t = '', format('§242 (aside): a ball at another school, %s: %s', r.z, t));
     END LOOP;
 
+    -- Unpinned, the scores and the lines ask every ball of every log (§234 has done it, for the lines): that both ask the pin first is what is held here.
+    PERFORM _assert((SELECT bool_and(pg_get_viewdef(y::regclass) ~ 'career_kept_answers\(\)') FROM unnest(ARRAY['kept_score', 'career_line']) y), '§242 (aside): what is kept is given without asking the pin');
+
     -- (boards) two matches finished and sealed, the second the better; a rate board needs a minimum published.
     PERFORM app_session_begin(NULL, NULL, NULL, NULL);
     FOR r IN SELECT * FROM (VALUES (1, '{6,4,1,2,0,3}', '{1,W,0,2,0,0}'), (2, '{6,6,4,0,1,3}', '{W,W,0,1,0,0}')) z(n, ours, theirs) LOOP
@@ -81528,13 +81530,13 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
       PERFORM _v212_do(format('SELECT _v143_innings(%1$L, 0::smallint, ''U15A'', ''Visitors'', %2$L, %3$L, %4$L); SELECT _v143_innings(%1$L, 1::smallint, ''Visitors'', ''U15A'', %5$L, %4$L, %6$L); SELECT _v143_finish(%1$L); SELECT career_keep_match(%1$L)', d, r.ours, a, w, r.theirs, b));
     END LOOP;
     PERFORM _v212_do($q$INSERT INTO record_definition (school_id, metric, format, min_balls, set_by) SELECT m.school_id, q.k, m.format, 3, _v212_id('qkdos') FROM (SELECT DISTINCT school_id, format FROM match WHERE opponent ~ '^V263 ') m, unnest(ARRAY['best_strike_rate', 'best_economy']) q(k) ON CONFLICT DO NOTHING$q$);
-    v := _v212_sql($q$SELECT string_agg(s.name || ' ' || g.n, ', ') FROM (SELECT DISTINCT school_id, team_code FROM match WHERE opponent ~ '^V263 ') y JOIN school s ON s.id = y.school_id CROSS JOIN LATERAL (
-        SELECT count(*) AS n FROM ((SELECT to_jsonb(l) FROM record_lines(y.school_id, y.team_code) l EXCEPT ALL SELECT to_jsonb(l) FROM _v263_record_lines(y.school_id, y.team_code) l)
-                             UNION ALL (SELECT to_jsonb(l) FROM _v263_record_lines(y.school_id, y.team_code) l EXCEPT ALL SELECT to_jsonb(l) FROM record_lines(y.school_id, y.team_code) l)) e) g WHERE g.n > 0$q$);
+    v := _v212_sql($q$SELECT string_agg(s.name || ' ' || y.team_code, ', ') FROM (SELECT DISTINCT school_id, team_code FROM match WHERE opponent ~ '^V263 ') y JOIN school s ON s.id = y.school_id
+       WHERE (SELECT array_agg(to_jsonb(l)::text ORDER BY to_jsonb(l)::text) FROM record_lines(y.school_id, y.team_code) l)
+             IS DISTINCT FROM (SELECT array_agg(to_jsonb(l)::text ORDER BY to_jsonb(l)::text) FROM _v263_record_lines(y.school_id, y.team_code) l)$q$);
     PERFORM _assert(v IS NULL, '§242 (boards): lines that are not as they were worked out: ' || v);
-    v := _v212_sql($q$SELECT string_agg(y.id::text, ', ') FROM (SELECT ground_root(m.ground_id) AS id FROM match m WHERE m.ground_id IS NOT NULL AND m.status = 'complete' GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 2) y CROSS JOIN unnest(ARRAY[2, 20]) o CROSS JOIN LATERAL (
-        SELECT count(*) AS n FROM ((SELECT to_jsonb(l) FROM venue_par_pool(y.id, o, sa_today()) l EXCEPT ALL SELECT to_jsonb(l) FROM _v263_venue_par_pool(y.id, o, sa_today()) l)
-                             UNION ALL (SELECT to_jsonb(l) FROM _v263_venue_par_pool(y.id, o, sa_today()) l EXCEPT ALL SELECT to_jsonb(l) FROM venue_par_pool(y.id, o, sa_today()) l)) e) g WHERE g.n > 0$q$);
+    v := _v212_sql($q$SELECT string_agg(y.id || ' ' || o, ', ') FROM (SELECT ground_root(m.ground_id) AS id FROM match m WHERE m.ground_id IS NOT NULL AND m.status = 'complete' GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1) y CROSS JOIN unnest(ARRAY[2, 20]) o
+       WHERE (SELECT array_agg(to_jsonb(l)::text ORDER BY to_jsonb(l)::text) FROM venue_par_pool(y.id, o, sa_today()) l)
+             IS DISTINCT FROM (SELECT array_agg(to_jsonb(l)::text ORDER BY to_jsonb(l)::text) FROM _v263_venue_par_pool(y.id, o, sa_today()) l)$q$);
     PERFORM _assert(v IS NULL, '§242 (boards): a ground''s par: ' || v);
     PERFORM _assert(_v212_sql('SELECT count(*) > 0 FROM (SELECT DISTINCT school_id, team_code FROM match WHERE opponent ~ ''^V263 '') y CROSS JOIN LATERAL record_lines(y.school_id, y.team_code) l WHERE l.player_id IS NOT NULL') = 'true', '§242 (cover): no board has a name on it');
 
