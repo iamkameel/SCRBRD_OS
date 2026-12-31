@@ -25,7 +25,7 @@
 
 import { NEEDED, noteStep, stepForget, stepFrom, stepOf, stepRefusedAct } from "./secondStep.js";
 import { heardClock } from "./serverClock.js";
-import { carriedOn, endingOf, forgetKey, heard, ranOut, signInEnded, signalNow, standAgain, standOn, unheard } from "./standing.js";
+import { carriedOn, endingOf, forgetKey, heard, ranOut, signInEnded, signalNow, slowed, standAgain, standOn, unheard } from "./standing.js";
 
 // `window.__SCRBRD_API_BASE__` lets a test point a BUILT bundle at a server on
 // an arbitrary port without rebuilding it. It is read once, at module load,
@@ -239,16 +239,17 @@ export function whenReadsSettle(fn) {
   return () => { off = true; _waiting.delete(look); };
 }
 
-/** Does the server answer at all? One question at a time, outside api(): it is about the signal, and nobody's screen. */
+/** Does the server answer at all? One question at a time, outside api(): it is about the signal, and nobody's screen. `up`: it asks the database nothing, so a busy one doesn't keep it waiting. */
 let _hearing = /** @type {Promise<boolean> | null} */ (null);
-const answers = () => (_hearing ??= fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(5000) }).then(() => true, () => false).finally(() => { _hearing = null; }));
+export const answers = () => (_hearing ??= fetch(`${BASE}/api/health?up=1`, { signal: AbortSignal.timeout(5000) }).then(() => true, () => false).finally(() => { _hearing = null; }));
 /**
  * A request got no answer. One read that failed among many that did not is that screen's to say; it is no signal
  * when the phone says so or the server's health gets no answer either. Then it is asked again until it does.
- * @param {boolean} save
+ * A read that ran out of time with the server there is a slow page, and is said as one.
+ * @param {boolean} save @param {boolean} [late]  a read, out of time
  */
-async function noAnswer(save) {
-  if (navigator.onLine !== false && await answers()) return;
+async function noAnswer(save, late = false) {
+  if (navigator.onLine !== false && await answers()) { if (late) slowed(); return; }
   const known = signalNow().lost;
   unheard(save);
   if (known) return;
@@ -263,7 +264,7 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   const text = body === undefined ? undefined : JSON.stringify(body);
   _reading++; _asked++;
-  const sent = authorize ? null : _token;
+  const sent = authorize ? null : _token, sentAt = Date.now();
   try {
     const authorization = authorize ? await authorize(text ?? "") : (sent ? `Bearer ${sent}` : null);
     const res = await fetch(`${BASE}${path}`, {
@@ -275,8 +276,8 @@ async function request(path, method, body, timeoutMs, authorize, keepalive = fal
       body: text,
       signal: ctl.signal,
       ...(keepalive ? { keepalive: true } : {}),
-    }).catch((e) => { if (sent) noAnswer(method !== "GET" && !kept); throw e; });
-    if (sent) heard();
+    }).catch((e) => { if (sent) noAnswer(method !== "GET" && !kept, method === "GET" && ctl.signal.aborted); throw e; });
+    if (sent) heard(sentAt);
     heardClock(res.headers);
     const data = await res.json().catch(() => null);
     // What the second sign-in step kept shut, kept beside the answer (secondStep.js).

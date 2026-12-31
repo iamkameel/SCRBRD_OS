@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { D, T } from "../design/tokens.js";
 import { LoginPage } from "../auth/LoginPage.jsx";
 import { api } from "../lib/api.js";
-import { onStanding, signalNow } from "../lib/standing.js";
+import { askAgain, onStanding, signalNow } from "../lib/standing.js";
 import { saClock } from "../lib/saTime.js";
 
 /**
@@ -46,18 +46,22 @@ export function SignInCover({ onLogin, held = null }) {
     </div>, document.body);
 }
 
+/** The words for a page whose reads ran out of time while the server was there. */
+const SLOW = "This page is taking longer than usual.";
+
 /**
  * No signal is not a sign-out: said once, held at the top of every screen, for as
- * long as requests get no answer. A save that got none is said so by name.
+ * long as requests get no answer. A save that got none is said so by name. A read
+ * that ran out of time with the server there is not no signal: the page is slow.
  */
 export function SignalLine() {
   const s = useSyncExternalStore((fn) => onStanding((news) => { if (news === "signal") fn(); }), signalNow, signalNow);
   return (
-    <div role="status" data-testid="signal-line" style={s.lost ? { position: "sticky", top: 0, zIndex: 250, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: "4px 12px", padding: "6px 16px",
+    <div role="status" data-testid="signal-line" style={s.lost || s.slow ? { position: "sticky", top: 0, zIndex: 250, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: "4px 12px", padding: "6px 16px",
       background: T.surface.overlay, borderBottom: `1px solid ${T.line.strong}`, fontFamily: D.body, fontSize: "13px", lineHeight: 1.45, color: D.textPrimary } : undefined}>
-      {s.lost && <>
-        <span>{s.unsaved ? "Not saved: no signal. What you typed is still here." : `No signal. You are still signed in.${s.at ? ` Showing what we had at ${saClock(s.at)}.` : ""}`}</span>
-        <button type="button" className="pressBtn" data-testid="signal-again" onClick={() => { api("/api/session").catch(() => {}); }}
+      {(s.lost || s.slow > 0) && <>
+        <span>{!s.lost ? SLOW : s.unsaved ? "Not saved: no signal. What you typed is still here." : `No signal. You are still signed in.${s.at ? ` Showing what we had at ${saClock(s.at)}.` : ""}`}</span>
+        <button type="button" className="pressBtn" data-testid="signal-again" onClick={() => { if (s.lost) api("/api/session").catch(() => {}); else askAgain(); }}
           style={{ minHeight: "44px", padding: "0 14px", borderRadius: D.pill, border: `1px solid ${T.line.strong}`, background: "transparent", color: D.textPrimary, fontFamily: D.head, fontSize: "13px", fontWeight: 700, cursor: "pointer" }}>Try again</button>
       </>}
     </div>

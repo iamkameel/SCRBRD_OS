@@ -2217,6 +2217,9 @@ async function answer(req, res) {
   const path = url.pathname;
 
   if (req.method === "GET" && path === "/api/health") {
+    // Is there a server? The phone asks when a read ran out of time (lib/api.js answers()), and nothing that waits
+    // for the database may keep that answer: a busy one is a slow page, not no signal.
+    if (url.searchParams.get("up") === "1") return json(res, 200, { ok: true });
     let db = "unreachable";
     try { await pool.query("select 1"); db = "ok"; } catch { /* reported as unreachable */ }
     // Whether ball_event_live reads the fast way (db/152): false is correct
