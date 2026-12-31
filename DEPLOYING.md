@@ -6389,7 +6389,7 @@ In this order:
 <!-- ── db/252: the poster's own link, his two words, and who says yes ── -->
 #### Sign-up day: the poster's own link, his two words, and who says yes (db/252)
 
-`db/252_sign_up_day.sql`. The office makes a poster for a side and a day. It has its own link, which opens on that day and
+`db/252_sign_up_day.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. The office makes a poster for a side and a day. It has its own link, which opens on that day and
 ends by itself that night; the side's own link is untouched. A pupil's request keeps which one record on the school's list
 his name and date of birth both match, and never the date. Each request has two plain words that only his own page shows, and
 a parent, the side's coach or the office gives them to say yes. A parent's yes and the school's yes to the same request open
@@ -6414,7 +6414,7 @@ link as it is, and the officer may pause it. Somebody asking for a school to be 
 <!-- ── db/253: the pad opens 30 minutes before the match ── -->
 #### The pad opens 30 minutes before the match (db/253)
 
-`db/253_pad_opens.sql`. Kameel, 30 Dec 2026: "scorers should only be allowed to enter a match 30 minutes before the match.
+`db/253_pad_opens.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. Kameel, 30 Dec 2026: "scorers should only be allowed to enter a match 30 minutes before the match.
 never earlier!"
 
 - **For everybody,** with no setting and no way round, by this database's clock: the claim, a take-over, a handover, the toss,
@@ -6437,7 +6437,7 @@ In this order:
 <!-- ── db/254: who stands where at a school match ── -->
 #### Who stands where at a school match (db/254)
 
-`db/254_matchday_people.sql`. Not pasted yet. Every umpire a school has said yes to sees its matches, live scores and
+`db/254_matchday_people.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. Every umpire a school has said yes to sees its matches, live scores and
 scorecards, and acts as umpire only at a match he is put on, until its result is official. One first-aider may cover the
 school's match day; a pupil with a certificate may be one, with an adult beside him; and where a side's staff are all
 umpiring or scoring, SCRBRD asks who looks after it.
@@ -6464,7 +6464,7 @@ In this order:
 <!-- ── db/255: careers kept ── -->
 #### Careers kept (db/255)
 
-`db/255_careers_kept.sql`. Not pasted yet. A player's career, seasons, innings, ways out, bests and milestones open at once: each
+`db/255_careers_kept.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. A player's career, seasons, innings, ways out, bests and milestones open at once: each
 match's figures are worked out once and kept, instead of from every ball each time somebody looks.
 
 - **The same figures, to the same people.** The kept rows are nobody's to read. They reach exactly whoever reads that match's balls.
@@ -6489,7 +6489,7 @@ In this order:
 <!-- ── db/257: one boy, quickly ── -->
 #### One boy, quickly (db/257)
 
-`db/257_one_boy_quickly.sql`. Not pasted yet. Four things that still worked one boy out from every ball read what db/255 keeps: the
+`db/257_one_boy_quickly.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. Four things that still worked one boy out from every ball read what db/255 keeps: the
 check for a milestone when a ball is saved or undone, a coach's look-up, the passport, and the honours.
 
 - **Scoring is quicker, and stays so as matches add up.** Saving a run off the bat asked for every ball in the log. The same marks are
@@ -6507,7 +6507,7 @@ In this order:
 <!-- ── db/258: kinds of bowling ── -->
 #### Kinds of bowling (db/258)
 
-`db/258_kinds_of_bowling.sql`. Not pasted yet. A boy's page draws his batting against pace, medium and spin. It was empty against another
+`db/258_kinds_of_bowling.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. A boy's page draws his batting against pace, medium and spin. It was empty against another
 school, whose bowlers are nobody the reader may read. One new function answers the kind, the balls, the runs and the times out, and names
 no bowler, no school and no match.
 
@@ -6524,7 +6524,7 @@ In this order:
 <!-- ── db/259: when the keeper bowls ── -->
 #### When the keeper bowls, somebody else has the gloves (db/259)
 
-`db/259_keeper_who_bowls.sql`. Not pasted yet. A keeper named to bowl stayed the keeper on the record, so a stumping or a catch behind off
+`db/259_keeper_who_bowls.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. A keeper named to bowl stayed the keeper on the record, so a stumping or a catch behind off
 his own bowling was his as keeper too. Now nobody keeps and bowls at once: from the change of bowler there is no keeper until somebody is
 named, and an innings kept is one in which he had the gloves for a ball.
 
@@ -6545,7 +6545,7 @@ In this order:
 <!-- ── db/260: a coach reads the birth dates of his own side ── -->
 #### A coach reads the birth dates of his own side (db/260)
 
-`db/260_birth_dates_own_side.sql`. Not pasted yet. A coach, an assistant coach and a team manager read the exact date of birth of the
+`db/260_birth_dates_own_side.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. A coach, an assistant coach and a team manager read the exact date of birth of the
 boys of the sides they work with now, and the age group of every other boy at the school (Kameel, 30 Dec 2026: "Yes, own side only.").
 
 - **Everybody else reads what they read before:** the family, the office, the principal, the director of sport, the sports administrator
@@ -6568,7 +6568,7 @@ In this order:
 <!-- ── db/261: a player says how he bats and bowls ── -->
 #### A player says how he bats and bowls (db/261)
 
-`db/261_own_hand.sql`. Not pasted yet. A player says for himself which hand he bats with, what he bowls and with which arm (Kameel, 30 Dec
+`db/261_own_hand.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. A player says for himself which hand he bats with, what he bowls and with which arm (Kameel, 30 Dec
 2026). Where he has no sign-in of his own, a parent whose link to him is live says it; the day he has one, it is his.
 
 - **db/256 is unused.** There is no such file, and nothing is missing.
