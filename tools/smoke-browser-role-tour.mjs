@@ -113,6 +113,9 @@ const TOUR = {
 const EXPECTED = [
   { role: "finance", kind: "never sees what it was given", what: /invoice/, why: "invoicing is not built" },
   { role: "scout", kind: "never sees what it was given", what: /Pillay/, why: "scouting has its reads and no screen yet (tools/check-doors.mjs)" },
+  { role: "*", kind: "request failed", what: /^404 GET \/api\/demo\/match /, why: "the sign-in page asks whether this is a demonstration copy, and one that is not says 404 (browser-demo-start)" },
+  { role: "player", kind: "request failed", what: /^404 GET \/api\/players\/:id\/hand /, why: "this is a second account over a boy who has his own sign-in, and only his own says how he bats (browser-own-hand walks his)" },
+  { role: "selfaccess", kind: "request failed", what: /^404 GET \/api\/players\/:id\/hand /, why: "this is a second account over a boy who has his own sign-in, and only his own says how he bats (browser-own-hand walks his)" },
   { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/scorebook /, why: "the fixture asks what this person may do with a paper scorebook, and draws nothing for who may do nothing" },
   { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/scorers /, why: "the Scorers line is the fixture's staff's; the server decides who that is and the line is left out" },
   { role: "*", kind: "request failed", what: /^403 GET \/api\/matches\/:id\/check-book\/(sides|overs) /, why: "a second scorer's book is switched off at the seeded school, and the pad reads the sides as it did before there was one" },
