@@ -8,7 +8,6 @@ import { MatchCardCore, UpdatedAgo } from "../ui/matchCardCore.jsx";
 import { FollowOffer } from "./followOffer.jsx";
 import { humanDateTime } from "../lib/format.js";
 import { SummaryTab, CommentaryTab, PartnershipsTab } from "../views/matchcentre/tabs-core.jsx";
-import { SideWheel } from "../ui/sideWheel.jsx";
 import { SourcedLazy, ballsLine, shotsCaptured } from "../ui/sourcedLazy.jsx";
 import { InningsToggle } from "../views/matchcentre/inningsToggle.jsx";
 import { ScorecardLater, loadScorecard } from "./scorecardTab.jsx";
@@ -165,6 +164,9 @@ function usePublicMatch(matchId, low = false) {
   return { ...state, refresh, note };
 }
 
+/** Drawn on the Analytics tab alone, so fetched as it opens. */
+const SideWheel = lazy(() => import("../ui/sideWheel.jsx").then((m) => ({ default: m.SideWheel })));
+
 /** The team's shot sectors, read when the Analytics tab opens. */
 function useSectors(matchId, on) {
   const [sectors, setSectors] = useState(null);
@@ -211,7 +213,7 @@ function TeamAnalyticsTab({ match, innings, inningsSel, setInningsSel, sectors, 
         // CRI-2.2: the side's innings, and how many of its balls carried a placement (a scoring shot placed).
         <SourcedLazy line={ballsLine(`${teamOf(match, inn).full} innings`, inn.balls ?? 0,
           shotsCaptured(mine.reduce((a, s) => a + s.shots, 0), inn.ballLog.length))} testid="source-line-sectors">
-          <SideWheel sectors={mine}/>
+          <Suspense fallback={<Quiet>Loading…</Quiet>}><SideWheel sectors={mine}/></Suspense>
         </SourcedLazy>
       )}
     </section>
