@@ -690,7 +690,26 @@ export const READ_QUERIES = {
    * carries that, and the chart already renders the distinction.
    */
   player_shot_points: {
-    text: `select b.match_id, b.innings, b.seq, b.ball_type, b.value, b.shot,
+    text: `with his as materialized (
+             -- Of a match that is over, only to him, his family and the staff
+             -- of a side of his (db/262): not every coach at the school. Asked
+             -- first, so that no other match's log is read.
+             select array(select shot_detail_matches($1)) as ids),
+           fx as materialized (
+             select f.id, f.starts_at from match f where f.id = any ((select his.ids from his)::uuid[])),
+           -- Those matches' logs, read once: his balls, and what each innings
+           -- declared before its first (innings_declared_profile, db/31).
+           log as materialized (
+             select l.match_id, l.innings, l.seq, l.kind, l.ball_type, l.value, l.shot, l.theta, l.radius, l.seg, l.close_position,
+                    l.capture_profile, l.placement_source, l.striker_id, l.bowler_id, l.super_over,
+                    min(case when l.kind = 'ball' then l.seq end) over (partition by l.match_id, l.innings) as first_ball
+               from ball_event_live l where l.match_id = any ((select his.ids from his)::uuid[])),
+           declared as (
+             select distinct on (l.match_id, l.innings) l.match_id, l.innings, l.capture_profile as declared_profile
+               from log l
+              where l.kind = 'innings_start' and l.capture_profile is not null and (l.first_ball is null or l.first_ball > l.seq)
+              order by l.match_id, l.innings, l.seq desc)
+           select b.match_id, b.innings, b.seq, b.ball_type, b.value, b.shot,
                   b.theta, b.radius, b.seg, b.close_position, b.capture_profile,
                   -- placement_source is what tells a MEASURED point from a
                   -- sector estimate, and the wheel's geometry branches on it:
@@ -709,9 +728,9 @@ export const READ_QUERIES = {
                   d.declared_profile
              -- The career log (db/71): a super over's shots are no part of
              -- where a boy scores (SCRBRD-114 phase 3b, design §4).
-             from ball_event_career b
-             join match m on m.id = b.match_id
-             left join innings_declared_profile d
+             from log b
+             join fx m on m.id = b.match_id
+             left join declared d
                     on d.match_id = b.match_id and d.innings = b.innings
             where b.striker_id = $1
               -- The boy's own record, under player_read: a wheel across
@@ -723,9 +742,7 @@ export const READ_QUERIES = {
               -- staff of his side; never a team-mate's (no exception).
               and exists (select 1 from player p where p.id = $1
                              and ${REACH_FAMILY_OR_STAFF})
-              -- And, of a match that is over, only to him, his family and the
-              -- staff of a side of his (db/262): not every coach at the school.
-              and b.match_id in (select shot_detail_matches($1))
+              and b.super_over is null
               and b.kind = 'ball'
               and (b.theta is not null or b.seg is not null)
             order by m.starts_at, b.seq`,
@@ -2680,7 +2697,17 @@ export const READ_QUERIES = {
    * same capability, so for that reader it is already false.
    */
   bowling_spells: {
-    text: `select s.match_id, s.innings, s.bowler_id, p.full_name, s.spell_no, s.first_over, s.last_over,
+    text: `with s as materialized (
+             select z.* from bowler_spell z where z.match_id = $1),
+           -- Each bowler and his limits once, however many spells he bowled.
+           w as materialized (
+             select p.id, p.full_name,
+                    app_can('player.workload.read', p.school_id, p.team_code, p.id,
+                            '00000000-0000-0000-0000-000000000000'::uuid) as may
+               from player p where p.id in (select s.bowler_id from s)),
+           d as materialized (
+             select w.id as bowler_id, k.* from w cross join lateral bowling_directive_for(w.id) k where w.may)
+           select s.match_id, s.innings, s.bowler_id, w.full_name, s.spell_no, s.first_over, s.last_over,
                   s.overs, s.legal_balls, s.bowled_on,
                   d.age_band, d.pace, d.max_overs_per_spell, d.max_overs_per_day,
                   (case when w.may then d.max_overs_per_spell is not null
@@ -2688,12 +2715,9 @@ export const READ_QUERIES = {
                   exists (select 1 from bowling_breach x
                            where x.match_id = s.match_id and x.innings = s.innings
                              and x.bowler_id = s.bowler_id and x.kind = 'spell' and x.key = s.first_over) as breach_recorded
-             from bowler_spell s
-             join player p on p.id = s.bowler_id
-             cross join lateral (select app_can('player.workload.read', p.school_id, p.team_code, p.id,
-                                                '00000000-0000-0000-0000-000000000000'::uuid) as may) w
-             left join lateral bowling_directive_for(s.bowler_id) d on w.may
-            where s.match_id = $1
+             from s
+             join w on w.id = s.bowler_id
+             left join d on d.bowler_id = s.bowler_id
             order by s.innings, s.bowler_id, s.spell_no`,
     params: q => [req(q, "matchId")],
   },
@@ -4103,36 +4127,18 @@ export const READ_QUERIES = {
    * Leaves as no file, as innings_by_season does.
    */
   innings_figures: {
-    text: `with bat as (
-             select x.match_id, x.innings, max(x.how_out) as how_out
-               from (select b.match_id, b.innings, b.dismissal as how_out
-                       from ball_event_career_free_hit b
-                      where b.kind = 'ball' and ball_is_wicket(b.ball_type, b.dismissal)
-                        and ball_dismissed_batter(b.striker_id, b.dismissed_id, b.payload) = $1
-                        and ball_wicket_stands_after(b.match_id, b.kind, b.ball_type, b.dismissal, b.after_no_ball)
-                     union all
-                     select b.match_id, b.innings, ball_retirement_dismissal(b.kind, b.ball_type, b.dismissal, b.payload)
-                       from ball_event_career b
-                      where ball_retired_batter(b.kind, b.ball_type, b.dismissal, b.payload) = $1
-                     union all
-                     select s.match_id, s.innings, s.how_out
-                       from summary_batting_line s
-                      where s.is_dismissal and s.player_id = $1) x
-              group by x.match_id, x.innings),
-           bowl as (
-             select x.match_id, x.innings, sum(x.balls) as balls_bowled, sum(x.runs) as runs_conceded, sum(x.wickets) as wickets
-               from (select b.match_id, b.innings,
-                            over_places(b.match_id, b.innings, b.seq, b.kind, b.ball_type, b.payload) as balls,
-                            ball_runs_to_bowler(b.ball_type, b.value::integer, b.payload) as runs,
-                            case when ball_is_wicket(b.ball_type, b.dismissal) and dismissal_is_bowlers(b.dismissal)
-                                  and ball_wicket_stands_after(b.match_id, b.kind, b.ball_type, b.dismissal, b.after_no_ball)
-                                 then 1 else 0 end as wickets
-                       from ball_event_career_free_hit b
-                      where b.kind in ('ball', 'over_call') and b.bowler_id = $1
-                     union all
-                     select w.match_id, w.innings, w.legal_balls, w.runs, w.wickets
-                       from summary_bowling_line w where w.player_id = $1) x
-              group by x.match_id, x.innings)
+    text: `with i as materialized (
+             -- His lines as kept (db/255): how he was out, where he was; what he
+             -- bowled, where he did (an umpire's call of over is his too).
+             select l.match_id, l.innings,
+                    max((select max(h) from unnest(l.how_out) h)) filter (where l.outs > 0) as how_out,
+                    bool_or(l.bowl)                                as bowled,
+                    sum(l.legal_balls) filter (where l.bowl)       as balls_bowled,
+                    sum(l.conceded)    filter (where l.bowl)       as runs_conceded,
+                    sum(l.wickets)     filter (where l.bowl)       as wickets
+               from kept_line l
+              where l.player_id = $1 and (l.outs > 0 or l.bowl)
+              group by l.match_id, l.innings)
            select p.id as player_id, m.id as match_id, i.innings, m.starts_at,
                   school_season_of(m.starts_at)                                    as season,
                   school_season_of(m.starts_at) = (select school_season_of(now())) as current_season,
@@ -4141,9 +4147,7 @@ export const READ_QUERIES = {
                   i.balls_bowled::int                                              as balls_bowled,
                   i.runs_conceded::int                                             as runs_conceded,
                   i.wickets::int                                                   as wickets
-             from (select match_id, innings, bat.how_out, bowl.match_id is not null as bowled,
-                          bowl.balls_bowled, bowl.runs_conceded, bowl.wickets
-                     from bat full join bowl using (match_id, innings)) i
+             from i
              join player p on p.id = $1
              join match m on m.id = i.match_id
              -- The side he played for in this match: his school's end of it.
