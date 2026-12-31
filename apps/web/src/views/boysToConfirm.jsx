@@ -56,7 +56,7 @@ export function BoysToConfirm({ invites, players, school, team, onChanged }) {
     catch (e) { code = /** @type {any} */ (e)?.code ?? "failed"; }
     // His one go is used, or somebody else has answered: the boy leaves the list, and what was said of him stays.
     const over = ["ok", "office_answers", "already_answered"].includes(code);
-    setSaid((m) => [...m.filter((x) => x.id !== r.id), { id: r.id, name: r.name, words: coachSaid(code, tries), over }]);
+    setSaid((m) => [...m.filter((x) => x.id !== r.id), { id: r.id, name: r.name, words: code === "ok" && r.phone ? "Confirmed. If his parent has said yes too, his page is open now." : coachSaid(code, tries), over }]);
     if (code === "words_wrong") setTyped((m) => ({ ...m, [r.id]: "" }));
     setBusy(null);
     if (over) { setRows((m) => (m ?? []).filter((x) => x.id !== r.id)); onChanged(); }

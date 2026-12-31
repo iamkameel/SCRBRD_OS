@@ -488,7 +488,7 @@ try {
   ok("he is on the coach's list, and there is nobody to pick", await atD.waitFor({ timeout: 15000 }).then(() => true, () => false) && await atD.locator("select").count() === 0 && /A parent of his set up his phone/.test(await atD.innerText()), await text(C2));
   await look(C2, '[data-testid="boys-to-confirm"]', "C1-boys-to-confirm");
   await atD.locator("input").first().fill(WORDS.filter((w) => !w5.includes(w)).slice(0, 2).join(" ")); await atD.locator('[data-testid^="boy-confirm-"]').click();
-  ok("other words are refused, and counted", await until(async () => /2 goes left/.test(await atD.innerText())), await text(C2));
+  ok("other words are refused, and counted", await until(async () => /2 more tries/.test(await atD.innerText())), await text(C2));
   await atD.locator("input").first().fill(w5); await atD.locator('[data-testid^="boy-confirm-"]').click();
   ok("the right ones: he is confirmed", await says(C2, "boy-confirm-said", "Confirmed."), await text(C2));
   ok("and his page opens with his PIN", await see(A, "pin-input", 40000) && await tid(A, "pin-input").fill("3951").then(() => see(A, "os-main", 20000)), await text(A));
