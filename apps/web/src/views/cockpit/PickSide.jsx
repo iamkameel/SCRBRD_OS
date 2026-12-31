@@ -13,7 +13,7 @@ import { humanDay } from "../../lib/format.js";
 import { DragHandle, MoveButtons, dragCss, useDragOrder } from "../../ui/dragOrder.jsx";
 import { LoadChip, LoadSentence } from "../../ui/loadChip.jsx";
 import { SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, CHECK_LIMIT, balanceWords, bowlingBalance, candidates, cannotPick, checkDraft, draftFrom, drop, emptyDraft, findOthers,
-  move, moveBy, payload, pick, pickedWords, refusalWords, REFUSAL_WORDS, reserveGroups, setCaptain, setKeeper, setTwelfth } from "../../lib/pickSide.js";
+  move, moveBy, payload, pick, pickedWords, refusalWords, REFUSAL_WORDS, reserveGroups, setCaptain, setKeeper, setTwelfth, earlierMatches, fillSide, filledWords } from "../../lib/pickSide.js";
 
 /**
  * PICK THE SIDE (Stitch slice 29): the coach picks eleven from those who said
@@ -197,7 +197,7 @@ export function PickSide({ match, gate, onClose, onSaved }) {
   const reserves = reserveGroups(boys, draft);
   const twelfth = draft.twelfth ? byId.get(draft.twelfth) ?? null : null;
   const nameOf = (/** @type {string} */ id) => byId.get(id)?.name ?? "a boy";
-  const edit = (/** @type {(d: typeof draft) => typeof draft} */ f) => { setSaid(null); setDraft(f); };
+  const edit = (/** @type {(d: typeof draft) => typeof draft} */ f) => { setSaid(null); setFilled(null); setDraft(f); };
   /** Adds a boy from another team to the list, and to the XI if there is room. The database still decides whether he may play. */
   const addOther = async (/** @type {string} */ id) => {
     setFinding(false); setQuery("");
@@ -215,6 +215,25 @@ export function PickSide({ match, gate, onClose, onSaved }) {
     onDrop: (id, zone, at) => edit((d) => zone === "xi" ? move(pick(d, id), id, at) : zone === "twelfth" ? (d.twelfth === id ? d : setTwelfth(d, id)) : d.twelfth === id ? setTwelfth(d, null) : drop(d, id)),
     onTap: (id) => { if (draft.xi.includes(id)) setMoving((m) => (m === id ? null : id)); },
   });
+
+  // The side filled in for him to change (Kameel, 31 Dec 2026): last match's, or from the squad. A draft; Save is his.
+  const [filled, setFilled] = useState(/** @type {{words: string, was: typeof draft} | null} */ (null));
+  const [filling, setFilling] = useState(false);
+  async function fill() {
+    if (filling) return;
+    setFilling(true); setSaid(null);
+    /** @type {any[]} */ let sheet = [];
+    let last = /** @type {typeof draft | null} */ (null);
+    const past = earlierMatches(await readLive("matches"), match, { school: gate.school, teamCode, now: Date.now() });
+    for (const m of past.slice(0, 4)) {
+      const rows = await readLive("match_squad", { matchId: m.id }), side = draftFrom(rows, m.end);
+      if (side.xi.length) { sheet = rows ?? []; last = side; break; }
+    }
+    setFilling(false); setMoving(null);
+    const now = fillSide(draft, boys, { cannot, last });
+    setDraft(now);
+    setFilled({ words: filledWords(draft, now, last, byId, (id) => sheet.find((x) => x.playerId === id)?.name ?? "a boy"), was: draft });
+  }
 
   async function save() {
     if (saving) return;
@@ -245,9 +264,9 @@ export function PickSide({ match, gate, onClose, onSaved }) {
       : <LoadChip chip={m.chip} testid={`pick-load-${id}`}/>;
   };
   /** A boy's name line: his name, where he is from, his answer, his load, and the day's honours. */
-  const nameLine = (/** @type {any} */ b, /** @type {any} */ button = null) => (
-    <div style={{ display: "flex", gap: `${T.space.xs} ${T.space.sm}`, flexWrap: "wrap", alignItems: "baseline", minWidth: 0 }}>
-      {button ?? <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere" }}>{b.name}</span>}
+  const nameLine = (/** @type {any} */ b, /** @type {string | undefined} */ lineId = undefined) => (
+    <span id={lineId} style={{ display: "flex", gap: `${lineId ? "2px" : T.space.xs} ${T.space.sm}`, flexWrap: "wrap", alignItems: "baseline", minWidth: 0 }}>
+      <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere" }}>{b.name}</span>
       {draft.captain === b.id && <span data-testid={`pick-is-captain-${b.id}`} style={tag()}>Captain</span>}
       {draft.keeper === b.id && <span data-testid={`pick-is-keeper-${b.id}`} style={tag()}>Keeper</span>}
       {b.from && <span data-testid={`pick-from-${b.id}`} style={quiet()}>from {b.from}</span>}
@@ -255,7 +274,7 @@ export function PickSide({ match, gate, onClose, onSaved }) {
       {b.words && <span data-testid={`pick-state-${b.id}`} style={quiet()}>{b.words}{b.back ? ` · ${backWords(b.back, shortDate)}` : ""}</span>}
       {b.state !== "restricted" && markLine(b.id)}
       {cannot.has(b.id) && <span id={`pick-cannot-${b.id}`} data-testid={`pick-cannot-${b.id}`} style={{ ...quiet(), color: T.content.primary, fontWeight: 600 }}>{cannot.get(b.id)}</span>}
-    </div>
+    </span>
   );
   const note = (/** @type {string} */ id) => {
     const n = noteOf(id);
@@ -308,9 +327,19 @@ export function PickSide({ match, gate, onClose, onSaved }) {
             <div style={{ display: "grid", gap: T.space.xl, gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", alignItems: "start" }}>
               <section aria-labelledby="pick-order-title" style={{ display: "grid", gap: T.space.sm, minWidth: 0 }}>
                 <h3 id="pick-order-title" style={heading()}>Batting order</h3>
+                {!full && (
+                  <button type="button" data-testid="pick-fill" className="os-state" disabled={filling || !ready} onClick={fill}
+                    style={{ ...btn(), background: T.light.action, color: T.light.actionInk, border: "none", fontWeight: 600 }}>
+                    {filling ? "Picking…" : draft.xi.length ? "Fill the other places" : "Pick the side for me"}
+                  </button>
+                )}
+                <div role="status" data-testid="pick-filled" style={{ display: filled ? "grid" : "none", gap: T.space.xs, justifyItems: "start" }}>
+                  {filled && <p style={{ ...quiet(), color: T.content.primary }}>{filled.words}</p>}
+                  {filled && filled.was.xi.length < draft.xi.length && <button type="button" data-testid="pick-fill-undo" className="os-state" onClick={() => { setDraft(filled.was); setFilled(null); }} style={btn()}>Undo</button>}
+                </div>
                 {draft.xi.length === 0
-                  ? <p data-testid="pick-order-empty" style={quiet()}>Nobody picked yet. Pick from the reserves; the first picked bats at 1.</p>
-                  : <p style={quiet()}>Hold a boy and drag him, or tap him to move him or take him out. His place is his batting number.</p>}
+                  ? <p data-testid="pick-order-empty" style={quiet()}>Last match&apos;s side, or the boys who said yes. You can change it before you save. Or pick them one by one below; the first picked bats at 1.</p>
+                  : <p style={quiet()}>Drag a boy by his dots, or hold his name and drag. Tap him to move him to a number or take him out.</p>}
                 <style>{dragCss()}</style>
                 <ol data-testid="pick-order" {...drag.zoneProps("xi")} style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: T.space.xs }}>
                   {draft.xi.map((id, i) => {
@@ -322,8 +351,8 @@ export function PickSide({ match, gate, onClose, onSaved }) {
                         <div onClick={onClick} style={{ display: "flex", gap: T.space.xs, alignItems: "center", minWidth: 0, cursor: "pointer" }}>
                           <span data-testid={`pick-no-${id}`} aria-label={`Bats at ${i + 1}`}
                             style={{ ...T.role.figure.md, width: "44px", textAlign: "center", flex: "0 0 auto", color: T.content.primary }}>{no}</span>
-                          <div style={{ flex: 1, minWidth: 0 }}>{nameLine(b, <button type="button" data-testid={`pick-open-${id}`} aria-expanded={open} aria-label={`${b.name}, bats at ${i + 1}: move him or take him out`}
-                            style={{ minHeight: "44px", minWidth: "44px", padding: 0, background: "none", border: "none", textAlign: "left", cursor: "inherit", ...T.role.body, fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere" }}>{b.name}</button>)}</div>
+                          <button type="button" data-testid={`pick-open-${id}`} aria-expanded={open} aria-label={`${b.name}, bats at ${i + 1}: move him or take him out`} aria-describedby={`pick-line-${id}`}
+                            style={{ flex: 1, minWidth: 0, minHeight: "44px", padding: "4px 0", background: "none", border: "none", textAlign: "left", cursor: "inherit", color: T.content.primary }}>{nameLine(b, `pick-line-${id}`)}</button>
                           <DragHandle testid={`pick-drag-${id}`} {...drag.handleProps(id)}/>
                         </div>
                         {open && (
@@ -372,33 +401,6 @@ export function PickSide({ match, gate, onClose, onSaved }) {
               </section>
 
               <div style={{ display: "grid", gap: T.space.lg, minWidth: 0 }}>
-                <section aria-labelledby="pick-roles-title" data-testid="pick-roles"
-                  style={{ display: "grid", gap: T.space.md, padding: T.space.md, borderRadius: T.radius.lg, border: `1px solid ${T.line.normal}`, background: T.surface.raised }}>
-                  <h3 id="pick-roles-title" style={heading()}>On the day</h3>
-                  <label style={field()}>
-                    Captain
-                    <select data-testid="pick-captain" value={draft.captain ?? ""} disabled={!draft.xi.length}
-                      onChange={(e) => edit((d) => setCaptain(d, e.target.value || null))} style={select()}>
-                      <option value="">Not named</option>
-                      {draft.xi.map((id) => <option key={id} value={id}>{nameOf(id)}</option>)}
-                    </select>
-                  </label>
-                  <label style={field()}>
-                    Wicketkeeper
-                    <select data-testid="pick-keeper" value={draft.keeper ?? ""} disabled={!draft.xi.length}
-                      onChange={(e) => edit((d) => setKeeper(d, e.target.value || null))} style={select()}>
-                      <option value="">Not named</option>
-                      {draft.xi.map((id) => <option key={id} value={id}>{nameOf(id)}</option>)}
-                    </select>
-                  </label>
-                  <p data-testid="pick-twelfth-name" style={{ ...T.role.body, margin: 0, color: T.content.primary }}>
-                    <span style={{ color: T.content.secondary }}>Twelfth man: </span>{twelfth ? twelfth.name : "none named"}
-                  </p>
-                  <p data-testid="pick-balance" style={{ ...T.role.body, margin: 0, color: T.content.primary }}>
-                    <span style={{ color: T.content.secondary }}>Bowling: </span>{balanceWords(bowlingBalance(draft.xi, byId))}
-                  </p>
-                </section>
-
                 <section aria-labelledby="pick-reserves-title" data-testid="pick-reserves" {...drag.zoneProps("reserves")} style={{ display: "grid", gap: T.space.md, borderRadius: T.radius.lg, outline: drag.dragging && drag.over === "reserves" && drag.from !== "reserves" ? `2px dashed ${T.content.secondary}` : "none" }}>
                   <h3 id="pick-reserves-title" style={heading()}>Reserves</h3>
                   {reserves.length === 0 && <p style={quiet()}>Everyone on the list is in the side.</p>}
@@ -464,6 +466,33 @@ export function PickSide({ match, gate, onClose, onSaved }) {
                     )}
                   </div>
                 )}
+
+                <section aria-labelledby="pick-roles-title" data-testid="pick-roles"
+                  style={{ display: "grid", gap: T.space.md, padding: T.space.md, borderRadius: T.radius.lg, border: `1px solid ${T.line.normal}`, background: T.surface.raised }}>
+                  <h3 id="pick-roles-title" style={heading()}>On the day</h3>
+                  <label style={field()}>
+                    Captain
+                    <select data-testid="pick-captain" value={draft.captain ?? ""} disabled={!draft.xi.length}
+                      onChange={(e) => edit((d) => setCaptain(d, e.target.value || null))} style={select()}>
+                      <option value="">Not named</option>
+                      {draft.xi.map((id) => <option key={id} value={id}>{nameOf(id)}</option>)}
+                    </select>
+                  </label>
+                  <label style={field()}>
+                    Wicketkeeper
+                    <select data-testid="pick-keeper" value={draft.keeper ?? ""} disabled={!draft.xi.length}
+                      onChange={(e) => edit((d) => setKeeper(d, e.target.value || null))} style={select()}>
+                      <option value="">Not named</option>
+                      {draft.xi.map((id) => <option key={id} value={id}>{nameOf(id)}</option>)}
+                    </select>
+                  </label>
+                  <p data-testid="pick-twelfth-name" style={{ ...T.role.body, margin: 0, color: T.content.primary }}>
+                    <span style={{ color: T.content.secondary }}>Twelfth man: </span>{twelfth ? twelfth.name : "none named"}
+                  </p>
+                  <p data-testid="pick-balance" style={{ ...T.role.body, margin: 0, color: T.content.primary }}>
+                    <span style={{ color: T.content.secondary }}>Bowling: </span>{balanceWords(bowlingBalance(draft.xi, byId))}
+                  </p>
+                </section>
               </div>
             </div>
           )}
@@ -473,7 +502,7 @@ export function PickSide({ match, gate, onClose, onSaved }) {
 
         <div style={{ padding: T.space.lg, display: "grid", gap: T.space.sm, borderTop: `1px solid ${T.line.normal}` }}>
           <p data-testid="pick-side-foot" style={quiet()}>
-            {pickedWords(draft)}{!full ? ". The side is not full yet" : ""}{full ? ". The XI is full: take a boy out to pick another" : ""}. {SAVE_IS_PUBLISH_WORDS}
+            {full ? "The XI is full. " : ""}{SAVE_IS_PUBLISH_WORDS}
           </p>
           {said && <p role="alert" data-testid="pick-side-said" style={{ ...T.role.body, fontSize: "14px", margin: 0, color: T.semantic.criticalText }}>{said.words}</p>}
           <button type="button" data-testid="pick-side-save" className="os-state" disabled={saving || read?.players == null || !!drag.dragging} onClick={save}

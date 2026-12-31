@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import {
   FIND_LIMIT, RESERVE_GROUPS, SAVE_IS_PUBLISH_WORDS, SIDE_SIZE, balanceWords, bowlingBalance, boyNamed, candidates, checkDraft, draftFrom, drop,
-  emptyDraft, findOthers, move, RACE_WORDS, moveBy, payload, pick, pickedWords, refusalWords, REFUSAL_WORDS, reserveGroups, setCaptain, setKeeper, setTwelfth,
+  earlierMatches, emptyDraft, fillSide, filledWords, findOthers, move, RACE_WORDS, moveBy, payload, pick, pickedWords, refusalWords, REFUSAL_WORDS, reserveGroups, setCaptain, setKeeper, setTwelfth,
 } from "../src/lib/pickSide.js";
 
 let pass = 0, fail = 0;
@@ -200,6 +200,41 @@ ok("the refusal for an added boy is found by his name, in the list the screen us
   const src = readFileSync(new URL("../src/views/cockpit/PickSide.jsx", import.meta.url), "utf8");
   ok("the picker asks for the readiness at either end, under the side panel", /const wantsReadiness = gate\.panels\.side;/.test(src));
   ok("...and says nothing of the home side only", !/home side only|pick-side-away-note/.test(src));
+}
+
+// The side filled in for the coach to change (Kameel, 31 Dec 2026).
+{
+  const B = (/** @type {string} */ id, state = "available", role = /** @type {string | null} */ ("batter"), from = /** @type {string | null} */ (null)) => ({ id, name: `Boy ${id}`, state, role, from });
+  const none = new Set(), list = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"].map((id) => B(id));
+  const last = { xi: ["k", "j", "i", "h", "g", "f", "e", "d", "c", "b", "a"], twelfth: null, captain: "j", keeper: "c" };
+  ok("last match's side, in its order, with its captain and keeper", is(fillSide(emptyDraft(), list, { cannot: none, last }), last));
+  ok("...said as that", filledWords(emptyDraft(), last, last, new Map(list.map((b) => [b.id, b])), () => "?") === "The same side and order as last match.");
+  const more = [...list.map((b) => (b.id === "i" ? { ...b, state: "unavailable" } : b.id === "j" ? { ...b, state: "restricted" } : b)), B("x", "unanswered"), B("y"), B("z", "available", "batter", "U13A")];
+  const swapped = fillSide(emptyDraft(), more, { cannot: none, last });
+  ok("a no and a restricted boy are out, and those in for them take their places", swapped.xi.join("") === "kyxhgfedcba" && swapped.captain === null && swapped.keeper === "c", swapped);
+  ok("...a boy from another side is never brought in by it", !swapped.xi.includes("z"));
+  const w = filledWords(emptyDraft(), swapped, last, new Map(more.map((b) => [b.id, b])), () => "?");
+  ok("...said: who is out, who is in, who has not said yes, and never why", w === "Last match's side and order, with changes. Out: Boy j, Boy i. In: Boy y, Boy x. 1 has not said yes yet.", w);
+  ok("a boy the save would refuse is never put in", !fillSide(emptyDraft(), list, { cannot: new Set(["a"]), last }).xi.includes("a"));
+  ok("a doubtful boy is left to the coach", !fillSide(emptyDraft(), list.map((b) => (b.id === "a" ? { ...b, state: "doubtful" } : b)), { cannot: none }).xi.includes("a"));
+  const squad16 = [B("k1", "available", "keeper"), B("k2", "available", "keeper"), ...["1", "2", "3", "4", "5", "6"].map((n) => B(`w${n}`, "available", "bowler")), ...["1", "2", "3", "4", "5", "6", "7"].map((n) => B(`b${n}`))];
+  const fresh = fillSide(emptyDraft(), squad16, { cannot: none });
+  const roleOf = (/** @type {string} */ id) => id[0];
+  ok("with no side before it: eleven, one keeper, five who bowl, the batters first and the bowlers last", fresh.xi.length === 11 && fresh.xi.map(roleOf).join("") === "bbbbbkwwwww" && fresh.keeper === "k1" && fresh.captain === null, fresh);
+  const thin = fillSide(emptyDraft(), [...squad16.slice(0, 9).map((b) => ({ ...b, state: "unanswered" })), B("s1"), B("s2")], { cannot: none });
+  ok("those who said yes are all in before anyone who has not answered", thin.xi.includes("s1") && thin.xi.includes("s2") && thin.xi.length === 11);
+  const mine = { ...emptyDraft(), xi: ["c", "a"], twelfth: "k", captain: "a" };
+  const rest = fillSide(mine, list, { cannot: none, last });
+  ok("the boys he picked stay where he put them, and his captain and twelfth man too", rest.xi.slice(0, 2).join("") === "ca" && rest.captain === "a" && rest.twelfth === "k" && !rest.xi.includes("k") && new Set(rest.xi).size === rest.xi.length);
+  ok("a full side is left alone", is(fillSide(last, more, { cannot: none, last: null }).xi, last.xi));
+  ok("nobody to add is said", /Nobody else on the list/.test(filledWords(mine, mine, null, new Map(), () => "?")));
+  const at = Date.parse("2027-02-10T10:00:00Z");
+  const M = (/** @type {string} */ id, /** @type {string} */ startsAt, more = {}) => ({ id, startsAt, schoolId: "S", homeTeam: "U14A", ...more });
+  const past = earlierMatches([M("this", "2027-02-13T08:00:00Z"), M("old", "2027-01-30T08:00:00Z"), M("away", "2027-02-06T08:00:00Z", { schoolId: "X", homeTeam: "U14A", awaySchoolId: "S", awayTeamCode: "U14A" }),
+    M("off", "2027-02-07T08:00:00Z", { calledOff: true }), M("other", "2027-02-07T08:00:00Z", { homeTeam: "U14B" }), M("theirs", "2027-02-07T08:00:00Z", { schoolId: "X" }), M("next", "2027-02-11T08:00:00Z")],
+  { id: "this", startsAt: "2027-02-13T08:00:00Z" }, { school: "S", teamCode: "U14A", now: at });
+  ok("earlier matches: this side's own, played already, newest first, each at its end", is(past, [{ id: "away", end: "away" }, { id: "old", end: "home" }]), past);
+  ok("...and none for a side with no team", earlierMatches([M("old", "2027-01-30T08:00:00Z")], { id: "this" }, { school: "S", teamCode: null, now: at }).length === 0);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
