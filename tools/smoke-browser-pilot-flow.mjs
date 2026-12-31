@@ -60,7 +60,7 @@ import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { openDetails, pickTab } from "./walk-tabs.mjs";
 import { destLocator } from "./walk-nav.mjs";
-import { pickFixtureSide, pickGround } from "./walk-fixture.mjs";
+import { padOpensOn, pickFixtureSide, pickGround } from "./walk-fixture.mjs";
 
 const PORT = port(8903);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -398,6 +398,7 @@ try {
 
   // ── 2 ──────────────────────────────────────────────────────────
   group("2. The scorer scores Hilton's innings on a phone, every scoring shot with the wagon wheel");
+  await padOpensOn(MATCH);   // the pad opens 30 minutes before the match (db/253)
   const sc = await open("scorer-phone", { size: PHONE });
   ok("the scorer signs in on his phone", await signIn(sc.page, "scorer@example.invalid"));
   const openBtn = tid(sc.page, `fixture-${MATCH}-open`);

@@ -46,6 +46,7 @@ import pg from "pg";
 import { appUrl, ownerUrl, port } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { openSettingsPart, openSettingsRow } from "./walk-nav.mjs";
+import { padOpensOn } from "./walk-fixture.mjs";
 import { buildPayload, buildRecall } from "../services/api/notify/push-api.mjs";
 
 const WEB_PORT = port(4406), API_PORT = port(9206), OFF_PORT = port(9207), POST_PORT = port(9208);
@@ -295,6 +296,7 @@ try {
   ok("an address that names no notice goes nowhere but the app", new URL(a.page.url()).origin === WEB && await a.tid("notice-pushed-gone").count() === 0, a.page.url());
 
   group("5. The pad");
+  await padOpensOn("77777777-0000-0000-0000-000000000002");   // the pad opens 30 minutes before the match (db/253)
   await a.page.locator("nav button", { hasText: /Matches/ }).first().click({ timeout: 6000 }); await afterReads(a.page, 1500);
   await a.page.evaluate(() => { const b = [...document.querySelectorAll("button")].find((x) => /Start Scoring|Open Live Scorer|Resume Scoring/i.test(x.textContent || "")); b?.click(); });
   await afterReads(a.page, 2500);

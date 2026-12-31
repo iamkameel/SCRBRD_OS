@@ -6694,7 +6694,14 @@ CREATE OR REPLACE FUNCTION _v112_fact(p_what text, p_id uuid DEFAULT NULL) RETUR
           k.p197, ''),
           -- db/248's way for somebody who asked to umpire, taken out again
           k.p248, '')) END
-       FROM (SELECT x.oid, _v251_undo(x.prosrc) AS prosrc FROM pg_proc x) p,
+       -- db/252's second person for a parent who works at the school, taken out again
+       FROM (SELECT x.oid, _v251_undo(replace(x.prosrc,
+              'ELSE ''enquiry'' END,'
+              || chr(10) || '            -- db/252: one who works at the school waits for a second person.'
+              || chr(10) || '            CASE WHEN r.role = ''guardian'' AND guardian_needs_second(r.person_id, v_player, coalesce(app_user_id(), p_decider), sa_today(), NULL) THEN ''pending'' ELSE ''verified'' END,'
+              || chr(10) || '            CASE WHEN NOT (r.role = ''guardian'' AND guardian_needs_second(r.person_id, v_player, coalesce(app_user_id(), p_decider), sa_today(), NULL)) THEN p_decider END,'
+              || chr(10) || '            CASE WHEN NOT (r.role = ''guardian'' AND guardian_needs_second(r.person_id, v_player, coalesce(app_user_id(), p_decider), sa_today(), NULL)) THEN now() END, ''pending'', p_decider,',
+              'ELSE ''enquiry'' END, ''verified'', p_decider, now(), ''pending'', p_decider,')) AS prosrc FROM pg_proc x) p,
             (SELECT '  -- db/108: a pupil is a pupil OF A SIDE (role_assignment_player_team_scoped).' || chr(10)
                  || '  -- No side named by the request or the decider: his own side on the roster,' || chr(10)
                  || '  -- at this school. None there either: refused by name, before anything is' || chr(10)

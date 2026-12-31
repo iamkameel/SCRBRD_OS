@@ -3298,6 +3298,9 @@ try {
       const uid = (await owner.query(
         `insert into app_user (school_id, email, name, role, teams) values ($1, $2, 'T Soloside', 'coach', '{U16B}') returning id`, [HIL, email])).rows[0].id;
       await owner.query(`insert into role_assignment (person_id, role, school_id, team_code) values ($1, 'coach', $2, 'U16B')`, [uid, HIL]);
+      // Stats is one plain sentence until a match is finished: this block has one, and takes it away again.
+      const { rows: [{ id: finished }] } = await owner.query(`insert into match (school_id, team_code, opponent, starts_at, format, overs, status)
+        values ($1, 'U16B', 'Walk Finished XI', now() - interval '2 days', 'T20', 20, 'complete') returning id`, [HIL]);
 
       const c = await open();
       const st = (id) => c.page.locator(`[data-testid="${id}"]`);
@@ -3333,6 +3336,7 @@ try {
       ok("Skills opens for him", await nav(c.page, /Skills/));
       ok("no scoping refusals or page errors for him", c.refusals.length === 0 && c.errors.length === 0, c.errors.join(" | "));
       await c.ctx.close();
+      await owner.query(`delete from match where id = $1`, [finished]);
 
       // Sarah is a director of sport, a coach of U16B and a parent: she reads the
       // whole school, but the side she HOLDS is the one Squad opens on, and
