@@ -275,6 +275,14 @@ try {
   ok("his phone asks for the PIN", await see(t.page, "pin-input", 40000), await text(t.page));
   await tid(t.page, "pin-input").fill("5820");
   ok("and his page is open", await see(t.page, "os-main", 20000), await text(t.page));
+  // Signing out on a phone that opens with a PIN shuts it, and gives nothing back but the PIN. A reload soon after his PIN asks for nothing.
+  await t.page.reload({ waitUntil: "networkidle" });
+  ok("opened again soon after, he is on his page with nothing to type", await see(t.page, "os-main", 20000) && (await tid(t.page, "pin-screen").count()) === 0, await text(t.page));
+  await tid(t.page, "persona-more").or(t.page.getByRole("button", { name: /menu|more/i })).first().click({ timeout: 6000 }).catch(() => {});
+  await t.page.locator("button", { hasText: /^Sign out$/ }).first().click({ timeout: 6000 }).catch((e) => errors.push(`no Sign out: ${e.message.slice(0, 120)}`));
+  ok("he signs out: his PIN is asked, and nobody else can sign in over it", await see(t.page, "pin-input", 20000) && (await tid(t.page, "os-main").count()) === 0 && (await t.page.locator("#login-email").count()) === 0, await text(t.page));
+  await tid(t.page, "pin-input").fill("5820");
+  ok("his PIN opens it again", await see(t.page, "os-main", 20000), await text(t.page));
   ok("no PIN was written down by the server", !/4826|7391|5820/.test(said));
   ok("no page errors", errors.length === 0, errors.join(" | "));
 } catch (e) {

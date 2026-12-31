@@ -231,7 +231,7 @@ group("The set-up list (§2.7): each line opens its fix, and goes when it is tru
     delete globalThis.localStorage;
   }
   const app = src("../src/App.jsx");
-  ok("signing out forgets it", /const handleSignOut = [^}]*\} = \{\}\) => \{\s*signOut\(\);\s*leaveShell\(\);/.test(app)
+  ok("signing out forgets it", /const handleSignOut = [^}]*\} = \{\}\) => \{\s*(?:\/\/[^\n]*\s*)*if \(pinPhone\(\) && signedIn\(\) && !gone\) \{ clearSession\(\); throwPageAway\(\); lockPhone\(\)[^\n]*\s*signOut\(\);\s*leaveShell\(\);/.test(app)
     && /const leaveShell = [\s\S]{0,400}throwPageAway\(\);/.test(app) && /const throwPageAway = \(\) => \{\s*drop\(\); forgetSetup\(\);/.test(app));
   const lib = src("../src/lib/setupLearned.js") + src("../src/lib/setupList.js").replace('import { learnedNow, setupKey } from "./setupLearned.js";', "");
   ok("the set-up list makes no read of its own", !/^\s*import\s|api\(|useLive|useRows|fetch\(/m.test(lib.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")));

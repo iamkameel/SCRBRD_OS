@@ -556,7 +556,7 @@ export default function SCRBRD_OS() {
   // person carrying on, so the home page's door (?door=parent) still applies.
   // `gone`: his account is no more, so a phone that opens with a PIN keeps nothing of it either.
   const handleSignOut = ({ keepDoor = false, gone = false } = {}) => {
-    if (pinPhone() && signedIn() && !gone) { clearSession(); lockPhone().catch(() => {}); return; }
+    if (pinPhone() && signedIn() && !gone) { clearSession(); throwPageAway(); lockPhone().catch(() => {}); return; }
     signOut();
     leaveShell();
     if (!keepDoor) { setDoor(null); setFollowAsk(null); }
