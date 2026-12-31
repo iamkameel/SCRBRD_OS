@@ -512,10 +512,8 @@ export const READ_QUERIES = {
     // six digits that may be shown, from identity_number_lines(), which asks who
     // the caller is of each boy. id_number is what is still in the plain column.
     //
-    // `boys` is who the reader may read, asked of the roster once; the masks and
-    // the groups are then asked of them alone.
-    text: `with boys as materialized (select y.id from player y)
-           select pm.id, pm.school_id, s.name as school_name, pm.full_name, pm.team_code, pm.squad_no, pm.playing_role,
+    // The age groups are asked of the boys the reader may read, and of them alone.
+    text: `select pm.id, pm.school_id, s.name as school_name, pm.full_name, pm.team_code, pm.squad_no, pm.playing_role,
                   pm.batting_style, pm.bowling_arm, pm.bowling_style, pm.fitness,
                   pm.born, ag.age_group, pm.hometown, pm.height, pm.weight,           -- masked per role
                   pm.address, pm.guardian,                           -- masked per role
@@ -526,8 +524,7 @@ export const READ_QUERIES = {
              from player_masked pm
              join school s on s.id = pm.school_id
              left join identity_number_lines() n on n.player_id = pm.id
-             left join player_age_groups(array(select b.id from boys b)) ag on ag.player_id = pm.id
-            where pm.id = any (array(select b.id from boys b))
+             left join player_age_groups(array(select y.id from player_masked y)) ag on ag.player_id = pm.id
             order by pm.full_name`,
   },
   injuries: {
@@ -2860,7 +2857,7 @@ export const READ_QUERIES = {
              join player p on p.id = ms.player_id
             where ($1::text is null or p.team_code = $1)
               and ($2::uuid is null or ms.player_id = $2)
-            order by ms.played_on desc, p.full_name`,
+            order by ms.played_on desc, p.full_name, ms.player_id, ms.match_id, ms.innings, ms.kind, ms.value`,
     params: q => [q?.teamCode || null, q?.playerId || null],
   },
 
