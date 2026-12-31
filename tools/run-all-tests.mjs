@@ -46,6 +46,7 @@ const SUITES = [
   ["analytics","apps/web/test/analytics.test.mjs"],
   ["push-phone","apps/web/test/push.test.mjs"],
   // What analytics may see of an address: the screen, never the id (lib/analyticsScrub.js).
+  ["boys-phone", "apps/web/test/boys-phone.test.mjs"],
   ["analytics-scrub","apps/web/test/analytics-scrub.test.mjs"],
   ["said",     "apps/web/test/said.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["home-routing","apps/web/test/home-routing.test.mjs"],

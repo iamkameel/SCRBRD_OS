@@ -77,7 +77,7 @@ export function PhoneStart() {
     <main data-testid="phone-start" data-state={read ? (read.no ? "no" : "ready") : "reading"} style={{ minHeight: "100dvh", boxSizing: "border-box", background: T.surface.canvas }}>
       <style>{GLOBAL_CSS}</style>
       <NightTop width={420}>
-        <h1 ref={head} tabIndex={-1} data-testid="phone-start-title" style={{ ...nightHead, outline: "none" }}>
+        <h1 ref={head} tabIndex={-1} data-testid="phone-start-title" style={{ ...nightHead, outline: "none", boxShadow: "none" }}>
           {read === null ? <span role="status">Opening the code…</span>
             : read.no ? "This phone is not set up"
             : <>Set up SCRBRD on this phone for <span style={{ color: NIGHT_LIME }}>{read.name}?</span></>}

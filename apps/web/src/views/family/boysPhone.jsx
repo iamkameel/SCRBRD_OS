@@ -121,7 +121,7 @@ export function HisPhone({ player, name, from, onClose }) {
     <div data-testid="his-phone" data-step={step} role="dialog" aria-modal="true" aria-labelledby="his-phone-h"
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); back(); } }}
       style={{ position: "fixed", inset: 0, zIndex: 400, overflowY: "auto", overscrollBehavior: "contain", background: T.surface.canvas }}>
-      <NightTop width={420}><h1 id="his-phone-h" ref={head} tabIndex={-1} data-testid="his-phone-title" style={{ ...nightHead, outline: "none" }}>{title}</h1></NightTop>
+      <NightTop width={420}><h1 id="his-phone-h" ref={head} tabIndex={-1} data-testid="his-phone-title" style={{ ...nightHead, outline: "none", boxShadow: "none" }}>{title}</h1></NightTop>
       <div style={{ maxWidth: "420px", margin: "0 auto", padding: "20px 16px 32px", boxSizing: "border-box", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "16px" }}>
         {step === "ask" && <>
           <button type="button" className="pressBtn" disabled={busy} data-testid="his-phone-no-email" onClick={show} style={button(mainPill(), busy)}>No email</button>
