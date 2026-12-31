@@ -239,12 +239,90 @@ SELECT m.id AS match_id, s.innings, s.runs, s.wickets, s.legal_balls, s.last_seq
 COMMENT ON VIEW kept_score IS
   'db/263: match_live_score, row for row, of the matches whose log the caller reads: kept, or worked out now where nothing kept stands.';
 
+-- ── 4 · The fixtures my links reach, asked once a side ─────────────
+-- Every policy that reaches a fixture asks my_fixture_ends(), and it asked
+-- app_can() of each fixture in turn: 117 questions for a boy with three
+-- seasons, 40 ms, up to nine times a screen. All app_can() makes of the
+-- fixture is whether an assignment of the caller's names it, whether he is on
+-- a pad there, and an umpire's two capabilities. Where none of those can be
+-- so, its answer is one a school, a side and a boy, and it is asked that
+-- once. Where any can, each fixture is asked as before. The function as it
+-- stood is kept as my_fixture_ends_each(), and db/99 section 242 holds this
+-- one to it for every reader.
+DO $copy$
+DECLARE v_def text := pg_get_functiondef('my_fixture_ends(text)'::regprocedure);
+BEGIN
+  IF v_def !~ 'my_fixture_ends_each' THEN
+    EXECUTE replace(v_def, 'FUNCTION public.my_fixture_ends(', 'FUNCTION public.my_fixture_ends_each(');
+  END IF;
+END $copy$;
+COMMENT ON FUNCTION my_fixture_ends_each(text) IS
+  'db/263: my_fixture_ends() as db/129 and db/187 wrote it, app_can() asked of every fixture. Asked by my_fixture_ends() where the fixture matters.';
+
+-- Whether app_can()'s answer to this caller, about this capability, can turn on which fixture is asked about.
+CREATE OR REPLACE FUNCTION app_can_minds_the_fixture(p_capability text) RETURNS boolean AS $$
+BEGIN
+  RETURN coalesce(app_pad_scoped(), true) OR p_capability IS NULL OR p_capability IN ('officiating.report', 'discipline.write')
+      OR EXISTS (SELECT 1 FROM role_assignment a WHERE a.person_id = app_user_id() AND a.fixture_id IS NOT NULL);
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+CREATE OR REPLACE FUNCTION my_fixture_ends(p_capability text) RETURNS TABLE (match_id uuid, school_id uuid, team_code text) AS $$
+#variable_conflict use_column
+BEGIN
+  IF app_can_minds_the_fixture(p_capability) THEN
+    RETURN QUERY SELECT e.match_id, e.school_id, e.team_code FROM my_fixture_ends_each(p_capability) e;
+    RETURN;
+  END IF;
+  RETURN QUERY
+  WITH linked AS MATERIALIZED (
+    SELECT DISTINCT p.id, p.school_id
+      FROM role_assignment a JOIN assignment_subject g ON g.assignment_id = a.id JOIN player p ON p.id = g.player_id
+     WHERE a.person_id = app_user_id()
+  ), own AS MATERIALIZED (
+    SELECT p.id, p.school_id, p.team_code FROM player p WHERE p.id = ANY (my_own_boy())
+  ), sides AS MATERIALIZED (
+    -- Every side a boy of his was ever on, at the school he is at: none once he has left it (db/187).
+    SELECT tm.player_id, tm.school_id, tm.team_code, tm.joined_on, tm.left_on
+      FROM team_membership tm JOIN player p ON p.id = tm.player_id AND p.school_id = tm.school_id
+     WHERE tm.sport = 'cricket' AND (tm.player_id IN (SELECT l.id FROM linked l) OR tm.player_id IN (SELECT o.id FROM own o))
+       AND NOT EXISTS (SELECT 1 FROM player_departure d WHERE d.player_id = tm.player_id AND d.returned_on IS NULL AND d.left_on <= sa_today())
+  ), ends AS MATERIALIZED (
+    -- Each match at each of its ends.
+    SELECT m.id, e.side, e.school_id, e.team_code, sa_date(m.starts_at) AS day
+      FROM match m CROSS JOIN LATERAL (VALUES ('home', m.school_id, m.team_code), ('away', m.away_school_id, m.away_team_code)) e(side, school_id, team_code)
+     WHERE e.school_id IN (SELECT l.school_id FROM linked l UNION SELECT o.school_id FROM own o)
+  ), found AS MATERIALIZED (
+    -- (2) a boy his links name, on that side on the fixture's day: asked at that side
+    SELECT e.id, e.school_id, e.team_code, e.team_code AS ask_team, l.id AS boy
+      FROM linked l JOIN sides s ON s.player_id = l.id JOIN ends e ON e.school_id = s.school_id AND e.team_code = s.team_code
+           AND s.joined_on <= e.day AND (s.left_on IS NULL OR s.left_on >= e.day)
+    UNION
+    -- (3) on that end's sheet
+    SELECT e.id, e.school_id, e.team_code, e.team_code, l.id
+      FROM linked l JOIN match_squad q ON q.player_id = l.id AND NOT q.withdrawn JOIN ends e ON e.id = q.match_id AND e.side = q.side AND e.school_id = l.school_id
+    UNION
+    -- (4) the boy himself on this end's sheet: asked at his own side
+    SELECT e.id, e.school_id, e.team_code, o.team_code, o.id
+      FROM own o JOIN match_squad q ON q.player_id = o.id AND NOT q.withdrawn JOIN ends e ON e.id = q.match_id AND e.side = q.side AND e.school_id = o.school_id
+    UNION
+    -- (5) the boy himself, his side on the day: asked at his own side
+    SELECT e.id, e.school_id, e.team_code, o.team_code, o.id
+      FROM own o JOIN sides s ON s.player_id = o.id JOIN ends e ON e.school_id = s.school_id AND e.team_code = s.team_code
+           AND s.joined_on <= e.day AND (s.left_on IS NULL OR s.left_on >= e.day)
+  ), asked AS MATERIALIZED (
+    SELECT f.school_id, f.ask_team, f.boy, app_can(p_capability, f.school_id, f.ask_team, f.boy, min(f.id::text)::uuid) AS yes
+      FROM found f GROUP BY f.school_id, f.ask_team, f.boy
+  )
+  SELECT DISTINCT f.id, f.school_id, f.team_code
+    FROM found f JOIN asked a ON a.yes AND a.school_id = f.school_id AND a.boy = f.boy AND a.ask_team IS NOT DISTINCT FROM f.ask_team;
+END $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
 -- ── 9 · Who may call what, and what there is, worked out ───────────
 DO $grants$
 DECLARE
   f text; r text;
   -- match_scores() reads as its caller.
-  app_fns constant text[] := ARRAY['match_scores(uuid,jsonb)', 'match_kept_stands(uuid,text)'];
+  app_fns constant text[] := ARRAY['match_scores(uuid,jsonb)', 'match_kept_stands(uuid,text)', 'my_fixture_ends(text)', 'my_fixture_ends_each(text)', 'app_can_minds_the_fixture(text)'];
   own_fns constant text[] := ARRAY['ball_log_rows()', 'ball_log_repin()', 'match_result_work(uuid)', 'match_result_compute(uuid)', 'match_result_rules()',
                                    'match_result_inputs(uuid)', 'match_result_keep(uuid)', 'career_keep_match(uuid)'];
 BEGIN
