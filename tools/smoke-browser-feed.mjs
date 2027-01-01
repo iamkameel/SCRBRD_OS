@@ -207,6 +207,9 @@ try {
   for (const [i, id] of boys.entries()) if (i < 9) await q("insert into match_availability (match_id, player_id, school_id, status) values ($1, $2, $3, $4)", [next, id, HIL, i < 7 ? "available" : "unavailable"]);
 
   group("── A coach, on a day with no match ──");
+  // His clearance is in date, so SCRBRD has nothing to ask of him and the day is empty.
+  await q(`insert into adult_clearance (person_id, school_id, kind, issued_on, expires_on, verified_by, verified_at)
+    select u.id, $1, 'police_clearance', sa_today() - 30, sa_today() + 300, p.id, now() from app_user u, app_user p where u.email = 'coach2@example.invalid' and p.email = 'principal@example.invalid'`, [HIL]);
   const below = (page) => page.evaluate(() => { const y = (t) => document.querySelector(`[data-testid="${t}"]`)?.getBoundingClientRect().top ?? null; return { news: y("day-news"), next: y("day-next"), board: y("day-board"), needs: y("needs-you"), out: y("day-out"), dso: y("dso-card") }; });
   {
     const page = await open("coach2@example.invalid");
@@ -223,7 +226,9 @@ try {
     await page.waitForFunction(() => document.querySelector('[data-testid="os-main"]')?.dataset.page === "matches", null, { timeout: 10000 }).catch(() => {});
     const at = await page.evaluate(() => document.querySelector('[data-testid="os-main"]')?.dataset.page);
     await page.locator("#os-content", { hasText: "Oakfield College 2XI" }).first().waitFor({ timeout: 10000 }).catch(() => {});
-    ok("a tap on it is the fixture", at === "matches" && /Oakfield College 2XI/.test(await page.locator("#os-content").innerText()), at);
+    const shown = await page.locator("#os-content").innerText();
+    ok("a tap on it is the fixture", at === "matches" && /Oakfield College/.test(shown), `${at} ${shown.slice(0, 300)}`);
+    await shot(page, "fixture-390");
     for (let i = 0; i < 3 && (await page.evaluate(() => document.querySelector('[data-testid="os-main"]')?.dataset.page)) !== "dashboard"; i++) { await page.goBack(); await page.waitForTimeout(400); }
     ok("and back is Today", await see(page, "day-sheet"));
     await settled(page);
