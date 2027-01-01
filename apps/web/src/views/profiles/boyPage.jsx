@@ -10,9 +10,13 @@
  */
 import { useState } from "react";
 import { T } from "../../design/tokens.js";
+import { useFeatures } from "../../lib/features.js";
+import { mayReadLoad } from "../../lib/loadChip.js";
 import { readStateFor } from "../../lib/readState.js";
+import { profile } from "../../lib/session.js";
 import { skillGroups } from "../../lib/playerPage.js";
-import { Card } from "../family/parts.jsx";
+import { Card, Line } from "../family/parts.jsx";
+import { FitnessTests, useFitness } from "../family/fitness.jsx";
 import { CareerPage } from "../me/career.jsx";
 import { Fold } from "../me/fold.jsx";
 import { Actions, NextFixture, SkillScores, WeekLoad, useNextFixture } from "./player.jsx";
@@ -21,6 +25,13 @@ import { Actions, NextFixture, SkillScores, WeekLoad, useNextFixture } from "./p
 function File({ testid, words, children }) {
   const [open, setOpen] = useState(false);
   return <Fold open={open} onToggle={() => setOpen(!open)} testid={testid} words={words}>{children}</Fold>;
+}
+
+/** His fitness tests (db/268), behind a tap: a member of staff's look at them is written down, so none is asked for until it is meant. */
+function Fitness({ role, playerId }) {
+  const fitness = useFitness(role, playerId);
+  if (fitness.shown) return <FitnessTests fitness={fitness}/>;
+  return <Card testid="fitness-not-yours"><Line quiet>{fitness.read.loading ? "Reading his fitness tests…" : "His fitness tests aren't yours to read."}</Line></Card>;
 }
 
 /**
@@ -34,6 +45,9 @@ export default function BoyPage({ player: p, role, skills, skillsRead, mayReadSk
   const on = useNextFixture(p, role, nonce);
   const groups = mayReadSkills ? skillGroups(skills) : [];
   const said = readStateFor(skillsRead, groups, { what: "skills assessments", mayRead: mayReadSkills });
+  const { features } = useFeatures();
+  // Drawn for his own side's staff who may read them, where the school has them on; the server decides each row again.
+  const tests = features.fitness_tests === true && mayReadLoad(profile()?.assignments, p.school, p.team, "wellness.read");
   const now = (
     <section data-testid="boy-now" aria-label="His next fixture" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.md, background: T.surface.raised, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.lg, padding: `0 ${T.space.lg} ${T.space.lg}` }}>
       <NextFixture on={on}/>
@@ -64,7 +78,9 @@ export default function BoyPage({ player: p, role, skills, skillsRead, mayReadSk
     <article data-testid="player-page" data-form="page" aria-label={p.name} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: T.space.md, width: "100%", maxWidth: "720px", minWidth: 0, margin: "0 auto" }}>
       <CareerPage boy={p} role={role} captain={p.cap === "c" ? "Captain" : p.cap ? "Vice-captain" : null} onOpenMatch={onOpenMatch} now={now}
         skills={mayReadSkills ? <Card testid="player-page-skills" label={groups.length ? "Each skill" : undefined}><SkillScores groups={groups} said={said} onRetry={onRetrySkills}/></Card> : null}
-        more={[["about", "About him", "About him", kept]]}/>
+        more={[...(tests ? [/** @type {[string, string, string, import("react").ReactNode]} */ (["fitness", "Fitness", "Fitness tests",
+          <File key="f" testid="boy-fitness" words="Each test he has done, and the day."><Fitness role={role} playerId={p.id}/></File>])] : []),
+          ["about", "About him", "About him", kept]]}/>
     </article>
   );
 }

@@ -23,6 +23,7 @@ import { profile } from "../../lib/session.js";
 import { askAbout, takeAbout } from "../../lib/meDoor.js";
 import { whatHeIs } from "../../lib/showAs.js";
 import { CareerPage, ProfileHead, Shape } from "../me/career.jsx";
+import { FitnessTests, useFitness } from "./fitness.jsx";
 import { Fold } from "../me/fold.jsx";
 import { fixtureDoorTo, fixturesOf, ownRecordId } from "../../lib/family.js";
 import { Action, Back, Card, Line, NoneOr, Page, Title } from "./parts.jsx";
@@ -221,6 +222,8 @@ export function PupilProfile({ role, onNav }) {
   const corrected = useCorrectedOn(null);
   const { rows: matches } = useLive("matches", role);
   const { cap } = useCaptaincy(me, role, undefined);
+  // db/268: his fitness tests, always his to see. No row, no part: his school has them off.
+  const fitness = useFitness(role, me?.id);
   const aboutAt = useRef(/** @type {HTMLDivElement | null} */ (null));
   const sent = useRef(show.about);
   // Sent here for what is in it (his injury, his record's sharing): it is open, and in view.
@@ -281,7 +284,7 @@ export function PupilProfile({ role, onNav }) {
         now={<LiveCard child={me} matches={matches} self now={Date.now()} onFollow={(m) => onNav && toMatch(onNav)(m.id)}/>}
         skills={<Card label="My ratings" testid="me-ratings" aside={<Action testid="me-skills-open" onClick={() => open("skills")}>Your skills</Action>}>
           <RatingsLine child={me} role={role} self/></Card>}
-        more={[["compare", "Compare", "You and a team-mate", show.compare
+        more={[...(fitness.shown ? [/** @type {[string, string, string, import("react").ReactNode]} */ (["fitness", "Fitness", "Your fitness tests", <FitnessTests key="f" fitness={fitness} self/>])] : []), ["compare", "Compare", "You and a team-mate", show.compare
           ? <div key="c" data-testid="passport-panel-compare"><Compare role={role} self={{ id: me.id, name: me.name, team: me.team, school: me.school }}/></div>
           : <div key="c"><Action testid="profile-compare-open" onClick={() => open("compare")}>Choose a team-mate</Action></div>],
           ["about", "About me", "About me", about]]}/>

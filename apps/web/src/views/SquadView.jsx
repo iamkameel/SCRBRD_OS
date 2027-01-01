@@ -18,6 +18,7 @@ import { LoadSentence } from "../ui/loadChip.jsx";
 import { RecordLoad } from "./loadentry.jsx";
 import { readStateFor } from "../lib/readState.js";
 import { api, signedIn } from "../lib/api.js";
+import { useFeatures } from "../lib/features.js";
 import { profile, schoolsWhere } from "../lib/session.js";
 import { useSideChoices } from "../lib/useSides.js";
 import { sideSchool } from "../lib/sideSeason.js";
@@ -41,6 +42,8 @@ import { useMedia } from "../ui/useMedia.js";
 import { LiftDayStaff, LiftsPanel } from "./lifts.jsx";
 import { ColoursPanel } from "./colours.jsx";
 // Invite parents (INVITE_LINKS.md): the side's link and QR, a chunk of its own, fetched when the section is opened.
+// Only whoever records fitness tests draws this, at a school that has them on (db/268).
+const FitnessSheet = lazyAgain(() => import("./fitnesssheet.jsx"));
 const InvitePanel = lazyAgain(() => import("./inviteLinks.jsx").then((m) => ({ default: m.InvitePanel })));
 // Squad at a desk (Stitch slice 28): his page's 320 panel (slice 24c), the same chunk Players draws.
 const PlayerPage = lazyAgain(() => import("./profiles/player.jsx"));
@@ -182,6 +185,7 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
   // on an empty roster (GA-I07). Derived rather than set in an effect, so the
   // rows arriving late, or the chosen team leaving them, cannot strand it.
   const teams = teamsOf(PLAYERS);
+  const { features } = useFeatures();
   const [asked] = useState(() => peekAnswers());
   useEffect(() => clearAnswers(), []);
   const [chosenTeam, setChosenTeam] = useState(asked?.team ?? null);
@@ -584,6 +588,9 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
               {(!online||sideLoad.failed)&&sideLoad.at!=null&&<p data-testid="squad-load-asat" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>The last read, at {clockWords(sideLoad.at)}.</p>}
             </div>}
             {team&&!sideEmpty&&<RecordLoad key={`load:${team}`} role={role} players={players}/>}
+            {/* Never assumed on: nothing is asked for and nothing is said until the school's switches have answered. */}
+            {team&&!sideEmpty&&signedIn()&&features.fitness_tests===true&&mayReadLoad(profile()?.assignments, loadSchool, team, "fitness.test.write")&&(
+              <Suspense fallback={null}><FitnessSheet key={`fitness:${team}`} role={role} school={loadSchool} team={team}/></Suspense>)}
             {/* At a desk the office's leavers sit under the list, and the side's own business under them (slice 28). */}
             {desk&&<div style={{display:"grid",gap:T.space.xl,minWidth:0}}>{leaving}{business}</div>}
           </div>

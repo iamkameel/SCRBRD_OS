@@ -822,7 +822,7 @@ function asConsent(r) {
            givenOn: d(r.given_on), endedOn: d(r.ended_on), version: r.version,
            canSayYes: r.can_say_yes, canSayNo: r.can_say_no, parentSaidYes: r.parent_said_yes,
            askAt18: r.ask_at_18, retentionDue: d(r.retention_due),
-           // Whether workload_monitoring is on for THIS CHILD'S school
+           // Whether workload_monitoring or fitness_tests is on for THIS CHILD'S school
            // (SCRBRD-110 §9.1, Decided 2). Screens hide the toggle, the
            // one-time card and the eighteen card when this is false;
            // `!== false` below treats an older/missing value as on, never off.
@@ -1607,6 +1607,10 @@ const ADAPT = {
   load_weeks: asLoadWeek,
   load_entries: asLoadEntry,
   consents: asConsent,
+  // Fitness tests (db/268): as the server sends them. lib/fitness.js maps them, and stays out of the entry chunk.
+  fitness: (r) => ({ ...r, playerId: r.player_id }),
+  fitness_kinds: (r) => r,
+  fitness_sheet: (r) => r,
   bowling_spells: asSpell,
   bowler_day: asBowlerDay,
   bowling_breaches: asBreach,

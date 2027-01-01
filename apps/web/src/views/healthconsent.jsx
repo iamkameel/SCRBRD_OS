@@ -48,14 +48,21 @@ import { healthPromptKey } from "../lib/childKeys.js";
  * is read from `T` when the component renders, so both themes are right.
  */
 
-/** The wording agreed to. A new wording is a new version, and a new record. */
-export const HEALTH_CONSENT_VERSION = "health-monitoring-2026-09";
+/**
+ * The wording agreed to. A new wording is a new version, and a new record.
+ *
+ * 2027-01 changed one sentence: the family always sees his fitness tests (Kameel, 31 Dec 2026), where it used to be
+ * only when they were shared. A yes to 2026-09 stays a yes, and nobody is asked again: the family sees more than it
+ * agreed to, and staff see nothing they didn't. Nor does the database ask which wording it was: whether a yes stands is
+ * health_consent_governing()'s and health_consent_live()'s, by who gave it, when, and whether it has been taken back.
+ */
+export const HEALTH_CONSENT_VERSION = "health-monitoring-2027-01";
 
 /** The words the family agrees to, in the order a parent reads them. */
 export const HEALTH_CONSENT_WORDS = [
   "Separate from the terms, and off unless you turn it on.",
   "If you do, the school may collect how your child's body is doing, to help keep him playing: a short daily check-in (sleep, tiredness, soreness), a \"something doesn't feel right\" button, fitness tests, and guidelines set for him by the physio or his coach.",
-  "The physio, his coach and the fitness coach read it; the director of sport only when he asks, and every read is on the record. He reads his own. You see it when the physio or his coach chooses to share it with you.",
+  "The physio, his coach and the fitness coach read it; the director of sport only when he asks, and every read is on the record. He reads his own. You always see his fitness tests. You see the rest when the physio or his coach chooses to share it with you.",
   "You can turn it off at any time. Collection stops at once and staff stop reading it. What was collected is hidden, then deleted twelve months after it ended or after he leaves the school.",
   "His nets and match bowling are counted either way: that is part of running the sport, like attendance.",
 ];
