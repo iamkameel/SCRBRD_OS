@@ -246,11 +246,11 @@ try {
     ok("All news has SCRBRD's own items beside the posts", (await whole.locator("[data-feed-lane]").count()) > 0 && await tid(page, "news-list").count() === 1);
     await shot(page, "news-390");
     await close(page);
-    const desk = await open("coach2@example.invalid", { desk: true });
+    const desk = await open("coach2@example.invalid", { desk: true, dark: true });
     const [news, sheet] = await Promise.all(["day-news", "day-next"].map((t) => tid(desk, t).boundingBox()));
     ok("at 1366 it has the right third", news.x >= sheet.x + sheet.width && news.width < sheet.width, { news, sheet });
     await shot(desk, "coach-quiet-1366");
-    await floors(desk, "a coach at 1366");
+    await floors(desk, "a coach at 1366, dark");
     await close(desk);
   }
 
@@ -295,6 +295,23 @@ try {
     const before = await whole("coach2@example.invalid"), otherBefore = await whole("coach@example.invalid");
     ok("both are in his News", /Fifty for Walk Boy 1/.test(before.all) && /Walk kit day/.test(before.all), before.all.slice(0, 900));
     ok("and the result is the first one", /Hilton College 2XI beat Northridge College 2XI by 10 wickets/.test(before.all));
+    // Every line he can open, opened from Today, and Back is where he was.
+    {
+      const page = await open("coach2@example.invalid"), lines = (await feed(page)).items.map((i) => i.key), went = [];
+      for (const key of lines) {
+        await page.locator(`[data-testid="feed-open-${key}"]`).click();
+        await page.waitForFunction(() => document.querySelector('[data-testid="os-main"]')?.dataset.page !== "dashboard", null, { timeout: 10000 }).catch(() => {});
+        await afterReads(page, 1200);
+        const at = await page.evaluate(() => document.querySelector('[data-testid="os-main"]')?.dataset.page);
+        let steps = 0;
+        while (steps < 3 && !(await see(page, "day-sheet", 1500))) { await page.goBack(); steps++; await page.waitForTimeout(500); }
+        await settled(page);
+        went.push({ key, at, steps });
+      }
+      ok("each line opens its page, and Back is Today", went.length === 3 && new Set(went.map((w) => w.key[0])).size > 1 && went.every((w) => w.at !== "dashboard" && w.steps >= 1 && w.steps <= 2), went);
+      console.log(`    ${went.map((w) => `${w.key[0]} ${w.at} ${w.steps}`).join(" · ")}`);
+      await close(page);
+    }
     // The last two sixes did not happen: the chase is 24, and it ran its five overs.
     const chase = (tokens) => sealed(innings(1, "feed-last", "2XI", "Northridge College 2XI", true, tokens, 31), 1, "feed-last");
     const wrong = chase(Array(6).fill("6")), right = chase([...Array(4).fill("6"), ...Array(26).fill("0")]);

@@ -1,6 +1,6 @@
 # The newsfeed — one for everybody, made for each role: the design
 
-Status: design, **decided by Kameel on 28 Dec 2026: "Yes, all as recommended"** (questions 1 to 6 of §8 and P1 to P6 of §10.7). Nothing here is built yet. Slices 1 to 4 come first; photographs last, after the pilot, counsel and the information officer.
+Status: design, **decided by Kameel on 28 Dec 2026: "Yes, all as recommended"** (questions 1 to 6 of §8 and P1 to P6 of §10.7). Slices 1 and 2 are built (1 Jan 2027: `lib/feed.js`, `views/feed.jsx`, `tools/smoke-browser-feed.mjs`); 3 and 4 are next; photographs last, after the pilot, counsel and the information officer.
 Asked for 28 Dec 2026 (Kameel): "When I log in as system admin I don't have a newsfeed." "All users should have a bespoke newsfeed."
 
 All names in this document are invented.
