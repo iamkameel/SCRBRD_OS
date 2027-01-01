@@ -298,7 +298,8 @@ try {
   const C = await phone(at.pathname, { google: { uid: `ph-coach-${RUN}`, email: mail("coach"), name: "Bheki Homeboy" } });
   ok("a coach who taps it is asked the same, on Today", await tap(C, "join-link-google") && await see(C, "parent-home-ask", 25000), await text(C));
   await look(C, '[data-testid="parent-home-ask"]', "J1-at-the-school", true);
-  ok("asked", (await fill(C, "Lwazi Homeboy", boys.c.born, pages.find((p) => p.text.includes("Lwazi")).code), true) && await tap(C, "parent-home-send") && /The school has been asked/.test(await until(() => see(C, "parent-home-row", 3000)).then(() => read(C, "parent-home-row"))), await text(C));
+  await fill(C, "Lwazi Homeboy", boys.c.born, pages.find((p) => p.text.includes("Lwazi")).code);
+  ok("asked", await tap(C, "parent-home-send") && /The school has been asked/.test(await until(() => see(C, "parent-home-row", 3000)).then(() => read(C, "parent-home-row"))), await text(C));
   const two = await login(asked[0]), coachs = (await call("/api/parent-askings", { token: two })).body?.rows?.find((r) => r.asks === "Bheki Homeboy");
   const waits = await call(`/api/parent-askings/${coachs?.id}`, { method: "POST", token: two, body: { yes: true } });
   ok("the yes waits for the safeguarding officer, and he reads nothing as a parent", waits.body?.waits === true && (await q("select g.verification_state from assignment_subject g join role_assignment a on a.id = g.assignment_id where a.person_id = $1 and g.player_id = $2", [coach.id, boys.c.id]))[0]?.verification_state === "pending", `${waits.text} ${JSON.stringify(coachs)}`);
