@@ -133,6 +133,17 @@ ok("decided on the pad and not confirmed: provisional, once", resultItems([live]
 const put = won(); put.lines = /** @type {any} */ ({ innings: [], correctedAt: now });
 ok("a corrected result says when, and nothing else", resultItems([m], { [m.id]: put }, c, 7)[0].age === `Yesterday · Updated ${saClock(now)}`, resultItems([m], { [m.id]: put }, c, 7)[0].age);
 {
+  // Taken back (§6, proof 3): what the next read no longer holds is not remembered, and the withdrawal is a line of its own.
+  const told = notice(now - HOUR, { type: "recognition", title: "Fifty for R Pillay", body: "Fifty against Birchwood.", subjectKind: "match", subjectId: m.id });
+  const gone = notice(now, { type: "recognition", title: "A notice was withdrawn", body: "'Fifty for R Pillay' was withdrawn after the scorecard was corrected.", retracts: told.id, subjectKind: "match", subjectId: m.id });
+  const was = honourItems([told], c, 7), is = honourItems([gone], c, 7);
+  ok("an honour taken back: its line goes, and its withdrawal is said once", was[0]?.text === told.title && !was[0].word && is.length === 1 && is[0].word === "Withdrawn" && is[0].text === gone.body, [was, is]);
+  const first = resultItems([m], { [m.id]: won() }, c, 7), then = resultItems([m], { [m.id]: won({ winnerSide: "away", text: "Birchwood 1XI won by 3 runs" }) }, c, 7);
+  ok("a result corrected: the same line, in the new scorecard's words", first[0].key === then[0].key && then[0].text === "Birchwood 1XI beat Ashdown 1XI by 3 runs", then);
+  const p = post(now - HOUR);
+  ok("a post taken back is a draft again, and no line", postItems([p], [], c, 7).length === 1 && postItems([{ ...p, draft: true }], [], c, 7).length === 0);
+}
+{
   const his = fixture(now + 12 * DAY), other = fixture(now + 3 * DAY, { homeTeam: "2XI" });
   ok("the answers asked for are his next match's, and nobody's when the school plays sooner", answersFor([his], c)?.id === his.id && answersFor([his, other], c) === null && answersFor([], c) === null);
 }
