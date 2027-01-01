@@ -727,6 +727,9 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-own-hand",
   // After the match, one boy's shots are his own: what the server sends each reader, live, over, corrected and back on (db/262).
   "browser-hold-back",
+  // Where he hits it and how he meets it: his own chart, his parent's, his coach's and the side's, from signing in at 390, live and over;
+  // what the server sent is read before what the screen drew (docs/design/PLAYING_AREAS.md).
+  "browser-areas",
   // Stitch slice 28: Squad at a desk. The list beside the chosen boy's page panel at 1366 in both themes, the phone
   // unchanged at 390, each panel action only where the reader may already do it, "Left the school" the office's
   // alone and under the list, and a parent never reaching Squad.

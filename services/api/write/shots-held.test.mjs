@@ -27,6 +27,7 @@ const KNOWN = {
   "read/rain-api.mjs": [3, "par and the target: figures and words leave, no ball"],
   "realtime/session-routes.mjs": [1, "the handover's rebuild: the next scorer's, of a match still being played"],
   "write/check-book-api.mjs": [1, "the overs two books agree on: figures"],
+  "write/match-cards.mjs": [1, "a card's totals and lines: no ball leaves, and its shots are not read at all (CARD_LOG)"],
   "write/scorebook-api.mjs": [2, "what an innings has, and the Laws over what was typed"],
   "write/second-account.mjs": [1, "two books lined up: the scoring facts and words, never a shot (facts())"],
   "write/events-api.mjs": [4, "what is sent and what is written: the Laws, a correction and a release folded on the server; what leaves is LOG_SEEN"],
@@ -35,7 +36,7 @@ const files = (/** @type {string} */ dir) => /** @type {string[]} */ (readdirSyn
   .filter((f) => f.endsWith(".mjs") && !f.endsWith(".test.mjs") && !f.includes("node_modules"));
 /** @type {Record<string, number>} */ const found = {};
 for (const f of files(API)) {
-  const n = (readFileSync(join(API, f), "utf8").match(/\$\{EVENT_COLUMNS\}[\s\S]{0,60}?\bfrom\s+ball_event/g) ?? []).length;
+  const n = (readFileSync(join(API, f), "utf8").match(/\$\{EVENT_COLUMNS[\s\S]{0,420}?\bfrom\s+ball_event/g) ?? []).length;
   if (n) found[relative(".", f)] = n;
 }
 ok("the whole log is read from the table only where it is known to stay on the server",
@@ -53,7 +54,7 @@ for (const f of ["services/api/write/events-api.mjs", "services/api/read/read-ap
   const asks = [...readFileSync(f, "utf8").matchAll(/(.{0,30})\(select shot_detail_balls\(/g)];
   ok(`${f}: each query asks it once, and not of every row`, asks.length > 0 && asks.every((a) => a[1].endsWith("with d as materialized ")), asks.map((a) => a[1]));
 }
-ok("every read that names a ball's shot asks whose it is", naming.map((t) => t.name).join() === "shot_points,player_shot_points,phases" && naming.every((t) => /shot_detail_(balls|matches)\(\$1\)/.test(t.text)),
+ok("every read that names a ball's shot asks whose it is", naming.map((t) => t.name).join() === "shot_points,player_shot_points,player_shot_meets,phases" && naming.every((t) => /shot_detail_(balls|matches)\(\$1\)/.test(t.text)),
   naming.map((t) => t.name).join(" "));
 for (const f of files(API).filter((x) => x !== "read/read-api.mjs")) {
   const at = [...readFileSync(join(API, f), "utf8").matchAll(/`[^`]*`/g)].map((m) => m[0]).filter((s) => /\bselect\b/i.test(s) && NAMED.test(s));

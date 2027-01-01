@@ -13,8 +13,9 @@
  *
  * ONE REQUEST FOR THE SCREEN. Every card asked for in the same moment (the
  * parts of a screen mounting together: This week, Last match, Recent
- * matches) goes in one request, at most MAX_IDS a request; a match asked for
- * twice is asked once. An answer is kept, per match, for as long as the
+ * matches) goes together: results in one request, at most MAX_IDS a request;
+ * those with a scorecard in parts, in the order asked. A match asked for twice
+ * is asked once. An answer is kept, per match, for as long as the
  * screen's other shared reads are (lib/api.js readShared: while the screen is
  * still opening, and forgotten on a write, a new page, a role switch, or
  * another sign-in), so a part mounting a moment later is answered from it. A
@@ -35,6 +36,9 @@ import { api, getToken, onForgetReads, onTheWay, signedIn, stillOpening } from "
 
 /** The server's own ceiling (match-cards.mjs MAX_CARDS). */
 export const MAX_IDS = 40;
+/** Cards with a scorecard cost the server a whole log each, so they are asked in parts, one part after another: the
+ * screen's first three (a side's card), then six at a time. The first is drawn while the rest are read. */
+export const FIRST_PART = 3, NEXT_PART = 6;
 
 /** @typedef {{result: any, lines: {innings: any[], correctedAt: number | null} | null}} Card */
 /** @typedef {{at: number | null, lines: boolean, promise: Promise<Card>}} Kept */
@@ -68,10 +72,11 @@ function flush() {
   const ids = [...asks.keys()];
   const withLines = ids.filter((id) => asks.get(id)?.some((a) => a.lines));
   const without = ids.filter((id) => !withLines.includes(id));
-  for (const [list, lines] of /** @type {[string[], boolean][]} */ ([[withLines, true], [without, false]])) {
-    for (let i = 0; i < list.length; i += MAX_IDS) {
-      const part = list.slice(i, i + MAX_IDS);
-      onTheWay(api(`/api/match-cards?ids=${part.join(",")}${lines ? "&lines=1" : ""}`)).then((b) => {
+  /** One request, its askers answered. @param {string[]} part @param {boolean} lines */
+  const ask = (part, lines) => {
+      // Signed out, or somebody else signed in, since the part before it: never asked as them (review N2).
+      if ((getToken() ?? null) !== now) { for (const id of part) for (const a of asks.get(id) ?? []) a.reject(new Error("signed_in_again")); return Promise.resolve(); }
+      return onTheWay(api(`/api/match-cards?ids=${part.join(",")}${lines ? "&lines=1" : ""}`)).then((b) => {
         /** @type {Map<string, any>} */
         const by = new Map((b?.cards ?? []).map((/** @type {any} */ c) => [String(c.matchId).toLowerCase(), c]));
         for (const id of part) {
@@ -80,8 +85,11 @@ function flush() {
           for (const a of asks.get(id) ?? []) a.resolve(card);
         }
       }, (e) => { for (const id of part) for (const a of asks.get(id) ?? []) a.reject(e); });
-    }
-  }
+  };
+  for (let i = 0; i < without.length; i += MAX_IDS) void ask(without.slice(i, i + MAX_IDS), false);
+  void (async () => {
+    for (let i = 0, n = FIRST_PART; i < withLines.length; i += n, n = NEXT_PART) await ask(withLines.slice(i, i + n), true);
+  })();
 }
 
 /**

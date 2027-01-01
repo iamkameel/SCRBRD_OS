@@ -914,7 +914,7 @@ function asShotPoint(r) {
   // radius is numeric(3,2), which node-postgres returns as a STRING rather
   // than lose precision silently. The wheel's geometry multiplies it, so it is
   // coerced once here instead of relying on each use site to coerce it.
-  return { type: r.ball_type, value: r.value, shot: r.shot,
+  return { type: r.ball_type, value: r.value, shot: r.shot, contact: r.contact ?? null, dismissal: r.dismissal ?? null,
            theta: r.theta == null ? null : Number(r.theta),
            radius: r.radius == null ? null : Number(r.radius),
            seg: r.seg,
@@ -1597,6 +1597,7 @@ const ADAPT = {
   personal_bests: asPersonalBest,
   record_boards: asRecordLine,
   player_shot_points: asShotPoint,
+  player_shot_meets: (r) => ({ shot: r.shot, contact: r.contact, n: r.n }),
   pitch_report: asPitchReport,
   caps: asCap,
   honours: asHonour,

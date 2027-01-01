@@ -483,6 +483,8 @@ const SUITES = [
   ["my-work", "apps/web/test/my-work.test.mjs"],
   ["own-hand-web", "apps/web/test/own-hand.test.mjs"],
   ["shots-held-web", "apps/web/test/shots-held.test.mjs"],
+  // Where he hits it and how he meets it: a dot is not a 0, the sums, both hands, a corrected ball, a super over.
+  ["playing-areas", "apps/web/test/playing-areas.test.mjs"],
   ["career-page", "apps/web/test/career-page.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["career-story", "apps/web/test/career-story.test.mjs"],
   ["season-trend", "apps/web/test/season-trend.test.mjs", ["--import", "./tools/register-jsx.mjs"]],

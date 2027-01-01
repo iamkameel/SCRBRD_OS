@@ -26,7 +26,7 @@
 import { readFileSync } from "node:fs";
 import { QUIET_MS, SHARE_MS, api, forgetReads, readShared, resetApi, setToken } from "../src/lib/api.js";
 import { readLive, readOnce } from "../src/lib/live.js";
-import { MAX_IDS, cardOf } from "../src/lib/matchCards.js";
+import { FIRST_PART, MAX_IDS, NEXT_PART, cardOf } from "../src/lib/matchCards.js";
 
 let pass = 0, fail = 0;
 const ok = (n, c, d) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${JSON.stringify(d)}`); } };
@@ -223,6 +223,21 @@ group("A list's cards: one GET /api/match-cards for the moment's asks");
   calls.length = 0; asked.length = 0;
   await Promise.all(Array.from({ length: MAX_IDS + 1 }, (_, i) => cardOf(ID(100 + i))));
   ok(`more than ${MAX_IDS} at once: asked in parts of ${MAX_IDS}`, asked.length === 2 && asked[0].split("ids=")[1].split(",").length === MAX_IDS, asked.map((p) => p.length));
+  // With a scorecard: the first three, then six at a time, one part after another, in the order asked.
+  forgetReads(); asked.length = 0;
+  const many = Array.from({ length: 11 }, (_, i) => cardOf(ID(200 + i), { lines: true }));
+  await many[0];
+  ok("with a scorecard: the first three are answered before the rest are", asked.length <= 2 && asked[0].includes(`ids=${[200, 201, 202].map(ID).join(",")}&lines=1`), asked);
+  await Promise.all(many);
+  ok(`...then ${NEXT_PART} at a time, each match once, in the order asked`, asked.map((p) => new URLSearchParams(p.split("?")[1]).get("ids").split(",").length).join() === [FIRST_PART, NEXT_PART, 2].join()
+     && asked.flatMap((p) => new URLSearchParams(p.split("?")[1]).get("ids").split(",")).join() === Array.from({ length: 11 }, (_, i) => ID(200 + i)).join(), asked);
+  // Somebody else signs in between two parts: the rest are never asked as them.
+  forgetReads(); asked.length = 0;
+  const halves = Array.from({ length: 5 }, (_, i) => cardOf(ID(300 + i), { lines: true }).then(() => "read", () => "not read"));
+  await halves[0]; setToken("token-z");
+  const ends = await Promise.all(halves);
+  ok("a part not yet sent when somebody else signs in is not read", ends.slice(0, 3).every((e) => e === "read") && asked.length <= 2 && (asked.length === 1) === (ends[4] === "not read"), [asked, ends]);
+  setToken("token-a");
   // A failed read is no card, and is not kept.
   forgetReads(); calls.length = 0;
   const down = server;
