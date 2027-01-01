@@ -12,6 +12,7 @@ const JoinsForMe = lazyAgain(() => import("./recordjoin.jsx").then((m) => ({ def
 
 // A parent who works at the school, for the second person (db/252): the same.
 const SecondPerson = lazyAgain(() => import("./secondPerson.jsx").then((m) => ({ default: m.SecondPerson })));
+const HomeParent = lazyAgain(() => import("./secondPerson.jsx").then((m) => ({ default: m.HomeParent })));
 const SecondPage = lazyAgain(() => import("./secondPerson.jsx").then((m) => ({ default: m.SecondPage })));
 
 /** How many boys a row shows before "Show all". */
@@ -60,7 +61,7 @@ export function AsksMine({ role, onNav, onOpenPlayer = null }) {
               {on && !door && (
                 <div data-testid="ask-detail" style={{ display: "grid", gap: T.space.xs, padding: `0 0 ${T.space.sm}` }}>
                   <p style={line}>{r.how}</p>
-                  {r.here && <Suspense fallback={null}>{r.kind === "link_second" ? <SecondPerson school={r.school}/> : r.kind === "page_second" ? <SecondPage school={r.school}/> : <JoinsForMe school={r.school}/>}</Suspense>}
+                  {r.here && <Suspense fallback={null}>{r.kind === "link_second" ? <SecondPerson school={r.school}/> : r.kind === "page_second" ? <SecondPage school={r.school}/> : r.kind === "parent_home" ? <HomeParent school={r.school}/> : <JoinsForMe school={r.school}/>}</Suspense>}
                   {boys.map((b) => (onOpenPlayer
                     ? <button key={b.id} type="button" className="os-state" data-testid={`ask-boy-${b.id}`} onClick={() => onOpenPlayer(b.id)} style={{ ...box, ...T.role.body, color: T.content.primary }}>
                         {b.name}{b.team ? ` · ${b.team}` : ""} <span aria-hidden="true">›</span>

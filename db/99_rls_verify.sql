@@ -82551,7 +82551,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
       PERFORM _assert(_v266_ask('stranger', tok, CASE n WHEN 2 THEN 'Nobody Atall' ELSE 'Vusi Verify' END, BORN + 2) = 'ok' AND _v266_say('office2', _v266_last('stranger'), false) = 'ok', format('§245 (no): the %s', n));
     END LOOP;
     PERFORM _assert(_v266_mine('stranger') = 'Nobody Atall:no Vusi Verify:no' AND _v266_ask('stranger', tok, 'Vusi Verify', BORN + 2) = 'request_cooldown', '§245 (no): three, and no pause');
-    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM notification n WHERE n.recipient_id = %L AND (n.title || n.body) ~* ''vusi|v266 off''', _v266_id('stranger'))) = '0' AND _v212_sql(format('SELECT count(*) FROM role_request q WHERE q.person_id = %L AND q.state = ''declined''', _v266_id('stranger'))) = '3', '§245 (no): what is kept of it');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM notification n WHERE n.recipient_id = %L AND (n.title || n.body) ~* ''vusi|v266 off''', _v266_id('stranger'))) = '0' AND _v212_sql(format('SELECT count(*) FROM role_request q WHERE q.person_id = %L AND q.state = ''declined'' AND q.player_id IS NULL', _v266_id('stranger'))) = '3', '§245 (no): what is kept of it');
 
     -- (works): a coach whose line is newer than his work here is let in by the office, and still waits for the safeguarding officer.
     PERFORM _v216_do(format('DELETE FROM notification WHERE recipient_id = %L', _v266_id('coach')));

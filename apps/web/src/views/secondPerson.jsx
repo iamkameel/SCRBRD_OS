@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { T } from "../design/tokens.js";
 import { api } from "../lib/api.js";
+import { tieLines } from "../lib/parentHome.js";
 import { dayWords } from "../lib/pupilClaim.js";
 import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
 import { Btn } from "../ui/primitives.jsx";
@@ -48,14 +49,26 @@ function Waiting({ school, path, id, words }) {
         <div key={r.id} data-testid={`${id}-row`} style={{ display: "grid", gap: T.space.sm, padding: T.space.md, border: `1px solid ${T.line.strong}`, borderRadius: T.radius.md, background: T.surface.raised }}>
           <p style={{ ...line, ...T.role.title.md, color: T.content.primary }}>{words.title(r)}</p>
           <p style={line}>{words.facts(r)}</p>
+          {words.ties && (
+            <ul data-testid={`${id}-ties`} style={{ margin: 0, padding: 0, display: "grid", gap: T.space.xs }}>
+              {words.ties(r).map((/** @type {any} */ t) => (
+                <li key={t.key} data-testid={`${id}-tie-${t.key}`} data-ok={String(t.ok)} style={{ listStyle: "none", display: "grid", gridTemplateColumns: "20px minmax(0, 1fr)", gap: T.space.sm }}>
+                  <svg aria-hidden="true" viewBox="0 0 20 20" width="20" height="20" fill="none" stroke={t.ok ? T.semantic.positive : t.ok === false ? T.semantic.criticalText : T.content.secondary} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ marginTop: "2px" }}>
+                    <path d={t.ok ? "M4 10.5l4 4 8-9" : t.ok === false ? "M5 5l10 10M15 5L5 15" : "M5 10h10"}/></svg>
+                  <span style={{ ...line, color: t.ok === null ? T.content.secondary : T.content.primary }}>{t.text}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {r.detail && <p data-testid={`${id}-why`} style={{ ...line, color: T.content.primary, fontWeight: 600 }}>{r.detail}</p>}
           <p style={line}>{sure === r.id ? words.sure(r) : words.check(r)}</p>
           <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
             {sure === r.id ? <>
-              <Btn data-testid={`${id}-no-yes`} disabled={busy} onClick={() => say(r, false)}>No, end it</Btn>
+              <Btn data-testid={`${id}-no-yes`} disabled={busy} onClick={() => say(r, false)}>{words.end ?? "No, end it"}</Btn>
               <Btn variant="ghost" disabled={busy} onClick={() => setSure(null)}>Go back</Btn>
             </> : <>
-              <Btn data-testid={`${id}-yes`} disabled={busy} onClick={() => say(r, true)}>{busy ? "Working…" : words.button(r)}</Btn>
-              <Btn variant="ghost" data-testid={`${id}-no`} disabled={busy} onClick={() => { setSaid(null); setSure(r.id); }}>No</Btn>
+              {r.mayYes !== false && <Btn data-testid={`${id}-yes`} disabled={busy} onClick={() => say(r, true)}>{busy ? "Working…" : words.button(r)}</Btn>}
+              {r.mayNo !== false && <Btn variant="ghost" data-testid={`${id}-no`} disabled={busy} onClick={() => { setSaid(null); setSure(r.id); }}>No</Btn>}
             </>}
           </div>
         </div>
@@ -90,6 +103,24 @@ const PAGE = Object.freeze({
   yes: (/** @type {any} */ r) => (r.pin ? `Confirmed. ${r.player}'s phone opens with his new PIN.` : NO_EMAIL.test(r.address ?? "") ? `Confirmed. ${r.player}'s own page opens with his PIN.` : `Confirmed. ${r.player}'s own page is open.`),
   no: (/** @type {any} */ r) => (r.pin ? `Not confirmed. ${r.player}'s phone is locked, and the office is told.` : `Not confirmed. Nothing of ${r.player}'s opened, and the office is told.`),
 });
+
+/** db/266: a parent who asked from home. What ties them to the boy, a line each, and what is missing. */
+const HOME = Object.freeze({
+  say: (/** @type {any} */ r, /** @type {boolean} */ yes) => api(`/api/parent-askings/${r.id}`, { method: "POST", body: { yes } }),
+  title: (/** @type {any} */ r) => (r.boy ? `Is ${r.asks ?? "this person"} a parent of ${r.boy}?` : `${r.asks ?? "Somebody"} asks for ${r.typed}`),
+  facts: (/** @type {any} */ r) => `${r.boy ? `${r.boy}${r.team ? `, ${r.team}` : ""}. ` : ""}${r.asks ?? "They"} signs in as ${r.address ?? "an account with no address"}${r.worksAs.length ? ` and is here as ${r.worksAs.join(", ")}` : ""}. Asked on ${dayWords(r.askedOn)}.`,
+  ties: tieLines,
+  check: (/** @type {any} */ r) => (r.mayYes ? "Do you know them, and is this their address? Check it against the school's own file. A yes opens what any parent reads, once they agree the terms: his health details, whom to ring, his matches."
+    : r.mayNo ? "You can say no, or leave it: it waits for 30 days." : ""),
+  sure: () => "They are told to come to the office with their ID, and not who said so.",
+  end: "No, tell them",
+  button: () => "Let them in",
+  yes: (/** @type {any} */ r) => `Done. ${r.asks ?? "They"} agrees the terms next, and ${r.boy}'s other parents are told.${r.worksAs.length ? " They work here, so the safeguarding officer says yes too." : ""}`,
+  no: (/** @type {any} */ r) => `Done. ${r.asks ?? "They"} is told to come to the office with their ID.`,
+});
+
+/** @param {{ school: string }} p */
+export function HomeParent({ school }) { return <Waiting school={school} path="/api/parent-askings" id="home-parent" words={HOME}/>; }
 
 /** @param {{ school: string }} p */
 export function SecondPerson({ school }) { return <Waiting school={school} path="/api/parent-links-second" id="second-person" words={PARENT}/>; }

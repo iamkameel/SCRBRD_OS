@@ -275,7 +275,7 @@ export default function SCRBRD_OS() {
   // already signed in still reaches the join form with it; the form asks the server what it means.
   const [onJoinLink, setOnJoinLink] = useState(() => {
     const m = /^\/j\/([A-Za-z0-9_-]{22})\/?$/.exec(window.location.pathname);
-    if (m) { try { sessionStorage.setItem("scrbrd:invite", m[1]); sessionStorage.setItem("scrbrd:invite-for", window.location.search); } catch { /* no storage: the form is the ordinary one */ } }
+    if (m) { try { sessionStorage.setItem("scrbrd:invite", m[1]); sessionStorage.setItem("scrbrd:invite-for", window.location.search + window.location.hash); } catch { /* no storage: the form is the ordinary one */ } }
     return !!m;
   });
   const [role,      setRole]      = useState("superadmin");

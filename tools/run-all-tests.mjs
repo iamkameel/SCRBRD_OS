@@ -445,6 +445,7 @@ const SUITES = [
   // words, one job list, the note's three fields, and where the screens draw it.
   ["school-ask", "apps/web/test/school-ask.test.mjs"],
   ["answered", "apps/web/test/answered.test.mjs"],
+  ["parent-home", "apps/web/test/parentHome.test.mjs"],
   ["work-stop", "apps/web/test/work-stop.test.mjs"],
   ["school-sides", "apps/web/test/school-sides.test.mjs"],
   // GA-I21: one label for demo / practice / read only — and, with the official
@@ -697,6 +698,7 @@ const SUITES = [
   ["follow-api", "services/api/write/follow-api.test.mjs"],
   // db/168: a typed date of birth is dropped before the database; a kept
   // account's Remove answers as any non-claim does.
+  ["parent-home-api", "services/api/write/parent-home-api.test.mjs"],
   ["pupil-claim-api", "services/api/write/pupil-claim-api.test.mjs"],
   // Notifications S1 (D1, D2, D5, D17, D18): the lists and the per-kind
   // contract agree with db/89's CHECKs and functions; opening a notice and

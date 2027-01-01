@@ -387,9 +387,10 @@ BEGIN
   v_no := parent_home_refusal(a.id, v_me);
   IF v_no IN ('own_request', 'own_family', 'you_listed', 'you_printed') OR (p_yes AND v_no IS NOT NULL) THEN RETURN QUERY SELECT false, v_no, false; RETURN; END IF;
 
-  -- The request it is kept as. One of hers that waits there already is about something else, and is left alone.
+  -- The request it is kept as; a no names no boy, since she reads her own requests.
+  -- One of hers that waits there already is about something else, and is left alone.
   BEGIN
-    INSERT INTO role_request (person_id, role, school_id, team_code, player_id, note) VALUES (a.person_id, 'guardian', a.school_id, NULL, a.player_id, 'Asked from home') RETURNING id INTO v_req;
+    INSERT INTO role_request (person_id, role, school_id, team_code, player_id, note) VALUES (a.person_id, 'guardian', a.school_id, NULL, CASE WHEN p_yes THEN a.player_id END, 'Asked from home') RETURNING id INTO v_req;
   EXCEPTION WHEN unique_violation OR check_violation THEN v_req := NULL; END;
   IF v_req IS NULL AND p_yes THEN
     SELECT q.id INTO v_req FROM role_request q WHERE q.person_id = a.person_id AND q.school_id = a.school_id AND q.role = 'guardian' AND q.state = 'pending' AND q.team_code IS NULL AND (q.player_id IS NULL OR q.player_id = a.player_id) FOR UPDATE;
