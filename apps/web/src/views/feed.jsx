@@ -48,8 +48,10 @@ const quiet = () => ({ ...T.role.body, fontSize: "14px", color: T.content.second
 /** @param {boolean} [big] */
 const pill = (big = false) => ({ minHeight: `${tap(big)}px`, minWidth: `${tap(big)}px`, padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, border: `1px solid ${T.line.strong}`, background: "transparent",
   color: T.content.primary, cursor: "pointer", fontFamily: T.type.head, fontSize: "14px", fontWeight: 700 });
-/** Two lines and no more: a long post's headline is whole on its own page. */
-const two = /** @type {const} */ ({ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" });
+/** About two lines on a phone. Only a post's headline is ever longer, and it is whole on its own page. */
+const LONG = 90;
+/** Shortened at a word, never cut by its box: a narrow phone, or large text, takes the lines it needs. @param {string} s */
+const short = (s) => (s.length > LONG ? `${s.slice(0, LONG).replace(/\s+\S*$/, "")}…` : s);
 
 /** The state of a match in a word; the play on now, and New, in the lime's readable half. @param {{ i: import("../lib/feed.js").Item }} p */
 function Over({ i }) {
@@ -71,7 +73,7 @@ function Row({ i, onOpen, last }) {
   const body = (
     <span style={{ display: "grid", gap: "2px", minWidth: 0 }}>
       <Over i={i}/>
-      <span data-testid="feed-text" style={{ ...T.role.body, ...two, fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere" }}>{i.text}</span>
+      <span data-testid="feed-text" style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere" }}>{post ? short(i.text) : i.text}</span>
       {i.under && <span data-testid="feed-under" style={{ ...T.role.body, fontSize: "14px", color: T.content.primary }}>{i.under}</span>}
       <span data-testid="feed-by" style={{ ...T.role.body, fontSize: big ? "14px" : "12px", color: T.content.secondary, overflowWrap: "anywhere" }}>{[i.by, i.age].filter(Boolean).join(" · ")}</span>
     </span>

@@ -272,7 +272,7 @@ A first screen has **the day's work** and **the feed**. The day's work is whatev
 
 ### 5.2 At 390
 
-- One block, titled **News**, with at most **three items**. Each item is one row: a kicker (whose it is, only when the reader has more than one side, child or school), for a match its state in a word (§7.4), one sentence of at most two lines, its age ("2 hours ago", then the day in words), and the "written by" line.
+- One block, titled **News**, with at most **three items**. Each item is one row: a kicker (whose it is, only when the reader has more than one side, child or school), for a match its state in a word (§7.4), one sentence of about two lines on a phone (a longer headline is shortened at a word, and nothing is cut by its box on a narrow screen or with large text), its age ("2 hours ago", then the day in words), and the "written by" line.
 - The whole row is the tap target, at least 44px high, and opens the item's home.
 - Under the three: **"All news ›"**, 44px, which opens the full feed (staff: Today's News section; a parent or pupil: the same feed, opened from Home, with the phone's back button returning).
 - Text is 12px or more everywhere. No photograph (until §10). No motion of its own: an item does not slide, fade in or pulse. "New" is a word, not an animation. With Reduce motion on nothing changes, because nothing moved.
