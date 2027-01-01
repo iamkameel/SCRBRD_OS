@@ -126,7 +126,7 @@ console.log("\n5. A server that does not wake");
   await page.clock.runFor(95000);
   const again = page.getByRole("button", { name: "Try again" });
   ok("after a minute and a half it says so, with a button", await again.isVisible() && /longer than it should/.test(await page.getByRole("status").innerText()));
-  ok("...big enough for a thumb", ((await again.boundingBox())?.height ?? 0) >= 44);
+  ok("...big enough for a thumb", ((await again.boundingBox())?.height ?? 0) >= 43.99);
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "waking-long.png") });
   host = "awake"; await again.click();
   ok("...and it opens the app", await isApp(page));

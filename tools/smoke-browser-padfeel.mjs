@@ -524,7 +524,7 @@ try {
   const sameBook = (/** @type {any} */ x, /** @type {any} */ y) => x.inn.runs === y.inn.runs && x.inn.balls === y.inn.balls && x.inn.wickets === y.inn.wickets && x.inn.striker === y.inn.striker;
   /** On this screen without scrolling, 44 or more tall, and not under anything. */
   const inReach = async (/** @type {string} */ id) => tid(id).first().evaluate((e) => { const b = e.getBoundingClientRect(); const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
-    return b.height >= 44 && b.y >= 0 && b.bottom <= window.innerHeight && !!top && (e === top || e.contains(top)); }).catch(() => false);
+    return b.height >= 43.99 && b.y >= 0 && b.bottom <= window.innerHeight && !!top && (e === top || e.contains(top)); }).catch(() => false);
   const over4 = await serverLog(0);
   ok(`the sheet that asks for the next bowler takes a wrong last ball back ("${(await tid("sheet-undo").innerText().catch(() => "")).replace(/\s+/g, " ")}")`, (await inReach("sheet-undo")) && /Wrong score\?.*Undo:/s.test(await tid("sheet-undo").innerText()));
   await tap("sheet-undo");

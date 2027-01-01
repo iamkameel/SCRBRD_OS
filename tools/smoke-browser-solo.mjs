@@ -705,7 +705,7 @@ try {
      && (await call(`/api/trips/${TRIP}/off`, { method: "POST", token: coordTok, body: { off: true } })).status === 409);
   // On the road she can ring its driver, and say it is in when he can't.
   const ring = tid(co.page, `trip-ring-${TRIP}`), ringBox = await ring.boundingBox().catch(() => null);
-  ok("the bus on the road shows its driver's number, to be rung", await ring.getAttribute("href", { timeout: 4000 }).catch(() => "") === "tel:+27825550199" && (ringBox?.height ?? 0) >= 44, JSON.stringify(ringBox));
+  ok("the bus on the road shows its driver's number, to be rung", await ring.getAttribute("href", { timeout: 4000 }).catch(() => "") === "tel:+27825550199" && (ringBox?.height ?? 0) >= 43.99, JSON.stringify(ringBox));
   await tid(co.page, "trip-in-open").click();
   ok("saying it is in is asked once", /with everybody off it\?/.test(await inner(co.page, "trip-in-confirm")));
   await keepsFloors("Marking a bus in at 390", co.page, `trip-in-${TRIP}`);

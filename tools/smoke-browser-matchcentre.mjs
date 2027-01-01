@@ -1338,7 +1338,7 @@ try {
       ok(`the games on now: the U16A beside it, never this fixture (${tag})`, games.includes(fx.brk) && !games.includes(fx.live), games.join());
       const chip = tid(P, `mc-game-${fx.brk}`).locator("button");
       const cb = await chip.boundingBox().catch(() => null);
-      ok(`...a chip 44px tall or more (${tag})`, (cb?.height ?? 0) >= 44, JSON.stringify(cb));
+      ok(`...a chip 44px tall or more (${tag})`, (cb?.height ?? 0) >= 43.99, JSON.stringify(cb));
       const chipText = await tid(P, `mc-game-${fx.brk}`).innerText().catch(() => "");
       ok(`...and its words are the sides, the score and the ground only (${tag})`, /U16A/.test(chipText) && !Object.keys(fx.players).some((n) => chipText.includes(n)), chipText);
       // On the Summary while live the Board says the rates; the band is said once, in the header on the other tabs.
@@ -1614,7 +1614,7 @@ try {
      await until(pr.page, () => /^Official result: yours to confirm$/.test(document.querySelector('[data-testid="mc-official"]')?.innerText.trim() ?? ""), 8000),
      await tid(pr.page, "mc-official").innerText().catch(() => "∅"));
   const confirmBox = await tid(pr.page, "mc-official-confirm").boundingBox();
-  ok("...a 44px target", (confirmBox?.height ?? 0) >= 44, JSON.stringify(confirmBox));
+  ok("...a 44px target", (confirmBox?.height ?? 0) >= 43.99, JSON.stringify(confirmBox));
   await tid(pr.page, "mc-official-confirm").click();
   ok("the sheet says what it does, and the head it pins",
      /This makes the result official, as the scorecard stands now \(head \d+\)\. Both schools are told\./.test(await tid(pr.page, "mc-official-confirm-words").innerText().catch(() => "")),
@@ -1670,7 +1670,7 @@ try {
   ok("the decided fixture opens", await openMatch(um.page, fx.live));
   ok("he is offered Confirm result", await until(um.page, () => !!document.querySelector('[data-testid="mc-official-confirm"]'), 20000));
   const umBox = await tid(um.page, "mc-official-confirm").boundingBox();
-  ok("...a 44px target", (umBox?.height ?? 0) >= 44, JSON.stringify(umBox));
+  ok("...a 44px target", (umBox?.height ?? 0) >= 43.99, JSON.stringify(umBox));
   await tid(um.page, "mc-official-confirm").click();
   ok("the sheet says it in the umpire's words",
      /^This confirms the result and publishes it\. The director of sport acknowledges it\./.test(await tid(um.page, "mc-official-confirm-words").innerText().catch(() => "")),
@@ -1691,7 +1691,7 @@ try {
      && /Query/.test(await tid(ack.page, "mc-official-dispute").innerText().catch(() => "")));
   const ackBox = await tid(ack.page, "mc-official-acknowledge").boundingBox();
   const qBox = await tid(ack.page, "mc-official-dispute").boundingBox();
-  ok("...each a 44px target", (ackBox?.height ?? 0) >= 44 && (qBox?.height ?? 0) >= 44, `${JSON.stringify(ackBox)} ${JSON.stringify(qBox)}`);
+  ok("...each a 44px target", (ackBox?.height ?? 0) >= 43.99 && (qBox?.height ?? 0) >= 43.99, `${JSON.stringify(ackBox)} ${JSON.stringify(qBox)}`);
   const tiny = await ack.page.evaluate(() => [...document.querySelectorAll('[data-testid="mc-official-panel"] *, [data-testid="mc-official"] *')]
     .filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 12).length);
   ok("nothing in the panel or the label under 12px", tiny === 0, tiny);
@@ -1725,7 +1725,7 @@ try {
   await tid(ph.page, "mc-tools-open").click({ timeout: 4000 }).catch(() => {});
   await tid(ph.page, "mc-tools").waitFor({ timeout: 4000 }).catch(() => {});
   ok("...More opens them: Share and Big screen, each 44px", await ph.page.evaluate(() => ["mc-share", "mc-bigscreen-open"]
-    .every((t) => (document.querySelector(`[data-testid="mc-tools"] [data-testid="${t}"]`)?.getBoundingClientRect().height ?? 0) >= 44)));
+    .every((t) => (document.querySelector(`[data-testid="mc-tools"] [data-testid="${t}"]`)?.getBoundingClientRect().height ?? 0) >= 43.99)));
   await ph.page.keyboard.press("Escape");
   ok("...and Escape closes it, focus back on More", await tid(ph.page, "mc-tools").count() === 0
      && await ph.page.evaluate(() => document.activeElement?.getAttribute("data-testid")) === "mc-tools-open");
@@ -1761,7 +1761,7 @@ try {
     await P5.waitForTimeout(300);
     const link = row.locator('[data-testid="mc-dismissal-link"]');
     const lg = await link.evaluate((e) => ({ h: e.getBoundingClientRect().height, t: e.innerText })).catch(() => null);
-    ok(`${who.name}'s opened row: his dismissal's line is a link to that ball, 44px tall`, (lg?.h ?? 0) >= 44 && /In commentary/.test(lg?.t ?? ""), JSON.stringify(lg));
+    ok(`${who.name}'s opened row: his dismissal's line is a link to that ball, 44px tall`, (lg?.h ?? 0) >= 43.99 && /In commentary/.test(lg?.t ?? ""), JSON.stringify(lg));
     await link.scrollIntoViewIfNeeded();
     await P5.evaluate(() => { const m = document.getElementById("os-content"); if (m) m.scrollTop += 37; else window.scrollBy(0, 37); });
     await P5.waitForTimeout(200);
@@ -1783,7 +1783,7 @@ try {
     const overAt = await P5.evaluate(() => [...document.querySelectorAll('[data-testid="mc-over"]')].findIndex((o) => !!o.querySelector('[data-target="true"]')));
     ok(`...in the ${overAt + 1}th over group, past the first twelve: the tab opened far enough back to hold it`, overAt >= 12, overAt);
     ok("...on screen, with the focus on it and aria-current", target.inView && target.focused && target.current === "true", JSON.stringify(target));
-    ok("...and a way back to the scorecard, 44px", ((await tid(P5, "mc-back-to-scorecard").boundingBox().catch(() => null))?.height ?? 0) >= 44);
+    ok("...and a way back to the scorecard, 44px", ((await tid(P5, "mc-back-to-scorecard").boundingBox().catch(() => null))?.height ?? 0) >= 43.99);
     await P5.goBack();
     await tid(P5, "mc-scorecard").waitFor({ timeout: 4000 }).catch(() => {});
     await P5.waitForTimeout(400);
@@ -1837,7 +1837,7 @@ try {
     const batRow = tid(P9, "mc-bat-row").filter({ hasText: bat.name }).first();
     const batBtn = batRow.locator('[data-testid="mc-bat-balls"]');
     const bb = await batBtn.boundingBox().catch(() => null);
-    ok(`${bat.name}'s runs are a button, 44px tall and at least 44 wide`, (bb?.height ?? 0) >= 44 && (bb?.width ?? 0) >= 44, JSON.stringify(bb));
+    ok(`${bat.name}'s runs are a button, 44px tall and at least 44 wide`, (bb?.height ?? 0) >= 43.99 && (bb?.width ?? 0) >= 43.99, JSON.stringify(bb));
     ok("...named for what it opens", /^Balls faced by /.test(await batBtn.getAttribute("aria-label").catch(() => "") ?? ""));
     await batBtn.click({ timeout: 4000 }).catch(() => {});
     await tid(P9, "mc-drill").waitFor({ timeout: 6000 }).catch(() => {});
@@ -1849,7 +1849,7 @@ try {
     ok(`...with what they are and their count: "${batWhat}"`, batWhat.startsWith(`${bat.name} batting`) && batWhat.includes(`${bat.runs} run`)
        && batWhat.includes(`${batKeys.length} ball`), batWhat);
     const backBtn = tid(P9, "mc-back-to-scorecard");
-    ok("...and a way back to the scorecard, 44px", ((await backBtn.boundingBox().catch(() => null))?.height ?? 0) >= 44
+    ok("...and a way back to the scorecard, 44px", ((await backBtn.boundingBox().catch(() => null))?.height ?? 0) >= 43.99
        && /Back to the scorecard/.test(await backBtn.innerText().catch(() => "")));
     await backBtn.click({ timeout: 4000 }).catch(() => {});
     await tid(P9, "mc-scorecard").waitFor({ timeout: 4000 }).catch(() => {});

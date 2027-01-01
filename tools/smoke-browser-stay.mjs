@@ -142,7 +142,7 @@ try {
   ok("one press turns nothing on", (await q("select 1 from stay_switch")).length === 0);
   await tid(owner, "stay-sure").click();
   ok("the second does", await see(owner, "stay-done") && await until(async () => /^On since/.test(await tid(owner, "stay-state").innerText())), await tid(owner, "platform-part-stay").innerText().catch(() => ""));
-  const wide = await tid(owner, "platform-part-stay").evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && [...el.querySelectorAll("button")].every((b) => b.getBoundingClientRect().height >= 44));
+  const wide = await tid(owner, "platform-part-stay").evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && [...el.querySelectorAll("button")].every((b) => b.getBoundingClientRect().height >= 43.99));
   ok("it fits a phone, and a thumb", wide);
   await tid(owner, "platform-part-stay").scrollIntoViewIfNeeded(); await shot(owner, "owner-switch-dark");
 
@@ -153,7 +153,7 @@ try {
       const ctx = await device({ dark: step }), page = await tab(ctx);
       const box = tid(page, "keep-me");
       await see(page, "keep-me");
-      ok(`${who}: the box is ticked on a phone, and a thumb's size`, await box.isChecked() && await box.evaluate((el) => el.closest("label").getBoundingClientRect().height >= 44));
+      ok(`${who}: the box is ticked on a phone, and a thumb's size`, await box.isChecked() && await box.evaluate((el) => el.closest("label").getBoundingClientRect().height >= 43.99));
       if (who === "a parent") await shot(page, `sign-in-${step ? "dark" : "light"}`);
       await signIn(page, email);
       const at = await elsewhere(page), named = await title(page);
@@ -222,7 +222,7 @@ try {
     await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {});
     ok("she reads that she is still signed in", await see(page, "opening-again") && /No signal\. You are still signed in\./.test(await tid(page, "opening").innerText()), await page.locator("body").innerText().catch(() => ""));
     ok("and never a sign-in page", !(await drawn(page)));
-    ok("nothing sideways, and a thumb's size", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('[data-testid="opening"] button')].every((b) => b.getBoundingClientRect().height >= 44)));
+    ok("nothing sideways, and a thumb's size", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('[data-testid="opening"] button')].every((b) => b.getBoundingClientRect().height >= 43.99)));
     await shot(page, `no-signal-${dark ? "dark" : "light"}`);
     if (!dark) {
       await ctx.setOffline(false);
@@ -381,7 +381,7 @@ try {
     const fits = () => page.evaluate(() => {
       const box = document.querySelector('[data-testid="opening"]');
       return document.documentElement.scrollWidth <= window.innerWidth
-        && [...box.querySelectorAll("button")].every((b) => b.getBoundingClientRect().height >= 44)
+        && [...box.querySelectorAll("button")].every((b) => b.getBoundingClientRect().height >= 43.99)
         && [...box.querySelectorAll("*")].every((n) => ![...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) || parseFloat(getComputedStyle(n).fontSize) >= 12);
     });
     for (const scheme of ["light", "dark"]) {

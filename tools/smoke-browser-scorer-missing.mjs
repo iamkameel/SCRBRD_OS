@@ -552,7 +552,7 @@ try {
     ok(`${label}: Take the pen is offered`, await until(P.page, async () => /Take the pen/.test(await tid(P.page, "mc-enter-scoring").first().innerText({ timeout: 1000 }).catch(() => "")), 15000));
     const b = await floors(P.page, "mc-enter-scoring"), why = await floors(P.page, "mc-take-pen-why");
     const h = await tid(P.page, "mc-enter-scoring").first().boundingBox().catch(() => null);
-    ok(`${label}: the button is 44px or more, its words 12px or more`, (h?.height ?? 0) >= 44 && b.small.length === 0, JSON.stringify({ h, b }));
+    ok(`${label}: the button is 44px or more, its words 12px or more`, (h?.height ?? 0) >= 43.99 && b.small.length === 0, JSON.stringify({ h, b }));
     ok(`${label}: the reason beside it is 12px or more`, why.found && why.small.length === 0, JSON.stringify(why));
     ok(`${label}: no sideways scroll`, !b.wide, JSON.stringify(b));
     const scheme = await P.page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");

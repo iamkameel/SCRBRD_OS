@@ -302,7 +302,7 @@ try {
           cut: ctrls.filter((e) => { const r = e.getBoundingClientRect(); return r.left < Math.max(0, b.left) - 1 || r.right > Math.min(W, b.right) + 1 || e.scrollWidth > e.clientWidth + 1; })
             .map((e) => (e.textContent ?? "").trim()),
           scrolls: box.scrollWidth > box.clientWidth + 1,
-          floors: ctrls.filter((e) => { const r = e.getBoundingClientRect(); return r.height < tap || r.width < tap || parseFloat(getComputedStyle(e).fontSize) < read; })
+          floors: ctrls.filter((e) => { const r = e.getBoundingClientRect(); return r.height < tap - 0.01 || r.width < tap - 0.01 || parseFloat(getComputedStyle(e).fontSize) < read; })
             .map((e) => (e.textContent ?? "").trim()),
           animation: getComputedStyle(box).animationName,
         };

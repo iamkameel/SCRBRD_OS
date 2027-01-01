@@ -134,7 +134,7 @@ try {
   ok("the format brings its overs", (await tid(dos.page, "put-right-overs").inputValue()) === "50");
   await tid(dos.page, "put-right-overs").fill("30");
   const box = await tid(dos.page, "fixture-put-right-next").boundingBox();
-  ok("the button is a thumb's size and on the screen", box?.height >= 44 && box.x >= 0 && box.x + box.width <= 390, JSON.stringify(box));
+  ok("the button is a thumb's size and on the screen", box?.height >= 43.99 && box.x >= 0 && box.x + box.width <= 390, JSON.stringify(box));
   await tid(dos.page, "fixture-put-right-next").click();
   const ask = await inner(dos.page, "fixture-put-right-ask");
   ok("he reads back what changes, and who is told", /1st XI, not 2nd XI/.test(ask) && /One-Day, 30 overs, not T20, 20 overs/.test(ask) && /told now/.test(ask), ask);

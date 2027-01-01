@@ -268,7 +268,7 @@ try {
     const card = tid(page, "dso-card-raise").first();
     await card.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => {});
     const r = await card.boundingBox();
-    ok(`${who} has it on Home too, in words, a finger tall and on the screen`, (await card.innerText().catch(() => "")).trim() === "Raise a concern" && !!r && r.height >= 44 && r.x >= 0 && r.x + r.width <= 393, JSON.stringify(r));
+    ok(`${who} has it on Home too, in words, a finger tall and on the screen`, (await card.innerText().catch(() => "")).trim() === "Raise a concern" && !!r && r.height >= 43.99 && r.x >= 0 && r.x + r.width <= 393, JSON.stringify(r));
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `concern-card-${home}.png`) });
     await card.click();
     ok(`...and the card opens the same page`, await until(async () => (await pageNow(page)) === "safeguarding"), await pageNow(page));

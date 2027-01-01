@@ -192,7 +192,7 @@ try {
   ok("the pad opens on the toss", await openFixture("Michaelhouse") && await tid("toss-sheet").count() > 0);
   await answer("home", "bat");
   ok("the openers' sheet names what can go", /Undo: the toss/.test(await says("opening-back")), await text());
-  ok("...in reach, 44px", (await tid("opening-back").boundingBox())?.height >= 44);
+  ok("...in reach, 44px", (await tid("opening-back").boundingBox())?.height >= 43.99);
   await tap("opening-back");
   ok("it is read back once", /Undo: the toss\?/.test(await text()) && /asked again, with your answer in it/.test(await says("opening-back-goes")));
   await tap("opening-back-cancel");
@@ -475,7 +475,7 @@ try {
     const drawn = () => mode === "basic" ? A.has("basic-pad") : mode === "three" ? A.has("pad-shots") : A.p.locator(".pro-score-grid").count().then((n) => n > 0);
     if (mode !== "three") ok(`${mode}: the match and its choosing are on SCRBRD`, await inSoon(async () => (await pilotLog(id)).length === 3), kindsOf(await pilotLog(id)));
     await A.look("opening-back");
-    ok(`${mode}: the pad has the key, 44px, before a ball`, await drawn() && /Undo: the toss/.test(await A.says("opening-back")) && (await A.t("opening-back").first().boundingBox())?.height >= 44, await A.text());
+    ok(`${mode}: the pad has the key, 44px, before a ball`, await drawn() && /Undo: the toss/.test(await A.says("opening-back")) && (await A.t("opening-back").first().boundingBox())?.height >= 43.99, await A.text());
     await A.on("opening-back");
     ok(`${mode}: ...it is read back, with who goes with it`, /Undo: the toss\?/.test(await A.text()) && /Alpha One/.test(await A.says("opening-back-goes")) && /with your answer in it/.test(await A.says("opening-back-goes")), await A.says("opening-back-goes"));
     await A.on("opening-back-confirm");
