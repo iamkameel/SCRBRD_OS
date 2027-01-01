@@ -82270,7 +82270,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   DECLARE
     SCH uuid := _v212_sql('SELECT id FROM school WHERE code = ''V265''')::uuid; a jsonb; b jsonb; c jsonb; d jsonb; k text; got text; BORN date := (sa_today() - interval '13 years 100 days')::date; S uuid; link uuid;
   BEGIN
-    PERFORM _v216_do('DELETE FROM pupil_claim_wait'); PERFORM _v216_do('SET CONSTRAINTS ALL IMMEDIATE');
+    PERFORM _v216_do('DELETE FROM pupil_claim_wait'); PERFORM _v216_do('SET CONSTRAINTS phone_link_changed, lift_link_changed, lift_guardian_changed, lift_team_changed, team_membership_closes_guardian_links, team_membership_opens_guardian_links IMMEDIATE');
     PERFORM _v216_do(format('DELETE FROM role_assignment WHERE person_id = %L AND role = ''guardian''', _v264_id('other')));
     S := _v264_boy(SCH, 'Bongani', BORN, ARRAY['mum', 'dad', 'gran']);
     PERFORM _assert((_v265_add(S, 'mum')->>'no') = 'has_a_sign_in', '§244 (add): before he has a page');
@@ -82391,7 +82391,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _v216_do(format('UPDATE team_invite SET paused_at = NULL WHERE id = %L', inv));
     PERFORM _v216_do(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (''pupil_files_himself'', %L, false, ''Verify 244: a parent starts it'')', SCH));
     PERFORM _assert((_v265_poster(tok, 'Lwazi Verify', BORN)->>'no') = 'a_parent_starts', '§244 (poster): where a parent starts it');
-    PERFORM _v216_do(format('DELETE FROM feature_grant WHERE key = ''pupil_files_himself'' AND school_id = %L', SCH));
+    PERFORM _v216_do(format('UPDATE feature_grant SET granted = true, note = ''Verify 244: he starts it here'' WHERE key = ''pupil_files_himself'' AND school_id = %L', SCH)); -- section 228 leaves it off for everybody
     PERFORM _v216_do('DELETE FROM stay_switch'); PERFORM _assert((_v265_poster(tok, 'Lwazi Verify', BORN)->>'no') = 'phones_off', '§244 (poster): with staying signed in off'); PERFORM _v216_do('INSERT INTO stay_switch DEFAULT VALUES');
     PERFORM _assert((_v265_poster('not-a-token', 'Lwazi Verify', BORN)->>'no') = 'poster_day' AND (_v265_poster(tok, 'L', BORN)->>'no') = 'name_required' AND (_v265_poster(tok, 'Lwazi Verify', NULL)->>'no') = 'born_invalid' AND (_v265_poster(tok, 'Lwazi Verify', sa_today())->>'no') = 'born_invalid', '§244 (poster): what he types');
     a := _v265_poster(tok, 'lwazi  VERIFY', BORN); b := _v265_poster(tok, 'Nobody Listed', BORN);
@@ -82548,7 +82548,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     SCH uuid := _v212_sql('SELECT id FROM school WHERE code = ''V266''')::uuid; k text; r record; got text; w text; n int; x uuid; inv uuid; inv2 uuid; tok text; c1 text; c2 text; A uuid; B uuid; C uuid;
     BORN date := (sa_today() - interval '13 years 100 days')::date; NO text := 'The school has answered your request';
   BEGIN
-    PERFORM app_session_begin(NULL, NULL, NULL, NULL); PERFORM _v216_do('SET CONSTRAINTS ALL IMMEDIATE');
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL); PERFORM _v216_do('SET CONSTRAINTS phone_link_changed, lift_link_changed, lift_guardian_changed, lift_team_changed, team_membership_closes_guardian_links, team_membership_opens_guardian_links IMMEDIATE');
     PERFORM _v216_do('DELETE FROM pupil_claim_wait');
     FOREACH k IN ARRAY ARRAY['sport', 'mum', 'dad', 'gran', 'aunt', 'stranger'] LOOP
       PERFORM _v216_do(format('INSERT INTO app_user (email, name, role) VALUES (%L, %L, ''none'')', 'v266.' || k || '@example.invalid', 'V266 ' || k));
@@ -82560,11 +82560,12 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _as(_v266_id('office')); SELECT m.invite_id, m.token INTO inv, tok FROM team_invite_make(SCH, 'U15A') m;
     PERFORM _assert(inv IS NOT NULL, '§245: the side has no link');
 
-    -- (off)
+    -- (off), said for this school: section 221 switches on whatever ships off
+    PERFORM _v216_do(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (''parent_from_home'', %L, false, ''Verify section 245'')', SCH));
     PERFORM _assert(_v266_ask('mum', tok, 'Sipho Verify', BORN) = 'link_ended' AND _v266_letter('office', inv, A) = 'home_off' AND _v212_sql('SELECT count(*) FROM parent_asking WHERE player_id IN (SELECT id FROM player WHERE full_name = ''Sipho Verify'') OR asked_at >= now()') = '0', '§245 (off): asked, or printed, with the switch off');
     PERFORM _v216_do(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (''family_list_links'', %L, true, ''Verify section 245'')', SCH));
     PERFORM _assert(_v212_sql(format('SELECT family_list_links_on(%L)', SCH)) = 'true', '§245 (off): the control: the list does not link here');
-    PERFORM _v216_do(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (''parent_from_home'', %L, true, ''Verify section 245'')', SCH));
+    PERFORM _v216_do(format('UPDATE feature_grant SET granted = true, note = ''Verify 245: asked from home here'' WHERE key = ''parent_from_home'' AND school_id = %L', SCH));
     PERFORM _assert(_v212_sql(format('SELECT family_list_links_on(%L)', SCH)) = 'false', '§245 (off): parents ask from home, and the list still links them by itself');
 
     -- (letter). A record from before a date of birth was asked for.
