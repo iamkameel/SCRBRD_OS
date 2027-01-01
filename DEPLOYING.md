@@ -6588,7 +6588,7 @@ In this order:
 <!-- ── db/262: after the match, one boy's shots are his own ── -->
 #### After the match, one boy's shots are his own (db/262)
 
-`db/262_one_boys_shots.sql`. Not pasted yet. While a match is live, whoever may open it reads everything, as now. Once it is over, where
+`db/262_one_boys_shots.sql` (#616). Pasted on the demo, then production, 1 Jan 2027, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. While a match is live, whoever may open it reads everything, as now. Once it is over, where
 one boy hit the ball, how he met it, and where a bowler was hit go to him, his parents and his own side's coach, assistant coach and team
 manager (Kameel, 27 Dec 2026). Everybody else keeps the scorecard, every ball's runs, the dismissals and the whole side's chart.
 
@@ -6612,7 +6612,7 @@ In this order:
 <!-- ── db/263: pages that stay quick when a school has history ── -->
 #### Pages that stay quick when a school has history (db/263)
 
-`db/263_quick_pages.sql`. Not pasted yet. With a season's matches on file, a profile, the coach's page, Today and the match list asked the
+`db/263_quick_pages.sql` (#616). Pasted on the demo, then production, 1 Jan 2027, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. With a season's matches on file, a profile, the coach's page, Today and the match list asked the
 same questions at every match and every ball. Each is asked once now, or its answer kept. Nobody reads anything more or less, and no figure
 changes.
 
