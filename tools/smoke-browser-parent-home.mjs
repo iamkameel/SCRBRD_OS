@@ -315,6 +315,11 @@ try {
   await newDay();
   const four = await Promise.all([1, 2, 3, 4, 5].map((i) => call(`/api/join/${TOKEN}/child`, { method: "POST", token: tok.p1, body: { name: `Nobody ${"abcde"[i - 1]}`, born: "2012-02-03" } })));
   ok("five askings together: three, and no more", four.filter((r) => r.status === 200).length === 3 && four.filter((r) => r.body?.error === "try_tomorrow").length === 2, four.map((r) => r.text).join(" "));
+  const [link] = (await q("select id from team_invite where token = $1", [TOKEN]));
+  const prints = await Promise.all([1, 2, 3].map(() => call(`/api/invites/${link.id}/letters`, { method: "POST", token: office })));
+  ok("print pressed three times at once: one code a boy, and never the used one", prints.every((r) => r.status === 200 && r.text === prints[0].text)
+    && Number((await q("select count(*) n from (select player_id from team_invite where of_invite = $1 and purpose = 'home' and home_letter_live(id) group by 1 having count(*) > 1) x", [link.id]))[0].n) === 0
+    && !prints[0].text.includes(his2.code.replace(" ", "")) && !prints[0].text.includes(his2.code), prints.map((r) => `${r.status} ${r.text.slice(0, 200)}`).join(" | "));
   const [w] = await q("select id from parent_asking where letter_said = 'right' and person_id = any($1)", [Object.values(people)]);
   const second = [two, await login(asked[0] === "principal@example.invalid" ? "sarah@example.invalid" : "principal@example.invalid")];
   const race = await Promise.all([true, false].map((y, i) => call(`/api/parent-askings/${w.id}`, { method: "POST", token: second[i], body: { yes: y } })));
