@@ -30,7 +30,7 @@
  */
 import { newPadKeyPair, padCryptoAvailable, padPublicJwk } from "@scrbrd/sync/pad-proof";
 import { api, getToken, renewBy, renewToken, signInLine } from "./api.js";
-import { boysHere, firstOf, lastOpen, noteBoys, noteOpen } from "./boysHere.js";
+import { boysHere, firstOf, lastOpen, noteBoys, noteOpened } from "./boysHere.js";
 import { noteKey, pinPhone, ranOut } from "./standing.js";
 import { stepForget, whoIsAsked } from "./secondStep.js";
 
@@ -97,7 +97,7 @@ export async function letGo(key = mine?.key ?? null) {
 async function opens(k, added) {
   const last = lastOpen();
   if (last !== k.key && (added || last || boysHere().length > 1)) await (await import("./nothingLeft.js")).nothingLeft();
-  noteOpen(k.key);
+  noteOpened(k.key);
 }
 
 // ── The one this page uses ──
@@ -153,7 +153,7 @@ export async function hold(key) {
     try { await inStore("readwrite", (s) => s.put(key, "me")); noteKey(key.pin ? "pin" : "1"); if (key.pin) { await keepBoy(key, key.first ?? ""); await opens(key, true); } } catch { key = { ...key, kept: false }; }
   }
   // Somebody with an email signs in on a boy's phone: what it keeps for her goes when he next opens it.
-  if (!key.pin && boysHere().length) noteOpen(key.key);
+  if (!key.pin && boysHere().length) noteOpened(key.key);
   if (line === signInLine()) start(key);
 }
 

@@ -49,7 +49,7 @@ export default function MyGoogle() {
   const s = g.google ? googleStands(g.google) : null, ready = !busy && pin.length === 4;
 
   return (
-    <div data-testid="my-google" data-stands={g.google ? (g.google.linked ? "linked" : "waits") : "none"} style={{ marginTop: T.space.md, display: "grid", gap: T.space.md, minWidth: 0 }}>
+    <div data-testid="my-google" data-google={g.google ? (g.google.linked ? "linked" : "waits") : "none"} style={{ marginTop: T.space.md, display: "grid", gap: T.space.md, minWidth: 0 }}>
       {s && <div role="status" style={{ display: "grid", gap: "4px", minWidth: 0 }}>
         <p data-testid="my-google-title" style={{ ...line(), fontWeight: 600 }}>{s.title}</p>
         <p data-testid="my-google-address" style={{ ...line(), overflowWrap: "anywhere" }}>{g.google.address}</p>

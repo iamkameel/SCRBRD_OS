@@ -82835,10 +82835,13 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _v216_do(format('UPDATE player SET born = %L WHERE id = %L', v_18, Z));
     PERFORM _assert(_v267_asked('mum') = 'nothing' AND _v267_say('mum', got, true) = 'not_permitted' AND _v267_signs_in('g-5', 'mandla@example.test') = 'yes_waits' AND _v267_google(b->>'user', '7310', 'g-5', 'mandla@example.test') = 'open'
       AND _v267_signs_in('g-5', 'mandla@example.test') = 'signed_in ' || (b->>'user') AND _v264_told(Z, 'Google opens your child''s page now') = 'nobody', '§246 (google): at eighteen');
-    -- With no parent linked to him his own page is shut, so there is nothing to add it to.
+    -- With no parent linked to him his own page is shut, so there is nothing to add it to; and one that waited is its owner's again, for
+    -- an account of its own that opens nothing of his.
     Z := _v264_boy(SCH, 'Nhlanhla', BORN + 90, ARRAY['mum']); b := _v267_boy(Z, '7310', 'v267-google5');
+    PERFORM _assert(_v267_google(b->>'user', '7310', 'g-8', 'nhlanhla.one@example.test') = 'waits' AND _v267_signs_in('g-8', 'nhlanhla.one@example.test') = 'yes_waits', '§246 (google): before his page was shut');
     PERFORM _v216_do(format('UPDATE assignment_subject SET valid_until = sa_today() WHERE player_id = %L AND relationship <> ''self''', Z));
     got := _v267_google(b->>'user', '7310', 'g-6', 'nhlanhla@example.test');
+    PERFORM _assert(_v267_signs_in('g-8', 'nhlanhla.one@example.test') LIKE 'new_account %' AND _v267_signs_in('g-8', 'nhlanhla.one@example.test') <> 'signed_in ' || (b->>'user') AND _v267_asked('mum') = 'nothing', '§246 (google): one that waited for a page that is shut');
     PERFORM _assert(got IN ('no_phone_account', 'no_parent_here') AND _v267_signs_in('g-6', 'nhlanhla@example.test') <> 'signed_in ' || (b->>'user'), '§246 (google): nobody to say yes: ' || got);
     -- An address that stands for none is matched, found and asked for by nothing.
     PERFORM _assert(_v267_signs_in('g-7', 'phone+' || (b->>'user') || '@invalid') = 'refused', '§246 (google): a sign-in by an address of nobody''s');

@@ -447,10 +447,11 @@ BEGIN
   RETURN QUERY SELECT true, NULL::text;
 END $$;
 
--- Somebody signs in with Google where a boy has asked to add that account: nothing opens, and no other account is made of it.
+-- Somebody signs in with Google where a boy has asked to add that account: nothing opens, and no other account is made of it. Once his
+-- own page is shut there is nothing it waits for, and that account is its owner's to use like any other.
 CREATE OR REPLACE FUNCTION pupil_google_waits(p_provider text, p_uid text, p_address text) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  SELECT EXISTS (SELECT 1 FROM pupil_google g WHERE g.settled_at IS NULL AND ((g.provider = p_provider AND g.provider_uid = p_uid) OR g.address = p_address))
+  SELECT EXISTS (SELECT 1 FROM pupil_google g WHERE g.settled_at IS NULL AND pupil_account_opened(g.user_id) AND ((g.provider = p_provider AND g.provider_uid = p_uid) OR g.address = p_address))
 $$;
 
 -- A phone he signs in on with Google has proved him as his PIN does, for as long as his PIN does.

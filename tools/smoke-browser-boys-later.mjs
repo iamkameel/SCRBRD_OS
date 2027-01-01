@@ -407,6 +407,12 @@ try {
     ok("one record of him", (await q("select u.email, (select count(*)::int from auth_identity i where i.user_id = u.id) n from app_user u where u.player_id = $1", [boys.e.id])).map((r) => `${r.email} ${r.n}`).join() === `${address} 1`);
     await G.goto(`${WEB}/app`, { waitUntil: "networkidle" }); if (await see(G, "pin-input", 3000)) await pinIn(G, "4826");
     ok("his own phone says that it does", await inside(G) && await go(G, "settings") && await says(G, "my-google-title", "Google opens your page too", 20000) && (await tid(G, "my-google-add").count()) === 0, `${await read(G, "my-google")} ${(await text(G)).slice(0, 200)}`);
+    // On the phone he signed in on with Google: kept signed in as any, and asked for the PIN he has when his phone would be.
+    await O.goto(`${WEB}/app`, { waitUntil: "networkidle" });
+    ok("where he signed in with Google he is still in when he comes back", await inside(O), await text(O));
+    await q("update auth_device_key set pin_at = now() - interval '13 hours' where user_id = (select id from app_user where player_id = $1)", [boys.e.id]);
+    await O.goto(`${WEB}/app`, { waitUntil: "networkidle" });
+    ok("and later it asks for his PIN, as his phone does", await see(O, "pin-input", 20000) && await pinIn(O, "4826").then(() => inside(O)), await text(O));
     await other.ctx.close(); await his.ctx.close();
     // Two parents at the same moment, and two accounts asked for at the same moment.
     const [{ id: him }] = await q("select id from app_user where player_id = $1", [boys.a.id]), { rows: [{ pin_mac: mac }] } = await pool.query("select pin_mac from pupil_pin where user_id = $1", [him]);
