@@ -27,6 +27,7 @@ import {
   inningsStart, batters, bowler, ball, penalty, voidEvent, sealInnings, shortRunning, keeper,
   deriveInnings, placementFromTap, toRow, BALL_TYPE, KIND,
 } from "@scrbrd/scoring";
+import { sqlAgo } from "./walk-fixture.mjs";
 
 export const HIL = "11111111-1111-1111-1111-111111111111";
 export const WES = "22222222-2222-2222-2222-222222222222";
@@ -142,11 +143,11 @@ export async function buildMatchCentreFixture(q) {
 
   const live = (await q(
     `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, ground_id, starts_at, sport, format, overs, status)
-     values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', $3, now() - interval '2 hours', 'cricket', 'T10', 10, 'live') returning id`,
+     values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', $3, ${sqlAgo("2 hours")}, 'cricket', 'T10', 10, 'live') returning id`,
     [HIL, WES, GROUND]))[0].id;
   const brk = (await q(
     `insert into match (school_id, team_code, opponent, ground_id, starts_at, sport, format, overs, status)
-     values ($1, 'U16A', 'Kearsney College U16A', $2, now() - interval '1 hour', 'cricket', 'T5', 5, 'live') returning id`,
+     values ($1, 'U16A', 'Kearsney College U16A', $2, ${sqlAgo("1 hour", "00:02")}, 'cricket', 'T5', 5, 'live') returning id`,
     // No ground: the T10 above is on the Oval until twenty minutes ago, and
     // db/133 refuses two fixtures on one ground at once.
     [HIL, null]))[0].id;
@@ -234,7 +235,7 @@ export async function buildMatchCentreFixture(q) {
 export async function buildLongFixture(q, players) {
   const long = (await q(
     `insert into match (school_id, team_code, opponent, ground_id, starts_at, sport, format, overs, status)
-     values ($1, '1XI', 'Northwood 1XI', $2, now() - interval '90 minutes', 'cricket', 'T20', 20, 'live') returning id`,
+     values ($1, '1XI', 'Northwood 1XI', $2, ${sqlAgo("90 minutes", "00:01")}, 'cricket', 'T20', 20, 'live') returning id`,
     // No ground: the T10 holds the Oval (db/133).
     [HIL, null]))[0].id;
   const H = HIL_XI.map((nm) => players[nm]);

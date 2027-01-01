@@ -38,6 +38,7 @@ import {
   inningsStart, batters, bowler, ball, penalty, retire, voidEvent, sealInnings, deriveInnings, placementFromTap, BALL_TYPE,
 } from "@scrbrd/scoring";
 import { writeEvents, HIL, WES } from "./fixture-matchcentre.mjs";
+import { sqlAgo } from "./walk-fixture.mjs";
 
 export { HIL, WES };
 const GROUND = "ffffffff-0000-0000-0000-000000000001";   // Gordon Sherwood Oval (db/98)
@@ -95,7 +96,7 @@ export async function buildPublicFixture(q, o = {}) {
 
   const pub = (await q(
     `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, ground_id, starts_at, sport, format, overs, status)
-     values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', $3, now() - interval '2 hours', 'cricket', 'T10', 10, 'live') returning id`,
+     values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', $3, ${sqlAgo("2 hours")}, 'cricket', 'T10', 10, 'live') returning id`,
     [HIL, WES, GROUND]))[0].id;
   const pub2 = (await q(
     `insert into match (school_id, team_code, opponent, ground_id, starts_at, sport, format, overs, status)
