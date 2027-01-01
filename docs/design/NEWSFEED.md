@@ -446,6 +446,7 @@ Six on the feed. Each has a recommendation and what follows from the other answe
 - **As built (slice 4):**
   - A finished match is one the school has finished, so the scorer's line says "Confirmed"; a result decided on the pad and not finished says "Provisional".
   - The rain is "Rain likely Sat, 70 in 100", above 50 in 100. The reading has no hour, so the "from 14:00" above is not said. It is the one read the ground staff's screen did not make; it is made only in a week with a match on his fields.
+  - On the grounds the block is drawn at that screen's own floor: 14px to read, 64px to tap (`GROUND_STAFF.md`).
   - A driver's line is there from two trips: one trip is on his day already.
   - With no school, the block is today's matches from the public page. The public page's posts are not drawn there: they can carry a name under the public rule, and this block carries none. A pupil waiting for his school has his own screen, and it has no block.
 - **Not settled:** what "stopped work" is beyond a field that can't be played on (§2.2); whether posts and honour notices carry their match (slice 5 depends on it); whether the `matches` read reaches back a year.

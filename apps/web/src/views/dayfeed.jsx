@@ -16,7 +16,7 @@ import { useLive } from "../lib/live.js";
 import { useNotifications } from "../lib/notifications.js";
 import { readState } from "../lib/readState.js";
 import { signalNow } from "../lib/standing.js";
-import { FeedList, NewsBlock, useFeedReader, useHomeLine, useLanes, useOpenFixtures } from "./feed.jsx";
+import { BigNews, FeedList, NewsBlock, useFeedReader, useHomeLine, useLanes, useOpenFixtures } from "./feed.jsx";
 
 /** @typedef {(page: string, section?: string | null, to?: string | null) => void} Nav */
 /** @typedef {import("./feed.jsx").Read} Read */
@@ -71,8 +71,8 @@ export function GroundsNews({ role, onNav, matches, matchesRead, grounds, closur
   const weather = useLive(soon ? "weather" : null, role, nonce);
   const unread = closuresReady && grounds.some((g) => g.live !== false && !closures[g.id]);
   const all = [...groundItems({ matches: here, grounds, closures, weather: weather.rows }, ctx), ...lastPost(items)];
-  return <DayBlock role={role} onNav={onNav} screen="grounds" items={all} reader={reader} nonce={nonce} onRetry={() => setNonce((n) => n + 1)} drawn={drawn}
-    reads={[...reads, ...(soon ? [{ what: "the forecast", state: readState(weather, { what: "the forecast" }).state }] : []), { what: "the closures", state: !closuresReady ? "loading" : unread ? "failed" : "ok" }]}/>;
+  return <BigNews.Provider value={true}><DayBlock role={role} onNav={onNav} screen="grounds" items={all} reader={reader} nonce={nonce} onRetry={() => setNonce((n) => n + 1)} drawn={drawn}
+    reads={[...reads, ...(soon ? [{ what: "the forecast", state: readState(weather, { what: "the forecast" }).state }] : []), { what: "the closures", state: !closuresReady ? "loading" : unread ? "failed" : "ok" }]}/></BigNews.Provider>;
 }
 
 /** How many of the public page's matches stand before "Show more". */

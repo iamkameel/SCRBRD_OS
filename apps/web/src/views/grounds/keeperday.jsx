@@ -5,6 +5,7 @@
  * NINE READS AND NO MORE: matches, grounds, each ground's closures, ground_conditions, ground_words, the log
  * (/api/ground-work), the strips (/api/ground-strips), his routine (/api/ground-routine), and pitch_report for a fixture whose report he opens. None of them holds a player. A fixture is
  * its sides and its time.
+ * The News last on the page (views/dayfeed.jsx) is handed the first three and asks for two more: the posts, and the forecast.
  *
  * THIRTEEN WRITES: his routine, his answer to the rain, what stops the work and that it is over (db/247; routine.jsx),
  * an entry in the log and its undo (db/231; worklog.jsx), a strip and the choice of one for a match

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useState } from "react";
 import { T } from "../design/tokens.js";
 import { ROLES } from "../design/roles.js";
 import { BentoCard } from "../ui/surfaces.jsx";
@@ -38,19 +38,26 @@ import { platformSections } from "../lib/platformHome.js";
  * Nothing in it moves: no item slides, fades or pulses, and while it reads it
  * is three grey rows, so nothing under it jumps.
  */
-const label = () => ({ ...T.role.label, color: T.content.secondary });
+/** The ground staff's screen reads and taps at a bigger floor than the app's (GROUND_STAFF.md: 14px words, 64px to tap). */
+export const BigNews = createContext(false);
+/** @param {boolean} [big] */
+const label = (big) => ({ ...T.role.label, ...(big ? { fontSize: "14px" } : {}), color: T.content.secondary });
+/** @param {boolean} big */
+const tap = (big) => (big ? 64 : T.floor.target);
 const quiet = () => ({ ...T.role.body, fontSize: "14px", color: T.content.secondary, margin: 0, overflowWrap: /** @type {const} */ ("anywhere") });
-const pill = () => ({ minHeight: `${T.floor.target}px`, padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, border: `1px solid ${T.line.strong}`, background: "transparent",
+/** @param {boolean} [big] */
+const pill = (big = false) => ({ minHeight: `${tap(big)}px`, minWidth: `${tap(big)}px`, padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, border: `1px solid ${T.line.strong}`, background: "transparent",
   color: T.content.primary, cursor: "pointer", fontFamily: T.type.head, fontSize: "14px", fontWeight: 700 });
 /** Two lines and no more: a long post's headline is whole on its own page. */
 const two = /** @type {const} */ ({ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" });
 
 /** The state of a match in a word; the play on now, and New, in the lime's readable half. @param {{ i: import("../lib/feed.js").Item }} p */
 function Over({ i }) {
+  const big = useContext(BigNews);
   if (!i.kicker && !i.word && !i.fresh) return null;
   const lit = { color: T.brand.accentText };
   return (
-    <span data-testid="feed-over" style={{ ...label(), display: "flex", flexWrap: "wrap", gap: `0 ${T.space.sm}` }}>
+    <span data-testid="feed-over" style={{ ...label(big), display: "flex", flexWrap: "wrap", gap: `0 ${T.space.sm}` }}>
       {i.kicker && <span data-testid="feed-kicker">{i.kicker}</span>}
       {i.word && <span data-testid="feed-word" style={i.word === "Playing now" ? lit : { color: T.content.primary }}>{i.word}</span>}
       {i.fresh && <span data-testid="feed-new" style={lit}>New</span>}
@@ -60,16 +67,16 @@ function Over({ i }) {
 
 /** @param {{ i: import("../lib/feed.js").Item, onOpen: (i: import("../lib/feed.js").Item) => void, last: boolean }} p */
 function Row({ i, onOpen, last }) {
-  const post = i.lane === "P" ? i.from.id : null;
+  const post = i.lane === "P" ? i.from.id : null, big = useContext(BigNews);
   const body = (
     <span style={{ display: "grid", gap: "2px", minWidth: 0 }}>
       <Over i={i}/>
       <span data-testid="feed-text" style={{ ...T.role.body, ...two, fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere" }}>{i.text}</span>
       {i.under && <span data-testid="feed-under" style={{ ...T.role.body, fontSize: "14px", color: T.content.primary }}>{i.under}</span>}
-      <span data-testid="feed-by" style={{ ...T.role.body, fontSize: "12px", color: T.content.secondary, overflowWrap: "anywhere" }}>{[i.by, i.age].filter(Boolean).join(" · ")}</span>
+      <span data-testid="feed-by" style={{ ...T.role.body, fontSize: big ? "14px" : "12px", color: T.content.secondary, overflowWrap: "anywhere" }}>{[i.by, i.age].filter(Boolean).join(" · ")}</span>
     </span>
   );
-  const box = { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", gap: `0 ${T.space.md}`, width: "100%", minHeight: `${T.floor.target}px`, boxSizing: /** @type {const} */ ("border-box"),
+  const box = { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", gap: `0 ${T.space.md}`, width: "100%", minHeight: `${tap(big)}px`, boxSizing: /** @type {const} */ ("border-box"),
     padding: `${T.space.sm} 0`, margin: 0, textAlign: /** @type {const} */ ("left"), background: "transparent", color: "inherit", font: "inherit", border: 0, borderBottom: last ? 0 : `1px solid ${T.line.normal}` };
   return (
     // The spectator's headlines keep the ids his Today had before the feed (FanNews).
@@ -97,6 +104,7 @@ const Waiting = () => (
 
 /** The rows, or the one sentence; under them a read that failed, with Retry. @param {{ said: ReturnType<typeof feedSays>, onOpen: (i: import("../lib/feed.js").Item) => void, onRetry: () => void }} p */
 export function FeedList({ said, onOpen, onRetry }) {
+  const big = useContext(BigNews);
   if (said.state === "loading") return <Waiting/>;
   return (
     <>
@@ -105,7 +113,7 @@ export function FeedList({ said, onOpen, onRetry }) {
       {said.failed && (
         <div data-testid="feed-failed" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: `${T.space.xs} ${T.space.md}`, marginTop: said.items.length ? T.space.sm : 0 }}>
           <p role="alert" style={{ ...quiet(), flex: "1 1 200px" }}>{said.failed}{said.failed.endsWith(".") ? "" : "."}</p>
-          <button type="button" className="pressBtn" data-testid="feed-retry" onClick={onRetry} style={pill()}>Retry</button>
+          <button type="button" className="pressBtn" data-testid="feed-retry" onClick={onRetry} style={pill(big)}>Retry</button>
         </div>
       )}
     </>
@@ -119,14 +127,14 @@ export function FeedList({ said, onOpen, onRetry }) {
  *   home: the one line a parent who also works at a school has under it (§2.3); frame: a family's own card (views/family/news.jsx)
  */
 export function NewsBlock({ said, onOpen, onRetry, onAll = null, part = false, home = null, frame = null }) {
-  const id = useId();
+  const id = useId(), big = useContext(BigNews);
   const body = (
     <>
       <FeedList said={said} onOpen={onOpen} onRetry={onRetry}/>
-      {onAll && <button type="button" className="pressBtn" data-testid="day-news-all" onClick={onAll} style={{ ...pill(), marginTop: T.space.sm }}>All news <span aria-hidden="true">›</span></button>}
+      {onAll && <button type="button" className="pressBtn" data-testid="day-news-all" onClick={onAll} style={{ ...pill(big), marginTop: T.space.sm }}>All news <span aria-hidden="true">›</span></button>}
       {home && (
         <button type="button" className="os-state" data-testid="day-news-home" onClick={home.onOpen}
-          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.space.md, width: "100%", minHeight: `${T.floor.target}px`, boxSizing: "border-box", margin: `${T.space.sm} 0 0`, padding: `${T.space.sm} 0 0`, border: 0, borderTop: `1px solid ${T.line.normal}`,
+          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.space.md, width: "100%", minHeight: `${tap(big)}px`, boxSizing: "border-box", margin: `${T.space.sm} 0 0`, padding: `${T.space.sm} 0 0`, border: 0, borderTop: `1px solid ${T.line.normal}`,
             background: "transparent", color: T.content.primary, cursor: "pointer", textAlign: "left", ...T.role.body, fontWeight: 600 }}>
           <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{home.words}</span><span aria-hidden="true" style={{ color: T.content.secondary }}>›</span>
         </button>

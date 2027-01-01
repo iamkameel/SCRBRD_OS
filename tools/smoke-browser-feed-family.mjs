@@ -55,7 +55,7 @@ const tid = (page, id) => page.locator(`[data-testid="${id}"]`);
 const see = (page, id, ms = 15000) => tid(page, id).first().waitFor({ timeout: ms }).then(() => true, () => false);
 const shot = async (page, name, sel = null) => {
   if (!SHOTS) return;
-  if (sel) { await page.locator(sel).first().evaluate((e) => e.scrollIntoView({ block: "end" })).catch(() => {}); await page.waitForTimeout(300); }
+  if (sel) { await page.locator(sel).first().evaluate((e) => { e.style.scrollMarginBottom = "96px"; e.scrollIntoView({ block: "end" }); }).catch(() => {}); await page.waitForTimeout(300); }
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
   if (!name.endsWith("-light")) return;
   await page.emulateMedia({ colorScheme: "dark" }); await page.waitForTimeout(400);
