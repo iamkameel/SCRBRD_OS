@@ -79161,7 +79161,7 @@ $m130$;
     PERFORM _v212_do(format('INSERT INTO match_broadcast (match_id, school_id, published) VALUES (%L, %L, true)', m1, sch)); PERFORM _assert(_v212_sql(format('SELECT to_jsonb(b)::text FROM broadcast_state(%L) b', m1)) ~ 'Dsman', '§230 (before): the screen at the ground doesn''t name its umpire');
     -- First-aider at one today; and a number the school holds for him, and for its other driver under his name alone.
     mfa := _v251_match(sch, '1XI', 'V251 Today, first aid', '-1 hour', 'live');
-    PERFORM _assert(_v239_page('dsdso', sch, true, p_day => now() - interval '1 hour') = 'done' AND _v239_on('dsdir', mfa, sch, 'dsman', '-10 300') = 'done', '§230 (before): he isn''t down as first-aider');
+    PERFORM _assert(_v239_page('dsdso', sch, true) = 'done' AND _v239_on('dsdir', mfa, sch, 'dsman', '-10 300') = 'done', '§230 (before): he isn''t down as first-aider');
     -- A certificate of her own on record, as he has one: each reads his own, and neither the other's.
     PERFORM _v212_do(format($q$INSERT INTO adult_clearance (person_id, school_id, kind, reference, issued_on, expires_on) SELECT %L, school_id, kind, 'FA-dsmum', issued_on, expires_on FROM adult_clearance WHERE person_id = %L$q$, _v212_id('dsmum'), _v212_id('dsman')));
     fa := _v239_line(mfa, sch); PERFORM _assert(_v212_sql(format('SELECT first_aider_stands(%L)', fa)) = 'true', '§230 (before): he couldn''t have been first-aider anyway');
@@ -79908,8 +79908,9 @@ $m130$;
       PERFORM _assert(_v212_sql(format(asked, _v238_at(2), sch)) = 'uados 2, usonly 2' AND (SELECT count(*) = 2 AND bool_and(n.body NOT LIKE '%Ubadult%') FROM _v212_rows_notes('Who looks after the U13A?', sch) n), '§233 (side): stopped, and nobody is told, or told who');
     END;
 
-    -- (quick) 500 boys, 40 staff, twenty matches a day: the hour's asking is under a second
-    DECLARE t0 timestamptz;
+    -- (quick) 500 boys, 40 staff, twenty matches a day: the hour's asking is under a second. A second of a usual machine's:
+    -- a fixed piece of work says how much slower this one is, and a slower one has as much longer. The best of three of each.
+    DECLARE t0 timestamptz; took interval; yard interval;
     BEGIN
       PERFORM _v212_do(format('INSERT INTO player (school_id, full_name, team_code, born) SELECT %L, ''V254 Many '' || n, ''U'' || 12 + n %% 6 || ''A'', sa_today() - 5400 FROM generate_series(1, 500) n', sch));
       PERFORM _v212_do(format('INSERT INTO app_user (school_id, email, name, role) SELECT %L, ''v212.many'' || n || ''@example.invalid'', ''V212 Many'' || n, ''none'' FROM generate_series(1, 40) n', sch));
@@ -79917,8 +79918,12 @@ $m130$;
       PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, opponent, starts_at, sport, format, overs, status) SELECT %L, ''U'' || 12 + n %% 6 || CASE WHEN n > 30 THEN ''B'' ELSE ''A'' END, ''V254 Many '' || n, %L::timestamptz + (n %% 3) * interval ''1 day'', ''cricket'', ''T20'', 20, ''scheduled'' FROM generate_series(1, 60) n', sch, _v238_at(1, '10:00')));
       PERFORM _v212_do(format('INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) SELECT m.id, m.school_id, ''umpire'', ''V254'', a.person_id FROM match m JOIN role_assignment a ON a.school_id = m.school_id AND a.team_code = m.team_code AND a.role = ''coach'' WHERE m.opponent LIKE ''V254 Many%%'' AND m.school_id = %L', sch));
       PERFORM app_session_begin(NULL, NULL, NULL, NULL);
-      t0 := clock_timestamp(); n := _v212_sql(format('SELECT count(*) FROM ask_side_adult(%L) o WHERE o.school_id = %L', _v238_at(0), sch))::int;
-      PERFORM _assert(n > 60 AND clock_timestamp() - t0 < interval '1 second', format('§233 (quick): %s asked in %s', n, clock_timestamp() - t0));
+      FOR i IN 1..3 LOOP
+        t0 := clock_timestamp(); n := _v212_sql(format('SELECT count(*) FROM ask_side_adult(%L) o WHERE o.school_id = %L', _v238_at(0), sch))::int; took := least(took, clock_timestamp() - t0);
+        t0 := clock_timestamp(); PERFORM count(md5(g::text)) FROM generate_series(1, 300000) g; yard := least(yard, clock_timestamp() - t0);
+      END LOOP;
+      RAISE NOTICE '§233 (quick): % asked in %, the fixed work in %', n, took, yard;
+      PERFORM _assert(n > 60 AND took < interval '1 second' * greatest(1, extract(epoch FROM yard) / 0.2), format('§233 (quick): %s asked in %s, the fixed work in %s', n, took, yard));
     END;
 
     -- (whole) nobody but the functions themselves may call these
