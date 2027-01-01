@@ -488,7 +488,7 @@ function DuringAndAfter({ match, gate, innings, overs, result, commentary, phone
             <ErrorBoundary name="coach wheel analysis">
               <Sourced line={ballsLine("Their innings", shown.ballLog.length,
                 shotsCaptured(shown.ballLog.filter((b) => b.theta != null || b.seg != null).length, shown.ballLog.length))} testid="source-line-coach-wheel">
-              <InningsAreas balls={shown.ballLog} handOf={(b) => batHandOf(o, b.strikerId)} who="they" title="Where they hit it" testid="side-areas"/>
+              <InningsAreas balls={shown.ballLog} handOf={(b) => batHandOf(o, b.strikerId)} who="they" unsaid={handsBatted(o).includes("?")} title="Where they hit it" testid="side-areas"/>
               <WagonAnalysisPanel
                 balls={shown.ballLog}
                 handOf={(strikerId) => batHandOf(o, strikerId)}

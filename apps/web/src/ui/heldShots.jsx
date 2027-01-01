@@ -41,7 +41,7 @@ export function HeldShots({ held, bowlers = [], title = "Where the side scored",
               denominator: { n: chart.sectors.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + s.shots, 0), unit: "scoring shot with a placement", plural: "scoring shots with a placement" } }}>
               {sideOver({ sectors: chart.sectors, hands, title: of ? `Off ${of.name}` : "Scoring shots, by area" })
                 ?? <SideWheel sectors={chart.sectors} label={of ? `Scoring shots by sector off ${of.name}` : ""}/>}
-              {new Set(hands).size > 1 && <p data-testid="held-hands" style={{ ...line(), fontSize: "13px" }}>Right- and left-handers both batted, so no area is named: a left-hander’s cover is on the other side of this field.</p>}
+              {hands.includes("L") && new Set(hands).size > 1 && <p data-testid="held-hands" style={{ ...line(), fontSize: "13px" }}>{hands.includes("R") ? "Right- and left-handers both batted" : "A left-hander batted, and somebody whose hand nobody has recorded"}, so no area is named: a left-hander’s cover is on the other side of this field.</p>}
             </Sourced>}
       <HeldLine/>
     </div>

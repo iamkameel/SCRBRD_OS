@@ -144,7 +144,7 @@ export function AnalyticsTab({ match, role = null, innings, inningsSel, setInnin
       </div>}
       {held && !shotsOf ? <HeldShots held={held} bowlers={inn.bowlers} hands={handsBatted(inn)} superOver={inn.superOver != null}/> : (
       <Sourced line={ballsLine(shotsOf ? "One batter, this innings" : scope, theirs.length, shotsCaptured(placed(theirs), theirs.length))} testid="source-line-shots">
-        <InningsAreas key={shotsOf ?? "side"} balls={theirs} handOf={(b) => batHandOf(inn, b.strikerId)} who={!shotsOf ? "they" : self ? "you" : "he"}
+        <InningsAreas key={shotsOf ?? "side"} balls={theirs} handOf={(b) => batHandOf(inn, b.strikerId)} who={!shotsOf ? "they" : self ? "you" : "he"} unsaid={handsBatted(shotsOf ? { ...inn, ballLog: theirs } : inn).includes("?")}
           title={!shotsOf ? "Where the side hit it" : self ? "Where you hit it" : `Where ${inn.batsmen.find((b) => b.id === shotsOf)?.name ?? "he"} hit it`} testid={shotsOf ? "innings-areas" : "side-areas"}/>
         {shotsOf && <MeetsShots balls={theirs} self={self}/>}
         <ShotWheel inn={inn} playerId={shotsOf} title={shotsOf ? (inn.batsmen.find((b) => b.id === shotsOf)?.name ?? "Wagon wheel") : "Wagon wheel"}/>

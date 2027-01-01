@@ -335,6 +335,33 @@ try {
       await check(who.page, label, false, pic);
       ok(`${label}: nothing broke`, !who.errors.length, who.errors.join(" | "));
     }
+    // Nobody has written down which hand he bats; then a handful of balls, one, and none.
+    const few = async (label, check2) => {
+      const p = await phone(WHO.boy); await tid(p.page, "header-account").click(); await tid(p.page, "menu-me").click(); await afterReads(p.page, 4000);
+     
+      await check2(p.page, await read(p.page, "career-areas"));
+      ok(`${label}: nothing broke, and nothing reads NaN or undefined`, !p.errors.length && !/NaN|undefined/.test(await tid(p.page, "os-main").first().innerText()), p.errors.join(" | "));
+      await p.ctx.close();
+    };
+    const style = (await q("select batting_style from player where id = $1", [PILLAY]))[0].batting_style;
+    try {
+      await q("update player set batting_style = null where id = $1", [PILLAY]);
+      await few("no hand recorded", async (_, c) => ok("no hand recorded: it says it is drawn right-handed, and that nobody has recorded his", /Nobody has recorded which hand you bat, so this is drawn right-handed/.test(c?.text ?? ""), c?.text.slice(-400)));
+    } finally { await q("update player set batting_style = $2 where id = $1", [PILLAY, style]); }
+    for (const [n, label] of [[3, "three balls"], [1, "one ball"], [0, "no ball at all"]]) {
+      // His page is answered with its first few rows, as it would be after his first over.
+      const cut = async (route) => { const r = await route.fetch(), b = await r.json(); await route.fulfill({ response: r, json: { ...b, rows: (b.rows ?? []).filter((x) => x.value > 0).slice(0, n) } }); };
+      const was = browser.newContext.bind(browser);
+      browser.newContext = async (o) => { const c = await was(o); await c.route(/read\/player_shot_points/, cut); return c; };
+      await few(label, async (page, c) => {
+        if (n === 0) ok(`${label}: no chart, and the page stands`, c === null && await tid(page, "profile-jumps").count() === 1);
+        else {
+          ok(`${label}: listed, not drawn, and said so`, c?.field === null && /listed, not drawn/.test(c?.text ?? "") && Object.values(c?.areas ?? {}).reduce((k, a) => k + a[0], 0) === n, JSON.stringify(c));
+          await floors(page, "career-areas", label);
+        }
+      });
+      browser.newContext = was;
+    }
     for (const who of ["mate", "westville"]) {
       const { page, errors } = open[who];
       await page.evaluate((p) => { history.pushState({}, "", p); dispatchEvent(new PopStateEvent("popstate")); }, `/app/players/${PILLAY}`);

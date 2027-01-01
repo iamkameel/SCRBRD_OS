@@ -140,6 +140,7 @@ export function CareerAreas({ rows, hand = "R", self = false, career = null }) {
   return (
     <FieldAreas t={t} who={self ? "you" : "he"} hand={own} title={self ? "Where you hit it" : "Where he hits it"} testid="career-areas"
       notes={(every) => [
+        handNote(self ? "you" : "he", !hand),
         runsWords(t.runs, career?.runs, self),
         every ? `${faced && faced > t.hit ? `Of the ${faced} balls ${self ? "you have" : "he has"} faced, ${t.hit} ${t.hit === 1 ? "is" : "are"} here: one` : "A ball"} ${self ? "you" : "he"} missed or left, or that nobody gave a place, is not.` : null,
         every && t.outs ? `Nor ${t.outs === 1 ? "is the 1 ball" : `are the ${t.outs} balls`} ${were} out to that had a place.` : null,
@@ -150,18 +151,26 @@ export function CareerAreas({ rows, hand = "R", self = false, career = null }) {
 
 /**
  * One innings from its log: a batter's, or the whole side's. Everything that was recorded of it is known.
- * @param {{ balls: any[], handOf: (b: any) => string, who: Who, title: string, testid?: string }} p
+ * @param {{ balls: any[], handOf: (b: any) => string, who: Who, title: string, unsaid?: boolean, testid?: string }} p
+ *   `unsaid`: nobody has recorded which hand one of them bats
  */
-export function InningsAreas({ balls, handOf, who, title, testid = "innings-areas" }) {
+export function InningsAreas({ balls, handOf, who, title, unsaid = false, testid = "innings-areas" }) {
   const t = areasOf(balls, { handOf });
   if (!t.hit) return null;
   const frame = frameOf(balls.filter((b) => b.theta != null || b.seg != null).map(handOf));
   return <FieldAreas t={t} who={who} hand={frame.hand} mixed={frame.mixed} title={title} testid={testid}
-    notes={() => [t.noBallRuns ? `${count(t.noBallRuns, "run")} off no-balls ${t.noBallRuns === 1 ? "is" : "are"} not counted here.` : null]}/>;
+    notes={() => [handNote(who, unsaid), t.noBallRuns ? `${count(t.noBallRuns, "run")} off no-balls ${t.noBallRuns === 1 ? "is" : "are"} not counted here.` : null]}/>;
 }
 
-/** Which way round everybody who batted in an innings stands. @param {any} inn  as folded */
-export const handsBatted = (inn) => [...new Set((inn?.ballLog ?? []).map((/** @type {any} */ b) => batHandOf(inn, b.strikerId)))];
+/** Which hand a batter was written down with: "?" where nobody has said, and the drawings take him as right-handed. */
+const handSaid = (/** @type {any} */ inn, /** @type {any} */ id) => {
+  const p = [...(inn?.squad ?? []), ...(inn?.bowlingSquad ?? [])].find((x) => (x?.id ?? x) === id);
+  return p?.batHand ?? p?.batting_style ?? p?.battingStyle ? batHandOf(inn, id) : "?";
+};
+/** Which way round everybody who batted in an innings stands, "?" among them where nobody has said. @param {any} inn  as folded */
+export const handsBatted = (inn) => [...new Set((inn?.ballLog ?? []).map((/** @type {any} */ b) => handSaid(inn, b.strikerId)))];
+/** @param {Who} who @param {boolean} [unsaid] */
+const handNote = (who, unsaid) => !unsaid ? null : who === "they" ? "A batter whose hand nobody has recorded is taken as right-handed." : `Nobody has recorded which hand ${who === "you" ? "you bat" : "he bats"}, so this is drawn right-handed.`;
 
 /**
  * The server's chart of a side once the match is over: scoring shots by area, and nothing of a ball for no run. Null where
@@ -170,7 +179,7 @@ export const handsBatted = (inn) => [...new Set((inn?.ballLog ?? []).map((/** @t
  */
 export function sideOver({ sectors, hands, title, testid = "mc-team-wheel" }) {
   const t = areasFromSectors(sectors, hands);
-  return t && t.hit ? <FieldAreas t={/** @type {any} */ (t)} who="they" hand={t.hand} title={title} dots={false} testid={testid}/> : null;
+  return t && t.hit ? <FieldAreas t={/** @type {any} */ (t)} who="they" hand={t.hand} title={title} dots={false} notes={() => [handNote("they", hands.includes("?"))]} testid={testid}/> : null;
 }
 
 /** One ball, by how the bat met it: a shape each, so none of them rests on its colour. Never red: a miss is not a fault. */
