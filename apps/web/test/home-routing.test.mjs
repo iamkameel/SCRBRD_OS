@@ -13,6 +13,8 @@
  *      offline a returning user gets the app rather than nothing; the shell
  *      is fetched from /app and the v1 cache (which may hold the home page)
  *      is dropped.
+ *      A sleeping server's page is never shown while ours is kept, and never
+ *      stored; nor is any other fault's.
  *   3. the demo's own shell (/app/demo), which answers for a server
  *      that is down, asleep or waking.
  */
@@ -50,14 +52,14 @@ function worker() {
   const on = {};
   /** @type {Map<string, Map<string, any>>} */
   const stores = new Map([["scrbrd-shell-v1", new Map([["/index.html", "HOME-PAGE-STORED-BY-V1"]])]]);
-  const net = { up: true, fetched: /** @type {string[]} */ ([]) };
+  const net = { up: true, asleep: false, status: 200, fetched: /** @type {string[]} */ ([]) };
   const keyOf = (r) => (typeof r === "string" ? r : new URL(r.url).pathname);
   const caches = {
     open: async (name) => {
       if (!stores.has(name)) stores.set(name, new Map());
       const m = stores.get(name);
       return {
-        add: async (r) => { m.set(keyOf(r), await fetch(r)); },
+        add: async (r) => { const v = await fetch(r); if (!v.ok) throw new TypeError("not added"); m.set(keyOf(r), v); },
         put: async (r, v) => { m.set(keyOf(r), v); },
       };
     },
@@ -69,15 +71,17 @@ function worker() {
     const path = keyOf(r);
     net.fetched.push(path);
     if (!net.up) throw new TypeError("offline");
-    const body = path === "/" || path === "/home.html" || path === "/privacy" ? "HOME-PAGE" : "APP-SHELL";
-    return { ok: true, body, clone() { return this; } };
+    if (net.asleep) return { ok: false, status: 503, headers: new Headers({ "x-render-routing": "hibernate-pending-wake" }), body: "THE-HOST'S-PAGE", clone() { return this; } };
+    if (net.status !== 200) return { ok: false, status: net.status, headers: new Headers(), body: "A-FAULT", clone() { return this; } };
+    const body = path === "/waking.html" ? "WAITING-PAGE" : path === "/" || path === "/home.html" || path === "/privacy" ? "HOME-PAGE" : "APP-SHELL";
+    return { ok: true, status: 200, headers: new Headers(), body, clone() { return this; } };
   };
   const self = {
     location: { origin: "https://scrbrd.test" },
     addEventListener: (k, f) => { on[k] = f; },
     skipWaiting: () => {}, clients: { claim: async () => {} },
   };
-  vm.runInNewContext(src, { self, caches, fetch, URL, Set, Response: { error: () => "ERROR" } });
+  vm.runInNewContext(src, { self, caches, fetch, URL, Set, Promise, Response: { error: () => "ERROR" } });
   /** Dispatch a fetch; the response, or "network" when the worker left it alone. */
   const request = async (path, mode = "navigate") => {
     let answered = null;
@@ -107,9 +111,30 @@ function worker() {
   ok("the app at /app is network first", (await w.request("/app")) === "APP-SHELL");
   ok("the home page's assets are not the worker's to answer from cache as a page",
      (await w.request("/", "no-cors")) === "network");
-  for (const path of ["/live/x", "/scorecard/x", "/display/x", "/public-app.js", "/api/public/live", "/try-your-lock.html", "/recover.html"]) {
+  for (const path of ["/public-app.js", "/api/public/live", "/try-your-lock.html", "/recover.html", "/waking.html"]) {
     ok(`${path} is left to the network`, (await w.request(path)) === "network");
   }
+  const kept = () => w.stores.get("scrbrd-shell-v2")?.get("/app")?.body;
+  const PUBLIC = ["/live/x", "/scorecard/x", "/display/x", "/table/x", "/fixtures/x"];
+  for (const path of PUBLIC) {
+    const before = w.stores.get("scrbrd-shell-v2")?.size;
+    ok(`${path} is the network's own answer, and not kept`, (await w.request(path)) === "APP-SHELL" && w.stores.get("scrbrd-shell-v2")?.size === before);
+    ok(`...and what it asks for is left alone`, (await w.request(path, "cors")) === "network");
+  }
+
+  // The server asleep: its host answers with a page of the host's own.
+  w.net.asleep = true;
+  for (const path of ["/", "/app", "/app/matches/x", ...PUBLIC]) {
+    ok(`asleep, ${path} shows our waiting page`, (await w.request(path)) === "WAITING-PAGE", await w.request(path));
+    ok("...and the host's page is not kept as the app", kept() === "APP-SHELL", kept());
+  }
+  w.net.up = false;
+  ok("asleep, then no signal: the app, not the host's page", (await w.request("/app")) === "APP-SHELL");
+  w.net.up = true; w.net.asleep = false; w.net.status = 502;
+  ok("a fault opens the kept app, and is not kept", (await w.request("/app")) === "APP-SHELL" && kept() === "APP-SHELL");
+  w.net.status = 404;
+  ok("a page that is not there is said, and is not kept", (await w.request("/app")) === "A-FAULT" && kept() === "APP-SHELL");
+  w.net.status = 200;
 
   w.net.up = false;
   ok("offline, a returning user at / gets the app, not an error page", (await w.request("/")) === "APP-SHELL");
@@ -161,7 +186,7 @@ function demoWorker() {
   }
   ok("...with its type from the phone", /^file/.test(await w.request(CSS, "no-cors", "page-1")));
   w.net.state = "waking";
-  ok("any other address gets what the server said, as ever", (await w.request("/app")) === "bad gateway");
+  ok("the app opens from the phone too, and the fault is not kept", /index-two/.test(await w.request("/app")) && /index-two/.test(await w.m.get("https://scrbrd.test/app").clone().text()));
   w.net.state = "down";
   const fresh = demoWorker(); await fresh.install(); fresh.net.state = "down";
   ok("a file that will not come: not kept, and it says so", (await fresh.keep([ONE])) === false && !fresh.m.has("https://scrbrd.test/app/demo"));

@@ -1,6 +1,7 @@
 import { backWords } from "../lib/injury.js";
 import { kindOf } from "../lib/matchDay.js";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { D, T } from "../design/tokens.js";
 import { addDays, dateStr, humanDate, today } from "../lib/format.js";
@@ -48,10 +49,10 @@ import { FollowedSchools } from "../follow/Followed.jsx";
 
 // What an umpire is down for (db/222): fetched for somebody appointed to a fixture, and nobody else.
 // The one door of a person whose work is not a side's: the league, the news, the boards, the selection.
-const FirstDoors = lazy(() => import("./firstdoors.jsx").then((m) => ({ default: m.FirstDoors })));
+const FirstDoors = lazyAgain(() => import("./firstdoors.jsx").then((m) => ({ default: m.FirstDoors })));
 // What SCRBRD asks the reader for by itself (db/238), after the first screen: a chunk of its own.
-const AsksMine = lazy(() => import("./asksMine.jsx").then((m) => ({ default: m.AsksMine })));
-const DownFor = lazy(() => import("./downFor.jsx").then((m) => ({ default: m.DownFor })));
+const AsksMine = lazyAgain(() => import("./asksMine.jsx").then((m) => ({ default: m.AsksMine })));
+const DownFor = lazyAgain(() => import("./downFor.jsx").then((m) => ({ default: m.DownFor })));
 
 // ══════════════════════════════════════════════════════
 //  THE DAY SHEET (DESIGN_DIRECTION §5) — replaces the KPI dashboard.
@@ -524,7 +525,7 @@ function FanNews({ role, nonce, onNav }) {
             {onNav ? (
               // The post opens in the Newsfeed by its own address (#read-<id>, which that screen reads on opening).
               <button type="button" className="pressBtn" data-testid={`news-headline-open-${n.id}`} aria-label={`Read: ${n.title}`}
-                onClick={() => { try { window.location.hash = `read-${n.id}`; } catch { /* no address: the feed opens */ } onNav("news"); }}
+                onClick={() => onNav("news", null, `#read-${n.id}`)}
                 style={{ ...T.role.body, display: "block", width: "100%", minHeight: T.floor.target, textAlign: "left", padding: 0, border: "none", background: "transparent",
                   fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere", cursor: "pointer" }}>{n.title}</button>
             ) : <div style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere" }}>{n.title}</div>}

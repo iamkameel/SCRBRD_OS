@@ -12,7 +12,6 @@ import { isOff, useFeatures } from "../lib/features.js";
 import { Icon } from "../ui/icons.jsx";
 import { sidesOf } from "../lib/matchCentre.js";
 import { holdsCapability } from "../rbac/index.js";
-import { navigate } from "../lib/route.js";
 import { appPath } from "../lib/matchTabs.js";
 import { AGENDA_QUERY } from "../lib/agenda.js";
 import { useMedia } from "../ui/useMedia.js";
@@ -56,7 +55,7 @@ function CalendarView({ role, onNav }) {
   const [wideView, setWideView] = useState(/** @type {"month" | "week"} */ ("month"));
   const view = phone ? "week" : wideView;
   // A fixture opens at its own address in the Match Centre (CRI-1.3), which reads the address when it mounts.
-  const openMatch = (m) => { navigate(appPath(m.id)); onNav?.("matches"); };
+  const openMatch = (m) => onNav?.("matches", null, appPath(m.id));
   const arrange = holdsCapability(role, "fixture.create") && onNav
     ? { label: "Arrange a fixture", onClick: () => onNav("matches"), testid: "agenda-arrange" } : null;
   // The band's line: the next fixture of those read, by its day.

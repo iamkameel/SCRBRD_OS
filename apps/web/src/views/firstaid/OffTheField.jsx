@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
+import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { api } from "../../lib/api.js";
 import { saClock } from "../../lib/saTime.js";
@@ -6,7 +7,7 @@ import { hourWords } from "../../lib/firstAid.js";
 import { FullPage, bigBtn, mainBtn } from "./FullPage.jsx";
 import { useAdults } from "../../lib/useAdults.js";
 
-const HurtOff = lazy(() => import("../cockpit/HurtOff.jsx"));
+const HurtOff = lazyAgain(() => import("../cockpit/HurtOff.jsx"));
 
 /**
  * THE ADULT OFF THE FIELD (db/254; Kameel, 30 Dec 2026: "Yes, name an adult off the field"), on the Home of whoever it is

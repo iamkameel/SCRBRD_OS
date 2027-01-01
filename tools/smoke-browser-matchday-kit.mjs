@@ -643,6 +643,20 @@ try {
     ok(`dos.wes: Ready for the day, every chip on record (${await inner(dosW.page, "mi-readiness")})`, !!chips, await inner(dosW.page, "mi-readiness"));
   });
   scorer = await person(em("scorer1.wes"));
+  // A pad opens 30 minutes before its match, by the server's clock (db/253). From 23:33 to 00:30 the fixture is at
+  // 01:00, which is longer off: the director brings it to 20 minutes from now, on its own day still, each driver
+  // says the lift is still offered and each parent agrees again, as the app asks of them (db/70).
+  if (START > (await nowMs()) + 29 * MIN) {
+    const near = new Date(Math.max((await nowMs()) + 20 * MIN, dayStart(START) + 6 * MIN)).toISOString();
+    const r = await apiAs(em("dos.wes"), `/api/fixtures/${M}`, { startsAt: near });
+    const said = [];
+    for (const o of await q(`select o.id, o.version, u.email from lift_offer o join app_user u on u.id = o.driver_id where o.match_id = $1 and o.state in ('open','closed')`, [M]))
+      said.push((await apiAs(o.email, `/api/lifts/${o.id}/reaffirm`, { version: o.version })).status);
+    for (const x of await q(`select s.id, u.email from lift_seat s join lift_offer o on o.id = s.offer_id join role_assignment g on g.id = s.guardian_assignment_id join app_user u on u.id = g.person_id
+                              where o.match_id = $1 and s.state = 'confirmed'`, [M]))
+      said.push((await apiAs(x.email, `/api/lift-seats/${x.id}/reconfirm`, {})).status);
+    ok(`dos.wes: near midnight, the match brought to ${saClock(Date.parse(near))}, each driver still offers the lift and each parent still agrees`, r.status === 200 && said.every((x) => x === 200), JSON.stringify([r, said]));
+  }
   await act("Enter scoring and the toss", scorer, async () => {
     await openMatch(scorer);
     if (!(await seen(scorer.page, "mc-enter-scoring"))) throw new Error("no Enter scoring on his match page");

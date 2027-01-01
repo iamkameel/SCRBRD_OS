@@ -59,6 +59,13 @@ export function useDragOrder({ onDrop, allow, onTap }) {
     if (keep && to?.zone && !(to.zone === d.from && to.at === d.was)) { buzz(); latest.current.onDrop(d.id, to.zone, to.at); }
   }, []);
   useEffect(() => () => end(false), [end]);
+  // Once he is lifted the finger is his, not the page's. It listens for as long as the list is drawn: an iPhone may
+  // not let a listener added after the finger is down stop the page from scrolling, and the scroll takes the drag.
+  useEffect(() => {
+    const onTouch = (/** @type {TouchEvent} */ t) => { if (live.current?.lifted && t.cancelable) t.preventDefault(); };
+    document.addEventListener("touchmove", onTouch, { passive: false });
+    return () => document.removeEventListener("touchmove", onTouch);
+  }, []);
 
   const start = useCallback((/** @type {string} */ id, /** @type {PointerEvent} */ e, /** @type {boolean} */ byHandle) => {
     if (live.current || (e.pointerType === "mouse" && e.button !== 0) || !e.isPrimary) return;
@@ -114,16 +121,14 @@ export function useDragOrder({ onDrop, allow, onTap }) {
     const onUp = (/** @type {PointerEvent} */ u) => { if (u.pointerId === e.pointerId) end(true); };
     const onOff = () => end(false);
     const onKey = (/** @type {KeyboardEvent} */ k) => { if (k.key === "Escape" && d.lifted) { k.preventDefault(); k.stopPropagation(); end(false); } };
-    // Once he is lifted the finger is his, not the page's.
-    const onTouch = (/** @type {TouchEvent} */ t) => { if (d.lifted && t.cancelable) t.preventDefault(); };
     const onMenu = (/** @type {Event} */ c) => c.preventDefault();
     addEventListener("pointermove", onMove); addEventListener("pointerup", onUp); addEventListener("pointercancel", onOff);
     addEventListener("popstate", onOff); addEventListener("blur", onOff); addEventListener("keydown", onKey, true);
-    addEventListener("touchmove", onTouch, { passive: false }); addEventListener("contextmenu", onMenu);
+    addEventListener("contextmenu", onMenu);
     d.off = () => {
       removeEventListener("pointermove", onMove); removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onOff);
       removeEventListener("popstate", onOff); removeEventListener("blur", onOff); removeEventListener("keydown", onKey, true);
-      removeEventListener("touchmove", onTouch); removeEventListener("contextmenu", onMenu);
+      removeEventListener("contextmenu", onMenu);
     };
     if (!byHandle) d.timer = /** @type {any} */ (setTimeout(lift, HOLD_MS));
   }, [end]);

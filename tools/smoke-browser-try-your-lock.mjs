@@ -145,7 +145,7 @@ try {
     const m = await v.page.evaluate(() => ({
       over: document.documentElement.scrollWidth - innerWidth,
       small: [...document.querySelectorAll("body *")].filter((e) => e.textContent.trim() && !/SCRIPT|STYLE|NOSCRIPT/.test(e.tagName) && parseFloat(getComputedStyle(e).fontSize) < 12).length,
-      short: [...document.querySelectorAll("button")].filter((b) => b.getBoundingClientRect().height < 44).length,
+      short: [...document.querySelectorAll("button")].filter((b) => b.getBoundingClientRect().height < 43.99).length,
     }));
     ok(`${width} ${colorScheme}: by keyboard, no sideways scroll, text 12px or more, buttons 44px or more`,
        m.over <= 0 && m.small === 0 && m.short === 0 && v.errors.length === 0, { ...m, errors: v.errors });

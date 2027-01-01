@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { T } from "../../design/tokens.js";
+import { useBackCloses } from "../../lib/steps.js";
 
 /** His big buttons: 56px tall, one to a row. */
 export const bigBtn = () => ({ minHeight: "56px", width: "100%", padding: `${T.space.sm} ${T.space.lg}`, background: T.surface.base, color: T.content.primary, border: `2px solid ${T.line.strong}`, borderRadius: T.radius.md,
@@ -10,10 +11,11 @@ export const mainBtn = () => ({ ...bigBtn(), border: "2px solid transparent", ba
 /**
  * A page of its own over the app, on a phone at a ground (db/239, db/254): what is behind it is not reached, and each view
  * starts at its top, on its heading. The heading is the caller's: `<h1 id={titleId} tabIndex={-1}>`.
- * @param {{ titleId: string, testid: string, view: string, back: string, onBack: () => void, backId: string, children: React.ReactNode }} props  `view`: what is shown, so a new one starts at its top
+ * @param {{ titleId: string, testid: string, view: string, back: string, onBack: () => void, backId: string, deep?: number, children: React.ReactNode }} props  `view`: what is shown, so a new one starts at its top; `deep`: how many steps back out of it
  */
-export function FullPage({ titleId, testid, view, back, onBack, backId, children }) {
+export function FullPage({ titleId, testid, view, back, onBack, backId, deep = 1, children }) {
   const box = useRef(/** @type {HTMLElement | null} */ (null));
+  useBackCloses(deep, onBack);
   const title = () => /** @type {HTMLElement | null} */ (box.current?.querySelector(`#${titleId}`) ?? null);
   useEffect(() => {
     const was = document.body.style.overflow;

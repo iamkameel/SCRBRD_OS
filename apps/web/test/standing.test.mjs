@@ -3,7 +3,7 @@
  * and the one place a sign-in is seen to end (lib/api.js).
  */
 import { api, setToken, signedIn, resetApi } from "../src/lib/api.js";
-import { carryOn, choseDemo, drop, endingOf, inDemo, keepPage, leftDemo, onStanding, ranOut, signalNow, usedForReal } from "../src/lib/standing.js";
+import { carryOn, choseDemo, drop, endingOf, inDemo, keepPage, leftDemo, askAgain, onStanding, ranOut, signalNow, usedForReal } from "../src/lib/standing.js";
 import { onStep, stepPassed, stepSignedOut } from "../src/lib/secondStep.js";
 
 let pass = 0, fail = 0;
@@ -50,6 +50,32 @@ news.length = 0;
 server = (p) => (p === "/api/health" ? [200, { ok: true }] : null);
 await refusal(api("/api/read/availability")); await tick();
 ok("one read that fails while the server answers is not no signal", !signalNow().lost && !news.length);
+
+// Slow, and gone: a read that ran out of time, and whether the server answers.
+/** Every request but the health's waits until it is given up. @param {boolean} there  the server's health answers */
+const waits = (there) => { const was = globalThis.fetch;
+  globalThis.fetch = /** @type {any} */ ((/** @type {any} */ url, /** @type {any} */ o) => (new URL(url).pathname === "/api/health" ? (there ? Promise.resolve({ ok: true }) : Promise.reject(new TypeError("Failed to fetch")))
+    : new Promise((_, no) => o.signal.addEventListener("abort", () => no(new DOMException("Aborted", "AbortError"))))));
+  return () => { globalThis.fetch = was; }; };
+{
+  let back = waits(true);
+  await refusal(api("/api/read/ratings", { timeoutMs: 5 })); await tick();
+  ok("a read out of time while the server answers is a slow page, not no signal", signalNow().slow > 0 && !signalNow().lost && signedIn() && news.join() === "signal");
+  const n = signalNow().back;
+  askAgain();
+  ok("Try again clears it, and what went unanswered is asked again", !signalNow().slow && signalNow().back === n + 1);
+  await refusal(api("/api/x", { method: "POST", body: {}, timeoutMs: 5 })); await tick();
+  ok("a save out of time is its own screen's to say", !signalNow().slow && !signalNow().lost);
+  await refusal(api("/api/read/ratings", { timeoutMs: 5 })); await tick(); await new Promise((r) => setTimeout(r, 5));
+  back(); server = () => [200, { rows: [] }];
+  const m = signalNow().back; await api("/api/read/matches");
+  ok("a request sent since, answered, ends the slowness, and asks nothing again by itself", !signalNow().slow && signalNow().back === m);
+  back = waits(false);
+  await refusal(api("/api/read/ratings", { timeoutMs: 5 })); await tick();
+  ok("a read out of time with no answer from the server's health is no signal", signalNow().lost && !signalNow().slow && signedIn());
+  back(); await api("/api/read/matches");
+  ok("...until something answers", !signalNow().lost && !signalNow().slow);
+}
 
 // The time runs out.
 news.length = 0; asked = []; keepPage(true);

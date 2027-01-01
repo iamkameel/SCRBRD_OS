@@ -10,7 +10,8 @@
  * Speed is part of it: the header is drawn from what the page was handed, each block has its own shape while it
  * loads and arrives alone, and one that fails says so with Try again and takes nothing else down.
  */
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { useBoyRead, useLive } from "../../lib/live.js";
 import { isTheirs, opponentOf } from "../../lib/family.js";
@@ -34,7 +35,8 @@ import { FoldSources } from "../../ui/sourceLine.jsx";
 import { ProfileBanner } from "./banner.jsx";
 import { AskHand, ChangeHand, useOwnHand } from "./ownHand.jsx";
 import { lastSetWords, withHand } from "../../lib/ownHand.js";
-import { familyOf, toldOfHand } from "../../lib/held.js";
+import { familyOf, shotsHeldFrom, toldOfHand } from "../../lib/held.js";
+import { HELD_LINE } from "../../lib/shotsHeld.js";
 import { Scoreboard } from "./scoreboard.jsx";
 import { Story } from "./story.jsx";
 import { bowlsByTrade, doneOf, handsOf, drawnAs, leadsWith, partsOf } from "../../lib/careerStory.js";
@@ -43,8 +45,8 @@ import { bowlWords } from "../../lib/squadAnswers.js";
 import { teamLabel } from "@scrbrd/policy/teams";
 import { callName, pictureOfPlayer } from "../../lib/myWork.js";
 
-const CareerWagonWheel = lazy(() => import("../ProfilesView.jsx").then((m) => ({ default: m.CareerWagonWheel })));
-const DismissalMethodCard = lazy(() => import("../ProfilesView.jsx").then((m) => ({ default: m.DismissalMethodCard })));
+const CareerWagonWheel = lazyAgain(() => import("../ProfilesView.jsx").then((m) => ({ default: m.CareerWagonWheel })));
+const DismissalMethodCard = lazyAgain(() => import("../ProfilesView.jsx").then((m) => ({ default: m.DismissalMethodCard })));
 
 /** How many innings are drawn before "Show all". */
 const FIRST = 10;
@@ -390,7 +392,7 @@ export function CareerPage({ boy: row, role, self = false, captain = null, head 
         {withBall && <DismissalMethodCard title={self ? "How you take wickets" : "How he takes wickets"} testId="passport-how-wickets" color={T.sport.bowling} live={breakdown} playerId={boy.id} side="bowling" emptyMessage="No wickets yet."/>}
       </Suspense>)],
     ["wheel", "Wheel", "Wagon wheel", !placed && answered(shots)
-      ? <Card key="w" testid="profile-wheel-none"><Line>No shots placed yet. When a scorer marks where {self ? "your" : "his"} shots go, they are drawn here.</Line></Card>
+      ? <Card key="w" testid="profile-wheel-none"><Line>{!self && shotsHeldFrom(boy) ? HELD_LINE : `No shots placed yet. When a scorer marks where ${self ? "your" : "his"} shots go, they are drawn here.`}</Line></Card>
       : waiting(shots) ? <Shape key="w" what="the wagon wheel" tall={260}/> : <Suspense key="w" fallback={<Shape what="the wagon wheel" tall={260}/>}><CareerWagonWheel player={{ id: boy.id, name: boy.name, batHand: boy.batHand }} role={role} one self={self}/></Suspense>],
   ]);
   if (skills || radar) parts.push(["skills", "Skills", self ? "Your skills" : "Skills", <>{skills}{radar && <SkillsShape skills={radar} self={self}/>}</>]);

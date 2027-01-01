@@ -618,7 +618,7 @@ function asOppositionPlayer(r) {
  * batter who is out of touch.
  */
 function asPhases(r) {
-  return { innings: r.innings, phases: r.phases, live: true };
+  return { innings: r.innings, phases: r.phases, contactHeld: r.contactHeld === true, live: true };
 }
 
 /**
@@ -1878,7 +1878,11 @@ export function useLive(resource, role, nonce = 0, params = null) {
     return () => { cancelled = true; };
   }, [resource, role, nonce, query, back, rowsHere]);
   const unanswered = !!state.error && state.status == null && state.error !== "no_adapter";
-  useEffect(() => (unanswered ? onStanding((news) => { if (news === "signal" && !signalNow().lost) setBack((n) => n + 1); }) : undefined), [unanswered]);
+  useEffect(() => {
+    if (!unanswered) return undefined;
+    let was = signalNow().back;
+    return onStanding((news) => { const now = signalNow().back; if (news === "signal" && now !== was) { was = now; setBack((n) => n + 1); } });
+  }, [unanswered]);
 
   return state;
 }

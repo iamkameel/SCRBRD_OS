@@ -1,4 +1,5 @@
-import { Suspense, lazy, useState, useEffect } from "react";
+import { Suspense, useState, useEffect, useRef } from "react";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { dayMonthYear } from "../lib/recognitionWords.js";
 import { roleColor, roleText, roleWord } from "../lib/playingRole.js";
 import { batWords, bowlWords } from "../lib/squadAnswers.js";
@@ -16,7 +17,8 @@ import { isCovered } from "../lib/secondStep.js";
 import { CoveredField } from "../ui/covered.jsx";
 import { useLive, useNotes, usePlayersWithCareerState, useRows, useSkills } from "../lib/live.js";
 import { readStateFor } from "../lib/readState.js";
-import { holdsForPlayer, onlyLooksUp, ownRecordsOf } from "../lib/held.js";
+import { holdsForPlayer, onlyLooksUp, ownRecordsOf, shotsHeldFrom } from "../lib/held.js";
+import { HeldLine } from "../ui/heldShots.jsx";
 import { ConductTab } from "./discipline.jsx";
 import { readsConduct } from "../rbac/conduct.js";
 import { Icon } from "../ui/icons.jsx";
@@ -80,7 +82,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   // an honest "sign in" line rather than an invented figure.
   const DISMISSAL_BREAKDOWN = useLive("dismissal_breakdown", role, nonce);
   const [cat,     setCat]     = useState("players");   // players | coaches | staff
-  const [selId,   setSelId]   = useState(profileTarget || null);
+  const [selId,   setSelId]   = useState(profileTarget || addressed || null);
   // A boy's page opens on his Journey (Kameel, 3 Dec 2026); a coach's on its overview.
   const [tab,     setTab]     = useState("journey");
   const [teamF,   setTeamF]   = useState("all");
@@ -112,7 +114,12 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
   const addressAnswered = ["ok", "empty"].includes(rosterRead.state);
   const addressRefused = !!addressed && addressAnswered && !selEntity && !PLAYERS.some((p) => p.id === addressed);
   // Back and forward between two players' addresses: the page follows the address.
-  useEffect(() => { if (addressed) setSelId(addressed); }, [addressed]);
+  // ...and gone from the address (Back, or the menu's own Players), he is closed: the list, as it was.
+  const wasNamed = useRef(addressed);
+  useEffect(() => {
+    const was = wasNamed.current; wasNamed.current = addressed;
+    if (addressed) setSelId(addressed); else if (was) setSelId((/** @type {any} */ id) => (id === was ? null : id));
+  }, [addressed]);
 
   // ── MiniSparkline ──
   const Spark = ({ data, color=D.emerald, height=28 }) => {
@@ -717,6 +724,8 @@ function CareerWagonWheel({ player, role, one = false, self = false }) {
 
   // CRI-2.2: one line over the four charts below, all drawn from the same shot rows. The read returns only
   // the shots with a position, so the line counts those; how many balls had none is not in it to say.
+  // Nothing of his is here because it is his (db/262): one line says so, and no empty chart.
+  if (!self && !loading && !error && !rows.length && shotsHeldFrom(player)) return <HeldLine/>;
   // `one` (My profile): one wheel, with the match and the run filters on it, then where he meets the ball and which way it goes.
   if (one && !loading && !error) {
     return (
@@ -779,8 +788,8 @@ function CareerWagonWheel({ player, role, one = false, self = false }) {
  * (passport_consent_read, scouting_consent: his family, the office of a
  * school named, his own coach), as it always was.
  */
-const PassportTab = lazy(() => import("./SettingsView.jsx").then((m) => ({ default: m.PassportTab })));
-const OwnPassport = lazy(() => import("./SettingsView.jsx").then((m) => ({ default: m.OwnPassport })));
+const PassportTab = lazyAgain(() => import("./SettingsView.jsx").then((m) => ({ default: m.PassportTab })));
+const OwnPassport = lazyAgain(() => import("./SettingsView.jsx").then((m) => ({ default: m.OwnPassport })));
 /**
  * What his coaches have written about him, to read and nothing else: the words, the day, the subject, the coach,
  * what it did to a rating, and whether it was shared or withdrawn. Read only when the tab is open, and logged as
@@ -798,21 +807,21 @@ function CoachNotesTab({ player, role }) {
     </Card>
   );
 }
-const CoachNotes = lazy(() => import("./skills/CoachNotes.jsx").then((m) => ({ default: m.CoachNotes })));
+const CoachNotes = lazyAgain(() => import("./skills/CoachNotes.jsx").then((m) => ({ default: m.CoachNotes })));
 
 // A boy's page for his staff, and the demonstration's Journey tab: each its own chunk.
-const BoyPage = lazy(() => import("./profiles/boyPage.jsx"));
-const PlayerJourney = lazy(() => import("./profiles/journey.jsx"));
+const BoyPage = lazyAgain(() => import("./profiles/boyPage.jsx"));
+const PlayerJourney = lazyAgain(() => import("./profiles/journey.jsx"));
 // A coach's profile (3 Dec 2026): his side's results, who came through it, the sessions he led.
-const CoachProfileView = lazy(() => import("./profiles/coach.jsx"));
+const CoachProfileView = lazyAgain(() => import("./profiles/coach.jsx"));
 // Umpires and scorers, staff (a groundsperson's grounds), and schools (3 Dec 2026): each its own chunk.
-const OfficialsArea = lazy(() => import("./profiles/official.jsx"));
-const StaffProfileView = lazy(() => import("./profiles/staff.jsx"));
-const SchoolsArea = lazy(() => import("./profiles/school.jsx"));
+const OfficialsArea = lazyAgain(() => import("./profiles/official.jsx"));
+const StaffProfileView = lazyAgain(() => import("./profiles/staff.jsx"));
+const SchoolsArea = lazyAgain(() => import("./profiles/school.jsx"));
 // A player's page (slice 24c): its own chunk, which Squad at a desk takes as its panel (Stitch slice 28).
-const PlayerPage = lazy(() => import("./profiles/player.jsx"));
+const PlayerPage = lazyAgain(() => import("./profiles/player.jsx"));
 // A boy a coach of another side looked up (db/250).
-const LookupPage = lazy(() => import("./profiles/lookup.jsx"));
+const LookupPage = lazyAgain(() => import("./profiles/lookup.jsx"));
 // The eleven methods the Laws recognise (db/13), in the words a coach reads
 // rather than the column's snake_case. "Caught and bowled" is deliberately
 // absent — see db/26's own comment: ball_event has no fielder/catcher

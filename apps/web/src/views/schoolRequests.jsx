@@ -1,4 +1,5 @@
-import { Suspense, lazy, useState } from "react";
+import { Suspense, useState } from "react";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { SectionHeader } from "../ui/primitives.jsx";
 import { holdsCapability } from "../rbac/index.js";
 import { D, textOn } from "../design/tokens.js";
@@ -20,9 +21,9 @@ import { OWN_WORDS, OWNER_ADDS, PLATFORM_INTRO, askAge, jobLabel, schoolDecideWo
 //  `decidable` is the server's word, and so is who may.
 // ══════════════════════════════════════════════════════
 const accept = () => import("./schoolAccept.jsx");
-const AcceptSheet = lazy(() => accept().then((m) => ({ default: m.AcceptSheet })));
-const AddedSheet = lazy(() => accept().then((m) => ({ default: m.AddedSheet })));
-const SchoolStarts = lazy(() => accept().then((m) => ({ default: m.SchoolStarts })));
+const AcceptSheet = lazyAgain(() => accept().then((m) => ({ default: m.AcceptSheet })));
+const AddedSheet = lazyAgain(() => accept().then((m) => ({ default: m.AddedSheet })));
+const SchoolStarts = lazyAgain(() => accept().then((m) => ({ default: m.SchoolStarts })));
 
 export function SchoolRequestsPanel({ emptyWords = null }) {
   const [nudge, setNudge] = useState(0);

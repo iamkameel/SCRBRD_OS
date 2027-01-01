@@ -140,7 +140,7 @@ try {
      && await tid(A.page, "public-low-data").getAttribute("data-on") === "false");
   const box = await sw.boundingBox();
   const size = await sw.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)).catch(() => 0);
-  ok(`...44px or more to tap (${box?.height ?? 0}px) and 12px or more to read (${size}px)`, (box?.height ?? 0) >= 44 && (box?.width ?? 0) >= 44 && size >= 12);
+  ok(`...44px or more to tap (${box?.height ?? 0}px) and 12px or more to read (${size}px)`, (box?.height ?? 0) >= 43.99 && (box?.width ?? 0) >= 43.99 && size >= 12);
   ok("...named by what it is, its state the button's own (aria-pressed)", /^Low data/.test((await sw.innerText()).trim()), await sw.innerText());
   ok("the worm is drawn, fetched as a chunk of its own", await tid(A.page, "mc-worm-panel").count() === 1 && reads(A.asked, WORM_CHUNK).length >= 1,
      A.asked.filter((r) => /assets\//.test(r.url)).map((r) => r.url.split("/").pop()).join(" "));

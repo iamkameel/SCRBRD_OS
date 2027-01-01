@@ -117,23 +117,26 @@ try {
 
   // A delivery the scorer voided is not a shot anybody played: the match's
   // wheel reads the live log, as a boy's own wheel does (SCRBRD-136/137 D15).
-  // Two point-era balls fed as the owner, then the second voided.
+  // Two point-era balls fed as the owner, then the second voided. The striker is on each, as the pad
+  // sends it: the match is over, and a shot is then read by whose it is (db/262).
   {
     const owner = new pg.Pool({ connectionString: ownerUrl() });
     try {
       const ball = (seq, key, extra = {}) => owner.query(
         `insert into ball_event (match_id, school_id, seq, epoch, innings, scorer_user_id, device_id, idempotency_key,
                                  client_seq, client_ts, kind, ball_type, value, payload,
-                                 theta, radius, placement_source, capture_profile)
+                                 theta, radius, placement_source, capture_profile, striker_id)
          values ($1, $2, $3, 0, 0, '88888888-0000-0000-0000-000000000006', 'walk-read', $4, $3, now(), $5,
-                 $6, $7, $8, $9, $10, $11, $12)`,
+                 $6, $7, $8, $9, $10, $11, $12, $13)`,
         [MATCH, HIL, seq, key, extra.kind ?? "ball", extra.kind ? null : "run", extra.kind ? null : 4,
          extra.payload ?? {},extra.kind ? null : 70, extra.kind ? null : 0.9,
-         extra.kind ? null : "point", extra.kind ? null : "full"]);
+         extra.kind ? null : "point", extra.kind ? null : "full", extra.kind ? null : "aaaaaaaa-0000-0000-0000-000000000005"]);
       await ball(1, "read-shot-1");
       await ball(2, "read-shot-2");
       ok("both point-era balls are drawn before either is voided",
          (await read(`shot_points?matchId=${MATCH}`, coach)).map((r) => r.seq).join() === "1,2");
+      ok("...and by a coach of another side at his school, neither (db/262)",
+         (await read(`shot_points?matchId=${MATCH}`, await login("coach2@example.invalid"))).length === 0);
       await ball(3, "read-shot-void", { kind: "void", payload: { target: "read-shot-2" } });
       ok("a voided delivery is gone from the match's wagon wheel",
          (await read(`shot_points?matchId=${MATCH}`, coach)).map((r) => r.seq).join() === "1");

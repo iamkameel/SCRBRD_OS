@@ -9,6 +9,8 @@ import { BatsmanChart, BowlerChart, ManhattanChart, ShotHeatMap, ShotSpider, Sho
 import { projectMatch } from "../../scorer/chartData.js";
 import { overParts } from "../../scorer/overParts.js";
 import { WagonAnalysisPanel } from "../../scorer/wagonAnalysisPanel.jsx";
+import { HeldShots } from "../../ui/heldShots.jsx";
+import { heldIn } from "../../lib/shotsHeld.js";
 import { ErrorBoundary } from "../../ui/ErrorBoundary.jsx";
 import { ChartTable } from "../../ui/ChartTable.jsx";
 import { Sourced, ballsLine, shotsCaptured } from "../../ui/sourced.jsx";
@@ -40,7 +42,7 @@ export { SummaryTab, CommentaryTab, StandsTab, FallStrip, summaryIsResult };
  * not a demonstration; null leaves the charts as they were).
  */
 export function AnalyticsTab({ match, role = null, innings, inningsSel, setInningsSel, overs, events = null, focus = null, toBalls = null,
-  chartsAt = null, onChartsRestored = null }) {
+  chartsAt = null, onChartsRestored = null, shots = null }) {
   const [wheelOf, setWheelOf] = useState(null);
   const at = useRef(/** @type {HTMLElement | null} */ (null));
   // CRI-2.3: once, as the tab is drawn again after a chart's balls: the page where the reader left it.
@@ -64,11 +66,13 @@ export function AnalyticsTab({ match, role = null, innings, inningsSel, setInnin
   // own child (or the pupil himself) only — another child's row is one this
   // reader may not open (§2.1 P4), so it is not offered. The whole innings
   // stays, as every spectator has it.
-  const offered = inn.batsmen.filter((b) => b.balls > 0 && (!focus || focus.has(b.id)));
+  // Once it is over, his own as well only where he is this reader's (db/262): the rest is the side's.
+  const held = heldIn(shots, inn, inningsSel);
+  const offered = inn.batsmen.filter((b) => b.balls > 0 && (!focus || focus.has(b.id)) && (!held || held.has(b.id)));
   // CRI-2.5 (b), the lead's call: a family reader's three charts keep G13's own wheel — his child's
   // shots, and nobody else's, with no whole-innings wheel. With no child of his batting, no section.
   const familyShots = !full && !!focus && offered.length > 0;
-  const shotsOf = full ? wheelOf : (offered.find((b) => b.id === wheelOf) ?? offered[0])?.id ?? null;
+  const shotsOf = full ? (held && !held.has(wheelOf) ? null : wheelOf) : (offered.find((b) => b.id === wheelOf) ?? offered[0])?.id ?? null;
   const legal = inn.ballLog.filter((b) => b.type !== "Wd" && b.type !== "Nb");
   const dots = legal.filter((b) => (b.type ?? "run") === "run" && b.value === 0).length;
   // Fours and sixes are boundaries (the Laws audit F7): the engine's one test.
@@ -122,7 +126,7 @@ export function AnalyticsTab({ match, role = null, innings, inningsSel, setInnin
       {(full || familyShots) && (
       <div data-testid="mc-shot-placement">
       <H>Shot placement</H>
-      <div role="group" aria-label="Whose shots" style={{ display: "flex", gap: T.space.xs, flexWrap: "wrap", marginBottom: T.space.sm }}>
+      {(!held || offered.length > 0) && <div role="group" aria-label="Whose shots" style={{ display: "flex", gap: T.space.xs, flexWrap: "wrap", marginBottom: T.space.sm }}>
         {[...(full ? [{ id: null, name: "Whole innings" }] : []), ...offered].map((b) => {
           const on = shotsOf === (b.id ?? null);
           return (
@@ -134,17 +138,18 @@ export function AnalyticsTab({ match, role = null, innings, inningsSel, setInnin
             </button>
           );
         })}
-      </div>
+      </div>}
+      {held && !shotsOf ? <HeldShots held={held} bowlers={inn.bowlers}/> : (
       <Sourced line={ballsLine(shotsOf ? "One batter, this innings" : scope, theirs.length, shotsCaptured(placed(theirs), theirs.length))} testid="source-line-shots">
         <ShotWheel inn={inn} playerId={shotsOf} title={shotsOf ? (inn.batsmen.find((b) => b.id === shotsOf)?.name ?? "Wagon wheel") : "Wagon wheel"}/>
         <div style={{ display: "grid", gridTemplateColumns: "var(--g-2,1fr 1fr)", gap: T.space.md }}>
           <ShotHeatMap inn={inn} playerId={shotsOf}/>
           <ShotSpider inn={inn} playerId={shotsOf}/>
         </div>
-      </Sourced>
+      </Sourced>)}
       </div>
       )}
-      {full && (<>
+      {full && !held && (<>
       {/* SCRBRD-102: filters by batter and bowler, run chips that isolate a
           subset of spokes, off side against on side, and the eight named
           areas with their runs and boundaries. */}

@@ -2,7 +2,8 @@ import { NO_NUMBER, numberBody, numberSaid, readTyped } from "../lib/identityNum
 import { NumberFields, NumbersPanel, useNumbers } from "./identitynumber.jsx";
 import { CoveredField, CoveredWhere } from "../ui/covered.jsx";
 import { NEEDED, isCovered } from "../lib/secondStep.js";
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import pkg from "../../package.json";
 import { ROLES, ROLE_FAMILIES, ROLE_IDENTITY } from "../design/roles.js";
 import { boundaries, ROLE_CAPABILITIES, SUBJECT_SCOPED_ROLES, TEAM_SCOPED_ROLES } from "@scrbrd/policy/roles";
@@ -60,8 +61,9 @@ import { LiftClubMoved, LiftPolicyPanel, LiftPurgePanel } from "./lifts.jsx";
 import { ThemeChoice, VisionChoice } from "../ui/ThemeChoice.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
-const SoundChoice = lazy(() => import("../ui/soundChoice.jsx").then((m) => ({ default: m.SoundChoice })));
-const YourPhone = lazy(() => import("./yourphone.jsx").then((m) => ({ default: m.YourPhone })));
+import { useBackCloses } from "../lib/steps.js";
+const SoundChoice = lazyAgain(() => import("../ui/soundChoice.jsx").then((m) => ({ default: m.SoundChoice })));
+const YourPhone = lazyAgain(() => import("./yourphone.jsx").then((m) => ({ default: m.YourPhone })));
 
 // ══════════════════════════════════════════════════════
 //  SETTINGS, TAKEN APART  (EXPERIENCE_PASS §1.6, Slice 6)
@@ -914,6 +916,8 @@ function StaffMe({ role, onSignOut, onNav }) {
     return () => { off = true; };
   }, [asked]);
   const [cameFrom, setCameFrom] = useState(/** @type {string | null} */ (null));
+  const closeRow = () => { setCameFrom(open); setOpen(null); };
+  useBackCloses(!!open, closeRow, { name: "Me" });
   useEffect(() => {
     if (open) document.getElementById("settings-page-title")?.focus();
     else if (cameFrom) document.getElementById(`settings-row-${cameFrom}`)?.focus();
@@ -977,7 +981,7 @@ function StaffMe({ role, onSignOut, onNav }) {
   if (shown) return (
     <div style={{ display: "grid", gap: "16px" }} data-testid={`settings-page-${shown.id}`}>
       <div style={{ display: "flex", alignItems: "center", gap: T.space.md, flexWrap: "wrap" }}>
-        <button type="button" onClick={() => { setCameFrom(shown.id); setOpen(null); }} className="pressBtn os-state" data-testid="settings-page-back"
+        <button type="button" onClick={closeRow} className="pressBtn os-state" data-testid="settings-page-back"
           aria-label="Back to Me"
           style={{ minHeight: px(T.floor.target), minWidth: px(T.floor.target), padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, cursor: "pointer",
             background: "transparent", border: `1px solid ${T.line.strong}`, color: T.content.primary, fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 }}>

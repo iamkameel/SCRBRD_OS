@@ -6389,7 +6389,7 @@ In this order:
 <!-- ── db/252: the poster's own link, his two words, and who says yes ── -->
 #### Sign-up day: the poster's own link, his two words, and who says yes (db/252)
 
-`db/252_sign_up_day.sql`. The office makes a poster for a side and a day. It has its own link, which opens on that day and
+`db/252_sign_up_day.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. The office makes a poster for a side and a day. It has its own link, which opens on that day and
 ends by itself that night; the side's own link is untouched. A pupil's request keeps which one record on the school's list
 his name and date of birth both match, and never the date. Each request has two plain words that only his own page shows, and
 a parent, the side's coach or the office gives them to say yes. A parent's yes and the school's yes to the same request open
@@ -6414,7 +6414,7 @@ link as it is, and the officer may pause it. Somebody asking for a school to be 
 <!-- ── db/253: the pad opens 30 minutes before the match ── -->
 #### The pad opens 30 minutes before the match (db/253)
 
-`db/253_pad_opens.sql`. Kameel, 30 Dec 2026: "scorers should only be allowed to enter a match 30 minutes before the match.
+`db/253_pad_opens.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. Kameel, 30 Dec 2026: "scorers should only be allowed to enter a match 30 minutes before the match.
 never earlier!"
 
 - **For everybody,** with no setting and no way round, by this database's clock: the claim, a take-over, a handover, the toss,
@@ -6437,7 +6437,7 @@ In this order:
 <!-- ── db/254: who stands where at a school match ── -->
 #### Who stands where at a school match (db/254)
 
-`db/254_matchday_people.sql`. Not pasted yet. Every umpire a school has said yes to sees its matches, live scores and
+`db/254_matchday_people.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. Every umpire a school has said yes to sees its matches, live scores and
 scorecards, and acts as umpire only at a match he is put on, until its result is official. One first-aider may cover the
 school's match day; a pupil with a certificate may be one, with an adult beside him; and where a side's staff are all
 umpiring or scoring, SCRBRD asks who looks after it.
@@ -6464,7 +6464,7 @@ In this order:
 <!-- ── db/255: careers kept ── -->
 #### Careers kept (db/255)
 
-`db/255_careers_kept.sql`. Not pasted yet. A player's career, seasons, innings, ways out, bests and milestones open at once: each
+`db/255_careers_kept.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. A player's career, seasons, innings, ways out, bests and milestones open at once: each
 match's figures are worked out once and kept, instead of from every ball each time somebody looks.
 
 - **The same figures, to the same people.** The kept rows are nobody's to read. They reach exactly whoever reads that match's balls.
@@ -6489,7 +6489,7 @@ In this order:
 <!-- ── db/257: one boy, quickly ── -->
 #### One boy, quickly (db/257)
 
-`db/257_one_boy_quickly.sql`. Not pasted yet. Four things that still worked one boy out from every ball read what db/255 keeps: the
+`db/257_one_boy_quickly.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. Four things that still worked one boy out from every ball read what db/255 keeps: the
 check for a milestone when a ball is saved or undone, a coach's look-up, the passport, and the honours.
 
 - **Scoring is quicker, and stays so as matches add up.** Saving a run off the bat asked for every ball in the log. The same marks are
@@ -6507,7 +6507,7 @@ In this order:
 <!-- ── db/258: kinds of bowling ── -->
 #### Kinds of bowling (db/258)
 
-`db/258_kinds_of_bowling.sql`. Not pasted yet. A boy's page draws his batting against pace, medium and spin. It was empty against another
+`db/258_kinds_of_bowling.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. A boy's page draws his batting against pace, medium and spin. It was empty against another
 school, whose bowlers are nobody the reader may read. One new function answers the kind, the balls, the runs and the times out, and names
 no bowler, no school and no match.
 
@@ -6524,7 +6524,7 @@ In this order:
 <!-- ── db/259: when the keeper bowls ── -->
 #### When the keeper bowls, somebody else has the gloves (db/259)
 
-`db/259_keeper_who_bowls.sql`. Not pasted yet. A keeper named to bowl stayed the keeper on the record, so a stumping or a catch behind off
+`db/259_keeper_who_bowls.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. A keeper named to bowl stayed the keeper on the record, so a stumping or a catch behind off
 his own bowling was his as keeper too. Now nobody keeps and bowls at once: from the change of bowler there is no keeper until somebody is
 named, and an innings kept is one in which he had the gloves for a ball.
 
@@ -6545,7 +6545,7 @@ In this order:
 <!-- ── db/260: a coach reads the birth dates of his own side ── -->
 #### A coach reads the birth dates of his own side (db/260)
 
-`db/260_birth_dates_own_side.sql`. Not pasted yet. A coach, an assistant coach and a team manager read the exact date of birth of the
+`db/260_birth_dates_own_side.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. A coach, an assistant coach and a team manager read the exact date of birth of the
 boys of the sides they work with now, and the age group of every other boy at the school (Kameel, 30 Dec 2026: "Yes, own side only.").
 
 - **Everybody else reads what they read before:** the family, the office, the principal, the director of sport, the sports administrator
@@ -6568,7 +6568,7 @@ In this order:
 <!-- ── db/261: a player says how he bats and bowls ── -->
 #### A player says how he bats and bowls (db/261)
 
-`db/261_own_hand.sql`. Not pasted yet. A player says for himself which hand he bats with, what he bowls and with which arm (Kameel, 30 Dec
+`db/261_own_hand.sql` (#615). Pasted on the demo, then production, 31 Dec 2026, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. A player says for himself which hand he bats with, what he bowls and with which arm (Kameel, 30 Dec
 2026). Where he has no sign-in of his own, a parent whose link to him is live says it; the day he has one, it is his.
 
 - **db/256 is unused.** There is no such file, and nothing is missing.
@@ -6584,6 +6584,51 @@ In this order:
 2. **The API**, whose `services/api/expected-migrations.json` lists 261. Not before the paste: it reads a function this adds.
 3. **The web app**, which asks him on My profile.
 <!-- ── end db/261 ── -->
+
+<!-- ── db/262: after the match, one boy's shots are his own ── -->
+#### After the match, one boy's shots are his own (db/262)
+
+`db/262_one_boys_shots.sql`. Not pasted yet. While a match is live, whoever may open it reads everything, as now. Once it is over, where
+one boy hit the ball, how he met it, and where a bowler was hit go to him, his parents and his own side's coach, assistant coach and team
+manager (Kameel, 27 Dec 2026). Everybody else keeps the scorecard, every ball's runs, the dismissals and the whole side's chart.
+
+- **Nothing kept is changed or deleted.** It changes what is read, and a match put back on is read whole again.
+- **A scorer or official with something open on the match has all of it until it is closed**: the pen on a match nobody has closed, the
+  check book, a correction waiting, a ball held for review.
+- **The public page** says no shot and no place once the match is over, and draws the side's chart by how many shots, not runs.
+- It adds one capability (`player.shots.read`), no table, and replaces two functions (`public_shot_sectors()`, `public_match_log()`). Its
+  proof is db/99 §241.
+- **db/121 and db/218 are not to be pasted again after it.** Each would undo part of it; paste this one again if one is.
+
+In this order:
+
+1. **Paste it after db/261, as the schema owner, as one transaction.** It can be pasted twice. The app that is live goes on working; its
+   public page draws a finished match's chart faintly and says 0 runs until steps 2 and 3.
+2. **The API**, whose `services/api/expected-migrations.json` lists 262. Not before the paste: it reads functions this adds. Until it is
+   live, a signed-in reader is still sent every shot.
+3. **The web app**, straight after the API: until it is live, a finished match's charts are drawn empty for whoever may not have them.
+<!-- ── end db/262 ── -->
+
+<!-- ── db/263: pages that stay quick when a school has history ── -->
+#### Pages that stay quick when a school has history (db/263)
+
+`db/263_quick_pages.sql`. Not pasted yet. With a season's matches on file, a profile, the coach's page, Today and the match list asked the
+same questions at every match and every ball. Each is asked once now, or its answer kept. Nobody reads anything more or less, and no figure
+changes.
+
+- **A match's result is kept beside what it was worked out from**, and given only while that is still so: a corrected ball, an award, a
+  match conceded or a new playing condition is in the next answer.
+- **match_read keeps its three questions and asks the quickest first.** The log's pin holds that policy's text, so its number moves too.
+- It adds one closed table (`match_result_kept`), two views and no capability. Its proof is db/99 §242.
+- **If an earlier file is pasted again after it, paste this one again.** The answers are the same without it, and slow.
+
+In this order:
+
+1. **Paste it after db/262, as the schema owner, as one transaction**, with no match live: it works out every finished match once, which
+   takes up to a minute. It can be pasted twice. The app that is live goes on working, and is quicker already.
+2. **The API**, whose `services/api/expected-migrations.json` lists 263. Not before the paste: it reads what this adds.
+3. **The web app**, straight after: it asks the API's new line whether the server is up before it says there is no signal.
+<!-- ── end db/263 ── -->
 
 ### 5 · Cloud Run, the first time
 

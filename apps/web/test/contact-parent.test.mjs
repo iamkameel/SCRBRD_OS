@@ -73,7 +73,7 @@ group("A. Who is offered the door: the side's coach, assistant coach and team ma
   }
   const src = readFileSync(new URL("../src/views/needsyou.jsx", import.meta.url), "utf8");
   ok("the door is a button of its own beside the row's (44px), and the sheet is lazy-loaded",
-     /data-testid="needs-you-contact"/.test(src) && /minHeight: `\$\{T\.floor\.target\}px`/.test(src) && /lazy\(\(\) => import\("\.\/ContactParentSheet\.jsx"\)/.test(src)
+     /data-testid="needs-you-contact"/.test(src) && /minHeight: `\$\{T\.floor\.target\}px`/.test(src) && /lazyAgain\(\(\) => import\("\.\/ContactParentSheet\.jsx"\)/.test(src)
      && !/^import .*ContactParentSheet/m.test(src));
 }
 

@@ -262,6 +262,9 @@ console.log("\nG. What holds");
        && ap.sides[0].share[8] === 1 && ap.sides[0].share[3] === 0.4 && ap.sides[0].share.filter((v) => v > 0).length === 2
        && ap.sides[0].words === "7 runs from 3 scoring shots with a place", ap.sides[0]);
     ok("...keyed to no batter and no bowler", !/"(id|name|strikerId|bowlerId|batter)"/.test(JSON.stringify([sec, ap])));
+    const over = areasPanel(HOME, placed, sec.map((s) => ({ ...s, runs: null })));
+    ok("...once it is over, shaded and said by how many shots, and no runs (db/262)", Math.max(...over.sides[0].share) === 1 && /^\d+ scoring shots? with a place$/.test(over.sides[0].words), over.sides[0].words);
+    ok("...a side's chart that is held is no page", areasPanel(HOME, placed, [{ innings: 0, sector: null, shots: null, runs: null }]) === null);
     ok("...no place recorded: no page", areasPanel(HOME, sr.played, []) === null && areasPanel(HOME, sr.played, null) === null
        && holdPages("result", { match: HOME, played: sr.played, sectors: [] }).join() === "result,summary"
        && holdPages("result", { match: HOME, played: placed, sectors: sec }).join() === "result,summary,areas");

@@ -193,7 +193,7 @@ group("Wired: one GET, as the caller, logged, with GET /result's own function");
   ok("its answer is logged under the platform key, a row per card under its match (review B1)", /\[matchCards\.cards,\s+\{ resource: "match_cards", each: "cards" \}\]/.test(server));
   ok("every query runs as the caller", /runAsPrincipal\(pool, secret, req\.headers\?\.authorization/.test(route) && !/pool\.query\(/.test(route));
   ok("the result is GET /result's own function, used by both", /resultBody\(client, id\)/.test(route) && /runAsPrincipal\(pool, secret, as\(req\), \(client\) => resultBody\(client, id\)\)/.test(results));
-  ok("the log is the events route's columns, the payload as this reader may have it", /select \$\{EVENT_COLUMNS_SEEN\} from ball_event where match_id = \$1/.test(route));
+  ok("the log is the events route's columns, the payload as this reader may have it", /LOG_SEEN, \[id, 0\]/.test(route) && !/from ball_event\b/.test(route));
   ok("and the fold's context is the events route's", /matchFoldContext\(client, id\)/.test(route));
   ok("one match that refuses leaves the rest (a savepoint each)", /savepoint card/.test(route) && /rollback to savepoint card/.test(route));
 }

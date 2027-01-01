@@ -1,6 +1,7 @@
 import { sameNameSaid } from "../lib/sameName.js";
 import { SameName } from "./samename.jsx";
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { D, T, textOn } from "../design/tokens.js";
 import { ageGroupWords, ageOn, humanDay, humanDob, stat } from "../lib/format.js";
 import { SR } from "../scorer/format.js";
@@ -40,10 +41,10 @@ import { useMedia } from "../ui/useMedia.js";
 import { LiftDayStaff, LiftsPanel } from "./lifts.jsx";
 import { ColoursPanel } from "./colours.jsx";
 // Invite parents (INVITE_LINKS.md): the side's link and QR, a chunk of its own, fetched when the section is opened.
-const InvitePanel = lazy(() => import("./inviteLinks.jsx").then((m) => ({ default: m.InvitePanel })));
+const InvitePanel = lazyAgain(() => import("./inviteLinks.jsx").then((m) => ({ default: m.InvitePanel })));
 // Squad at a desk (Stitch slice 28): his page's 320 panel (slice 24c), the same chunk Players draws.
-const PlayerPage = lazy(() => import("./profiles/player.jsx"));
-const LookupDoor = lazy(() => import("./profiles/lookup.jsx").then((m) => ({ default: m.LookupDoor })));
+const PlayerPage = lazyAgain(() => import("./profiles/player.jsx"));
+const LookupDoor = lazyAgain(() => import("./profiles/lookup.jsx").then((m) => ({ default: m.LookupDoor })));
 import { clearAnswers, peekAnswers } from "../lib/cockpitNav.js";
 import { NO_NUMBER, numberBody, numberSaid, readTyped } from "../lib/identityNumber.js";
 import { NumberFields, NumberSaid, useNumbers } from "./identitynumber.jsx";

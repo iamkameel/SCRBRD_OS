@@ -413,17 +413,19 @@ export function sideSectors(played) {
  * The side's areas as the panel draws them, an innings at a time: the twelve
  * sectors with each one's share of the most, and the words under them. Null
  * where no scoring shot of the match's innings carries a place.
- * @param {any} match  @param {any[]} played  @param {{innings: number, sector: number, shots: number, runs: number}[] | null | undefined} sectors
+ * @param {any} match  @param {any[]} played  @param {{innings: number, sector: number, shots: number, runs: number | null}[] | null | undefined} sectors
  */
 export function areasPanel(match, played, sectors) {
   const own = matchInningsOf(played);
   const sides = own.map((inn, i) => {
-    const mine = (sectors ?? []).filter((s) => s.innings === i && s.sector >= 0 && s.sector < 12);
+    const mine = (sectors ?? []).filter((s) => s.innings === i && s.sector != null && s.sector >= 0 && s.sector < 12);
     if (!inn || !mine.length) return null;
-    const most = Math.max(1, ...mine.map((s) => s.runs));
-    const runs = mine.reduce((n, s) => n + s.runs, 0), shots = mine.reduce((n, s) => n + s.shots, 0);
-    return { key: i, side: teamOf(match, inn).full, share: Array.from({ length: 12 }, (_, k) => (mine.find((s) => s.sector === k)?.runs ?? 0) / most),
-      words: `${runs} ${runs === 1 ? "run" : "runs"} from ${shots} scoring ${shots === 1 ? "shot" : "shots"} with a place` };
+    // Once the match is over the server says how many shots, and no runs (db/262).
+    const byRuns = mine.every((s) => s.runs != null), of = (/** @type {any} */ s) => (byRuns ? s?.runs : s?.shots) ?? 0;
+    const most = Math.max(1, ...mine.map(of));
+    const runs = mine.reduce((n, s) => n + (s.runs ?? 0), 0), shots = mine.reduce((n, s) => n + s.shots, 0);
+    return { key: i, side: teamOf(match, inn).full, share: Array.from({ length: 12 }, (_, k) => of(mine.find((s) => s.sector === k)) / most),
+      words: `${byRuns ? `${runs} ${runs === 1 ? "run" : "runs"} from ` : ""}${shots} scoring ${shots === 1 ? "shot" : "shots"} with a place` };
   }).filter(Boolean);
   return sides.length ? { sides } : null;
 }

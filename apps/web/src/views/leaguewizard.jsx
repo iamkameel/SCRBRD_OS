@@ -16,6 +16,7 @@ import {
 } from "../lib/league.js";
 import { Alert, Field, FigureActions, FigureEditor, Source, styles } from "./playingconditions.jsx";
 import { Said, Standing, selectStyle } from "./leagueui.jsx";
+import { useBackCloses } from "../lib/steps.js";
 
 /**
  * The League Administrator's wizard: make a league, invite its sides, state
@@ -682,6 +683,9 @@ export function LeagueWizard({ role, competitionId = null, onClose }) {
     setSaid(msg ?? `Step ${n} of 4: ${WIZARD_STEPS[n - 1].title}.`);
     document.getElementById("lw-step-heading")?.focus();
   };
+
+  // A step at a time, as its own Back goes; out of the first, the page that opened the wizard closes it.
+  useBackCloses(Math.max(0, step - 1), () => go(step - 1), { name: `step ${step - 1}` });
 
   const header = (
     <div>

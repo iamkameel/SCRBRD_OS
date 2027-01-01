@@ -1,6 +1,7 @@
 
 import { kindOf } from "../lib/matchDay.js";
-import { Suspense, lazy, useState } from "react";
+import { Suspense, useState } from "react";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { HomeBar, useHomeSection } from "../shell/HomeBar.jsx";
 import { PageBand } from "../ui/pageBand.jsx";
 import { D } from "../design/tokens.js";
@@ -25,7 +26,7 @@ import { kitConditionWord, kitKindWord, vehicleConditionWord } from "../lib/word
 // The lift records due for purge (SCRBRD-124 phase 2, db/76), for whoever oversees lifts (transport.lift.oversee):
 // on Transport since review SF4 of Slice 6, where the transport coordinator's menu already reaches, as well as on the
 // school's Record for the office. Fetched only for a holder, so Transport reads and loads nothing of it for anyone else.
-const LiftPurgePanel = lazy(() => import("./lifts.jsx").then((m) => ({ default: m.LiftPurgePanel })));
+const LiftPurgePanel = lazyAgain(() => import("./lifts.jsx").then((m) => ({ default: m.LiftPurgePanel })));
 
 // A timestamp as a departure time, on the school's clock. Absent renders as an em
 // dash, never as a time: "00:00" would be a claim that the bus leaves at midnight.

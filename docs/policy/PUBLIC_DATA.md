@@ -142,6 +142,9 @@ Kameel, 2026-10-01: *"I want the public page to name the shot and where it went
   position, the capture profile), and no contact, trajectory or bowler's approach.
   The server turns where a ball went into its word and drops the rest
   (`db/78_public_shot_words.sql`, `services/api/public/redact.mjs`).
+- **While the match is live** (db/262, from Kameel's decision of 27 Dec 2026 that one boy's shots are his own once it is over): after it, the
+  line says the runs and the dismissal, and no shot or place; the side's sectors are drawn by how many scoring shots, not runs, and not at
+  all where they would be nearly one boy's.
 - **Names are unchanged**: the line names a boy only by L2 ("D Erasmus" with
   consent, otherwise "the striker"), and a name the scorer typed is never said (L6).
   "Driven through cover" says nothing about who unless the rule already named him.

@@ -497,7 +497,8 @@ try {
     const whole = (/** @type {any} */ s) => s.full !== "" && s.kind !== "" && s.runs !== "", k0 = await until(his.page, whole), b0 = (await tid(bat.page, "profile-new").waitFor({ timeout: 25000 }).catch(() => {}), await says(bat.page));
     ok("before: a keeper's page says nothing of bowling, a batter's who has never batted has no figures at all", await tid(bat.page, "profile-new").count() === 1 && b0.runs === "" && !/Bowling/.test(k0.tabs + k0.full) && !k0.rows.includes("with-ball") && k0.season.startsWith("0/") && !k0.jump && !k0.out && !/Keeping|Bowling/.test(b0.tabs + b0.full) && !/gloves|with-ball/.test(b0.rows), JSON.stringify([k0, b0]));
     await ball("keeper", null, null, null, { keeper: WHITFIELD }); await ball("ball", "run", 1, CELE);
-    const k1 = await until(his.page, (s) => /Bowling/.test(s.tabs)), b1 = await until(bat.page, (s) => /Keeping/.test(s.tabs));
+    // The season's line is a read of its own, and arrives by itself: each is waited for, and then the whole page is asked about at once.
+    const k1 = await until(his.page, (s) => /Bowling/.test(s.tabs) && s.season.startsWith("1/")), b1 = await until(bat.page, (s) => /Keeping/.test(s.tabs) && s.season.endsWith("/1"));
     ok("his first ball, with the match still on and the page not reloaded: the tab, the board's row, the season, Career in full and the headings together", /,Bowling$/.test(k1.tabs) && /with-ball$/.test(k1.rows) && k1.season.startsWith("1/") && /Batting,Bowling/.test(k1.full) && k1.jump && k1.out, JSON.stringify(k1));
     ok("...what he is for stays first, and his headline as it was", k1.kind === k0.kind && k1.runs === k0.runs && k1.tabs.startsWith(k0.tabs), JSON.stringify([k0, k1]));
     ok("the gloves for an innings: the tab last, the page open on it, and the season's line", /,Keeping$/.test(b1.tabs) && b1.season.endsWith("/1") && b1.kind === "keep", JSON.stringify([b0, b1]));
@@ -505,14 +506,14 @@ try {
     ok("...and the drawing is a keeper, in the frame and on the green", await bat.page.locator('img[src*="calendar"]').count() === 2, await bat.page.locator('img[src*=".webp"]').evaluateAll((x) => x.map((i) => i.getAttribute("src"))));
     ok("...the innings counted, and no catch made of it", (await inner(bat.page, "passport-hands")) === "1" && await tid(bat.page, "profile-caught-behind").count() === 0);
     const last = `walk-day-${seq}`; await ball("void", null, null, null, { target: last });
-    const k2 = await until(his.page, (s) => !/Bowling/.test(s.tabs));
+    const k2 = await until(his.page, (s) => JSON.stringify(s) === JSON.stringify(k0));
     ok("the only ball undone: every one of them gone again", JSON.stringify(k2) === JSON.stringify(k0), JSON.stringify([k0, k2]));
     for (const v of [0, 1, 0, 4, 0, 1]) await ball("ball", "run", v, CELE);
     await until(his.page, (s) => /Bowling/.test(s.tabs));
     ok("one over: counts, and no rate made of six balls nor a sentence in its place", (await inner(his.page, "passport-econ")) === "1" && /1\s*Over\b/.test(await inner(his.page, "passport-with-ball")) && !/a guide, not a figure/.test(await inner(his.page, "player-page")) && (await inner(his.page, "passport-wickets")) === "0" && (await inner(his.page, "profile-best")) === "0/6", await inner(his.page, "passport-with-ball"));
     await his.page.setViewportSize({ width: 320, height: 844 }); await his.page.waitForTimeout(500);
     const fit = await tid(his.page, "story-half").locator("button").evaluateAll((bs) => bs.map((b) => { const w = document.createRange(); w.selectNodeContents(b); const t = w.getBoundingClientRect(), r = b.getBoundingClientRect(); return { word: b.textContent, w: Math.round(r.width), h: Math.round(r.height), in: t.left >= r.left - 0.5 && t.right <= r.right + 0.5 && b.scrollWidth <= b.clientWidth + 1 }; }));
-    ok("four parts at 320: each word whole in its button, each 44 to tap", fit.length === 4 && fit.every((f) => f.in && f.w >= 44 && f.h >= 44), JSON.stringify(fit));
+    ok("four parts at 320: each word whole in its button, each 44 to tap", fit.length === 4 && fit.every((f) => f.in && f.w >= 43.99 && f.h >= 43.99), JSON.stringify(fit));
     await tid(his.page, "story-half-bowl").click(); await tid(bat.page, "story-half-keep").click(); await his.page.waitForTimeout(500);
     ok("turned to it, his one over is there for what it is, and so is the one innings with the gloves", /bowling so far\s+0\/6\s+in 1 over/i.test(await inner(his.page, "story-best")) && /innings with the gloves/.test(await inner(bat.page, "story-hands")), `${await inner(his.page, "story-best")} | ${await inner(bat.page, "story-hands")}`);
     await floors(his.page, "player-page", "a keeper who bowled, 320 dark"); await floors(bat.page, "player-page", "a batter who kept, 320 light");

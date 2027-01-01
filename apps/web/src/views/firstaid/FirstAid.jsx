@@ -191,7 +191,7 @@ function FirstAidScreen({ who, duty, onClose }) {
   const head = { fontFamily: T.type.body, fontSize: "22px", fontWeight: 700, color: T.content.primary, margin: 0, outline: "none", overflowWrap: /** @type {const} */ ("anywhere") };
 
   return (
-    <FullPage titleId="fa-title" testid="first-aid-screen" view={`${boy?.id ?? ""} ${!!sheet} ${shut}`} back={boy ? "‹ Both teams" : "‹ Close"} backId="first-aid-back" onBack={() => (boy ? setBoy(null) : onClose())}>
+    <FullPage titleId="fa-title" testid="first-aid-screen" view={`${boy?.id ?? ""} ${!!sheet} ${shut}`} deep={boy ? 2 : 1} back={boy ? "‹ Both teams" : "‹ Close"} backId="first-aid-back" onBack={() => (boy ? setBoy(null) : onClose())}>
         <NotSaved who={who} kept={kept} boyOf={(id) => known.current.get(id) ?? null} only={boy?.id ?? null}/>
 
         {shut ? <><h1 id="fa-title" tabIndex={-1} style={head}>First aid</h1><p data-testid="first-aid-shut" style={p()}>{shut}</p></>

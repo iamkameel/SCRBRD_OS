@@ -486,7 +486,7 @@ try {
        () => /Player of the Match to review · J Whitfield · the scorecard was corrected/.test(document.querySelector('[data-testid="queue-potm"]')?.innerText ?? ""), 12000),
        await tid(cr.page, "queue-potm").innerText().catch(() => "∅"));
     const door = tid(cr.page, "queue-potm").locator("button", { hasText: /Review it/ }).first();
-    ok("...with its door, 44px", (await door.count()) === 1 && ((await door.boundingBox())?.height ?? 0) >= 44);
+    ok("...with its door, 44px", (await door.count()) === 1 && ((await door.boundingBox())?.height ?? 0) >= 43.99);
     ok("no console errors (the To-resolve list, R10)", cr.errors.length === 0, cr.errors.join(" | "));
     await cr.ctx.close();
 

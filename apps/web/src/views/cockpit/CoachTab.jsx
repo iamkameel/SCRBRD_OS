@@ -1,5 +1,6 @@
 import { backWords } from "../../lib/injury.js";
-import { Suspense, lazy, useMemo, useRef, useState } from "react";
+import { Suspense, useMemo, useRef, useState } from "react";
+import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { isOff, useFeatures, useNav } from "../../lib/features.js";
 import { roleGrants } from "@scrbrd/policy/roles";
@@ -23,6 +24,8 @@ import { ScorersLine, useScorers } from "../../ui/scorersLine.jsx";
 import { atThisRate, boardFromInnings } from "../../scorer/boardData.js";
 import { bowlerCapWords, conditionsWords } from "../../scorer/conditionsLine.jsx";
 import { WagonAnalysisPanel } from "../../scorer/wagonAnalysisPanel.jsx";
+import { HeldShots } from "../../ui/heldShots.jsx";
+import { heldIn } from "../../lib/shotsHeld.js";
 import { ErrorBoundary } from "../../ui/ErrorBoundary.jsx";
 import { Panel, Quiet } from "../matchcentre/bits.jsx";
 import { OppositionDossier } from "../dossier.jsx";
@@ -34,7 +37,7 @@ import { useBowlerDay, useCockpit, useFeed } from "./useCockpit.js";
 import { Sourced, ballsLine, shotsCaptured } from "../../ui/sourced.jsx";
 
 // Hurt, off the field (db/226): its own chunk, on the day, for whoever picks the side and its assistant coach (db/235).
-const HurtOff = lazy(() => import("./HurtOff.jsx"));
+const HurtOff = lazyAgain(() => import("./HurtOff.jsx"));
 
 /**
  * THE COACH TAB (SCRBRD-136 phase A; docs/design/SCRBRD-136-137_coach_cockpit_and_feed.md
@@ -85,7 +88,7 @@ const btn = () => ({ minHeight: "44px", padding: `0 ${T.space.lg}`, background: 
 const Unread = ({ what }) => <p style={quiet()}>Couldn't load {String(what).toLowerCase()} just now. That doesn't mean there is nothing.</p>;
 
 export function CoachTab({ match, role, innings, result, commentary, overs, phone, staff, terms, shownRuns, venueLine, eventCount, initialDrawer = false, initialHurt = null, events = null, weather = null,
-  head = null, okAt = null, log = null, setTab = null, onNav = null, onNavProfile = null, onOpenDuties = null }) {
+  head = null, okAt = null, log = null, setTab = null, onNav = null, onNavProfile = null, onOpenDuties = null, shots = null }) {
   const gate = staff;
   const panels = gate.panels;
   const sides = sidesOf(match);
@@ -205,7 +208,7 @@ export function CoachTab({ match, role, innings, result, commentary, overs, phon
         {!loading && played && (
           <DuringAndAfter match={match} gate={gate} innings={innings} overs={overs} result={result} commentary={commentary} phone={phone}
             decided={decided} fielding={fielding} sheet={sheet} oursIds={oursIds} reads={reads} capFor={capFor}
-            shownRuns={shownRuns} venueLine={venueLine} bowlerDay={day.rows} docDayFor={docDayFor}/>
+            shownRuns={shownRuns} venueLine={venueLine} bowlerDay={day.rows} docDayFor={docDayFor} shotsSaid={shots}/>
         )}
       </div>
 
@@ -371,7 +374,7 @@ function Matchups({ reads, sheet }) {
 
 // ── P5 to P9 · During the match, and after ─────────────
 
-function DuringAndAfter({ match, gate, innings, overs, result, commentary, phone, decided, fielding, sheet, oursIds, reads, capFor, shownRuns, venueLine, bowlerDay = null, docDayFor = null }) {
+function DuringAndAfter({ match, gate, innings, overs, result, commentary, phone, decided, fielding, sheet, oursIds, reads, capFor, shownRuns, venueLine, bowlerDay = null, docDayFor = null, shotsSaid = null }) {
   const { index } = boardInnings(innings, result ? {} : null);
   const inn = innings[index];
   const chaseNow = matchChaseOf(innings, index);
@@ -461,6 +464,8 @@ function DuringAndAfter({ match, gate, innings, overs, result, commentary, phone
       )}
 
       {fielding.filter((x) => x.inn.ballLog?.length).map(({ inn: o, i }) => {
+        const held = heldIn(shotsSaid, o, i);
+        if (held) return <div key={`wheel-${i}`} data-testid="coach-wheel" style={{ gridColumn: "1 / -1", minWidth: 0 }}><HeldShots held={held} bowlers={o.bowlers ?? []} title="Where they scored"/></div>;
         const kinds = shots(o);
         const pick = kinds.includes(shot) ? shot : "all";
         const shown = pick === "all" ? o : { ...o, ballLog: o.ballLog.filter((b) => b.shot === pick) };

@@ -17,7 +17,7 @@
  * each innings' totals and its batting and bowling lines (the scorecard's
  * figures, no ball), and when the log was last corrected. The fold is the
  * one every reader of the log runs (@scrbrd/scoring deriveMatch), over the
- * same rows the events route returns (EVENT_COLUMNS_SEEN) and the same fold
+ * same rows the events route returns (LOG_SEEN) and the same fold
  * context (matchFoldContext): the figures are the Match Centre's.
  *
  * WHO. Nothing is widened. Every query runs as the caller (runAsPrincipal),
@@ -37,7 +37,7 @@
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
-import { EVENT_COLUMNS_SEEN, matchFoldContext } from "./events-api.mjs";
+import { LOG_SEEN, matchFoldContext } from "./events-api.mjs";
 import { resultBody } from "./results-api.mjs";
 import { safeErr } from "../log-safe.mjs";
 /** @import { RouteDeps, Handler } from "../api-types.mjs" */
@@ -103,7 +103,7 @@ export function correctedAtOf(events, recovered) {
  */
 async function linesOf(client, id) {
   const { rows } = await client.query(
-    `select ${EVENT_COLUMNS_SEEN} from ball_event where match_id = $1 and seq > 0 order by seq`, [id]);
+    LOG_SEEN, [id, 0]);
   const fold = await matchFoldContext(client, id);
   const events = rows.map(fromRow);
   // Folded as the server folds it and as every screen folds the events route's answer (SCRBRD-113).

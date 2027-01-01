@@ -1,6 +1,7 @@
 import { CoveredWhere } from "../ui/covered.jsx";
 import { isCovered, stepNeeded, stepOf } from "../lib/secondStep.js";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { ROLES } from "../design/roles.js";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { D, T, inkOn, textOn } from "../design/tokens.js";
@@ -32,10 +33,10 @@ import { sideChoices } from "../lib/schoolSides.js";
 // ══════════════════════════════════════════════════════
 /** `usersAfter`: drawn under the Users tab alone (Settings' Roles, as Access's reference; EXPERIENCE_PASS §1.6). */
 // The office's Invite parents (INVITE_LINKS.md): a chunk of its own, fetched when the tab is first opened.
-const InviteOffice = lazy(() => import("./inviteLinks.jsx").then((m) => ({ default: m.InviteOffice })));
+const InviteOffice = lazyAgain(() => import("./inviteLinks.jsx").then((m) => ({ default: m.InviteOffice })));
 
 // The boarding houses (BOARDING_HOUSE.md slice 1, db/233): a chunk of its own, as the office alone opens it.
-const BoardingOffice = lazy(() => import("./boarding.jsx").then((m) => ({ default: m.BoardingOffice })));
+const BoardingOffice = lazyAgain(() => import("./boarding.jsx").then((m) => ({ default: m.BoardingOffice })));
 
 function ManagementView({ role, onDirectoryChanged, usersAfter = null }) {
   // Read through the choke point: row-scoped and column-masked for this

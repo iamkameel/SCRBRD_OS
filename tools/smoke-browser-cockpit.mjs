@@ -531,8 +531,10 @@ try {
   const s19 = { want: [], team: [], restricted: [], back: {} };
   {
     const raw = (await rows(coach, "workload?teamCode=1XI")).filter((w) => w.pace === true && SHEET.includes(w.player_id));
-    const backDay = Object.fromEntries((await q(`select player_id::text as id, to_char(rtw_date, 'Dy FMDD Mon') || case when extract(year from rtw_date) <> extract(year from (now() at time zone 'Africa/Johannesburg')) then ' ' || extract(year from rtw_date)::int else '' end as d
-                                                  from injury where player_id = any($1::uuid[]) and restricted`, [[BEKKER, PILLAY]])).map((r) => [r.id, r.d]));
+    // The year is said when it is not the page's own, and a late run's page may be past midnight on 31 December.
+    const YEAR = new Date((SA_LATE ? browserNow() : Date.now()) + 2 * 3600e3).getUTCFullYear();
+    const backDay = Object.fromEntries((await q(`select player_id::text as id, to_char(rtw_date, 'Dy FMDD Mon') || case when extract(year from rtw_date) <> $2::int then ' ' || extract(year from rtw_date)::int else '' end as d
+                                                  from injury where player_id = any($1::uuid[]) and restricted`, [[BEKKER, PILLAY], YEAR])).map((r) => [r.id, r.d]));
     const chips = await c.page.$$eval('[data-testid^="coach-week-chip-"]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").replace("coach-week-chip-", ""),
       text: e.innerText.trim(), tone: e.getAttribute("data-tone"), mark: !!e.querySelector("svg"), tag: e.tagName, color: getComputedStyle(e).color })));
     const statuses = await c.page.$$eval('[data-testid^="coach-week-status-"]', (els) => els.map((e) => ({ id: e.getAttribute("data-testid").replace("coach-week-status-", ""), text: e.innerText.trim() })));

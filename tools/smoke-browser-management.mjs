@@ -625,6 +625,8 @@ try {
     };
     r.onerror = () => reject(r.error);
   }));
+  // As the app opened afresh: a reload of the same tab keeps him on the page he was on (lib/steps.js).
+  await gk.page.evaluate(() => { sessionStorage.removeItem("scrbrd:steps"); });
   await gk.page.reload({ waitUntil: "networkidle" });
   await afterReads(gk.page, 1200);
   const gkTabs = await tabsShown(gk.page);

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { Icon } from "../../ui/icons.jsx";
 import PageLinks from "./pageLinks.jsx";
+import { useBackCloses } from "../../lib/steps.js";
 
 /**
  * THE MATCH PAGE'S TOOLS (redesign slice 10; DESIGN_DIRECTION §2.1 and §3.3
@@ -43,6 +44,7 @@ export function PageTools({ phone, big, links }) {
   }, [open]);
   // Widened with the panel open: the tools are back in the row.
   useEffect(() => { if (!folded && open) setOpen(false); }, [folded, open]);
+  useBackCloses(open, () => setOpen(false));
 
   if (n === 0) return null;
   const bigButton = big && (

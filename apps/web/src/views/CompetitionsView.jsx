@@ -1,5 +1,8 @@
 import { PAST_WORDS, kindOf, pastOf } from "../lib/matchDay.js";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
+import { pageName } from "../lib/backStack.js";
+import { useBackCloses } from "../lib/steps.js";
 import { humanDay } from "../lib/format.js";
 import { holdsCapability } from "../rbac/index.js";
 import { D, T, inkOn } from "../design/tokens.js";
@@ -21,11 +24,11 @@ import { competitionWord } from "../lib/words.js";
 // The league wizard (SCRBRD-127) and the fixture planner (SCRBRD-123) are opened
 // from here and are the largest screens in this view, so they load when first
 // asked for, not with the list of competitions.
-const LeagueWizard = lazy(() => import("./leaguewizard.jsx").then((m) => ({ default: m.LeagueWizard })));
-const FixturePlanner = lazy(() => import("./planner.jsx").then((m) => ({ default: m.FixturePlanner })));
+const LeagueWizard = lazyAgain(() => import("./leaguewizard.jsx").then((m) => ({ default: m.LeagueWizard })));
+const FixturePlanner = lazyAgain(() => import("./planner.jsx").then((m) => ({ default: m.FixturePlanner })));
 // SCRBRD-114 phase 3a: a league's table, its results and the organiser's
 // decisions and adjustments, from the server's competition_standing (db/69).
-const Standings = lazy(() => import("./standings.jsx").then((m) => ({ default: m.Standings })));
+const Standings = lazyAgain(() => import("./standings.jsx").then((m) => ({ default: m.Standings })));
 
 /** A 44px button in the wizard's style, for the competitions screen's league actions. */
 function leagueButton(primary) {
@@ -86,6 +89,8 @@ function CompetitionsView({ role, homeBar = null }) {
     if (r?.competition?.id) setActive(r.competition.id);
     setMode(r?.planner ? { planner: r.planner } : null);
   };
+  // The wizard and the planner are screens of their own inside this page: the phone's Back closes them, as their own does.
+  useBackCloses(!!mode, () => (mode?.wizard ? closeWizard() : setMode(null)), { name: pageName("competitions"), harmless: !!mode?.planner });
   const canMake = holdsCapability(role,"competition.manage");
   const canPlan = holdsCapability(role,"competition.conditions.manage");
   // Read only for a manager looking at a live league, and only when signed in.

@@ -1,5 +1,6 @@
 import { PAST_WORDS, pastOf } from "../../lib/matchDay.js";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
 import { useTheme } from "../../design/theme.js";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
@@ -14,6 +15,8 @@ import { seedCompletedMatch } from "../../scorer/seed.js";
 import { PlayerProfileModal, parseBalls, parseScore, teamSquad } from "../shared.jsx";
 import { can, filterRecord } from "../../rbac/records.js";
 import { ShotWheel } from "../../scorer/charts.jsx";
+import { HeldLine } from "../../ui/heldShots.jsx";
+import { sectorsOver } from "../../lib/shotsHeld.js";
 import { useIsMobile } from "../../shell/MobileNav.jsx";
 import { Icon } from "../../ui/icons.jsx";
 import { ErrorBoundary } from "../../ui/ErrorBoundary.jsx";
@@ -41,6 +44,8 @@ import { clockWords, correctedAt, correctionsOf, inningsWords, correctionText, w
 import { ballLine } from "../../lib/correctionEffect.js";
 import { CorrectedChip, StaleLine } from "./corrected.jsx";
 import { CorrectionsSheet, pendingWords } from "./corrections.jsx";
+import { backWord } from "../../lib/backStack.js";
+import { useBackCloses, useBackSays } from "../../lib/steps.js";
 import { StateLabel } from "../../ui/stateLabel.jsx";
 import { PadGate } from "../../ui/padGate.jsx";
 import { TabStrip, panelLabel } from "./tabStrip.jsx";
@@ -56,7 +61,7 @@ import { opensPassportOf } from "../../lib/passportLink.js";
 import { useScorers } from "../../ui/scorersLine.jsx";
 
 // CRI-3.2: a boy's passport over the scorecard, its own chunk, fetched on the first tap.
-const PassportSheet = lazy(() => import("./passportSheet.jsx"));
+const PassportSheet = lazyAgain(() => import("./passportSheet.jsx"));
 
 /**
  * CRI-3.2: the link on a scorecard row to a boy's passport, drawn here and not
@@ -141,7 +146,7 @@ const TABS = [
  * fixture as it was then). The page's status follows (MatchView, `behind`).
  */
 function useMatchLog(match, players) {
-  const [state, setState] = useState(() => ({ loading: signedIn(), error: null, events: null, recovered: new Map(), head: 0,
+  const [state, setState] = useState(() => ({ loading: signedIn(), error: null, events: null, shots: null, recovered: new Map(), head: 0,
     okAt: null, stale: false, refreshing: false, failed: false }));
   const live = match.status === "live";
   const [tick, setTick] = useState(0);
@@ -179,12 +184,13 @@ function useMatchLog(match, players) {
       try {
         // `fold`: how the server folds this match — the fixture's start and
         // format (SCRBRD-113) — so the scorecard here folds it alike.
-        const { events: rows, fold } = await api(`/api/matches/${match.id}/events`);
+        // `shots`: once it is over, what is held of each boy's own (db/262).
+        const { events: rows, fold, shots } = await api(`/api/matches/${match.id}/events`);
         // A released held ball says so on its row (db/14); when it was
         // released is the row's server time.
         const recovered = new Map((rows || []).filter((r) => r.recovered).map((r) => [r.seq, Date.parse(r.server_ts)]));
         const head = (rows || []).reduce((m, r) => Math.max(m, r.seq), 0);
-        if (!cancelled) setState({ loading: false, error: null, events: (rows || []).map(fromRow), fold: fold ?? {}, recovered, head,
+        if (!cancelled) setState({ loading: false, error: null, events: (rows || []).map(fromRow), fold: fold ?? {}, shots: shots ?? null, recovered, head,
           okAt: Date.now(), stale: false, refreshing: false, failed: false });
       } catch (e) {
         // A read that fails with a match already on screen keeps it there and
@@ -194,7 +200,8 @@ function useMatchLog(match, players) {
       }
     })();
     return () => { cancelled = true; };
-  }, [match.id, tick]);
+    // And as it ends, or is back on, under an open page: what is each boy's own is his from then.
+  }, [match.id, tick, live]);
   const refresh = () => { setState((s) => ({ ...s, refreshing: true })); setTick((x) => x + 1); };
 
   const demo = useMemo(() => {
@@ -227,7 +234,7 @@ function useMatchLog(match, players) {
   }, [state.events, state.fold, players, match.homeTeam, match.awayTeam, match.homeLabel, match.awayLabel, match.awayTeamCode, match.tossWonBy, match.tossDecision]);
   if (demo?.innings) withSides(match, demo.innings);
   return {
-    loading: state.loading, error: state.error, status: state.status ?? null, events: state.events, fold: state.fold ?? {}, demo: !!demo,
+    loading: state.loading, error: state.error, status: state.status ?? null, events: state.events, fold: state.fold ?? {}, shots: state.shots ?? null, demo: !!demo,
     recovered: state.recovered, head: state.head, okAt: state.okAt, stale: state.stale, refreshing: state.refreshing, failed: state.failed, refresh,
     innings: folded ? folded.innings : (demo?.innings ?? []),
     result: folded ? folded.result : null,
@@ -614,6 +621,12 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const boardInn = played[bi.index] ?? null;
   const shownRuns = useTicker(boardInn?.runs, `${match.id}:${bi.index}`);
   const [big, setBig] = useState(false);
+  useBackCloses(big, () => setBig(false));
+  // The tabs under More: Back closes them.
+  const [shutMore, setShutMore] = useState(/** @type {false | (() => void)} */ (false));
+  const onMore = useCallback((/** @type {false | (() => void)} */ shut) => setShutMore(() => shut), []);
+  useBackCloses(!!shutMore, () => { if (shutMore) shutMore(); }, { harmless: true });
+  const headerSays = useBackSays();
   // The big screen (PUBLIC_BY_TERMS §2.5; Kameel, 12 Nov 2026, (a)): offered
   // only to a reader the server answers, the host's staff who are not pupils,
   // on the staff screen; the answer says which sides it shows by position.
@@ -727,9 +740,15 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const batEnd = staff && isLive && !provisional && atCrease && !atCrease.complete ? sideOfTeam(match, atCrease) : null;
   const ourLine = batEnd ? (batEnd === staff.end ? "We're batting" : "We're bowling") : null;
 
+  // One batter's wheel on the Scorecard, or the line where it is his own (db/262).
+  const Wheel = useMemo(() => {
+    const his = log.shots ? new Set(log.shots.boys) : null;
+    return his ? (/** @type {any} */ p) => (his.has(p.playerId) ? <ShotWheel {...p}/> : <HeldLine/>) : ShotWheel;
+  }, [log.shots]);
+
   const ctx = { match, role, innings: played, result, commentary: told, events: log.events, demo: log.demo, overs: log.overs,
     inningsSel, setInningsSel: setPicked, phone, players: PLAYERS, weather, competition: comp, onNavProfile, setTab,
-    moment, overSummary, shownRuns, opens: signedIn() && !log.demo, profileOf, passportOf, Wheel: ShotWheel,
+    moment, overSummary, shownRuns, opens: signedIn() && !log.demo, profileOf, passportOf, Wheel, shots: log.shots,
     // EXPERIENCE_PASS §3.3: the Summary says where the match stands under its board; the header, on every other tab.
     status,
     focus: focus?.length ? new Set(focus) : null, focusLabel, venueLine, rainLine, par, fold: log.fold, settled,
@@ -757,7 +776,9 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
           style={{ minHeight: "44px", padding: `0 ${T.space.md}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
             background: "transparent", border: `1px solid ${T.line.normal}`, borderRadius: T.radius.pill, cursor: "pointer",
             color: T.content.primary, fontFamily: T.type.body, fontSize: "14px", fontWeight: 500 }}>
-          <Icon name="chevron-left"/> {backLabel}
+          {/* The arrow is Back's alone: it is on this one only where it does what the header's does. Further into the match
+              the header goes back a tab, and this is the way out to the page it names. */}
+          {(!headerSays || headerSays === backWord(backLabel)) && <Icon name="chevron-left"/>} {backLabel}
         </button>
         <span style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", alignItems: "center", marginLeft: "auto" }}>
         {/* CRI-1.4: the one way from reading this match into scoring it — an explicit tap, offered only where the
@@ -805,7 +826,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
         </span>
       </div>
       {big && <BigScreen key={match.id} match={match} events={log.events} head={log.head ?? null} fold={log.fold} result={result} settled={settled}
-        par={par} onClose={() => setBig(false)}/>}
+        par={par} sectors={sectorsOver(log.shots)} onClose={() => setBig(false)}/>}
 
       {/* Stitch batch 1 (Adopt 1): the other games on now, above the header. The parent's and the spectator's
           reading only; the coach's day sheet has its own. */}
@@ -890,7 +911,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
         </div>
       )}
 
-      <TabStrip tabs={tabs} tab={tab} setTab={setTab} narrow={phone} label="Match Centre"/>
+      <TabStrip tabs={tabs} tab={tab} setTab={setTab} narrow={phone} label="Match Centre" onMore={onMore}/>
 
       <div role="tabpanel" id={`mc-panel-${tab}`} aria-labelledby={panelLabel(tabs, tab, phone)} data-testid={`mc-panel-${tab}`} tabIndex={0} ref={panelRef}
         style={{ outline: "none" }}>

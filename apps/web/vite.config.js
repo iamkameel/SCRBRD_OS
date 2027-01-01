@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { openingScreen } from "./src/ui/flipBoard.js";
+import { wakingPage } from "./src/ui/wakingPage.js";
 
 /**
  * dist/app.html: the app's page under a second name, for Firebase Hosting
@@ -32,8 +33,16 @@ const opening = () => ({
   transformIndexHtml: (/** @type {string} */ html) => html.replace("<!--opening-->", () => openingScreen()),
 });
 
+/** dist/waking.html: what a phone that knows SCRBRD shows while the server wakes. public/sw.js keeps it (ui/wakingPage.js). */
+const waking = () => ({
+  name: "scrbrd-waking",
+  apply: /** @type {const} */ ("build"),
+  /** @this {{emitFile: (f: {type: "asset", fileName: string, source: string}) => string}} */
+  generateBundle() { this.emitFile({ type: "asset", fileName: "waking.html", source: wakingPage() }); },
+});
+
 export default defineConfig({
-  plugins: [react(), opening(), appHtml()],
+  plugins: [react(), opening(), waking(), appHtml()],
   // Compile-time, never runtime: `false` in every build but the browser walks'
   // own (tools/smoke-browser-matchcentre.mjs makes one with SCRBRD_TEST_HOOKS=1
   // into dist-test/). ui/ErrorBoundary.jsx reads it; with `false` the test

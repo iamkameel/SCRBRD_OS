@@ -6,6 +6,7 @@ import { readState } from "../lib/readState.js";
 import { Icon, isIcon } from "./icons.jsx";
 import { Covered } from "./covered.jsx";
 import { useGivesWay, useLeaves } from "./arrive.js";
+import { useBackCloses } from "../lib/steps.js";
 
 // ══════════════════════════════════════════════════════
 //  PRIMITIVE COMPONENTS
@@ -189,6 +190,8 @@ const Modal = ({ title, children, onClose, width="520px" }) => {
   // followed it took the focus back to the card at every letter typed into a dialog's field.
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
+  // The phone's Back closes it, and stays on the page under it (lib/steps.js).
+  useBackCloses(true, onClose);
 
   useEffect(() => {
     opener.current = document.activeElement;

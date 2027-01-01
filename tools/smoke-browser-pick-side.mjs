@@ -106,7 +106,7 @@ const call = async (path, { method = "GET", token, body } = {}) => {
 };
 const login = async (email) => (await call("/api/auth/dev-login", { method: "POST", body: { email, deviceId: "device-pick-side" } })).body?.token;
 
-async function open({ width = 1280, height = 900, theme = "floodlit" } = {}) {
+async function open({ width = 1280, height = 900, theme = "floodlit", iphone = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: theme === "daylight" ? "light" : "dark",
     ...(width < 500 ? { isMobile: true, hasTouch: true } : {}) });
   await offline(ctx);
@@ -116,6 +116,13 @@ async function open({ width = 1280, height = 900, theme = "floodlit" } = {}) {
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   page.on("request", (r) => { if (r.method() === "POST" && /\/squad$/.test(new URL(r.url()).pathname)) posts.push(r.postData()); });
+  if (iphone) await page.addInitScript(() => {
+    let down = false;
+    addEventListener("pointerdown", () => { down = true; }, true);
+    for (const e of ["pointerup", "pointercancel"]) addEventListener(e, () => { down = false; }, true);
+    const add = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (t, f, o) { return add.call(this, t, f, t === "touchmove" && down ? { passive: true } : o); };
+  });
   await page.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};
     try { localStorage.setItem("scrbrd:theme", ${JSON.stringify(theme)}); } catch (e) {}`);
   await page.goto(`http://localhost:${WEB_PORT}/`, { waitUntil: "networkidle" });
@@ -218,6 +225,85 @@ async function floors(page, root) {
   }).catch(() => ({ small: ["(not drawn)"], tiny: [], wide: false, bg: "" }));
 }
 
+/**
+ * On a phone, with a finger: last match's side and order in one tap, undone in one; then dragged by a held name and by
+ * the dots. `iphone` is the rule older Safari has: a touchmove listener added once the finger is down cannot stop the
+ * page from scrolling, so the scroll takes the drag. Same page, same finger.
+ */
+async function fingerAndFill() {
+  const N2 = (await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status) values ($1, 'U14A', 'Verify Fill XI', now() + interval '9 days', 'cricket', 'T20', 20, 'scheduled') returning id`, [HIL]))[0].id;
+  const P2 = (await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status) values ($1, 'U14A', 'Verify Played XI', now() - interval '2 days', 'cricket', 'T20', 20, 'scheduled') returning id`, [HIL]))[0].id;
+  const N3 = (await q(`insert into match (school_id, team_code, opponent, starts_at, sport, format, overs, status) values ($1, 'U14A', 'Verify Undo XI', now() + interval '16 days', 'cricket', 'T20', 20, 'scheduled') returning id`, [HIL]))[0].id;
+  const ids = (await q(`select id, full_name as n from player where school_id = $1 and full_name ~ '^Verify Pick [0-9]+$' order by full_name`, [HIL]));
+  const before = [...ids.slice(0, 11)].reverse();
+  for (const [i, b] of before.entries()) await q(`insert into match_squad (match_id, player_id, side, batting_no, captain, keeper) values ($1, $2, 'home', $3, $4, $5)`, [P2, b.id, i + 1, i === 3, i === 4]);
+  await q(`insert into match_availability (match_id, player_id, school_id, status, declared_by) values ($1, $2, $3, 'unavailable', $4)`, [N2, before[2].id, HIL, U14_COACH]);
+  const c = await open({ width: 390, height: 664, iphone: true });
+  ok("the coach signs in on a phone", await signIn(c.page, "u14coach@example.invalid"));
+  ok("he opens the fixture", await openMatch(c.page, N2));
+  await coachTab(c.page);
+  await tid(c.page, "pick-side-open").click();
+  await dialog(c.page);
+  if (SHOTS) await c.page.screenshot({ path: join(SHOTS, "fill-390-1-empty.png") });
+  c.posts.length = 0;
+  const fill = await tid(c.page, "pick-fill").boundingBox();
+  ok("Pick the side for me is on the first screen of the phone", !!fill && fill.y + fill.height < 516 && fill.height >= 43.99, JSON.stringify(fill));
+  ok("...and the first boys can be seen under it, without a scroll", ((await c.page.locator('[data-testid^="pick-xi-"]').first().boundingBox())?.y ?? 999) < 516);
+  await tid(c.page, "pick-fill").click();
+  await tid(c.page, "pick-fill-undo").waitFor({ timeout: 6000 }).catch(() => {});
+  const want = before.map((b) => b.id), got = (await drawn(c.page)).map((x) => x.split("@")[0]);
+  ok("one tap: last match's side in last match's order, the boy who said no replaced where he batted", got.length === 11 && got.every((id, i) => (i === 2 ? !want.includes(id) : id === want[i])), got.map((id) => ids.find((b) => b.id === id)?.n.slice(-2)).join(" "));
+  const words = await inner(c.page, "pick-filled");
+  ok("...it says who is out and who is in, and never why", words.includes(`Out: ${before[2].n}.`) && /In: Verify Pick 1[23]\./.test(words) && !/unavailable|said no|injur/i.test(words), words);
+  ok("...last match's captain and keeper are named", await tid(c.page, `pick-is-captain-${before[3].id}`).count() === 1 && await tid(c.page, `pick-is-keeper-${before[4].id}`).count() === 1);
+  ok("...and nothing is sent: saving is his", c.posts.length === 0 && (await side(N2)).length === 0);
+  const rows = await c.page.$$eval('[data-testid="pick-order"] li', (els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+  ok(`a boy to a short row (${Math.max(...rows)}px)`, Math.max(...rows) <= 62, rows.join(" "));
+  const f = await floors(c.page, "pick-side");
+  ok("390: nothing under 12px, nothing tapped under 44px, nothing wider than the dialog", !f.small.length && !f.tiny.length && !f.wide, [...f.small, ...f.tiny].slice(0, 4).join(" · "));
+  if (SHOTS) await c.page.screenshot({ path: join(SHOTS, "fill-390-2-filled.png") });
+
+  const cdp = await c.page.context().newCDPSession(c.page);
+  const touch = (/** @type {string} */ type, x = 0, y = 0) => cdp.send("Input.dispatchTouchEvent", { type: /** @type {any} */ (type), touchPoints: /End|Cancel/.test(type) ? [] : [{ x, y }] });
+  const finger = async (/** @type {string} */ id, /** @type {string} */ onto, /** @type {boolean} */ dots) => {
+    await c.page.$eval('[data-testid="pick-order"]', (e) => e.scrollIntoView({ block: "start" }));
+    await c.page.waitForTimeout(200);
+    const a = await tid(c.page, `pick-${id}`).boundingBox(), b = await tid(c.page, `pick-${onto}`).boundingBox();
+    if (!a || !b) return;
+    const x = dots ? a.x + a.width - 24 : a.x + 110, y = a.y + a.height / 2, y2 = b.y + b.height / 2 + (b.y > a.y ? 5 : -5);
+    await touch("touchStart", x, y); await c.page.waitForTimeout(dots ? 20 : 450);
+    for (let i = 1; i <= 10; i++) { await touch("touchMove", x, y + ((y2 - y) * i) / 10); await c.page.waitForTimeout(20); }
+    if (SHOTS && !dots) await c.page.screenshot({ path: join(SHOTS, "fill-390-3-dragging.png") });
+    await touch("touchEnd"); await c.page.waitForTimeout(250);
+  };
+  const order = async () => (await drawn(c.page)).map((x) => x.split("@")[0]);
+  let o = await order();
+  await finger(o[1], o[4], false);
+  ok("held by his name and dragged with a finger, number 2 bats at 5", is([o[0], o[2], o[3], o[4], o[1], ...o.slice(5)], await order()), (await order()).map((id) => o.indexOf(id) + 1).join(" "));
+  o = await order();
+  await finger(o[3], o[0], true);
+  ok("taken by his dots, number 4 opens", is([o[3], o[0], o[1], o[2], ...o.slice(4)], await order()), (await order()).map((id) => o.indexOf(id) + 1).join(" "));
+  await tid(c.page, `pick-xi-${ids[0].id}`).count();
+  ok("once he changes it, the Undo of the filling is gone", await tid(c.page, "pick-fill-undo").count() === 0);
+  await tid(c.page, "pick-side-save").click();
+  await c.page.waitForTimeout(1500);
+  ok("saved in the order he dragged it to", is((await order().catch(() => [])).length, 0) && (await q(`select player_id from match_squad where match_id = $1 and not withdrawn order by batting_no`, [N2])).map((r) => r.player_id).join() === [o[3], o[0], o[1], o[2], ...o.slice(4)].join());
+  ok("no page errors", c.errors.length === 0, c.errors.join(" | "));
+  await c.ctx.close();
+
+  // Undo puts back what he had.
+  const u = await open({ width: 390, height: 844 });
+  await signIn(u.page, "u14coach@example.invalid"); await openMatch(u.page, N3); await coachTab(u.page); await tid(u.page, "pick-side-open").click(); await dialog(u.page);
+  await tid(u.page, `pick-xi-${ids[5].id}`).click();
+  await tid(u.page, "pick-fill").click(); await tid(u.page, "pick-fill-undo").waitFor({ timeout: 6000 }).catch(() => {});
+  const all = await drawn(u.page);
+  ok("with one boy picked it fills the other places round him", all.length === 11 && all[0] === `${ids[5].id}@1`);
+  await tid(u.page, "pick-fill-undo").click();
+  ok("Undo leaves the one he had picked", is(await drawn(u.page), [`${ids[5].id}@1`]));
+  await u.ctx.close();
+}
+const is = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) === JSON.stringify(b);
+
 try {
   for (let i = 0; i < 60; i++) {
     try { const r = await fetch(`${API}/api/health`); if ((await r.json()).db === "ok") break; } catch { /* not up */ }
@@ -282,7 +368,7 @@ try {
     && (await tid(c.page, `pick-${boy["11"]}`).getAttribute("data-no")) === "11" && (await tid(c.page, `pick-${boy["01"]}`).getAttribute("data-no")) === "1");
   ok("...and the count says 11 of 11 picked", (await inner(c.page, "pick-count")).trim() === "11 of 11 picked");
   ok("the twelfth boy cannot be added to a full XI", await tid(c.page, `pick-xi-${boy["12"]}`).isDisabled());
-  ok("...and the foot says the XI is full", /11 of 11 picked\. The XI is full/.test(await inner(c.page, "pick-side-foot")));
+  ok("...and the foot says the XI is full", /^The XI is full\./.test(await inner(c.page, "pick-side-foot")));
   // A drag: number 2 by his handle onto number 1, and back. Then the long moves by taps:
   // number 11 Up to the top, and Pick 01 (pushed to 2) Down to the foot.
   c.posts.length = 0;
@@ -772,6 +858,9 @@ try {
   }
 
   ok("the API raised nothing unexpected",!apiErr.join("").match(/Unhandled|TypeError|ReferenceError/), apiErr.join("").slice(0, 300));
+  // ══ 11. The side picked for him, and dragged with a finger ═════════════
+  group("11. Pick the side for me, and a finger on a phone, as an iPhone reads it (Kameel, 31 Dec 2026)");
+  await fingerAndFill();
 } catch (e) {
   fail++;
   console.log("  ✗ the walk itself threw", e?.stack ?? e);

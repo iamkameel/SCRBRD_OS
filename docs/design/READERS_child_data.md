@@ -151,6 +151,8 @@ The pack never names who corrected it (redating-calls Q7).
 himself; a parent whose link is live, only while he has no sign-in of his own. Who set it is one word, never a name, and the day:
 read by him, that parent, whoever may put it right, and those who pick his side. Never public.
 
+**Decided (Kameel, 31 Dec 2026):** "Coach shouldn't agree". What a boy says he bowls stands, with no coach's agreement.
+
 Agreed everywhere. One thing undecided: the pupil reading his **own** ID number on his phone (G12).
 
 *28 Oct 2026 (Kameel, R4):* a pupil's **login email** is the office's alone, as A4 says: `guardian.link.manage` at his school (the office and the principal) and the pupil himself. The director of sport and the platform account, who hold `user.role.assign`, read his account with no email on it (db/118 `app_user_email_seen()`).
@@ -168,6 +170,13 @@ Agreed everywhere. One thing undecided: the pupil reading his **own** ID number 
 What the log never carries about a boy: age, limit, injury, reason, note (`SCRBRD-136-137_away_visibility.md:140-158`). Agreed everywhere.
 
 *28 Oct 2026 (Kameel, R1 and R2):* a retirement's reason ("retired hurt") and a bowler change's or suspension's reason reach every reader of the log **at the boy's school**, as built: the school is the boundary. Outside it, and for any platform-wide caller (an assignment naming no school: the league account, the owner's key), the log reads "not out" and carries no reason (db/118 `ball_event_payload_seen()`).
+
+*27 Dec 2026 (Kameel):* **one boy's shots, once the match is over**: where he hit it, how he met it, which of his balls went nowhere, and
+where he was hit as a bowler. Read by him, his parents, and the coach, assistant coach and team manager who hold a side of his
+(`player.shots.read`), and by a scorer or official with something open on that match until it is closed. While it is live, everybody who may
+open the match reads them. After it, everybody else keeps the scorecard, each ball's runs, the dismissals and the whole side's chart, which
+is told only where at least four batters are in it and no one of them is most of it. The server leaves them out of what it sends
+(`shot_detail_balls()`, db/262).
 
 ### B2 · Career and season figures, per boy (the dossier)
 
@@ -658,6 +667,8 @@ Decided 29 Oct 2026 (Kameel, through the Build Board), on the questions db/118 a
   Of an account the school added by hand, a linked parent reads part of the address and who added it. A second person at the
   school who is asked reads the boy's name and side, part of the address, who did the first half, and who signed the form.
   The office is told of each boy a coach confirms.
+  **Decided (Kameel, 31 Dec 2026):** "Yes". A parent sees the whole email address on the one card about an account the
+  school added by hand (as db/252 does; this replaces "part of the address" above for that card).
 - **A parent who works at the school · Kameel, 30 Dec 2026: "Yes, a second person".** (db/252). A link made by hand for an adult
   who holds, or held this season, a staff or volunteer role at the boy's school gives him nothing to read until the safeguarding
   officer, or the principal where there is none or she made it, has confirmed it, whichever came first, the link or the work. Whoever confirms reads the boy's name and side,

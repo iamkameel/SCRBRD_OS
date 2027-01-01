@@ -56,9 +56,10 @@ const Tick = () => (
 );
 
 /**
- * @param {{tabs: {id: string, label: string}[], tab: string, setTab: (id: string) => void, narrow: boolean, label: string}} p
+ * @param {{tabs: {id: string, label: string}[], tab: string, setTab: (id: string) => void, narrow: boolean, label: string, onMore?: (shut: false | (() => void)) => void}} p
+ *   `onMore`: the menu under More opened, and how to close it; or it closed
  */
-export function TabStrip({ tabs, tab, setTab, narrow, label }) {
+export function TabStrip({ tabs, tab, setTab, narrow, label, onMore }) {
   const { strip, more } = splitTabs(tabs, narrow);
   const refs = useRef(/** @type {Record<string, HTMLElement | null>} */ ({}));
   const moreRef = useRef(/** @type {HTMLButtonElement | null} */ (null));
@@ -100,6 +101,7 @@ export function TabStrip({ tabs, tab, setTab, narrow, label }) {
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
   }, [open]);
+  useEffect(() => { onMore?.(open && (() => close(true))); }, [open]);
   // Widened with the menu open: there is no More any longer.
   useEffect(() => { if (!more.length && open) setOpen(false); }, [more.length, open]);
 

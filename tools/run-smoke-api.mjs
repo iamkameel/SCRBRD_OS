@@ -708,6 +708,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   // parent at 393 with text at 100 and 130 per cent and at 320: a place the dock does not show, light and dark, shown
   // as one role and back with what waits under the others counted, Raise a concern in two taps, and signing out.
   "browser-menu",
+  // Going back (Kameel, 31 Dec 2026): a coach, a parent and a pupil on a phone, five pages deep and home by the phone's
+  // Back and by the header's button; a match, its tabs, a boy, a sheet, words not sent, a link, a refresh, somebody
+  // else on the same phone, the pad, and the header at 390, 360, 320 and 200%.
+  "browser-back",
   // Redesign slice 24c: a player's page. The 320 panel beside the list at 1366 and the page alone at 390, both
   // themes and the floors; his answer, his form linking to its match; another school's coach and an id that names
   // nobody draw the same "You can't see this page"; a parent's reads hold his own child and no other.
@@ -716,6 +720,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-my-profile",
   // A boy says how he bats and bowls, his coach reads it, the office corrects it, a parent where he has no sign-in (db/261).
   "browser-own-hand",
+  // After the match, one boy's shots are his own: what the server sends each reader, live, over, corrected and back on (db/262).
+  "browser-hold-back",
   // Stitch slice 28: Squad at a desk. The list beside the chosen boy's page panel at 1366 in both themes, the phone
   // unchanged at 390, each panel action only where the reader may already do it, "Left the school" the office's
   // alone and under the list, and a parent never reaching Squad.
@@ -986,6 +992,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-live-from-pad",
   // /try-your-lock.html: the phone's own lock (WebAuthn) against Chromium's virtual authenticator. No API, no database.
   "browser-try-your-lock",
+  // The page a phone shows while the server wakes, and what it keeps for when the signal goes. No API, no database.
+  "browser-waking",
   // The Plan, t09: the whole match day, end to end, on one fixture the
   // match-day kit makes (docs/pilot/MATCH_DAY_REHEARSAL.md §4, rows 0 to 36
   // of MATCH_DAY_SCRIPTS.md): every role in a browser of its own, each act's
@@ -1048,7 +1056,7 @@ const WEIGHTS = {
   "browser-office": 330, "browser-check-book": 290, "browser-lifts": 260, "browser-padfeel": 250,
   "browser-scorer-missing": 250, "browser-stay": 240, "browser-push": 230, "browser-queue": 230,
   "browser-pad-steps": 220, "browser-keeper-bowls": 200, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220, "browser-pad-opens": 260,
-  "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-own-phone": 40, "browser-own-hand": 70, "browser-dso-stop": 200, "browser-scorebook": 200, "browser-team-page": 200,
+  "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-own-phone": 40, "browser-own-hand": 70, "browser-hold-back": 90, "browser-dso-stop": 200, "browser-scorebook": 200, "browser-team-page": 200,
   "browser-whole-match": 200, "browser-saturday-more": 190, "browser-first-run": 180, "browser-league": 180,
   "browser-menu": 180, "browser-saturday-signal": 180, "browser-deck": 170, "browser-scorer-home": 170,
   "browser-skills-history": 170, "browser-injuries": 160, "browser-management": 160, "browser-pick-side": 160,
@@ -1070,7 +1078,7 @@ const WEIGHTS = {
   "browser-playing-conditions": 60, "browser-public-lowdata": 60, "browser-sheets-golden": 60, "browser-sides": 60,
   "browser-signout": 60, "browser-sync-drop": 60, "browser-toss": 60, "browser-dismissals": 50, "browser-duties": 50,
   "browser-pad-closed": 50, "browser-quarantine": 50, "browser-rulebook": 50, "browser-seasons": 50,
-  "browser-second-account": 50, "browser-sync": 50, "browser-report": 40, "browser-try-your-lock": 40,
+  "browser-second-account": 50, "browser-sync": 50, "browser-report": 40, "browser-try-your-lock": 40, "browser-waking": 40,
   // 5,670 s locally for the 29 roles (25 Dec 2026), shared out by the walk's own SECONDS.
   ...Object.fromEntries(ROLE_TOUR.map((w) => [w, 400])),
 };

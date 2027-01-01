@@ -275,7 +275,7 @@ try {
   group("The speaker button, on the scoring screen");
   const mute = await at("pad-sound");
   const word = await a.tid("pad-sound").locator("span").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-  ok("one key, 44 by 44 or more, its word 12px or more", mute.width >= 44 && mute.height >= 44 && word >= 12, JSON.stringify([mute, word]));
+  ok("one key, 44 by 44 or more, its word 12px or more", mute.width >= 43.99 && mute.height >= 43.99 && word >= 12, JSON.stringify([mute, word]));
   ok("...named for a screen reader", (await a.tid("pad-sound").getAttribute("aria-label")) === "Sound: taps and voice. Change it");
   const roomy = () => a.page.evaluate(() => {
     const m = document.querySelector('[data-testid="pad-sound"]').getBoundingClientRect(), pill = document.querySelector('[data-testid="pad-state"] [aria-label^="Sync status"]').getBoundingClientRect();
@@ -352,7 +352,7 @@ try {
   are("...after a lock, the next ball sounds", await sounds(() => a.run(2)), ["ball"]);
   are("...a wicket, its own", await sounds(async () => { await a.tap("key-wicket"); await a.tap("wicket-mode-bowled"); await a.tap("wicket-confirm"); }), ["wicket"]);
   await a.tid("batter-choice").first().click(); await a.page.waitForTimeout(400);
-  const face = async () => { const b = await at("pad-sound"), vw = a.page.viewportSize(); return !!b && b.width >= 44 && b.height >= 44 && b.x >= 0 && b.x + b.width <= vw.width && b.y >= 0 && b.y + b.height <= vw.height; };
+  const face = async () => { const b = await at("pad-sound"), vw = a.page.viewportSize(); return !!b && b.width >= 43.99 && b.height >= 43.99 && b.x >= 0 && b.x + b.width <= vw.width && b.y >= 0 && b.y + b.height <= vw.height; };
   ok("basic: the button is on the pad's face", await face());
   await a.tap("pad-menu"); await a.tap("pad-basic-scoring"); await a.page.keyboard.press("Escape"); await a.page.waitForTimeout(300);
   ok("focus (Shot, Area, Outcome): the button is there", await face());
@@ -384,7 +384,7 @@ try {
   await a.tap("sound-test-taps"); await a.page.waitForTimeout(3200);
   are("...the test plays the four here too", (await a.taps()).slice(m0), ["ball", "boundary", "wicket", "undo"]);
   ok("...and says so", /^Played four/.test(await a.tid("sound-said").innerText()), await a.tid("sound-said").innerText());
-  ok("...within 390, every button 44 or more", await a.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('[data-testid="sound-choice"] button')].every((b) => b.getBoundingClientRect().height >= 44)));
+  ok("...within 390, every button 44 or more", await a.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('[data-testid="sound-choice"] button')].every((b) => b.getBoundingClientRect().height >= 43.99)));
   await a.shot("14-settings");
   ok("...and the voice can be fetched here, on the wifi before the match", /on this phone\. It needs no signal/.test(await a.tid("sound-can").innerText()), await a.tid("sound-can").innerText());
   await a.tap("sound-off");

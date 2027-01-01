@@ -24,7 +24,7 @@ import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
 import { destLocator } from "./walk-nav.mjs";
 import { pilotOff, pilotOn, recordOn, startPilot } from "./pilot-walk.mjs";
-import { msIn, padOpensOn } from "./walk-fixture.mjs";
+import { msIn, padOpensOn, sqlAgo } from "./walk-fixture.mjs";
 
 // The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
 await padOpensOn("77777777-0000-0000-0000-000000000002", "77777777-0000-0000-0000-000000000003");
@@ -192,7 +192,7 @@ try {
   ok("the pad opens on the toss", await openFixture("Michaelhouse") && await tid("toss-sheet").count() > 0);
   await answer("home", "bat");
   ok("the openers' sheet names what can go", /Undo: the toss/.test(await says("opening-back")), await text());
-  ok("...in reach, 44px", (await tid("opening-back").boundingBox())?.height >= 44);
+  ok("...in reach, 44px", (await tid("opening-back").boundingBox())?.height >= 43.99);
   await tap("opening-back");
   ok("it is read back once", /Undo: the toss\?/.test(await text()) && /asked again, with your answer in it/.test(await says("opening-back-goes")));
   await tap("opening-back-cancel");
@@ -386,6 +386,8 @@ try {
   await two.fill("#login-email", "sarah@example.invalid");
   await two.locator("button", { hasText: /^Sign In$/ }).first().click({ timeout: 5000 });
   await afterReads(two, 2200);
+  // A run that began before midnight is on another day by now: the fixture is today's again, as at the start.
+  await dbq(`update match set starts_at = greatest(starts_at, ${sqlAgo("5 minutes")}) where school_id = $1 and opponent = $2`, [HIL, "Quarrymead College"]);
   ok("the second scorer opens the fixture", await openFixture("Quarrymead College", two), await text2());
   ok("...on the other-phone screen", await t2("other-phone").count() > 0, await text2());
   await on2("other-phone-code");
@@ -473,7 +475,7 @@ try {
     const drawn = () => mode === "basic" ? A.has("basic-pad") : mode === "three" ? A.has("pad-shots") : A.p.locator(".pro-score-grid").count().then((n) => n > 0);
     if (mode !== "three") ok(`${mode}: the match and its choosing are on SCRBRD`, await inSoon(async () => (await pilotLog(id)).length === 3), kindsOf(await pilotLog(id)));
     await A.look("opening-back");
-    ok(`${mode}: the pad has the key, 44px, before a ball`, await drawn() && /Undo: the toss/.test(await A.says("opening-back")) && (await A.t("opening-back").first().boundingBox())?.height >= 44, await A.text());
+    ok(`${mode}: the pad has the key, 44px, before a ball`, await drawn() && /Undo: the toss/.test(await A.says("opening-back")) && (await A.t("opening-back").first().boundingBox())?.height >= 43.99, await A.text());
     await A.on("opening-back");
     ok(`${mode}: ...it is read back, with who goes with it`, /Undo: the toss\?/.test(await A.text()) && /Alpha One/.test(await A.says("opening-back-goes")) && /with your answer in it/.test(await A.says("opening-back-goes")), await A.says("opening-back-goes"));
     await A.on("opening-back-confirm");

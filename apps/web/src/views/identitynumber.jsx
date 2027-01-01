@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useId, useState } from "react";
+import { Suspense, useEffect, useId, useState } from "react";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { D, T, textOn } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { DOUBT_WORDS, NO_NUMBER, numberBody, numberFrom, numberSaid, readTyped } from "../lib/identityNumber.js";
@@ -20,8 +21,8 @@ const field = () => ({ width: "100%", minWidth: 0, minHeight: "44px", padding: "
 const heading = () => ({ fontFamily: D.head, fontSize: "12px", fontWeight: 700, color: D.textMuted, letterSpacing: "0.08em", textTransform: /** @type {const} */ ("uppercase"), margin: "0 0 6px" });
 
 // Joining two records of one boy (db/236): the office's, and fetched only when there is one.
-const JoinAsk = lazy(() => import("./recordjoin.jsx").then((m) => ({ default: m.JoinAsk })));
-const RecordJoins = lazy(() => import("./recordjoin.jsx").then((m) => ({ default: m.RecordJoins })));
+const JoinAsk = lazyAgain(() => import("./recordjoin.jsx").then((m) => ({ default: m.JoinAsk })));
+const RecordJoins = lazyAgain(() => import("./recordjoin.jsx").then((m) => ({ default: m.RecordJoins })));
 
 function Act({ children, plain = false, ...p }) {
   return <button type="button" className="pressBtn" {...p} style={{ minHeight: "44px", padding: "8px 16px", borderRadius: D.pill, cursor: p.disabled ? "not-allowed" : "pointer",

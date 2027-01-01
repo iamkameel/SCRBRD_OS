@@ -824,7 +824,9 @@ export function publicPages({ pool, enabled, secret, trustProxyHops = 0, listenU
   /** @param {string} id @param {any} h @param {boolean} hot */
   const shots = (id, h, hot) => cache.get(id, "shots", ttlFor(h, hot), async () => {
     const { rows } = await asNobody((c) => c.query(`select * from public_shot_sectors($1)`, [id]));
-    return rows.map((r) => ({ innings: Number(r.innings), sector: Number(r.sector), shots: Number(r.shots), runs: Number(r.runs) }));
+    // Once the match is over: how many shots and no runs, and a side's chart that would be one boy's has no sector (db/262).
+    const num = (/** @type {unknown} */ v) => (v == null ? null : Number(v));
+    return rows.map((r) => ({ innings: Number(r.innings), sector: num(r.sector), shots: num(r.shots), runs: num(r.runs) }));
   });
 
   /**

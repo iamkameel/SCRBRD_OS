@@ -248,5 +248,7 @@
   "258_kinds_of_bowling.sql",
   "259_keeper_who_bowls.sql",
   "260_birth_dates_own_side.sql",
-  "261_own_hand.sql"
+  "261_own_hand.sql",
+  "262_one_boys_shots.sql",
+  "263_quick_pages.sql"
 ]

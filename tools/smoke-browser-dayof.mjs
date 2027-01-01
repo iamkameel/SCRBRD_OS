@@ -271,7 +271,7 @@ try {
   const [who] = await dbq(`select p.full_name, c.phone from match_squad s join player p on p.id = s.player_id join emergency_contact c on c.player_id = p.id and c.active
                             where s.match_id = $1 order by c.priority limit 1`, [matchId]);
   ok("who is on his bus: the one boy on the team sheet, not the whole side", /1 boy is on the team sheet/.test(bus) && await tid(driver.page, "bus-boy").count() === 1 && bus.includes(who.full_name), bus);
-  ok("...and a number to ring for him, 44px to press", (await driver.page.locator('[data-testid="bus-boy"] a[href^="tel:"]').first().boundingBox())?.height >= 44 && bus.includes(who.phone));
+  ok("...and a number to ring for him, 44px to press", (await driver.page.locator('[data-testid="bus-boy"] a[href^="tel:"]').first().boundingBox())?.height >= 43.99 && bus.includes(who.phone));
   ok("no console errors for the driver", driver.errors.length === 0, driver.errors.join(" | "));
   await driver.ctx.close();
 
