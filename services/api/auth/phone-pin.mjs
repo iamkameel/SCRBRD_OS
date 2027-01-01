@@ -11,6 +11,7 @@
  *                                             a Google account does there, and is answered the same whoever he says (db/265)
  *   `holds`: the keys a phone two boys share has already (db/267). One that is his own opens his page here now, so nothing is
  *   set up twice; `gone` are the ones of his that no longer do, or that are nobody's, and the phone lets go of them.
+ *   POST /api/auth/phone/mine { pin, newPin }         signed in on it: he changes his own PIN, the old one first (db/267)
  * and from then on it is its own key that signs him in, with the PIN beside it (stay.mjs's renew).
  *
  * His parent, signed in:
@@ -45,6 +46,8 @@ import { safeErr } from "../log-safe.mjs";
 /** @import { RouteDeps, Handler, ExactHandler } from "../api-types.mjs" */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const NOBODY = "00000000-0000-0000-0000-000000000000";
 
 /** How long her code works. The screen counts it down. */
 export const CODE_SEC = 600;
@@ -86,16 +89,16 @@ export const PHONE_STATUS = Object.freeze({
   not_signed_in: 401, not_permitted: 403,
   code_ended: 409, code_used: 409, has_a_sign_in: 409, too_many_today: 429, phones_off: 409, not_at_a_school: 409,
   terms_not_agreed: 409, no_date_of_birth: 409, player_is_an_adult: 409, no_phone_account: 409, no_such_phone: 404,
-  pin_required: 422, pin_weak: 422, words_required: 422, already_answered: 409,
+  pin_required: 422, pin_weak: 422, pin_same: 422, pin_choose: 409, words_required: 422, already_answered: 409,
   poster_day: 409, poster_paused: 409, a_parent_starts: 403, sent_too_often: 429, name_required: 422, born_invalid: 422, request_cooldown: 409, no_such_school: 409,
   own_child: 403, not_here: 422, no_phone: 409, phone_here: 409, phone_asked: 409, two_phones: 409, page_closed: 409, office_first: 409, other_says: 409,
 });
 /** A go at the words that is kept by the database, so it goes back as an answer (pupil-claim-api.mjs). */
-const KEPT = ["words_wrong", "words_used_up"];
+const KEPT = ["words_wrong", "words_used_up", "pin_wrong", "pin_locked"];
 
 /**
  * @param {RouteDeps & { trustProxyHops?: number, now?: () => number, production?: boolean, claimMs?: number }} deps
- * @returns {{ look: ExactHandler, start: ExactHandler, poster: ExactHandler, state: Handler, code: Handler, yes: Handler, pin: Handler, remove: Handler, his: Handler, office: Handler, letHimChoose: Handler, officeHis: Handler }}
+ * @returns {{ look: ExactHandler, start: ExactHandler, poster: ExactHandler, state: Handler, code: Handler, yes: Handler, pin: Handler, mine: Handler, remove: Handler, his: Handler, office: Handler, letHimChoose: Handler, officeHis: Handler }}
  */
 export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production", claimMs = CLAIM_MS }) {
   const err = (/** @type {string} */ code) => Object.assign(new Error(code), { code, status: PHONE_STATUS[code] ?? 409 });
@@ -125,6 +128,8 @@ export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.no
       res.status(500).json({ error: "error" });
     }
   };
+  /** His own, signed in on his phone: nobody is named. @param {(client: any, body: any) => Promise<unknown>} fn @returns {Handler} */
+  const own = (fn) => async (req, res) => hers((client, _player, body) => fn(client, body))({ ...req, params: { id: NOBODY } }, res);
   const verdict = (/** @type {any} */ r) => { if (!r?.ok) throw err(r?.reason ?? "not_permitted"); return { ok: true }; };
   const stateOf = async (/** @type {any} */ client, /** @type {string} */ player) => {
     const { rows: [s] } = await client.query(`select * from phone_signin_state($1)`, [player]);
@@ -230,6 +235,15 @@ export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.no
     pin: hers(async (client, player, body) => {
       const mac = await macOf(client, player, body.pin);
       const { rows: [r] } = await client.query(`select * from pupil_pin_set($1, $2)`, [player, mac]);
+      return verdict(r);
+    }),
+    mine: own(async (client, body) => {
+      const { rows: [b] } = await client.query(`select account_id, digits from my_pin_digits()`);
+      if (!b) throw err("no_phone_account");
+      if (!isPin(body.pin) || !isPin(body.newPin)) throw err("pin_required");
+      if (body.pin !== body.newPin && pinIsWeak(body.newPin, b.digits)) throw err("pin_weak");
+      const { rows: [r] } = await client.query(`select * from pupil_pin_change($1, $2)`, [pinMac(secret, b.account_id, body.pin), pinMac(secret, b.account_id, body.newPin)]);
+      if (KEPT.includes(r?.reason)) return { ok: false, reason: r.reason, tries: r.tries };
       return verdict(r);
     }),
     remove: hers(async (client, player, body) => {

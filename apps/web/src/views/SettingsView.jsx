@@ -64,6 +64,7 @@ import { Icon } from "../ui/icons.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
 import { useBackCloses } from "../lib/steps.js";
 const SoundChoice = lazyAgain(() => import("../ui/soundChoice.jsx").then((m) => ({ default: m.SoundChoice })));
+const MyPin = lazyAgain(() => import("./myPin.jsx"));
 const YourPhone = lazyAgain(() => import("./yourphone.jsx").then((m) => ({ default: m.YourPhone })));
 
 // ══════════════════════════════════════════════════════
@@ -875,8 +876,8 @@ function PersonaMe({ role, onSignOut, onNav, persona }) {
       <EmailHere/>
       {/* NOTIFICATIONS D20, D21: which alerts reach the phone, a parent's per child, and the quiet hours. */}
       <AlertPrefsSection role={role}/>
-      {/* db/264: a boy with no email signs in with this phone and his PIN, and there is nothing here to add. */}
-      {live && <Panel>{profile()?.user?.phone ? <div data-testid="phone-and-pin"><div style={H()}>{PHONE_ACCOUNT}</div><div style={{ ...SUB(), marginTop: "3px" }}>{PHONE_ACCOUNT_HOW}</div></div> : <WaysToSignInRow/>}</Panel>}
+      {/* db/264: a boy with no email signs in with this phone and his PIN, and there is nothing here to add but a PIN of his own (db/267). */}
+      {live && <Panel>{profile()?.user?.phone ? <div data-testid="phone-and-pin"><div style={H()}>{PHONE_ACCOUNT}</div><div style={{ ...SUB(), marginTop: "3px" }}>{PHONE_ACCOUNT_HOW}</div><Suspense fallback={null}><MyPin/></Suspense></div> : <WaysToSignInRow/>}</Panel>}
       {live && onSignOut && !profile()?.user?.phone && <Panel><SignOutEverywhere onSignedOut={onSignOut}/></Panel>}
       {persona === "family" && <LiftClubMoved onOpen={onNav ? () => onNav("family") : undefined} onDeclared={onDeclared}/>}
       {drives && <MyClearancesSection role={role}/>}

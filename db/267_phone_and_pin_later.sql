@@ -10,6 +10,10 @@
 -- open is carried on, until another boy opens that phone: then the one
 -- before him is signed out of it, and his notices leave it.
 --
+-- A PIN OF HIS OWN. He changes it himself, the old one first. A wrong old
+-- one is one of the same five. Every parent who has agreed is told that it
+-- changed, and nobody what to.
+--
 -- One transaction, safe to run twice. Runs as the owner. Nothing here
 -- switches anything on.
 -- ═══════════════════════════════════════════════════════════════════
@@ -64,6 +68,69 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
       OR EXISTS (SELECT 1 FROM pupil_claim c WHERE c.user_id = k.user_id AND p_player IN (c.match_id, c.player_id)))
 $$;
 
+-- ── 2 · He changes his own PIN ─────────────────────────────────────
+-- What it may not be: his year, and his day and month either way round.
+CREATE OR REPLACE FUNCTION my_pin_digits() RETURNS TABLE (account_id uuid, digits text[])
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT n.user_id, CASE WHEN p.born IS NULL THEN '{}'::text[] ELSE ARRAY[to_char(p.born, 'YYYY'), to_char(p.born, 'DDMM'), to_char(p.born, 'MMDD')] END
+    FROM pupil_pin n JOIN app_user u ON u.id = n.user_id AND u.active LEFT JOIN player p ON p.id = u.player_id
+   WHERE n.user_id = app_user_id() AND NOT app_pad_scoped()
+$$;
+
+-- The count and the compare are one statement, under the row's lock, as at his phone's own door (pupil_pin_try()).
+CREATE OR REPLACE FUNCTION pupil_pin_change(p_old text, p_new text) RETURNS TABLE (ok boolean, reason text, tries integer)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+#variable_conflict use_column
+DECLARE v_me uuid := app_user_id(); v_boy uuid; v_school uuid; v_wrong integer; v_told date; v_no text;
+BEGIN
+  IF v_me IS NULL OR app_pad_scoped() THEN RETURN QUERY SELECT false, 'not_signed_in'::text, NULL::integer; RETURN; END IF;
+  IF p_old IS NULL OR p_new IS NULL OR p_old !~ '^[0-9a-f]{64}$' OR p_new !~ '^[0-9a-f]{64}$' THEN RETURN QUERY SELECT false, 'pin_required'::text, NULL::integer; RETURN; END IF;
+  SELECT coalesce(c.player_id, c.match_id), c.school_id INTO v_boy, v_school FROM pupil_claim c WHERE c.user_id = v_me AND c.state = 'open' LIMIT 1;
+  IF v_boy IS NOT NULL THEN PERFORM pg_advisory_xact_lock(hashtextextended('pupil_signin:' || v_boy::text, 164)); END IF;
+  PERFORM 1 FROM pupil_pin p WHERE p.user_id = v_me FOR UPDATE;
+  -- The office let him choose one, or what he chose there waits for a second person: that is how it changes.
+  v_no := CASE WHEN NOT FOUND OR v_boy IS NULL OR NOT pupil_account_opened(v_me) THEN 'no_phone_account'
+               WHEN EXISTS (SELECT 1 FROM pupil_pin_reset r WHERE r.user_id = v_me AND r.settled_at IS NULL AND (r.chosen_at IS NOT NULL OR r.until > now())) THEN 'pin_choose'
+               WHEN p_old = p_new THEN 'pin_same' END;
+  IF v_no IS NOT NULL THEN RETURN QUERY SELECT false, v_no, NULL::integer; RETURN; END IF;
+  UPDATE pupil_pin p
+     SET wrong = CASE WHEN p.pin_mac = p_old THEN 0 ELSE p.wrong + 1 END,
+         locked_at = CASE WHEN p.pin_mac <> p_old AND p.wrong + 1 >= 5 THEN now() END,
+         pin_mac = CASE WHEN p.pin_mac = p_old THEN p_new ELSE p.pin_mac END,
+         set_by = CASE WHEN p.pin_mac = p_old THEN v_me ELSE p.set_by END,
+         set_how = CASE WHEN p.pin_mac = p_old THEN 'self' ELSE p.set_how END,
+         set_at = CASE WHEN p.pin_mac = p_old THEN now() ELSE p.set_at END
+   WHERE p.user_id = v_me AND p.pin_mac IS NOT NULL AND p.locked_at IS NULL
+   RETURNING p.wrong, p.told_on INTO v_wrong, v_told;
+  IF NOT FOUND THEN RETURN QUERY SELECT false, 'pin_locked'::text, 0; RETURN; END IF;
+  IF v_wrong = 0 THEN
+    -- Every other phone of his asks for the new one; the page he did it on stays open.
+    DELETE FROM auth_session s WHERE s.user_id = v_me AND s.device_id IS DISTINCT FROM app_device_id();
+    UPDATE auth_device_key k SET pin_at = NULL WHERE k.user_id = v_me AND k.ended_at IS NULL AND k.device_id IS DISTINCT FROM app_device_id();
+    PERFORM phone_tell(v_me, 'Your child changed his own PIN', 'He changed the PIN of his phone himself today, with the old one. SCRBRD does not say what it is. If it was not him, open Family: you can choose a new PIN, or remove the phone.', NULL);
+    PERFORM pupil_claim_log('pupil_pin.changed', v_school, ARRAY[v_boy]);
+    RETURN QUERY SELECT true, NULL::text, NULL::integer; RETURN;
+  END IF;
+  PERFORM phone_wrong_told(v_me, v_wrong, v_told);
+  -- Locked: this page closes too, as his phone does at the fifth.
+  IF v_wrong >= 5 THEN PERFORM phone_lock(v_me, NULL); END IF;
+  RETURN QUERY SELECT false, CASE WHEN v_wrong >= 5 THEN 'pin_locked' ELSE 'pin_wrong' END, 5 - v_wrong;
+END $$;
+
+-- His parents are told at three wrong, once a day, and at five.
+CREATE OR REPLACE FUNCTION phone_wrong_told(p_user uuid, p_wrong integer, p_told date) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+BEGIN
+  IF p_wrong = 3 AND p_told IS DISTINCT FROM sa_today() THEN
+    UPDATE pupil_pin p SET told_on = sa_today() WHERE p.user_id = p_user;
+    PERFORM phone_tell(p_user, 'Three wrong PINs on your child''s phone',
+      'Three wrong PINs were typed on your child''s phone today. After five it locks. If it was not him, open Family: you can choose a new PIN, or remove the phone.', NULL);
+  ELSIF p_wrong >= 5 THEN
+    PERFORM phone_tell(p_user, 'Your child''s phone is locked',
+      'Five wrong PINs were typed, so it opens nothing until a parent chooses a new PIN. Open Family, find his own sign-in, and tap New PIN.', NULL);
+  END IF;
+END $$;
+
 -- ── 8 · Existing bodies, each at one line of its own ───────────────
 -- No line here is a comment: a database whose comments were taken out has the same ones.
 DO $edits$
@@ -99,8 +166,8 @@ END $edits$;
 DO $grants$
 DECLARE
   f text; r text; p record;
-  app constant text[] := ARRAY['phone_keys_here(uuid,uuid[])'];
-  own constant text[] := ARRAY['phone_shared(uuid)', 'phone_pin_due_at(uuid,uuid)', 'phone_one_at_a_time(uuid)'];
+  app constant text[] := ARRAY['phone_keys_here(uuid,uuid[])', 'my_pin_digits()', 'pupil_pin_change(text,text)'];
+  own constant text[] := ARRAY['phone_shared(uuid)', 'phone_pin_due_at(uuid,uuid)', 'phone_one_at_a_time(uuid)', 'phone_wrong_told(uuid,integer,date)'];
 BEGIN
   FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
     CONTINUE WHEN r <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);

@@ -85,8 +85,9 @@ export async function choose(key) {
 }
 /** One of them opens nothing here any more: his key goes, and the others stay. @param {string | null} [key]  his who is here now, unless it is said @returns {Promise<number>}  how many are left */
 export async function letGo(key = mine?.key ?? null) {
-  const gone = key ?? (await stored().catch(() => undefined))?.key;
+  const here = await stored().catch(() => undefined), gone = key ?? here?.key;
   if (gone) {
+    if (here?.pin && here.key === gone) await inStore("readwrite", (s) => s.delete("me")).catch(() => {});
     noteBoys(boysHere().filter((b) => b.key !== gone));
     await inStore("readwrite", (s) => s.delete(gone), BOYS).catch(() => {});
   }

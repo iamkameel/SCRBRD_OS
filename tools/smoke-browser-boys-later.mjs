@@ -5,6 +5,8 @@
  *   1. TWO BROTHERS, ONE PHONE: each is added to it, "Who are you?" asks by first name alone, each opens his own page with his
  *      own PIN and with nobody else's, and whatever the phone kept for the one before him is gone. Two tabs, the browser's Back,
  *      no signal, and one of them taken off.
+ *   2. HE CHANGES HIS OWN PIN on his page: the old one first, a wrong one is one of the five, and both parents are told that it
+ *      changed and not what to. Two changes at once are one.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-boys-later.mjs      BOYS_LATER_SHOTS=<dir> for pictures
@@ -132,7 +134,7 @@ try {
   const boys = {};
   for (const [k, first, last, years, no] of [["a", "Sipho", "Olderboy", 14, 171], ["b", "Themba", "Youngerboy", 13, 172]])
     [boys[k]] = (await q(`insert into player (school_id, team_code, full_name, surname, known_as, squad_no, playing_role, born)
-      values ($1, $2, $3, $4, $5, $6, 'batter', (sa_today() - make_interval(years => $7, days => 40))::date) returning id, full_name, known_as as first, surname as last`, [HIL, SIDE, `${first} ${last}`, last, first, no, years]));
+      values ($1, $2, $3, $4, $5, $6, 'batter', (sa_today() - make_interval(years => $7, days => $8))::date) returning id, full_name, known_as as first, surname as last`, [HIL, k === "a" ? SIDE : "U14D", `${first} ${last}`, last, first, no, years, 40 + (Math.floor(Date.now() / 1000) % 280)]));
   const [office] = await q("select id from app_user where email = 'registrar@example.invalid'");
   for (const k of ["mum", "dad"]) {
     const [u] = await q("insert into app_user (school_id, email, name, role) values ($1, $2, $3, 'guardian') returning id", [HIL, mail(k), k === "mum" ? "Nomsa Laterboy" : "Vusi Laterboy"]);
@@ -146,7 +148,7 @@ try {
   const code = async (b) => { const r = await post(mum, `/api/players/${b.id}/phone/code`); return r.code ?? JSON.stringify(r); };
   /** She reads his words and gives him a PIN, and the office says yes. */
   const opened = async (b, pin) => {
-    const [c] = await q("select id, user_id, code_words from pupil_claim where match_id = $1 or player_id = $1 order by sent_at desc limit 1", [b.id]);
+    const [c] = await q("select id, user_id, code_words from pupil_claim where match_id = $1 or player_id = $1 order by last_claim_at desc limit 1", [b.id]);
     const y = await post(mum, `/api/players/${b.id}/phone/yes`, { words: c.code_words, pin }), o = await post(reg, `/api/pupil-claims/${c.id}/recognise`, { playerId: b.id, words: c.code_words });
     b.user = c.user_id;
     return y.ok && o.status === 200 ? true : JSON.stringify([y, o]);
@@ -192,8 +194,11 @@ try {
   const his = async (page, mine, other) => {
     const t = await text(page), k = await keeps(page), got = sent.join("\n");
     ok(`${mine.first} reads his own page, and nothing of ${other.first}'s`, t.includes(mine.first) && !t.includes(other.first) && !t.includes(other.last), t);
-    ok(`the server sent ${mine.first} nothing of ${other.first}'s`, got.includes(mine.id) && ![other.id, other.user, other.last].some((x) => got.includes(x)), sent.find((x) => [other.id, other.user, other.last].some((y) => x.includes(y))));
-    ok(`the phone keeps nothing of ${other.first}'s but his first name`, k.length > 100 && ![other.id, other.user, other.last].some((x) => k.includes(x)), [other.id, other.user, other.last].filter((x) => k.includes(x)).join(" "));
+    // The school's own list names every boy to every pupil of it, on any phone, and says no more of him than his side.
+    const list = sent.filter((x) => x.includes("/api/read/players")).flatMap((x) => JSON.parse(x.slice(x.indexOf("{"))).rows), him = list.find((x) => x.id === other.id);
+    const rest = sent.filter((x) => !x.includes("/api/read/players")), his = rest.find((x) => [other.id, other.user, other.last].some((y) => x.includes(y)));
+    ok(`the server sent ${mine.first} nothing of ${other.first}'s`, got.includes(mine.id) && !his && (!him || (him.born === null && him.fitness === null)), his ?? JSON.stringify(him));
+    ok(`the phone keeps nothing of ${other.first}'s but his first name`, k.length > 100 && ![other.id, other.user, other.last].some((x) => k.includes(x)), [other.id, other.user, other.last].flatMap((x) => (k.includes(x) ? [k.slice(Math.max(0, k.indexOf(x) - 160), k.indexOf(x) + 60)] : [])).join(" ... "));
   };
   await his(P, boys.a, boys.b);
   for (const page of ["development", "matches", "notices"]) await go(P, page);
@@ -216,9 +221,14 @@ try {
   await P.goto(`${WEB}/privacy`, { waitUntil: "networkidle" }); await P.goBack({ waitUntil: "networkidle" });
   ok("the browser's Back shows nobody's page", await see(P, "who-boy", 20000) && (await tid(P, "os-main").count()) === 0, await text(P));
   await iAm(P, boys.a); await pinIn(P, "4826"); await inside(P);
-  await ours.ctx.setOffline(true); await go(P, "settings");
-  ok("he signs out with no signal", await tap(P, "sign-out") || await tap(P, "signout") || await P.getByRole("button", { name: /sign out/i }).first().click({ timeout: 4000 }).then(() => true, () => false), await text(P));
-  await ours.ctx.setOffline(false);
+  const signOut = async (page) => {
+    await tid(page, "persona-more").or(page.getByRole("button", { name: /menu|more/i })).first().click({ timeout: 6000 }).catch(() => {});
+    return page.locator("button", { hasText: /^Sign out$/ }).first().click({ timeout: 6000 }).then(() => true, () => false);
+  };
+  await P.route(`${API}/**`, (r) => r.abort());
+  ok("he signs out with no signal", await signOut(P), await text(P));
+  await P.waitForTimeout(1500);
+  await P.unroute(`${API}/**`);
   await P.goto(`${WEB}/app`, { waitUntil: "networkidle" });
   ok("the phone asks who he is, and his page is shut", await see(P, "who-boy", 20000) && await iAm(P, boys.a) && await see(P, "pin-input") && (await tid(P, "os-main").count()) === 0, await text(P));
   ok("he is somebody else: back to the names", await tap(P, "pin-not-me") && await see(P, "who-boy"), await text(P));
@@ -228,16 +238,42 @@ try {
   await P.locator("#login-email").fill(mail("mum")); await P.locator("button:not([disabled])", { hasText: /^Sign In$/ }).first().click(); await afterReads(P, 2500);
   ok("she is on hers", await inside(P) && await see(P, "persona-bar", 2000).then(() => true), await text(P));
   await P.goto(`${WEB}/app`, { waitUntil: "networkidle" });
-  ok("opened again, it is the boys' phone: her being there opens neither", await see(P, "who-boy", 20000) && await iAm(P, boys.b) && await see(P, "pin-input"), await text(P));
+  ok("she is kept signed in on it: her own page, and neither of theirs", await inside(P) && (await tid(P, "who-boy").count()) === 0, await text(P));
+  ok("she signs out, and it is the boys' phone: her being there opens neither", await signOut(P) && await see(P, "who-boy", 20000) && await iAm(P, boys.b) && await see(P, "pin-input"), await text(P));
   const [k] = await q("select id from auth_device_key where user_id = $1 and ended_at is null", [boys.b.user]);
   ok("she takes the younger one off it", (await post(mum, `/api/players/${boys.b.id}/phone/remove`, { key: k.id })).ok === true);
   await P.goto(`${WEB}/app`, { waitUntil: "networkidle" }); await see(P, "who-boy", 20000); await iAm(P, boys.b);
   ok("it says so to him alone", await says(P, "pin-says", "This phone was removed.", 20000) && (await read(P, "pin-gone")) === "Take it off this phone", await text(P));
   await tap(P, "pin-gone");
   ok("and then it is his brother's phone, as it was before", await until(async () => (await read(P, "pin-title")) === "Your PIN?", 20000) && await pinIn(P, "4826").then(() => inside(P)) && !(await keeps(P)).includes("Themba"), await text(P));
+
+  group("2. He changes his own PIN");
+  const told = async (title) => (await q("select u.email, n.body from notification n join app_user u on u.id = n.recipient_id where n.subject_person_id = $1 and n.title = $2", [boys.a.id, title]));
+  const change = async (old, next, again = next) => { await tid(P, "my-pin-old").fill(old); await tid(P, "his-pin").fill(next); await tid(P, "his-pin-again").fill(again); return tap(P, "my-pin-save"); };
+  ok("Settings has the button", await go(P, "settings") && await see(P, "my-pin", 20000) && await tap(P, "my-pin") && await see(P, "my-pin-form"), await text(P));
+  await look(P, '[data-testid="phone-and-pin"]', "s4-change-my-pin");
+  ok("a wrong old one is counted, in words", await change("9999", "6042") && await says(P, "my-pin-said", "That is not the PIN you have now. 4 goes left."), await read(P, "my-pin-said"));
+  ok("an easy new one is refused, and costs no go", await change("4826", "1234") && await says(P, "my-pin-said", "Choose one that is harder to guess") && (await q("select wrong from pupil_pin where user_id = $1", [boys.a.user]))[0].wrong === 1, await read(P, "my-pin-said"));
+  ok("changed, and it says who is told", await change("4826", "6042") && await says(P, "my-pin-said", "Your PIN is changed. Your parents are told that you changed it, and not what it is."), await read(P, "my-pin-said"));
+  const notes = await told("Your child changed his own PIN");
+  ok("both parents are told, and no notice says what to, or names him", notes.length === 2 && !notes.some((n) => /6042|4826|Sipho/.test(n.body)), JSON.stringify(notes));
+  await q("update auth_device_key set pin_at = now() - interval '13 hours' where user_id = $1", [boys.a.user]);
+  await P.goto(`${WEB}/app`, { waitUntil: "networkidle" });
+  ok("the old one opens nothing now", await see(P, "pin-input", 20000) && await pinIn(P, "4826").then(() => says(P, "pin-says", "Not right. 4 goes left.")), await text(P));
+  ok("and the new one does", await pinIn(P, "6042").then(() => inside(P)), await text(P));
+  {
+    const mac = (c) => c.repeat(64), was = (await q("select pin_mac from pupil_pin where user_id = $1", [boys.a.user]))[0].pin_mac;
+    const as = async (sql, p) => { const c = await pool.connect(); try { await c.query("begin"); await c.query("select set_config('app.user_id', $1, true)", [boys.a.user]); const { rows: [r] } = await c.query(sql, p); await c.query("commit"); return r; } catch (e) { await c.query("rollback"); return { reason: e.message }; } finally { c.release(); } };
+    const both = await Promise.all([1, 2].map((i) => as("select ok, reason, tries from pupil_pin_change($1, $2)", [was, mac(String(i))])));
+    ok("two changes at the same moment are one, and the other is a wrong go", both.filter((r) => r.ok).length === 1 && both.filter((r) => r.reason === "pin_wrong").length === 1, JSON.stringify(both));
+    await q("update pupil_pin set pin_mac = $2, wrong = 0 where user_id = $1", [boys.a.user, was]);
+    const wrongs = await Promise.all([1, 2, 3, 4].map(() => as("select ok, reason, tries from pupil_pin_change($1, $2)", [mac("a"), mac("b")])));
+    ok("four wrong old ones at the same moment are four", wrongs.map((r) => r.tries).sort().join() === "1,2,3,4", JSON.stringify(wrongs));
+    await q("update pupil_pin set wrong = 0 where user_id = $1", [boys.a.user]);
+  }
   await ours.ctx.close();
 
-  ok("no PIN was written down by the server", !/4826|7310/.test(said));
+  ok("no PIN was written down by the server", !/4826|7310|6042/.test(said));
   ok("no page errors", errors.length === 0, errors.join(" | "));
 } catch (e) {
   ok("the walk ran to its end", false, e.stack);

@@ -1324,6 +1324,7 @@ const PLAYER_ROUTES = [
   // db/169: a boy's own sign-in, the family's yes or no and the office's form on
   // file. Every decision is a db/169 definer's, under the caller.
   // A boy with no email: his phone and a PIN, from his parent's side (db/264).
+  [/^\/api\/auth\/phone\/mine$/,                     "POST", boysPhone.mine],
   [/^\/api\/players\/([^/]+)\/phone$/,               "GET",  boysPhone.state],
   [/^\/api\/players\/([^/]+)\/phone\/code$/,         "POST", boysPhone.code],
   [/^\/api\/players\/([^/]+)\/phone\/yes$/,          "POST", boysPhone.yes],
@@ -2048,7 +2049,7 @@ const OWN_DEDUP = new Set([events.append, pilotMatch.append, dobCapture.preview]
 // and a wrong try is committed and counted, each time it is sent.
 for (const h of Object.values(step)) OWN_DEDUP.add(h);
 // A PIN is in what is sent, and a receipt keeps a plain hash of that; a code is good for ten minutes and kept nowhere (db/264).
-for (const h of [boysPhone.code, boysPhone.yes, boysPhone.pin]) OWN_DEDUP.add(h);
+for (const h of [boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.mine]) OWN_DEDUP.add(h);
 
 /**
  * THE OWNER'S KEY OFF THE READ PATH (PLATFORM_CONTROLS slice 6a, db/167).

@@ -91,6 +91,20 @@ await it("his phone: its key is kept with the account, and it is signed in", asy
   assert.deepEqual([r.stay, verifyToken(r.token, APP).sub], [{ key: KEY }, HIM]);
   assert.deepEqual(asked[0][1].slice(0, 7), [PAIR, BOY, MUM, until(), "his", JSON.stringify(jwk), "Android phone, Chrome"]);
 });
+await it("he changes his own PIN: the old one and the new one go as their HMACs, an easy one is refused first, and a wrong old one is kept", async () => {
+  asked = []; says = { my_pin_digits: DIGITS, pupil_pin_change: { ok: true, reason: null } };
+  assert.deepEqual(await hers(routes().mine, { pin: "4826", newPin: "6042" }), { status: 200, body: { ok: true } });
+  assert.deepEqual(asked.find(([q]) => q.includes("pupil_pin_change"))?.[1], [pinMac(APP, HIM, "4826"), pinMac(APP, HIM, "6042")]);
+  for (const [body, code] of /** @type {[any, string][]} */ ([[{ pin: "4826", newPin: "1234" }, "pin_weak"], [{ pin: "4826", newPin: "1409" }, "pin_weak"], [{ pin: "4826" }, "pin_required"], [{ newPin: "6042" }, "pin_required"]])) {
+    asked = [];
+    assert.deepEqual(await hers(routes().mine, body), { status: 422, body: { error: code } });
+    assert.equal(asked.some(([q]) => q.includes("pupil_pin_change")), false, "an easy PIN cost him a go");
+  }
+  says.pupil_pin_change = { ok: false, reason: "pin_wrong", tries: 3 };
+  assert.deepEqual(await hers(routes().mine, { pin: "4827", newPin: "6042" }), { status: 200, body: { ok: false, reason: "pin_wrong", tries: 3 } });
+  says = {};
+  assert.deepEqual((await hers(routes().mine, { pin: "4826", newPin: "6042" })).status, 409);
+});
 await it("another phone of his is given its key and no sign-in, and his PIN stays unless she chose one", async () => {
   const code = phoneCode(APP, { pair: PAIR, player: BOY, by: MUM, until: until() });
   asked = []; says = { phone_account_start: { ok: false, reason: "has_a_sign_in" }, phone_add_start: { ok: true, reason: null, key_id: KEY }, phone_code_look: { reason: "has_a_sign_in" }, phone_add_look: { reason: null, first_name: "Sipho" } };

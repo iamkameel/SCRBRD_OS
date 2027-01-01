@@ -109,6 +109,18 @@ export const PHONE_ACCOUNT = "Phone and PIN, no email";
 export const PHONE_ACCOUNT_HOW = "You open SCRBRD on this phone with your PIN. If you forget it, your parent chooses a new one with you, under Family, or you choose one at the school office.";
 export const PHONE_REMOVE_ASK = "Remove this account now? This phone's sign-in and the schools you follow go with it. You can start again with your parent or at school.";
 
+/** @type {Record<string, string>} */
+const MINE = {
+  pin_weak: "Choose one that is harder to guess: not your birthday, not 1234.",
+  pin_same: "That is the PIN you have now. Choose another one.",
+  pin_required: "Type four digits in each.",
+  pin_choose: "The school office is letting you choose one. Open SCRBRD again, and it asks you for it.",
+  no_phone_account: "This page does not open with a PIN.",
+  rate_limited: WAIT,
+};
+/** Why his own PIN did not change. @param {{ status?: number, reason?: string, tries?: number | null }} r */
+export const mineWords = (r) => (r.reason === "pin_wrong" ? `That is not the PIN you have now. ${left(Number(r.tries ?? 1))}` : MINE[r.reason ?? ""] ?? (r.status == null ? NO_SIGNAL : "That did not go through. Your PIN is as it was. Try again."));
+
 // ── Hers ──
 export const READ_OFF = "Read them off his phone yourself. Never take them by message.";
 export const OTHERS_SAY = "This phone opens nothing until another parent of his, or the school office with him there, says that it is his.";

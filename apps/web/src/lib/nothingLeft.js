@@ -9,7 +9,7 @@ import { clearSession, forgetKeptSides } from "./persist.js";
 import { leavePush } from "./pushLeave.js";
 
 /** Every key on this phone that says something of a person, by how it begins. */
-export const PERSONAL = ["scrbrd:first-aid:", "scrbrd:stop-read", "scrbrd:show-as", "scrbrd:health-consent-prompt:", "scrbrd:mc-confirm-seen:", "scrbrd.picture.", "scrbrd.family.", "scrbrd.email.asked."];
+export const PERSONAL = ["scrbrd:first-aid:", "scrbrd:stop-read", "scrbrd:show-as", "scrbrd:health-consent-prompt:", "scrbrd:mc-confirm-seen:", "scrbrd:pilot-status", "scrbrd:last-holder", "scrbrd:handover-made", "scrbrd.picture.", "scrbrd.family.", "scrbrd.email.asked."];
 
 export async function nothingLeft() {
   leavePush();
