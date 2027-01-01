@@ -44,7 +44,9 @@ const Key = ({ id, color }) => (
  */
 function Field({ areas, every, hand, mixed, lit, onLight, id, color, said }) {
   const [box, width] = useWidth(300);
-  const w = Math.min(width, 440), R = Math.max(60, Math.min(w / 2 - 70, 140)), cx = w / 2, cy = R + 40, h = cy + R + 44;
+  // A name needs 70px beside the field. Where there is not that (a page at twice its size), the field is drawn without
+  // them: every area is named, with its figures, in the list below.
+  const w = Math.min(width, 440), named = w >= 260, R = named ? Math.min(w / 2 - 70, 140) : Math.max(20, w / 2 - 3), cx = w / 2, cy = R + (named ? 40 : 3), h = cy + R + (named ? 44 : 24);
   const per = (/** @type {any} */ a, /** @type {number} */ n) => n / (a.to - a.from);
   const most = Math.max(...areas.map((a) => per(a, a.balls)), 1e-9);
   const reach = (/** @type {any} */ a, /** @type {number} */ n) => (n ? Math.max(6, (R - 3) * Math.sqrt(per(a, n) / most)) : 0);
@@ -63,7 +65,7 @@ function Field({ areas, every, hand, mixed, lit, onLight, id, color, said }) {
               {inner > 0 && <path d={patch(cx, cy, from, to, 0, inner)} fill={color} stroke={T.surface.raised} strokeWidth="1"/>}
               {every && a.none > 0 && <path data-part="none" d={patch(cx, cy, from, to, inner, outer)} fill={`url(#${id}h)`} stroke={color} strokeWidth="1.2"/>}
               {on && <path d={patch(cx, cy, from, to, 0, R)} fill="none" stroke={T.brand.accentText} strokeWidth="3" strokeLinejoin="round"/>}
-              {n > 0 && <>
+              {named && n > 0 && <>
                 <Label x={x} y={y + up} textAnchor={end}>{a.label}</Label>
                 <text x={x} y={y + up + 15} textAnchor={end} fontSize="14" fontFamily={T.type.body} fontWeight="700" fill={T.content.primary}>{n}</text>
               </>}

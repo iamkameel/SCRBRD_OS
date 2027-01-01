@@ -27,6 +27,7 @@ const KNOWN = {
   "read/rain-api.mjs": [3, "par and the target: figures and words leave, no ball"],
   "realtime/session-routes.mjs": [1, "the handover's rebuild: the next scorer's, of a match still being played"],
   "write/check-book-api.mjs": [1, "the overs two books agree on: figures"],
+  "write/match-cards.mjs": [1, "a card's totals and lines: no ball leaves, and its shots are not read at all (CARD_LOG)"],
   "write/scorebook-api.mjs": [2, "what an innings has, and the Laws over what was typed"],
   "write/second-account.mjs": [1, "two books lined up: the scoring facts and words, never a shot (facts())"],
   "write/events-api.mjs": [4, "what is sent and what is written: the Laws, a correction and a release folded on the server; what leaves is LOG_SEEN"],
@@ -35,7 +36,7 @@ const files = (/** @type {string} */ dir) => /** @type {string[]} */ (readdirSyn
   .filter((f) => f.endsWith(".mjs") && !f.endsWith(".test.mjs") && !f.includes("node_modules"));
 /** @type {Record<string, number>} */ const found = {};
 for (const f of files(API)) {
-  const n = (readFileSync(join(API, f), "utf8").match(/\$\{EVENT_COLUMNS\}[\s\S]{0,60}?\bfrom\s+ball_event/g) ?? []).length;
+  const n = (readFileSync(join(API, f), "utf8").match(/\$\{EVENT_COLUMNS[\s\S]{0,420}?\bfrom\s+ball_event/g) ?? []).length;
   if (n) found[relative(".", f)] = n;
 }
 ok("the whole log is read from the table only where it is known to stay on the server",

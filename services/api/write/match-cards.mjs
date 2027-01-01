@@ -17,8 +17,8 @@
  * each innings' totals and its batting and bowling lines (the scorecard's
  * figures, no ball), and when the log was last corrected. The fold is the
  * one every reader of the log runs (@scrbrd/scoring deriveMatch), over the
- * same rows the events route returns (LOG_SEEN) and the same fold
- * context (matchFoldContext): the figures are the Match Centre's.
+ * same rows the events route returns, less the shots (CARD_LOG), and the same
+ * fold context (matchFoldContext): the figures are the Match Centre's.
  *
  * WHO. Nothing is widened. Every query runs as the caller (runAsPrincipal),
  * so `match`, match_result() and ball_event answer under his own row
@@ -37,7 +37,7 @@
  */
 import { runAsPrincipal } from "../auth/auth-db.mjs";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
-import { LOG_SEEN, matchFoldContext } from "./events-api.mjs";
+import { EVENT_COLUMNS, matchFoldContext } from "./events-api.mjs";
 import { resultBody } from "./results-api.mjs";
 import { safeErr } from "../log-safe.mjs";
 /** @import { RouteDeps, Handler } from "../api-types.mjs" */
@@ -98,12 +98,22 @@ export function correctedAtOf(events, recovered) {
 }
 
 /**
+ * A log as a card needs it: EVENT_COLUMNS under the reader's own row security, with no shot and every reason as he may
+ * have it (LOG_SEEN's rule, db/118). What a ball's shot was decides nothing a card says, and no ball leaves, so nobody
+ * is asked whose shots he may have: that was a third of the read.
+ */
+const SHOT = /^(shot|contact|trajectory|seg|zone|theta|radius|placement_source|placement_null|close_position)$/;
+export const CARD_LOG = `select ${EVENT_COLUMNS.split(",").map((c) => c.trim()).map((c) => SHOT.test(c) ? `null as ${c}`
+  : c === "payload" ? `case when kind in ('retire', 'bowler', 'bowler_suspended') then ball_event_payload_seen(match_id, kind, ball_type, bowler_id, payload) else payload end as payload` : c).join(", ")}
+  from ball_event where match_id = $1 order by seq`;
+
+/**
  * The card's lines for one match, from its log, on the caller's connection.
  * @param {{ query: Function }} client  @param {string} id
  */
 async function linesOf(client, id) {
   const { rows } = await client.query(
-    LOG_SEEN, [id, 0]);
+    CARD_LOG, [id]);
   const fold = await matchFoldContext(client, id);
   const events = rows.map(fromRow);
   // Folded as the server folds it and as every screen folds the events route's answer (SCRBRD-113).

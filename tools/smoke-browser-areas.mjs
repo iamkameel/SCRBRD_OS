@@ -61,8 +61,8 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const tid = (page, id) => page.locator(`[data-testid="${id}"]`);
 
 /** Somebody on his own phone, signed in. */
-async function phone(email, scheme = "dark") {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: scheme, deviceScaleFactor: SHOTS ? 2 : 1 });
+async function phone(email, scheme = "dark", width = 390) {
+  const ctx = await browser.newContext({ viewport: { width, height: 844 }, colorScheme: scheme, deviceScaleFactor: SHOTS ? 2 : 1 });
   await offline(ctx);
   const page = await ctx.newPage(), errors = [];
   watchReads(page);
@@ -361,6 +361,23 @@ try {
         }
       });
       browser.newContext = was;
+    }
+    // A season of it is a bar a shot, not a wall of marks; and the charts on the smallest phone, and with the page at twice its size.
+    for (const width of [320, 188]) {
+      const p = await phone(WHO.boy, "dark", width);
+      await p.ctx.route(/read\/player_shot_meets/, async (route) => { const r = await route.fetch(), b = await r.json(); await route.fulfill({ response: r, json: { ...b, rows: (b.rows ?? []).map((x) => ({ ...x, n: x.n * 15 })) } }); });
+      await tid(p.page, "header-account").click(); await tid(p.page, "menu-me").click(); await afterReads(p.page, 4000);
+      await tid(p.page, "meets-row").first().waitFor({ timeout: 15000 }).catch(() => {});
+      const bars = await tid(p.page, "meets-row").evaluateAll((els) => els.map((li) => { const ls = [...li.querySelectorAll("[data-length]")].map((e) => e.getBoundingClientRect()), box = li.getBoundingClientRect(); return { n: Number(li.dataset.n), long: ls.reduce((k, r) => k + r.width, 0), marks: li.querySelectorAll("[data-mark]").length, in: ls.every((r) => r.right <= box.right + 1 && r.width >= 4) }; }));
+      ok(`${width} wide, a season: a bar a shot, the most played the longest, none off the side`, bars.length >= 4 && bars.every((b, i) => b.marks === 0 && b.in && b.long > 0 && (i === 0 || b.long <= bars[i - 1].long + 4)), JSON.stringify(bars));
+      for (const id of ["career-areas", "meets-shots"]) {
+        await floors(p.page, id, `${width} wide: ${id}`);
+        const cut = await tid(p.page, id).first().evaluate((el) => [...el.querySelectorAll("*")].filter((e) => !e.closest("svg") && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && getComputedStyle(e).overflowX !== "visible").map((e) => e.textContent?.slice(0, 40)));
+        ok(`${width} wide: ${id}: no words cut by their box`, !cut.length, cut.join(" | "));
+      }
+      if (width === 320) await shot(p.page, "meets-shots", "a1-season-320");
+      ok(`${width} wide: the page does not scroll sideways, and nothing broke`, !p.errors.length && await p.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), p.errors.join(" | "));
+      await p.ctx.close();
     }
     for (const who of ["mate", "westville"]) {
       const { page, errors } = open[who];

@@ -26,7 +26,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deriveMatch, fromRow, toRow } from "@scrbrd/scoring";
-import { MAX_CARDS, cardInnings, carded, correctedAtOf, idsOf } from "../../../services/api/write/match-cards.mjs";
+import { CARD_LOG, MAX_CARDS, cardInnings, carded, correctedAtOf, idsOf } from "../../../services/api/write/match-cards.mjs";
 import { parseScorebook } from "../../../packages/scoring/test/scorebook/format.mjs";
 import { buildLog, contextOf } from "../../../packages/scoring/test/scorebook/harness.mjs";
 import { RESULT_LOGS, RESULT_STARTS_AT } from "../../../packages/scoring/test/result-logs.mjs";
@@ -193,7 +193,10 @@ group("Wired: one GET, as the caller, logged, with GET /result's own function");
   ok("its answer is logged under the platform key, a row per card under its match (review B1)", /\[matchCards\.cards,\s+\{ resource: "match_cards", each: "cards" \}\]/.test(server));
   ok("every query runs as the caller", /runAsPrincipal\(pool, secret, req\.headers\?\.authorization/.test(route) && !/pool\.query\(/.test(route));
   ok("the result is GET /result's own function, used by both", /resultBody\(client, id\)/.test(route) && /runAsPrincipal\(pool, secret, as\(req\), \(client\) => resultBody\(client, id\)\)/.test(results));
-  ok("the log is the events route's columns, the payload as this reader may have it", /LOG_SEEN, \[id, 0\]/.test(route) && !/from ball_event\b/.test(route));
+  ok("the log is the events route's columns, the payload as this reader may have it", /CARD_LOG, \[id\]/.test(route) && (route.match(/from ball_event\b/g) ?? []).length === 1
+     && /in \('retire', 'bowler', 'bowler_suspended'\) then ball_event_payload_seen\(match_id, kind, ball_type, bowler_id, payload\)/.test(CARD_LOG));
+  const SHOTS = ["shot", "contact", "trajectory", "seg", "zone", "theta", "radius", "placement_source", "placement_null", "close_position"];
+  ok("...and no ball's shot is read for a card: each of its columns is null", SHOTS.every((c) => CARD_LOG.includes(`null as ${c}`)) && (CARD_LOG.match(/null as /g) ?? []).length === SHOTS.length, CARD_LOG);
   ok("and the fold's context is the events route's", /matchFoldContext\(client, id\)/.test(route));
   ok("one match that refuses leaves the rest (a savepoint each)", /savepoint card/.test(route) && /rollback to savepoint card/.test(route));
 }
