@@ -6674,6 +6674,33 @@ It adds two closed tables (`pupil_pin_reset`, `pupil_phone_added`) and no capabi
 3. **The web app**, straight after.
 <!-- ── end db/265 ── -->
 
+<!-- ── db/266: a parent asks from home ── -->
+#### A parent asks from home (db/266)
+
+`db/266_parent_from_home.sql`. Not pasted yet. A parent who signs up through her son's side link is asked one thing, which child she is
+here for, and somebody at the school answers on Today. It ships switched off.
+
+- **She gives** his name, his date of birth and, if she has one, the code on his letter. The app answers the same, and as fast, whatever
+  she typed. Three askings a day. One nobody answers is removed after 30 days. The date she typed is never kept.
+- **Letters home**: the office prints one A4 page a boy under the side's link, each with its own code, for one use in 14 days and only
+  with his date of birth. Withdrawing the side's link ends them. No other boy and no date of birth is on a page.
+- **The second person** reads what ties her to him and what is missing, and says yes or no. Never whoever listed her or printed that
+  letter, never his own family. With nothing that ties her to him there is no yes to press. Somebody who works at the school also waits
+  for the safeguarding officer or the principal, as every such link does.
+- **After a yes** his other agreed parents are told, she is told by day, and she reads nothing of his until she agrees the terms. A no
+  says to come to the office with her ID, and doesn't say who said it.
+
+It adds one closed table (`parent_asking`), two columns to `team_invite` and no capability. Its proof is db/99 §245 and
+`tools/smoke-browser-parent-home.mjs`.
+**If db/161, 174, 196, 238, 240, 242, 243, 251, 252 or 254 is pasted again after it, paste this one again.** In this order:
+
+1. **Paste it after db/265, as the schema owner, as one transaction.** It can be pasted twice. The app that is live goes on working.
+2. **The API**, whose `services/api/expected-migrations.json` lists 266. Not before the paste: it reads what this adds.
+3. **The web app**, straight after.
+4. **The switch**, `parent_from_home`, is a school's own, given by a platform administrator when the school is ready. Off, the link opens
+   the sign-up it opens today. While it is on at a school, the school's list links nobody there by itself.
+<!-- ── end db/266 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

@@ -105,7 +105,7 @@ async function look(page, region, name, el = false) {
     await page.setViewportSize({ width, height }); await page.emulateMedia({ colorScheme }); await page.waitForTimeout(350);
     const f = await floors(page, region);
     ok(`${name}, ${tag}: 12px, 44px, no sideways scroll`, f.length === 0, f.join(" | "));
-    if (SHOTS && width === 390) await (el ? page.locator(region).first() : page).screenshot({ path: join(SHOTS, `s3-${name}-${tag}.png`), fullPage: !el });
+    if (SHOTS && width === 390) await (el ? page.locator(region).first() : page).screenshot({ path: join(SHOTS, `s3-${name}-${tag}.png`), fullPage: !el && !region.includes("sheet") });
   }
   await page.setViewportSize(was); await page.emulateMedia({ colorScheme: null });
 }
@@ -190,6 +190,7 @@ try {
     for (let i = 1; i < parts.length; i++) if (parts[i][1].top < parts[i - 1][1].bottom - 1) out.push(`${parts[i][0]} over ${parts[i - 1][0]}`);
     for (const e of page.querySelectorAll("p,h3,li,b,span")) { const r = e.getBoundingClientRect(); if (r.right > P.right || r.bottom > P.bottom + 1) out.push(`${e.textContent.slice(0, 20)} runs off`); if (parseFloat(getComputedStyle(e).fontSize) < 14 && e.textContent.trim()) out.push(`${e.textContent.slice(0, 20)} ${getComputedStyle(e).fontSize}`); }
     const w = box(".hl-words"), last = page.querySelector(".hl-words").lastElementChild.getBoundingClientRect(); if (last.bottom > w.bottom + 1) out.push("the words run into the square");
+    if (box(".hl-code b").right > box(".hl-foot").right + 1) out.push("the code runs into the margin");
     return out;
   });
   ok("on paper: the square and the code clear of the folds, nothing over anything, nothing too small", fit.length === 0, fit.join(" | "));

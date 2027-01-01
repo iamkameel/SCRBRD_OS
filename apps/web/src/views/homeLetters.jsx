@@ -37,13 +37,13 @@ const CSS = `
 .hl-name.long{font-size:4.4cqw}
 .hl-side{font:600 3cqw/1.25 ${BODY};margin:1cqw 0 0}
 .hl-words{position:absolute;left:7cqw;right:7cqw;top:40cqw;height:28cqw}
-.hl-words h3{font:800 4.4cqw/1.12 ${HEAD};letter-spacing:-.01em;margin:0 0 1.6cqw;max-width:78cqw}
+.hl-words h3{font:800 4.2cqw/1.12 ${HEAD};letter-spacing:-.01em;margin:0 0 1.6cqw;text-wrap:balance}
 .hl-words p{font:500 2.5cqw/1.42 ${BODY};margin:0 0 1.2cqw;max-width:84cqw}
 .hl-qr{position:absolute;left:7cqw;top:74.5cqw;width:37cqw;height:37cqw}
 .hl-qr svg{width:100%!important;height:100%!important}
 .hl-code{position:absolute;left:54cqw;right:7cqw;top:74.5cqw;height:37cqw;display:flex;flex-direction:column;justify-content:center}
-.hl-code span{font:600 2.5cqw/1.35 ${BODY}}
-.hl-code b{font:700 7.1cqw/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.02em;white-space:nowrap}
+.hl-code span{font:600 2.5cqw/1.35 ${BODY};text-wrap:balance}
+.hl-code b{font:700 6.8cqw/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.02em;white-space:nowrap}
 .hl-steps{position:absolute;left:7cqw;right:7cqw;top:114cqw;margin:0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr 1fr;gap:4cqw}
 .hl-steps li{font:600 2.5cqw/1.35 ${BODY};display:grid;gap:.9cqw;align-content:start}
 .hl-steps i{width:4.4cqw;height:4.4cqw;border-radius:50%;display:grid;place-items:center;font:700 2.5cqw/1 ${BODY};background:${LIME};-webkit-print-color-adjust:exact;print-color-adjust:exact}

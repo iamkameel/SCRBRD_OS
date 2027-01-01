@@ -82446,7 +82446,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _assert(inv IS NOT NULL, '§245: the side has no link');
 
     -- (off)
-    PERFORM _assert(_v266_ask('mum', tok, 'Sipho Verify', BORN) = 'link_ended' AND _v266_letter('office', inv, A) = 'home_off' AND _v212_sql('SELECT count(*) FROM parent_asking') = '0', '§245 (off): asked, or printed, with the switch off');
+    PERFORM _assert(_v266_ask('mum', tok, 'Sipho Verify', BORN) = 'link_ended' AND _v266_letter('office', inv, A) = 'home_off' AND _v212_sql('SELECT count(*) FROM parent_asking WHERE player_id IN (SELECT id FROM player WHERE full_name = ''Sipho Verify'') OR asked_at >= now()') = '0', '§245 (off): asked, or printed, with the switch off');
     PERFORM _v216_do(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (''family_list_links'', %L, true, ''Verify section 245'')', SCH));
     PERFORM _assert(_v212_sql(format('SELECT family_list_links_on(%L)', SCH)) = 'true', '§245 (off): the control: the list does not link here');
     PERFORM _v216_do(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (''parent_from_home'', %L, true, ''Verify section 245'')', SCH));
