@@ -297,9 +297,12 @@ try {
     ok("and the result is the first one", /Hilton College 2XI beat Northridge College 2XI by 10 wickets/.test(before.all));
     // Every line he can open, opened from Today, and Back is where he was.
     {
-      const page = await open("coach2@example.invalid"), lines = (await feed(page)).items.map((i) => i.key), went = [];
-      for (const key of lines) {
-        await page.locator(`[data-testid="feed-open-${key}"]`).click();
+      const page = await open("coach2@example.invalid"), went = [];
+      for (let n = 0; n < 3; n++) {
+        // Asked again each time: a line he has read may give its place to another.
+        const now = (await feed(page)).items, key = now.find((i) => !went.some((w) => w.key === i.key))?.key;
+        if (!key) break;
+        await page.locator(`[data-feed-key="${key}"] button`).first().click();
         await page.waitForFunction(() => document.querySelector('[data-testid="os-main"]')?.dataset.page !== "dashboard", null, { timeout: 10000 }).catch(() => {});
         await afterReads(page, 1200);
         const at = await page.evaluate(() => document.querySelector('[data-testid="os-main"]')?.dataset.page);
@@ -308,7 +311,7 @@ try {
         await settled(page);
         went.push({ key, at, steps });
       }
-      ok("each line opens its page, and Back is Today", went.length === 3 && new Set(went.map((w) => w.key[0])).size > 1 && went.every((w) => w.at !== "dashboard" && w.steps >= 1 && w.steps <= 2), went);
+      ok("each line opens its page, and Back is Today", went.length === 3 && new Set(went.map((w) => w.key[0])).size === 3 && went.every((w) => w.at !== "dashboard" && w.steps >= 1 && w.steps <= 2), went);
       console.log(`    ${went.map((w) => `${w.key[0]} ${w.at} ${w.steps}`).join(" · ")}`);
       await close(page);
     }
