@@ -2208,6 +2208,8 @@ const NOT_PLATFORM_LOGGED = new Set([
   parentLinks.note, parentLinks.links,
   // The parents who wait for a second person (db/252): the school's own safeguarding officer or principal, by name.
   parentLinks.second,
+  // db/266: her own askings; and the cards and the letters, which the school's own staff alone read (parent_home_may(), team_invite_office_for()).
+  parentHome.mine, parentHome.cards, parentHome.letters,
   // The second step (db/212): the caller's own key, and the staff whose keys she may confirm; no child.
   step.key, step.waiting,
   // The boarding house (db/233): the school's own office, never a platform-wide key or

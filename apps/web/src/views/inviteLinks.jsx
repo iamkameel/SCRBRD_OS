@@ -206,7 +206,7 @@ function SideLink({ schoolId, schoolName, team, row, rowsRead, home, mayConfirm,
                 <input type="date" value={day} onChange={(e) => setSince(e.target.value)} data-testid="invite-decline-since"
                   style={{ minHeight: "44px", boxSizing: "border-box", padding: "8px 12px", background: D.surf2, border: `1px solid ${D.border}`, borderRadius: D.sm, color: D.textPrimary, fontFamily: D.body, fontSize: "14px" }}/>
               </label>
-              <p style={smallSt()}>Every parent's request and pupil's claim through the link since that day is declined. One notice, with no name in it, goes to the safeguarding officers.</p>
+              <p style={smallSt()}>Every parent's request and pupil's claim through the link since that day is declined. One notice, with no name in it, goes to the safeguarding officers.{home ? " Parents who asked from home are answered one at a time, on Today." : ""}</p>
               <div style={{ display: "flex", gap: T.space.sm }}>
                 <Btn size="sm" variant="danger" data-testid="invite-decline-yes" disabled={busy || !sinceOf(day)}
                   onClick={() => act(`/api/invites/${row.id}/decline`, { method: "POST", body: { since: sinceOf(day) } }, (r) => setDone(`Declined ${r?.requests ?? 0} requests and ${r?.claims ?? 0} pupil claims.`))}>Decline them</Btn>
