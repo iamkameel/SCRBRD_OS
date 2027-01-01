@@ -45,7 +45,7 @@ import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
 import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { buildPublicFixture, EXPECTED, HIL, KEARSNEY, PEOPLE, TYPED_FIELDER } from "./fixture-public.mjs";
-import { writeEvents } from "./fixture-matchcentre.mjs";
+import { buildDayFixture, writeEvents } from "./fixture-matchcentre.mjs";
 import { ball, batters, bowler, inningsStart, BALL_TYPE } from "@scrbrd/scoring";
 import { RATE } from "../services/api/public/public-api.mjs";
 import { afterReads, watchReads } from "./walk-wait.mjs";
@@ -290,7 +290,23 @@ try {
   ok("the scorecard's text shows no pseudonym, no name, no date", leaks(body).length === 0, leaks(body).join(","));
   body = await s.page.content();
   ok("the scorecard's DOM leaks nothing", leaks(body, [], false).length === 0, leaks(body, [], false).join(","));
+  const partsOf = async (/** @type {import("playwright").Page} */ pg) => { await tid(pg, "mc-part").first().waitFor({ timeout: 8000 }).catch(() => {}); return (await tid(pg, "mc-part").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()); };
+  const five = await partsOf(s.page);
+  ok("under the card, the innings in its parts: the whole side's runs, wickets and rate", five.length >= 2 && /^\d+\/\d Opening overs 1–\d \d+\.\d\d an over$/.test(five[0]), five.join(" | "));
   await s.ctx.close();
+  {
+    // A day match, over: its sessions, and no name, no date and no time of day with them.
+    const { day } = await buildDayFixture(q);
+    await as(SARAH, `select * from fixture_publish($1, 'home', true)`, [day]);
+    const d = await visit(`/scorecard/${day}`, { width: 390 });
+    await d.page.waitForSelector('[data-testid="mc-innings-0"]', { timeout: 10000 }).catch(() => {});
+    await tid(d.page, "mc-innings-0").click({ timeout: 3000 }).catch(() => {});
+    const three = await partsOf(d.page), card = await tid(d.page, "mc-parts").innerText().catch(() => "");
+    ok("a day match's innings, session by session", three.length === 3 && three.every((x, i) => x.includes(`Session ${i + 1} `)) && ["15 overs", "16 overs", "9 overs"].every((w, i) => three[i].includes(w)), three.join(" | "));
+    ok("...with no name, no date and no time of day", leaks(card).length === 0 && !/\d\d:\d\d|Erasmus|Batter/.test(card), card.replace(/\s+/g, " "));
+    ok("...nothing wider than the phone", await d.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await d.ctx.close();
+  }
 
   group("4. A withdrawal reaches the page on a reload");
   {

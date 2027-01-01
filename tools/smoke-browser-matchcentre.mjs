@@ -75,9 +75,9 @@ import { createServer } from "node:http";
 import { readFile, mkdir } from "node:fs/promises";
 import { join, extname } from "node:path";
 import pg from "pg";
-import { deriveMatch, deriveInnings, deriveCommentary, runsOffBat, ball, batters, bowler, inningsStart, revision, sealInnings, placementFromTap, playStopped, inningsEnd,
+import { deriveMatch, deriveInnings, derivePhases, deriveSessions, deriveCommentary, runsOffBat, ball, batters, bowler, inningsStart, revision, sealInnings, placementFromTap, playStopped, inningsEnd,
   scenarioOf, voidEvent, boundaryHit, batHandOf, BALL_TYPE } from "@scrbrd/scoring";
-import { buildMatchCentreFixture, buildLongFixture, writeEvents, HIL, WES } from "./fixture-matchcentre.mjs";
+import { buildDayFixture, buildMatchCentreFixture, buildLongFixture, writeEvents, HIL, WES } from "./fixture-matchcentre.mjs";
 import { correctionsOf, withCorrectionLines } from "../apps/web/src/lib/corrections.js";
 import { projectMatch } from "../apps/web/src/scorer/chartData.js";
 import { overParts } from "../apps/web/src/scorer/overParts.js";
@@ -617,6 +617,55 @@ try {
   }
   const fowWant = inn1.fow.map((f) => `${f.wickets} ${f.runs} ${f.overs} · ${f.batsman}`);
   ok(`the fall of wickets, a place each: "${fowWant[2] ?? fowWant[0]}", who it was on a tap`, ringsHidden && JSON.stringify(fowShown) === JSON.stringify(fowWant), fowShown.join(" | "));
+
+  group("An innings in its parts: the opening, middle and last overs, side by side; the sessions of a day match");
+  {
+    const words = (/** @type {import("playwright").Locator} */ l) => l.innerText().then((t) => t.replace(/\s+/g, " ").trim(), () => "");
+    const fig = (/** @type {any} */ x) => `${x.runs}/${x.wickets}`;
+    const ph = derivePhases(inn1), want = ["powerplay", "middle", "death"].map((k) => ph[k]);
+    await tid(p, "mc-parts").waitFor({ timeout: 8000 }).catch(() => {});
+    const cols = await tid(p, "mc-part").allInnerTexts();
+    ok(`the ten-over innings: ${want.map(fig).join(", ")}, each over its overs and its rate`, cols.length === 3 && want.every((x, i) => cols[i].startsWith(fig(x)) && cols[i].includes(`overs ${x.overs.replace("-", "–")}`) && cols[i].includes(`${x.runRate.toFixed(2)} an over`)), cols.join(" | "));
+    ok("...they and the penalty runs, which are said, are the innings", want.reduce((n, x) => n + x.runs, 0) + inn1.extras.penalty === inn1.runs && want.reduce((n, x) => n + x.wickets, 0) === inn1.wickets
+       && (await words(tid(p, "mc-parts"))).includes(`${inn1.extras.penalty} penalty runs are in the total and in no part.`), await words(tid(p, "mc-parts")));
+    await tid(p, "mc-part").nth(1).locator("button").click();
+    ok("a tap lights the middle overs, and the sentence is theirs", await tid(p, "mc-part").nth(1).locator("button").getAttribute("aria-pressed") === "true"
+       && (await words(tid(p, "mc-parts"))).includes(`${fig(want[1])} Middle overs: 5 overs, ${want[1].runRate.toFixed(2)} an over.`), await words(tid(p, "mc-parts")));
+
+    // The day match is over: read by Westville's coach, another school's than the one that scored it.
+    const { day, events } = await buildDayFixture(q);
+    const d1 = deriveMatch(events, { format: "One-Day Declaration" }).innings[0], ss = deriveSessions(d1);
+    ok("the day match's first innings is three sessions of 90, 96 and 54 balls", ss?.map((x) => x.balls).join() === "90,96,54", JSON.stringify(ss));
+    const wes = await open({ viewport: PHONE });
+    const P = wes.page;
+    await click(P, /Get Started|Log In/, 5000);
+    await P.locator("#login-email").fill("coach.wes@example.invalid");
+    await click(P, /^Sign In$/, 5000);
+    await afterReads(P, 2000);
+    ok("Westville's coach opens it", await openMatch(P, day));
+    await tab(P, "scorecard");
+    await tid(P, "mc-innings-0").click();
+    await tid(P, "mc-part").first().waitFor({ timeout: 8000 }).catch(() => {});
+    const seen = await tid(P, "mc-part").allInnerTexts();
+    ok(`...session by session: ${ss?.map(fig).join(", ")}`, seen.length === 3 && !!ss && ss.every((x, i) => seen[i].startsWith(fig(x)) && seen[i].includes(`Session ${i + 1}`) && seen[i].includes(`${x.balls / 6} overs`) && seen[i].includes(`${x.runRate?.toFixed(2)} an over`)), seen.join(" | "));
+    const geom = await P.evaluate(() => {
+      const el = document.querySelector('[data-testid="mc-parts"]');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      const text = [...el.querySelectorAll("*")].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? "").trim()));
+      return { small: text.filter((e) => parseFloat(getComputedStyle(e).fontSize) < 12).length, taps: [...el.querySelectorAll("button")].filter((b) => b.getBoundingClientRect().height < 43.99).length,
+        cut: text.filter((e) => e.getBoundingClientRect().right > r.right + 1).length, page: document.documentElement.scrollWidth > innerWidth + 1 };
+    });
+    ok("...at 390 nothing under 12px, no tap under 44px, nothing cut off", !!geom && !geom.small && !geom.taps && !geom.cut && !geom.page, JSON.stringify(geom));
+    await tid(P, "parts-table-toggle").click();
+    const rows = await tid(P, "parts-table").locator("tbody tr").evaluateAll((trs) => trs.map((t) => [...t.children].map((c) => c.textContent?.trim()).join(" ")));
+    ok("...and the same in a table", JSON.stringify(rows) === JSON.stringify(ss?.map((x, i) => `Session ${i + 1} ${x.balls / 6}.0 ${x.runs} ${x.wickets} ${x.runRate?.toFixed(2)}`)), rows.join(" | "));
+    await tid(P, "mc-innings-1").click();
+    await P.waitForTimeout(500);
+    ok("the second innings was one session, and says so", /^Session by session All in one session: 27 for 1 in 12 overs\.$/.test(await words(tid(P, "mc-parts"))), await words(tid(P, "mc-parts")));
+    ok("no console errors (sessions)", wes.errors.length === 0, wes.errors.join(" | "));
+    await wes.ctx.close();
+  }
 
   group("SCRBRD-126: the wicket-keeper's † on the card");
   // G Nel kept for Westville in the first innings, T Bekker for Hilton in
