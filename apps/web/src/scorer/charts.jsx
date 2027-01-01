@@ -537,7 +537,7 @@ function ShotHeatMap({inn,playerId=null,title="Where he makes contact"}){
   const d=shotDensity(mine,{batHandFor:()=>frame.hand});
   const ev=pointEvidence(inn,mine);
   // One hue, light to dark: a sequential surface is magnitude, and magnitude
-  // is a single ramp. The amber is the ground's own colour on the wheel.
+  // is a single ramp. The amber is batting's on the field (ui/charts/fieldAreas.jsx).
   const cells=d.cells.filter(c=>c.density>=0.04);
   // The cells drawn, hottest first, each named for the fielding position it
   // sits at and how far out it is. The mirror for a left-hander is its own
@@ -566,7 +566,7 @@ function ShotHeatMap({inn,playerId=null,title="Where he makes contact"}){
               {cells.map((c,i)=>{
                 const px=CX+(c.x-c.size/2)*R_BND, py=CY+(c.y-c.size/2)*R_BND, w=c.size*R_BND;
                 return(<rect key={i} className="heat-cell" x={px} y={py} width={w+0.4} height={w+0.4}
-                  fill={D.amber} opacity={Math.min(1,c.density).toFixed(3)} data-density={c.density.toFixed(3)}>
+                  fill={T.chart.areaB} opacity={Math.min(1,c.density).toFixed(3)} data-density={c.density.toFixed(3)}>
                   <title>{`${Math.round(c.density*100)}% of the peak`}</title>
                 </rect>);
               })}

@@ -501,7 +501,7 @@ export function PartnershipsTab({ match, innings, inningsSel, setInningsSel }) {
                 </div>
                 <span style={{ ...T.role.body, color: T.content.primary }}>{r.bat1} and {r.bat2}</span>
                 <div aria-hidden="true" style={{ height: "8px", borderRadius: T.radius.pill, background: T.fill.track, overflow: "hidden" }}>
-                  <div style={{ width: `${Math.round((r.runs / most) * 100)}%`, height: "100%", background: T.sport.batting, borderRadius: T.radius.pill }}/>
+                  <div style={{ width: `${Math.round((r.runs / most) * 100)}%`, height: "100%", background: T.chart.batB, borderRadius: T.radius.pill }}/>
                 </div>
               </li>
             ))}

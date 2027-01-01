@@ -149,9 +149,10 @@ try {
     for (const card of c.body?.cards ?? []) {
       const r = await api(`/api/matches/${card.matchId}/result`, { token });
       const e = await api(`/api/matches/${card.matchId}/events`, { token });
-      const innings = e.status === 200 ? deriveMatch((e.body.events ?? []).map(fromRow), e.body.fold ?? {}).innings.map(cardInnings) : null;
+      const fold = e.status === 200 ? deriveMatch((e.body.events ?? []).map(fromRow), e.body.fold ?? {}) : null, innings = fold ? fold.innings.map(cardInnings) : null;
       if (JSON.stringify(r.status === 200 ? r.body : null) === JSON.stringify(card.result)
-          && JSON.stringify(JSON.parse(JSON.stringify(innings))) === JSON.stringify(card.lines?.innings ?? null)) same++;
+          && JSON.stringify(JSON.parse(JSON.stringify(innings))) === JSON.stringify(card.lines?.innings ?? null)
+          && JSON.stringify(JSON.parse(JSON.stringify(fold?.result ?? null))) === JSON.stringify(card.lines?.result ?? null)) same++;
     }
     ok(`${who}: both cards are exactly the result route's answer and the fold of the events route's log`, c.status === 200 && same === 2, { status: c.status, same });
   }

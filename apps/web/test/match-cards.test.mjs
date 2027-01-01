@@ -26,13 +26,15 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deriveMatch, fromRow, toRow } from "@scrbrd/scoring";
-import { CARD_LOG, MAX_CARDS, cardInnings, carded, correctedAtOf, idsOf } from "../../../services/api/write/match-cards.mjs";
+import { CARD_LOG, MAX_CARDS, cardInnings, carded, correctedAtOf, idsOf, movedAtOf } from "../../../services/api/write/match-cards.mjs";
 import { parseScorebook } from "../../../packages/scoring/test/scorebook/format.mjs";
 import { buildLog, contextOf } from "../../../packages/scoring/test/scorebook/harness.mjs";
 import { RESULT_LOGS, RESULT_STARTS_AT } from "../../../packages/scoring/test/result-logs.mjs";
 import { cardModel, scoresOf } from "../src/lib/matchCard.js";
 import { lastMatchWords, leaders, matchSummary } from "../src/lib/recentMatches.js";
-import { correctedAt, correctionsOf } from "../src/lib/corrections.js";
+import { correctedAt, correctedInnings, correctionsOf } from "../src/lib/corrections.js";
+import { matchLine } from "../src/lib/figureWords.js";
+import { resultText } from "../src/lib/matchCentre.js";
 
 let pass = 0, fail = 0;
 const ok = (/** @type {string} */ n, /** @type {unknown} */ c, /** @type {unknown} */ d = undefined) => { if (c) pass++; else { fail++; console.log("  ✗", n, d === undefined ? "" : `— ${String(JSON.stringify(d)).slice(0, 400)}`); } };
@@ -59,15 +61,16 @@ function before(rows, ctx) {
   const wire = JSON.parse(JSON.stringify({ events: rows, fold: ctx }));
   const evs = wire.events.map(fromRow);
   const recovered = new Map(wire.events.filter((/** @type {any} */ r) => r.recovered).map((/** @type {any} */ r) => [r.seq, Date.parse(r.server_ts)]));
-  return { innings: deriveMatch(evs, wire.fold ?? {}).innings, correctedAt: correctedAt(correctionsOf(evs, recovered)) };
+  const { innings, result } = deriveMatch(evs, wire.fold ?? {}), list = correctionsOf(evs, recovered), by = correctedInnings(evs, list, innings);
+  return { innings, result: result ?? null, correctedAt: correctedAt(list), movedAt: innings.map((inn) => by.get(inn) ?? null) };
 }
 
 /** The new way: folded on the server from the same rows, cut to the card, sent as JSON. @param {any[]} rows @param {any} ctx */
 function after(rows, ctx) {
   const evs = rows.map(fromRow);
-  const { innings } = deriveMatch(evs, ctx);
+  const { innings, result } = deriveMatch(evs, ctx);
   const recovered = new Map(rows.filter((r) => r.recovered).map((r) => [r.seq, r.server_ts.getTime()]));
-  return JSON.parse(JSON.stringify({ innings: innings.map(cardInnings), correctedAt: correctedAtOf(evs, recovered) }));
+  return JSON.parse(JSON.stringify({ innings: innings.map(cardInnings), result: result ?? null, correctedAt: correctedAtOf(evs, recovered), movedAt: movedAtOf(evs, recovered) }));
 }
 
 /** Every figure a home draws from a match's fold, from one reading of it. @param {any} match @param {any} lines */
@@ -81,6 +84,14 @@ function drawn(match, lines) {
       scores: scoresOf(match, lines.innings) };
   }
   return out;
+}
+
+/** A family's played row, for every boy of both sides: his line to him and to his parent, the result and the card. @param {any} match @param {any} f */
+function familyRow(match, f) {
+  const boys = [...new Set(f.innings.flatMap((/** @type {any} */ i) => [...(i?.batsmen ?? []), ...(i?.bowlers ?? [])].map((/** @type {any} */ b) => b.id)))].sort();
+  const said = resultText(match, f.result, { innings: f.innings });
+  return { boys: boys.map((id) => ["self", "family"].map((voice) => matchLine(f.innings, id, { voice: /** @type {any} */ (voice), movedAt: f.movedAt, clock: (ms) => `at ${ms}` }))), said,
+    cards: ["home", "away"].map((end) => cardModel(/** @type {any} */ ({ match, fold: { innings: f.innings, result: f.result }, resultSaid: said, ownEnd: end, now: NOW }))) };
 }
 
 group("The same figures, scorebook by scorebook");
@@ -100,6 +111,8 @@ group("The same figures, scorebook by scorebook");
     ok(`${book.match}: every figure drawn is the same`, same(a, b), { was: a.home.summary.line, now: b.home.summary.line });
     ok(`${book.match}: ...and there are figures to compare (our boys' lines)`, a.home.summary.boys.length > 0 && a.away.summary.boys.length > 0);
     const totals = (/** @type {any[]} */ xs) => xs.map((i) => [i.runs, i.wickets, i.balls]);
+    const fam = familyRow(match, was);
+    ok(`${book.match}: a family's played row says the same of every boy`, fam.boys.flat().filter(Boolean).length > 20 && same(fam, familyRow(match, now)));
     ok(`${book.match}: the totals on the card are the fold's`, same(totals(was.innings), totals(now.innings)));
   }
 }
@@ -112,6 +125,7 @@ for (const r of RESULT_LOGS) {
   const match = { id: r.name, status: "complete", calledOff: r.status === "abandoned", homeTeam: "1XI", awayTeam: "Kearsney", date: "2026-10-03" };
   const rows = rowsOf(r.log);
   ok(`${r.name}`, same(drawn(match, before(rows, ctx)), drawn(match, after(rows, ctx))));
+  ok(`${r.name}: and in a family's list`, same(familyRow(match, before(rows, ctx)), familyRow(match, after(rows, ctx))));
 }
 
 group("When it was corrected: the screens' own rule");
@@ -124,6 +138,7 @@ group("When it was corrected: the screens' own rule");
   const rec = rowsOf(log, new Set([7, 20]));
   const b = before(rec, ctx).correctedAt, a = after(rec, ctx).correctedAt;
   ok("a recovered ball: the server's time it was taken, as the card said it", b != null && a === b, { b, a });
+  ok("...beside the innings it is in, and no other", same(before(rec, ctx).movedAt, after(rec, ctx).movedAt) && after(rec, ctx).movedAt.filter((/** @type {any} */ t) => t != null).length === 1, after(rec, ctx).movedAt);
   // An approved amendment's void of a ball that counts, at its own time; a void with no amendment (a live undo) is no correction.
   const target = /** @type {any} */ (log.find((e) => e.kind !== "innings_start" && /** @type {any} */ (e).id != null) ?? log[5]);
   const tAt = Date.parse("2026-11-02T10:00:00Z");
@@ -131,7 +146,7 @@ group("When it was corrected: the screens' own rule");
                             { kind: "void", innings: target.innings ?? 0, target: "nothing", clientTs: tAt + 5000, id: "void-2" }];
   const vr = rowsOf(withVoid);
   ok("an approved amendment's void: its own time, the same both ways", before(vr, ctx).correctedAt === after(vr, ctx).correctedAt
-     && (target.id == null || after(vr, ctx).correctedAt === tAt), { b: before(vr, ctx).correctedAt, a: after(vr, ctx).correctedAt, target: target.id });
+     && same(before(vr, ctx).movedAt, after(vr, ctx).movedAt) && (target.id == null || after(vr, ctx).correctedAt === tAt), { b: before(vr, ctx).correctedAt, a: after(vr, ctx).correctedAt, target: target.id });
 }
 
 group("Less leaves: the card's fields, no ball");

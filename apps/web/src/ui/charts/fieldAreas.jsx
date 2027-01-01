@@ -26,12 +26,15 @@ function patch(cx, cy, a, b, r1, r2) {
   return `M${at(a, r2)} A${r2} ${r2} 0 0 1 ${at(b, r2)} ${back} Z`;
 }
 
-/** What the solid and the hatched mean, in words. @param {{ id: string, color: string }} p */
-const Key = ({ id, color }) => (
+/** What an area is painted with: deeper towards the rope, its edge, and the line round a hatched one. @param {"bat" | "bowl"} kind */
+const paintOf = (kind) => { const c = T.chart, b = litColor(kind); return kind === "bat" ? { a: c.areaA, b: c.areaB, edge: c.areaEdge, line: c.areaLine } : { a: b, b, edge: T.surface.raised, line: b }; };
+
+/** What the solid and the hatched mean, in words. @param {{ id: string, paint: ReturnType<typeof paintOf> }} p */
+const Key = ({ id, paint }) => (
   <p style={{ ...quiet(), display: "flex", flexWrap: "wrap", gap: `${T.space.xs} ${T.space.lg}` }}>
-    {[["Scored", color], ["No run", `url(#${id}h)`]].map(([word, fill]) => (
+    {[["Scored", paint.b], ["No run", `url(#${id}h)`]].map(([word, fill]) => (
       <span key={word} style={{ display: "inline-flex", alignItems: "center", gap: T.space.sm }}>
-        <svg width="18" height="14" aria-hidden="true"><rect x="1" y="1" width="16" height="12" rx="3" fill={fill} stroke={color} strokeWidth="1.2"/></svg>{word}
+        <svg width="18" height="14" aria-hidden="true"><rect x="1" y="1" width="16" height="12" rx="3" fill={fill} stroke={paint.line} strokeWidth="1.2"/></svg>{word}
       </span>
     ))}
   </p>
@@ -40,9 +43,9 @@ const Key = ({ id, color }) => (
 /**
  * The field itself. An area's patch covers as much of the ground as its share of the balls: twice the balls, twice the
  * patch. The scale is every ball's in both views, so the switch only adds the balls for no run.
- * @param {{ areas: any[], every: boolean, hand: string, mixed: boolean, lit: string | null, onLight: (k: string) => void, id: string, color: string, said: string }} p
+ * @param {{ areas: any[], every: boolean, hand: string, mixed: boolean, lit: string | null, onLight: (k: string) => void, id: string, paint: ReturnType<typeof paintOf>, said: string }} p
  */
-function Field({ areas, every, hand, mixed, lit, onLight, id, color, said }) {
+function Field({ areas, every, hand, mixed, lit, onLight, id, paint, said }) {
   const [box, width] = useWidth(300);
   // A name needs 70px beside the field. Where there is not that (a page at twice its size), the field is drawn without
   // them: every area is named, with its figures, in the list below.
@@ -53,6 +56,7 @@ function Field({ areas, every, hand, mixed, lit, onLight, id, color, said }) {
   return (
     <div style={{ display: "grid", justifyItems: "center" }}>
       <Drawing box={box} width={w} height={h} role="img" data-testid="areas-field" data-hand={hand} data-view={every ? "every" : "scoring"} aria-label={`${said} ${fieldSentence(hand, mixed)} Each area is listed below.`}>
+        <defs><radialGradient id={`${id}g`} gradientUnits="userSpaceOnUse" cx={cx} cy={cy} r={R}><stop offset="0" stopColor={paint.a}/><stop offset="1" stopColor={paint.b}/></radialGradient></defs>
         <circle cx={cx} cy={cy} r={R} fill={T.field.ground} stroke={T.field.rule} strokeWidth="1"/>
         {areas.map((a) => {
           const [from, to] = hand === "L" ? [-a.to, -a.from] : [a.from, a.to];
@@ -62,8 +66,8 @@ function Field({ areas, every, hand, mixed, lit, onLight, id, color, said }) {
           return (
             <g key={a.key} data-area={a.key} data-scored={a.scored} data-none={every ? a.none : undefined} data-lit={on || undefined} onClick={n ? () => onLight(a.key) : undefined} style={n ? { cursor: "pointer" } : undefined}>
               <path d={patch(cx, cy, from, to, 0, R)} fill={on ? T.light.chosen : "transparent"} stroke={T.field.hairline} strokeWidth="1"/>
-              {inner > 0 && <path d={patch(cx, cy, from, to, 0, inner)} fill={color} stroke={T.surface.raised} strokeWidth="1"/>}
-              {every && a.none > 0 && <path data-part="none" d={patch(cx, cy, from, to, inner, outer)} fill={`url(#${id}h)`} stroke={color} strokeWidth="1.2"/>}
+              {inner > 0 && <path d={patch(cx, cy, from, to, 0, inner)} fill={`url(#${id}g)`} stroke={paint.edge} strokeWidth="1.2"/>}
+              {every && a.none > 0 && <path data-part="none" d={patch(cx, cy, from, to, inner, outer)} fill={`url(#${id}h)`} stroke={paint.line} strokeWidth="1.2"/>}
               {on && <path d={patch(cx, cy, from, to, 0, R)} fill="none" stroke={T.brand.accentText} strokeWidth="3" strokeLinejoin="round"/>}
               {named && n > 0 && <>
                 <Label x={x} y={y + up} textAnchor={end}>{a.label}</Label>
@@ -89,7 +93,7 @@ function Field({ areas, every, hand, mixed, lit, onLight, id, color, said }) {
  */
 export function FieldAreas({ t, title, who, hand = "R", mixed = false, notes = () => [], dots = true, kind = "bat", testid = "field-areas" }) {
   const [want, setEvery] = useState(false), [lit, setLit] = useState(/** @type {string | null} */ (null));
-  const id = `fa${useId().replace(/[^a-zA-Z0-9]/g, "")}`, every = dots && want, color = litColor(kind);
+  const id = `fa${useId().replace(/[^a-zA-Z0-9]/g, "")}`, every = dots && want, paint = paintOf(kind);
   const n = every ? t.hit : t.scored, placed = every ? t.placed : t.scored - t.unplaced.scored;
   const shown = t.areas.filter((a) => (every ? a.balls : a.scored) > 0);
   const light = (/** @type {string} */ k) => setLit(lit === k ? null : k);
@@ -104,10 +108,10 @@ export function FieldAreas({ t, title, who, hand = "R", mixed = false, notes = (
       say={t.runs == null ? null : every ? `${t.scored} scored ${count(t.runs, "run")}. ${t.none} went for no run.` : `${count(t.runs, "run")} off ${n === 1 ? "it" : "them"}.`}
       controls={dots ? <div role="group" aria-label="Which balls" style={{ display: "flex", flexWrap: "wrap", gap: T.space.sm }}>{pick(false, "Scoring shots")}{pick(true, `Every ball ${who} hit`)}</div> : null}>
       <svg width="0" height="0" aria-hidden="true" style={{ position: "absolute" }}><defs>
-        <pattern id={`${id}h`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill={T.surface.raised}/><rect width="2" height="6" fill={color}/></pattern>
+        <pattern id={`${id}h`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill={T.surface.raised}/><rect width="2" height="6" fill={paint.b}/></pattern>
       </defs></svg>
-      {placed >= FEW && <Field areas={t.areas} every={every} hand={hand} mixed={mixed} lit={lit} onLight={light} id={id} color={color} said={`${title}: ${count(placed, every ? "ball" : "scoring shot")} on the field.`}/>}
-      {placed >= FEW && every && t.none > 0 && <Key id={id} color={color}/>}
+      {placed >= FEW && <Field areas={t.areas} every={every} hand={hand} mixed={mixed} lit={lit} onLight={light} id={id} paint={paint} said={`${title}: ${count(placed, every ? "ball" : "scoring shot")} on the field.`}/>}
+      {placed >= FEW && every && t.none > 0 && <Key id={id} paint={paint}/>}
       {placed > 0 && placed < FEW && <p data-testid="areas-few" style={{ ...quiet(), margin: 0 }}>{placed === 1 ? "One ball is no pattern, so it is" : `${placed} balls are no pattern, so they are`} listed, not drawn.</p>}
       {shown.length > 0 && (
         <ul data-testid="areas-list" style={{ listStyle: "none", margin: `${T.space.md} 0 0`, padding: 0, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 136px), 1fr))", gap: `0 ${T.space.md}` }}>
