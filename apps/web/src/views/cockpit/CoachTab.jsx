@@ -25,6 +25,7 @@ import { atThisRate, boardFromInnings } from "../../scorer/boardData.js";
 import { bowlerCapWords, conditionsWords } from "../../scorer/conditionsLine.jsx";
 import { WagonAnalysisPanel } from "../../scorer/wagonAnalysisPanel.jsx";
 import { HeldShots } from "../../ui/heldShots.jsx";
+import { handsBatted, InningsAreas } from "../../ui/charts/fieldAreas.jsx";
 import { heldIn } from "../../lib/shotsHeld.js";
 import { ErrorBoundary } from "../../ui/ErrorBoundary.jsx";
 import { Panel, Quiet } from "../matchcentre/bits.jsx";
@@ -465,7 +466,7 @@ function DuringAndAfter({ match, gate, innings, overs, result, commentary, phone
 
       {fielding.filter((x) => x.inn.ballLog?.length).map(({ inn: o, i }) => {
         const held = heldIn(shotsSaid, o, i);
-        if (held) return <div key={`wheel-${i}`} data-testid="coach-wheel" style={{ gridColumn: "1 / -1", minWidth: 0 }}><HeldShots held={held} bowlers={o.bowlers ?? []} title="Where they scored"/></div>;
+        if (held) return <div key={`wheel-${i}`} data-testid="coach-wheel" style={{ gridColumn: "1 / -1", minWidth: 0 }}><HeldShots held={held} bowlers={o.bowlers ?? []} title="Where they scored" hands={handsBatted(o)} superOver={o.superOver != null}/></div>;
         const kinds = shots(o);
         const pick = kinds.includes(shot) ? shot : "all";
         const shown = pick === "all" ? o : { ...o, ballLog: o.ballLog.filter((b) => b.shot === pick) };
@@ -487,6 +488,7 @@ function DuringAndAfter({ match, gate, innings, overs, result, commentary, phone
             <ErrorBoundary name="coach wheel analysis">
               <Sourced line={ballsLine("Their innings", shown.ballLog.length,
                 shotsCaptured(shown.ballLog.filter((b) => b.theta != null || b.seg != null).length, shown.ballLog.length))} testid="source-line-coach-wheel">
+              <InningsAreas balls={shown.ballLog} handOf={(b) => batHandOf(o, b.strikerId)} who="they" title="Where they hit it" testid="side-areas"/>
               <WagonAnalysisPanel
                 balls={shown.ballLog}
                 handOf={(strikerId) => batHandOf(o, strikerId)}

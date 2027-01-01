@@ -3,6 +3,7 @@ import { T } from "../design/tokens.js";
 import { FEW_LINE, HELD_LINE } from "../lib/shotsHeld.js";
 import { SideWheel } from "./sideWheel.jsx";
 import { BALLS, Sourced } from "./sourced.jsx";
+import { sideOver } from "./charts/fieldAreas.jsx";
 
 const line = () => ({ ...T.role.body, color: T.content.secondary, margin: 0 });
 
@@ -12,9 +13,11 @@ export const HeldLine = () => <p data-testid="shots-held" style={line()}>{HELD_L
 /**
  * An innings' shots once the match is over, for who may not have each boy's
  * own: the side's chart, and each bowler's whose it is this reader's to see.
- * @param {{held: NonNullable<ReturnType<typeof import("../lib/shotsHeld.js").heldIn>>, bowlers?: {id: string, name: string}[], title?: string}} p
+ * @param {{held: NonNullable<ReturnType<typeof import("../lib/shotsHeld.js").heldIn>>, bowlers?: {id: string, name: string}[], title?: string, hands?: string[], superOver?: boolean}} p
+ *   `hands`: of everybody who batted in it. All one way round, the areas are named; both, they are not, because the
+ *   server's sectors are the field's as it was tapped, and a left-hander's is the other way round
  */
-export function HeldShots({ held, bowlers = [], title = "Where the side scored" }) {
+export function HeldShots({ held, bowlers = [], title = "Where the side scored", hands = [], superOver = false }) {
   const [pick, setPick] = useState(/** @type {string | null} */ (null));
   const named = held.bowlers.map((c) => ({ ...c, name: bowlers.find((b) => b.id === c.bowler)?.name })).filter((c) => c.name);
   const of = named.find((c) => c.bowler === pick) ?? null;
@@ -32,11 +35,13 @@ export function HeldShots({ held, bowlers = [], title = "Where the side scored" 
           ))}
         </div>
       )}
-      {!chart ? <p style={line()}>No placement was recorded for this innings.</p>
+      {!chart ? <p style={line()}>{superOver ? "A super over’s shots are not drawn for the side." : "No placement was recorded for this innings."}</p>
         : chart.held ? <p data-testid="shots-few" style={line()}>{FEW_LINE}</p>
           : <Sourced testid="source-line-held" line={{ source: BALLS, scope: of ? "One bowler, this innings" : "The whole side, this innings",
               denominator: { n: chart.sectors.reduce((/** @type {number} */ n, /** @type {any} */ s) => n + s.shots, 0), unit: "scoring shot with a placement", plural: "scoring shots with a placement" } }}>
-              <SideWheel sectors={chart.sectors} label={of ? `Scoring shots by sector off ${of.name}` : ""}/>
+              {sideOver({ sectors: chart.sectors, hands, title: of ? `Off ${of.name}` : "Scoring shots, by area" })
+                ?? <SideWheel sectors={chart.sectors} label={of ? `Scoring shots by sector off ${of.name}` : ""}/>}
+              {new Set(hands).size > 1 && <p data-testid="held-hands" style={{ ...line(), fontSize: "13px" }}>Right- and left-handers both batted, so no area is named: a left-hander’s cover is on the other side of this field.</p>}
             </Sourced>}
       <HeldLine/>
     </div>

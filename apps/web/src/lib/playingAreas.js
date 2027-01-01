@@ -16,7 +16,7 @@
  * runs beside his own says so.
  */
 import { NO_STROKE, SECTORS, batterSector, hitForNone, runsOffBat } from "@scrbrd/scoring";
-import { AREAS as NAMED, ballArea, isPlaced } from "../scorer/wagonAnalysis.mjs";
+import { AREAS, ballArea, isPlaced } from "../scorer/wagonAnalysis.mjs";
 
 const MET = new Set(["middle", "outside_edge", "inside_edge", "top_edge"]);
 /** Before 27 Dec 2026 the pad put an edge in the shot's place: it still says the bat met it. */
@@ -51,21 +51,21 @@ export function hitOf(b, { told = true } = {}) {
  * wagon wheel names, and the two straight ones, so that every placed ball is in one of them.
  * @type {readonly { key: string, label: string, from: number, to: number }[]}
  */
-export const FIELD = Object.freeze((() => {
+export const TEN_AREAS = Object.freeze((() => {
   const areaOf = (/** @type {number} */ seg) => ballArea({ seg }, "R").area ?? SECTORS[seg].key;
   const words = { straight_behind: "Behind", straight: "Straight" };
   const out = /** @type {{ key: string, label: string, from: number, to: number }[]} */ ([]);
   for (const s of SECTORS) {
     const key = areaOf(s.seg), last = out[out.length - 1];
     if (last?.key === key) last.to += 30;
-    else out.push({ key, label: NAMED.find((a) => a.key === key)?.label ?? words[/** @type {"straight"} */ (key)], from: s.angle - 15, to: s.angle + 15 });
+    else out.push({ key, label: AREAS.find((a) => a.key === key)?.label ?? words[/** @type {"straight"} */ (key)], from: s.angle - 15, to: s.angle + 15 });
   }
   return out.map((a) => Object.freeze(a));
 })());
-/** Every sector's place in FIELD. */
-const AT = SECTORS.map((s) => FIELD.findIndex((a) => s.angle > a.from && s.angle < a.to));
+/** Every sector's place in TEN_AREAS. */
+const AT = SECTORS.map((s) => TEN_AREAS.findIndex((a) => s.angle > a.from && s.angle < a.to));
 
-const blank = () => FIELD.map((a) => ({ ...a, balls: 0, scored: 0, none: 0, runs: /** @type {number | null} */ (0) }));
+const blank = () => TEN_AREAS.map((a) => ({ ...a, balls: 0, scored: 0, none: 0, runs: /** @type {number | null} */ (0) }));
 
 /**
  * The balls he (or a side) hit, by area. What the areas hold and what had no place come to `hit`, always.

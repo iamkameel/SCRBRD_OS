@@ -11,6 +11,8 @@ import { overParts } from "../../scorer/overParts.js";
 import { WagonAnalysisPanel } from "../../scorer/wagonAnalysisPanel.jsx";
 import { HeldShots } from "../../ui/heldShots.jsx";
 import { heldIn } from "../../lib/shotsHeld.js";
+import { handsBatted, InningsAreas, MeetsShots } from "../../ui/charts/fieldAreas.jsx";
+import { ownRecordsOf } from "../../lib/held.js";
 import { ErrorBoundary } from "../../ui/ErrorBoundary.jsx";
 import { ChartTable } from "../../ui/ChartTable.jsx";
 import { Sourced, ballsLine, shotsCaptured } from "../../ui/sourced.jsx";
@@ -86,6 +88,7 @@ export function AnalyticsTab({ match, role = null, innings, inningsSel, setInnin
   const scope = `${sideName} innings`;
   const both = innings.filter(Boolean).reduce((n, x) => n + (x.balls ?? 0), 0);
   const placed = (balls) => balls.filter((b) => b.theta != null || b.seg != null).length;
+  const self = !!shotsOf && ownRecordsOf().has(shotsOf);
   const theirs = shotsOf ? inn.ballLog.filter((b) => b.strikerId === shotsOf) : inn.ballLog;
   /** @param {{l: string, v: any}} p */
   const Kpi = ({ l, v }) => (
@@ -139,8 +142,11 @@ export function AnalyticsTab({ match, role = null, innings, inningsSel, setInnin
           );
         })}
       </div>}
-      {held && !shotsOf ? <HeldShots held={held} bowlers={inn.bowlers}/> : (
+      {held && !shotsOf ? <HeldShots held={held} bowlers={inn.bowlers} hands={handsBatted(inn)} superOver={inn.superOver != null}/> : (
       <Sourced line={ballsLine(shotsOf ? "One batter, this innings" : scope, theirs.length, shotsCaptured(placed(theirs), theirs.length))} testid="source-line-shots">
+        <InningsAreas key={shotsOf ?? "side"} balls={theirs} handOf={(b) => batHandOf(inn, b.strikerId)} who={!shotsOf ? "they" : self ? "you" : "he"}
+          title={!shotsOf ? "Where the side hit it" : self ? "Where you hit it" : `Where ${inn.batsmen.find((b) => b.id === shotsOf)?.name ?? "he"} hit it`} testid={shotsOf ? "innings-areas" : "side-areas"}/>
+        {shotsOf && <MeetsShots balls={theirs} self={self}/>}
         <ShotWheel inn={inn} playerId={shotsOf} title={shotsOf ? (inn.batsmen.find((b) => b.id === shotsOf)?.name ?? "Wagon wheel") : "Wagon wheel"}/>
         <div style={{ display: "grid", gridTemplateColumns: "var(--g-2,1fr 1fr)", gap: T.space.md }}>
           <ShotHeatMap inn={inn} playerId={shotsOf}/>

@@ -19,6 +19,7 @@ import { useLive, useNotes, usePlayersWithCareerState, useRows, useSkills } from
 import { readStateFor } from "../lib/readState.js";
 import { holdsForPlayer, onlyLooksUp, ownRecordsOf, shotsHeldFrom } from "../lib/held.js";
 import { HeldLine } from "../ui/heldShots.jsx";
+import { CareerAreas } from "../ui/charts/fieldAreas.jsx";
 import { ConductTab } from "./discipline.jsx";
 import { readsConduct } from "../rbac/conduct.js";
 import { Icon } from "../ui/icons.jsx";
@@ -698,7 +699,11 @@ function CareerWagonWheel({ player, role, one = false, self = false }) {
   // carries bowlerId but no name (SCRBRD-102). batterId narrows it to rows
   // that are already this boy's, so it is one bowler per row.
   const { rows: matchups } = useLive("matchups", role, 0, { batterId: player?.id });
+  // His own figures, to say beside the chart how much of them it holds.
+  const { rows: careers } = useLive("career", role, 0, { playerId: player?.id });
   if (!player?.id) return null;
+  const career = careers.find((r) => r.id === player.id) ?? null;
+  const areas = <CareerAreas rows={rows} hand={player.batHand} self={self} career={career}/>;
 
   // Already in the chart's vocabulary: the column names are translated by
   // asShotPoint() in lib/live.js, where every other read's mapping lives,
@@ -731,6 +736,7 @@ function CareerWagonWheel({ player, role, one = false, self = false }) {
     return (
       <Sourced testid="source-line-wagon" line={{ source: SRC_BALLS, scope: "Every shot placed on the field", window: dateWindow(rows.map((b) => b.startsAt)),
         denominator: { n: rows.length, unit: "shot with a position", plural: "shots with a position" } }}>
+        {areas}
         <div data-testid="career-wagon-wheel">
           <WagonAnalysisPanel balls={rows} handOf={() => player.batHand === "L" ? "L" : "R"} fixedBatter={{ id: player.id, name: player.name }}
             bowlers={matchups.filter((m) => m.bowlerId).map((m) => ({ id: m.bowlerId, name: m.bowlerName }))} matches={matchOptions} title={self ? "Where you score" : "Where he scores"}/>
@@ -746,6 +752,7 @@ function CareerWagonWheel({ player, role, one = false, self = false }) {
     <Sourced testid="source-line-wagon" line={!loading && !error ? { source: SRC_BALLS, scope: "This player, every shot placed on the field",
       window: dateWindow(rows.map((b) => b.startsAt)),
       denominator: { n: rows.length, unit: "shot with a position", plural: "shots with a position" } } : null}>
+      {!loading && !error && areas}
       <div data-testid="career-wagon-wheel">
         {loading ? <EmptyState loading what="the shots"/>
          : error ? <EmptyState error={error} what="the shots" onRetry={() => setShotNonce((n) => n + 1)}/>

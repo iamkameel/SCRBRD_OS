@@ -28,15 +28,15 @@ const group = (t) => console.log("\n" + t);
 const SRC = new URL("../src/", import.meta.url);
 /** The chart components, as their callers write them. */
 const CHARTS = ["Worm", "RateTrack", "WormChart", "ManhattanChart", "RunRateChart", "BatsmanChart", "BowlerChart",
-  "ShotWheel", "ShotHeatMap", "ShotSpider", "WagonAnalysisPanel", "SideWheel", "StandsCard"];
+  "ShotWheel", "ShotHeatMap", "ShotSpider", "WagonAnalysisPanel", "SideWheel", "StandsCard", "InningsAreas", "MeetsShots"];
 /** The files, and the least number of charts each draws (so a file whose charts are renamed cannot pass empty). */
 const FILES = {
-  "views/matchcentre/tabs.jsx": 9,
+  "views/matchcentre/tabs.jsx": 11,
   "views/matchcentre/tabs-core.jsx": 1,
   "views/matchcentre/summaryWorm.jsx": 1,   // CRI-2.4: the Summary's worm, a chunk of its own
   "public/PublicMatch.jsx": 1,
   "views/matchcentre/captainTab.jsx": 1,
-  "views/cockpit/CoachTab.jsx": 1,
+  "views/cockpit/CoachTab.jsx": 2,
   "views/ProfilesView.jsx": 4,
   "scorer/charts.jsx": 11,
   "scorer/engine.jsx": 1,

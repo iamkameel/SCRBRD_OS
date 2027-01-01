@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Where he hits it and how he meets it (lib/playingAreas.js; docs/design/PLAYING_AREAS.md): a dot is not a 0, and the sums come out. node apps/web/test/playing-areas.test.mjs */
 import { KIND, deriveInnings, placementFromTap, replacementFor, voidEvent } from "@scrbrd/scoring";
-import { FEW, FIELD, areaWords, areasFromSectors, areasOf, emptyWords, hitOf, meetWords, meetsOf, runsWords, unplacedWords } from "../src/lib/playingAreas.js";
+import { FEW, TEN_AREAS, areaWords, areasFromSectors, areasOf, emptyWords, hitOf, meetWords, meetsOf, runsWords, unplacedWords } from "../src/lib/playingAreas.js";
 import { padPlace } from "../src/scorer/delivery.js";
 import { scoreInnings } from "../../../tools/fixture-matchcentre.mjs";
 
@@ -16,8 +16,8 @@ const adds = (t) => t.areas.reduce((n, a) => n + a.balls, 0) + t.unplaced.scored
   && t.areas.every((a) => a.scored + a.none === a.balls) && (t.runs == null || t.areas.reduce((n, a) => n + a.runs, 0) + t.unplaced.runs === t.runs);
 
 group("The field: ten areas, all the way round, each with a name");
-ok("they meet end to end and go once round", FIELD.length === 10 && FIELD.every((a, i) => i === 0 || a.from === FIELD[i - 1].to) && FIELD[0].from === -15 && FIELD[9].to === 345, FIELD);
-ok("every one has a name, once", new Set(FIELD.map((a) => a.label)).size === 10 && FIELD.every((a) => a.label), FIELD.map((a) => a.label));
+ok("they meet end to end and go once round", TEN_AREAS.length === 10 && TEN_AREAS.every((a, i) => i === 0 || a.from === TEN_AREAS[i - 1].to) && TEN_AREAS[0].from === -15 && TEN_AREAS[9].to === 345, TEN_AREAS);
+ok("every one has a name, once", new Set(TEN_AREAS.map((a) => a.label)).size === 10 && TEN_AREAS.every((a) => a.label), TEN_AREAS.map((a) => a.label));
 
 group("What counts as hit: what the pad writes");
 {
