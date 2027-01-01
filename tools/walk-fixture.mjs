@@ -98,7 +98,7 @@ export async function scoreOldMatch(page, id) {
  * The seed's matches are days ahead (db/98), and a pad opens 30 minutes before its match (db/253): a walk that scores
  * one brings it to within them first, before it opens anything. Today still, late in the evening.
  *   await padOpensOn("77777777-0000-0000-0000-000000000002");
- * @param {...string} ids
+ * @param {...(string | null)} ids  the first keeps its ground; null first and none does
  */
 export async function padOpensOn(...ids) {
   const c = new pg.Client({ connectionString: ownerUrl() });

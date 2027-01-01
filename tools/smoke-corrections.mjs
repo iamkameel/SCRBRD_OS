@@ -43,7 +43,9 @@ import { ownerUrl, appUrl, port } from "./db-url.mjs";
 import { padOpensOn } from "./walk-fixture.mjs";
 
 // The pad opens 30 minutes before the match (db/253), and the seed's are days ahead.
-await padOpensOn("77777777-0000-0000-0000-000000000002");
+// No ground for it (every one after the first has none): the public fixture's live match is on the school's own from two
+// hours ago, and in the small hours from midnight, when the two would be on it together and the database refuses.
+await padOpensOn(null, "77777777-0000-0000-0000-000000000002");
 
 const PORT = port(8836);
 const BASE = `http://127.0.0.1:${PORT}`;
