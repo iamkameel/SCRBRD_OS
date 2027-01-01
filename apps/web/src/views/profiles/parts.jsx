@@ -158,9 +158,9 @@ export function Hero({ name, heroMark, color, badges, line, children, testId }) 
   );
 }
 
-/** Two initials from a name, titles ("Mr", "Ms", "Mrs", "Dr") left out. @param {string | null | undefined} name */
+/** Two initials from a name, titles ("Mr", "Ms", "Mrs", "Dr") and anything in brackets left out. @param {string | null | undefined} name */
 export function initialsFrom(name) {
-  const words = String(name ?? "").trim().split(/\s+/).filter((w) => w && !/^(mr|ms|mrs|dr|prof)\.?$/i.test(w));
+  const words = String(name ?? "").replace(/\([^)]*\)/g, " ").trim().split(/\s+/).filter((w) => w && !/^(mr|ms|mrs|dr|prof)\.?$/i.test(w));
   // First and last word, by whole characters (an emoji or an accented capital is one, not half of one).
   const pick = words.length > 1 ? [words[0], words[words.length - 1]] : words;
   return pick.map((w) => Array.from(w)[0]).join("").toUpperCase() || "?";
