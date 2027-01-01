@@ -7,6 +7,8 @@
  *      no signal, and one of them taken off.
  *   2. HE CHANGES HIS OWN PIN on his page: the old one first, a wrong one is one of the five, and both parents are told that it
  *      changed and not what to. Two changes at once are one.
+ *   3. AT EIGHTEEN a parent's New PIN is refused, and his phone asks for the PIN he has and then for one of his own. One nobody at
+ *      home has signed up is given his phone sign-in at the office, and chooses his PIN on it.
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-boys-later.mjs      BOYS_LATER_SHOTS=<dir> for pictures
@@ -273,7 +275,61 @@ try {
   }
   await ours.ctx.close();
 
-  ok("no PIN was written down by the server", !/4826|7310|6042/.test(said));
+  group("3. At eighteen");
+  const eighteen = (b) => q("update player set born = (sa_today() - interval '18 years')::date where id = $1", [b.id]);
+  /** A younger one who is somebody's child, and one of eighteen whom nobody at home has signed up. */
+  for (const [k, first, last, no] of [["c", "Lwazi", "Grownboy", 173], ["d", "Kabelo", "Olderstill", 174]])
+    [boys[k]] = await q(`insert into player (school_id, team_code, full_name, surname, known_as, squad_no, playing_role, born)
+      values ($1, $2, $3, $4, $5, $6, 'batter', (sa_today() - interval '15 years 50 days')::date) returning id, full_name, known_as as first, surname as last`, [HIL, SIDE, `${first} ${last}`, last, first, no]);
+  for (const k of ["mum", "dad"]) await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at)
+    select r.id, $1, 'parent', 'verified', $2, now(), 'granted', 'popia-2026-01', now() from role_assignment r join app_user u on u.id = r.person_id where u.email = $3`, [boys.c.id, office.id, mail(k)]);
+  const man = await phone("/app"), C = man.page;
+  await scan(C, boys.c); await tap(C, "phone-start-go"); await see(C, "pupil-state", 20000);
+  ok("a third boy's phone is set up by his mother", (await opened(boys.c, "7310")) === true && await see(C, "pin-input", 40000) && await pinIn(C, "7310").then(() => inside(C)), await text(C));
+  await eighteen(boys.c);
+  const late = await post(mum, `/api/players/${boys.c.id}/phone/pin`, { pin: "8264" });
+  ok("from his birthday a parent chooses his PIN no more", late.error === "player_is_an_adult", JSON.stringify(late));
+  await C.goto(`${WEB}/app`, { waitUntil: "networkidle" });
+  ok("his phone asks for the one he has, though he typed it a minute ago", await see(C, "pin-input", 20000) && (await tid(C, "os-main").count()) === 0, await text(C));
+  await pinIn(C, "7310");
+  ok("and then for one of his own, before anything opens", await says(C, "pin-title", "Choose a PIN only you know") && await says(C, "pin-says", "You are 18, so your PIN is yours alone now.") && (await tid(C, "os-main").count()) === 0, await text(C));
+  await look(C, '[data-testid="pin-screen"]', "s4-at-eighteen");
+  const own = async (pin) => { await tid(C, "his-pin").fill(pin); await tid(C, "his-pin-again").fill(pin); return tap(C, "pin-save"); };
+  ok("the same one is not his own", await own("7310") && await says(C, "pin-says", "That is the PIN you have now."), await read(C, "pin-says"));
+  ok("nor is an easy one", await own("1234") && await says(C, "pin-says", "Choose one that is harder to guess"), await read(C, "pin-says"));
+  ok("his own opens his page", await own("6042") && await inside(C), await text(C));
+  await C.goto(`${WEB}/app`, { waitUntil: "networkidle" });
+  ok("and he is asked no more", await inside(C), await text(C));
+  await man.ctx.close();
+
+  const desk = await phone("/app"), D = desk.page;
+  const sheet = async (b) => {
+    await go(D, "squad"); await tap(D, `squad-team-${SIDE}`); await afterReads(D, 800);
+    await tap(D, `squad-open-${b.id}`); await afterReads(D, 1200);
+    await boyAction(D, "edit-profile").first().click({ timeout: 8000 }).catch(() => {}); return see(D, "office-own-signin");
+  };
+  await signIn(D, "registrar@example.invalid");
+  ok("the office opens one who is fifteen: nothing here sets up his phone", await sheet(boys.d) && await until(async () => /./.test(await read(D, "office-own-signin-words"))) && (await tid(D, "office-new-phone").count()) === 0 && (await post(reg, `/api/players/${boys.d.id}/phone/office/code`, { here: true })).error === "not_eighteen", await text(D));
+  await eighteen(boys.d);
+  await D.goto(`${WEB}/app`, { waitUntil: "networkidle" }); if (!(await see(D, "os-main", 8000))) await signIn(D, "registrar@example.invalid");
+  ok("at eighteen it does, with no parent", await sheet(boys.d) && await says(D, "office-new-phone-words", "He is 18, so he needs no parent for this."), await text(D));
+  ok("nothing to press before she says that he is there", await tid(D, "office-new-phone-go").isDisabled() && (await post(reg, `/api/players/${boys.d.id}/phone/office/code`, { here: false })).error === "not_here");
+  await tid(D, "office-new-phone-here").check();
+  ok("a code for his phone", await tap(D, "office-new-phone-go") && await see(D, "office-new-phone-qr"), await text(D));
+  await look(D, '[data-testid="office-phone"]', "s4-office-code");
+  const url = await tid(D, "office-new-phone-qr").getAttribute("data-url");
+  const grown = await phone("/app"), E = grown.page;
+  await E.goto("about:blank"); await E.goto(url, { waitUntil: "networkidle" });
+  ok("his phone asks to set up his", (await read(E, "phone-start-title")) === "Set up SCRBRD on this phone for Kabelo?", await text(E));
+  ok("and he chooses his PIN on it", await tap(E, "phone-start-go") && await says(E, "pin-title", "Choose a PIN only you know", 20000), await text(E));
+  await tid(E, "his-pin").fill("5829"); await tid(E, "his-pin-again").fill("5829");
+  ok("his page opens", await tap(E, "pin-save") && await inside(E) && (await text(E)).includes("Kabelo"), await text(E));
+  ok("the office sees that it did, and no PIN", await until(async () => /He opens his page on his phone with a PIN\./.test(await read(D, "office-phone-words")), 20000) && !(await D.content()).includes("5829"), await text(D));
+  await E.goto("about:blank"); await E.goto(url, { waitUntil: "networkidle" });
+  ok("the code works once", await says(E, "phone-start-no", "Your page opens on this phone already.") || await says(E, "phone-start-no", "That code has been used."), await text(E));
+  await grown.ctx.close(); await desk.ctx.close();
+
+  ok("no PIN was written down by the server", !/4826|7310|6042|5829|8264/.test(said));
   ok("no page errors", errors.length === 0, errors.join(" | "));
 } catch (e) {
   ok("the walk ran to its end", false, e.stack);

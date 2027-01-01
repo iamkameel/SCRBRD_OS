@@ -119,7 +119,7 @@ function NewPhone({ player, adult, onOpened }) {
       <p style={line} data-testid="office-new-phone-words">{adult.refusal ? officeWords({ status: 409, code: adult.refusal }) : SET_UP_HIS(adult.has)}</p>
       {!adult.refusal && (live ? <>
         <p style={{ ...line, fontWeight: 600 }}>He points his own phone's camera at this, and {adult.has ? "types his PIN" : "chooses his PIN"} on it. You don't see it.</p>
-        <div data-testid="office-new-phone-code" data-url={code?.url} style={{ width: "240px", maxWidth: "100%", margin: "10px 0" }}><QrCode text={code?.url ?? ""} label="The code his phone opens"/></div>
+        <div style={{ margin: "10px 0" }}><QrCode url={code?.url ?? ""} label="The code his phone opens" testId="office-new-phone-qr" size={240}/></div>
         <p style={line}><span aria-hidden="true" style={{ fontVariantNumeric: "tabular-nums" }}>{countdown((code?.ends ?? 0) - now)}</span> left. It works once.</p>
       </> : <>
         {code && <p role="status" style={line}>That code has ended.</p>}

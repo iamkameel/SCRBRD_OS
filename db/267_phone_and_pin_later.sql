@@ -19,6 +19,11 @@
 -- page opens. The office gives a boy of 18 his phone sign-in, or another
 -- phone, with him there: its code, ten minutes, once. Nobody else is asked.
 --
+-- GOOGLE, LATER. He adds an account of his own on his page, with his PIN. For
+-- a boy under eighteen it waits beside his account, a sign-in of nobody's,
+-- until a parent says yes to the whole address. His page, his PIN and his
+-- one record are as they were meanwhile.
+--
 -- One transaction, safe to run twice. Runs as the owner. Nothing here
 -- switches anything on.
 -- ═══════════════════════════════════════════════════════════════════
@@ -102,11 +107,29 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
    WHERE n.user_id = app_user_id() AND NOT app_pad_scoped()
 $$;
 
--- The count and the compare are one statement, under the row's lock, as at his phone's own door (pupil_pin_try()).
+-- One go at the PIN he has, signed in: counted with the others, compared in the same statement. NULL: it was right.
+CREATE OR REPLACE FUNCTION phone_pin_go(p_user uuid, p_mac text) RETURNS TABLE (reason text, tries integer)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+#variable_conflict use_column
+DECLARE v_wrong integer; v_told date;
+BEGIN
+  UPDATE pupil_pin p
+     SET wrong = CASE WHEN p.pin_mac = p_mac THEN 0 ELSE p.wrong + 1 END,
+         locked_at = CASE WHEN p.pin_mac <> p_mac AND p.wrong + 1 >= 5 THEN now() END
+   WHERE p.user_id = p_user AND p.pin_mac IS NOT NULL AND p.locked_at IS NULL
+   RETURNING p.wrong, p.told_on INTO v_wrong, v_told;
+  IF NOT FOUND THEN RETURN QUERY SELECT 'pin_locked'::text, 0; RETURN; END IF;
+  IF v_wrong = 0 THEN RETURN QUERY SELECT NULL::text, NULL::integer; RETURN; END IF;
+  PERFORM phone_wrong_told(p_user, v_wrong, v_told);
+  -- Locked: this page closes too, as his phone does at the fifth.
+  IF v_wrong >= 5 THEN PERFORM phone_lock(p_user, NULL); END IF;
+  RETURN QUERY SELECT CASE WHEN v_wrong >= 5 THEN 'pin_locked' ELSE 'pin_wrong' END, 5 - v_wrong;
+END $$;
+
 CREATE OR REPLACE FUNCTION pupil_pin_change(p_old text, p_new text) RETURNS TABLE (ok boolean, reason text, tries integer)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 #variable_conflict use_column
-DECLARE v_me uuid := app_user_id(); v_boy uuid; v_school uuid; v_wrong integer; v_told date; v_no text;
+DECLARE v_me uuid := app_user_id(); v_boy uuid; v_school uuid; v_left integer; v_no text;
 BEGIN
   IF v_me IS NULL OR app_pad_scoped() THEN RETURN QUERY SELECT false, 'not_signed_in'::text, NULL::integer; RETURN; END IF;
   IF p_old IS NULL OR p_new IS NULL OR p_old !~ '^[0-9a-f]{64}$' OR p_new !~ '^[0-9a-f]{64}$' THEN RETURN QUERY SELECT false, 'pin_required'::text, NULL::integer; RETURN; END IF;
@@ -118,29 +141,16 @@ BEGIN
                WHEN EXISTS (SELECT 1 FROM pupil_pin_reset r WHERE r.user_id = v_me AND r.settled_at IS NULL AND (r.chosen_at IS NOT NULL OR r.until > now())) THEN 'pin_choose'
                WHEN p_old = p_new THEN 'pin_same' END;
   IF v_no IS NOT NULL THEN RETURN QUERY SELECT false, v_no, NULL::integer; RETURN; END IF;
-  UPDATE pupil_pin p
-     SET wrong = CASE WHEN p.pin_mac = p_old THEN 0 ELSE p.wrong + 1 END,
-         locked_at = CASE WHEN p.pin_mac <> p_old AND p.wrong + 1 >= 5 THEN now() END,
-         pin_mac = CASE WHEN p.pin_mac = p_old THEN p_new ELSE p.pin_mac END,
-         set_by = CASE WHEN p.pin_mac = p_old THEN v_me ELSE p.set_by END,
-         set_how = CASE WHEN p.pin_mac = p_old THEN 'self' ELSE p.set_how END,
-         set_at = CASE WHEN p.pin_mac = p_old THEN now() ELSE p.set_at END
-   WHERE p.user_id = v_me AND p.pin_mac IS NOT NULL AND p.locked_at IS NULL
-   RETURNING p.wrong, p.told_on INTO v_wrong, v_told;
-  IF NOT FOUND THEN RETURN QUERY SELECT false, 'pin_locked'::text, 0; RETURN; END IF;
-  IF v_wrong = 0 THEN
-    -- Every other phone of his asks for the new one; the page he did it on stays open.
-    DELETE FROM auth_session s WHERE s.user_id = v_me AND s.device_id IS DISTINCT FROM app_device_id();
-    UPDATE auth_device_key k SET pin_at = NULL WHERE k.user_id = v_me AND k.ended_at IS NULL AND k.device_id IS DISTINCT FROM app_device_id();
-    PERFORM phone_tell(v_me, 'Your child changed his own PIN', 'He changed the PIN of his phone himself today, with the old one. SCRBRD does not say what it is. If it was not him, '
-      || CASE WHEN phone_adult(v_me) THEN 'ask him, or ring the school office.' ELSE 'open Family: you can choose a new PIN, or remove the phone.' END, NULL);
-    PERFORM pupil_claim_log('pupil_pin.changed', v_school, ARRAY[v_boy]);
-    RETURN QUERY SELECT true, NULL::text, NULL::integer; RETURN;
-  END IF;
-  PERFORM phone_wrong_told(v_me, v_wrong, v_told);
-  -- Locked: this page closes too, as his phone does at the fifth.
-  IF v_wrong >= 5 THEN PERFORM phone_lock(v_me, NULL); END IF;
-  RETURN QUERY SELECT false, CASE WHEN v_wrong >= 5 THEN 'pin_locked' ELSE 'pin_wrong' END, 5 - v_wrong;
+  SELECT x.reason, x.tries INTO v_no, v_left FROM phone_pin_go(v_me, p_old) x;
+  IF v_no IS NOT NULL THEN RETURN QUERY SELECT false, v_no, v_left; RETURN; END IF;
+  UPDATE pupil_pin p SET pin_mac = p_new, set_by = v_me, set_how = 'self', set_at = now() WHERE p.user_id = v_me;
+  -- Every other phone of his asks for the new one; the page he did it on stays open.
+  DELETE FROM auth_session s WHERE s.user_id = v_me AND s.device_id IS DISTINCT FROM app_device_id();
+  UPDATE auth_device_key k SET pin_at = NULL WHERE k.user_id = v_me AND k.ended_at IS NULL AND k.device_id IS DISTINCT FROM app_device_id();
+  PERFORM phone_tell(v_me, 'Your child changed his own PIN', 'He changed the PIN of his phone himself today, with the old one. SCRBRD does not say what it is. If it was not him, '
+    || CASE WHEN phone_adult(v_me) THEN 'ask him, or ring the school office.' ELSE 'open Family: you can choose a new PIN, or remove the phone.' END, NULL);
+  PERFORM pupil_claim_log('pupil_pin.changed', v_school, ARRAY[v_boy]);
+  RETURN QUERY SELECT true, NULL::text, NULL::integer;
 END $$;
 
 -- His parents are told at three wrong, once a day, and at five.
@@ -300,6 +310,152 @@ BEGIN
   UPDATE pupil_claim SET state = 'open', player_id = p_player, known_how = 'office', known_by = p_by, known_at = now(), decided_at = now(), decided_by = p_by WHERE id = c.id;
 END $$;
 
+-- ── 4 · Adding Google later ────────────────────────────────────────
+-- A Google account he has asked to open his page with, until a parent of his says yes to the whole address. It is no sign-in: it is
+-- beside his account, and his account goes on as it was. Answered, its address and its number are gone from here.
+CREATE TABLE IF NOT EXISTS pupil_google (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      uuid NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
+  player_id    uuid NOT NULL REFERENCES player(id) ON DELETE CASCADE,
+  school_id    uuid NOT NULL REFERENCES school(id) ON DELETE CASCADE,
+  provider     text,
+  provider_uid text,
+  address      text,
+  asked_at     timestamptz NOT NULL DEFAULT now(),
+  settled_at   timestamptz,
+  settled_by   uuid REFERENCES app_user(id) ON DELETE SET NULL,
+  settled_how  text CHECK (settled_how IN ('parent', 'own', 'refused', 'another', 'taken')),
+  CONSTRAINT pupil_google_settled CHECK ((settled_at IS NULL) = (settled_how IS NULL)),
+  CONSTRAINT pupil_google_kept CHECK ((settled_at IS NULL) = (address IS NOT NULL) AND (address IS NULL) = (provider IS NULL) AND (address IS NULL) = (provider_uid IS NULL))
+);
+ALTER TABLE pupil_google ENABLE ROW LEVEL SECURITY;
+CREATE UNIQUE INDEX IF NOT EXISTS pupil_google_one ON pupil_google (user_id) WHERE settled_at IS NULL;
+CREATE INDEX IF NOT EXISTS pupil_google_user ON pupil_google (user_id);
+CREATE INDEX IF NOT EXISTS pupil_google_player ON pupil_google (player_id);
+CREATE INDEX IF NOT EXISTS pupil_google_school ON pupil_google (school_id);
+CREATE INDEX IF NOT EXISTS pupil_google_settled_by ON pupil_google (settled_by) WHERE settled_by IS NOT NULL;
+COMMENT ON TABLE pupil_google IS
+  'db/267: a Google account a pupil with a phone and a PIN has asked to add, until a parent says yes or no to its whole address. Settled, the address is not kept here. No policy: read and written by its functions alone.';
+
+-- It becomes a way into the one account he has: the address in place of the one that stood for none. Whoever calls holds his lock.
+CREATE OR REPLACE FUNCTION pupil_google_link(p_id uuid, p_by uuid, p_how text) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE g pupil_google%ROWTYPE;
+BEGIN
+  SELECT * INTO g FROM pupil_google x WHERE x.id = p_id AND x.settled_at IS NULL FOR UPDATE;
+  IF NOT FOUND THEN RETURN 'not_permitted'; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('auth_identity:' || g.provider || ':' || g.provider_uid, 81));
+  PERFORM pg_advisory_xact_lock(hashtextextended('auth_email:' || g.address, 81));
+  IF EXISTS (SELECT 1 FROM auth_identity i WHERE i.provider = g.provider AND i.provider_uid = g.provider_uid)
+     OR EXISTS (SELECT 1 FROM app_user u WHERE lower(u.email) = g.address AND u.id <> g.user_id) THEN
+    UPDATE pupil_google SET settled_at = now(), settled_how = 'taken', settled_by = p_by, provider = NULL, provider_uid = NULL, address = NULL WHERE id = g.id;
+    RETURN 'identity_in_use';
+  END IF;
+  BEGIN
+    INSERT INTO auth_identity (user_id, provider, provider_uid, email_at_link, linked_how, linked_by) VALUES (g.user_id, g.provider, g.provider_uid, g.address, 'self_added', g.user_id);
+  EXCEPTION WHEN check_violation THEN RETURN 'page_closed';
+  END;
+  UPDATE app_user SET email = g.address WHERE id = g.user_id;
+  UPDATE pending_claim SET resolved_at = now(), resolved_by = p_by, resolved_how = 'superseded' WHERE provider = g.provider AND provider_uid = g.provider_uid AND resolved_at IS NULL;
+  UPDATE pupil_google SET settled_at = now(), settled_how = p_how, settled_by = p_by, provider = NULL, provider_uid = NULL, address = NULL WHERE id = g.id;
+  PERFORM phone_tell_him(g.user_id, 'Google opens your page now', 'You can sign in with the Google account you added, and your PIN goes on working on your phone. If you did not add one, tell a parent or your school office.');
+  RETURN NULL;
+END $$;
+
+-- He asks, on his own page, with his PIN and a Google sign-in made this minute (services/api/auth/phone-pin.mjs checks that).
+CREATE OR REPLACE FUNCTION pupil_google_ask(p_mac text, p_provider text, p_uid text, p_address text) RETURNS TABLE (ok boolean, reason text, tries integer, is_open boolean)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+#variable_conflict use_column
+DECLARE v_me uuid := app_user_id(); v_boy uuid; v_school uuid; v_no text; v_tries integer; v_mail text := lower(btrim(coalesce(p_address, ''))); v_id uuid; v_adult boolean;
+BEGIN
+  IF v_me IS NULL OR app_pad_scoped() THEN RETURN QUERY SELECT false, 'not_signed_in'::text, NULL::integer, false; RETURN; END IF;
+  IF p_mac IS NULL OR p_mac !~ '^[0-9a-f]{64}$' THEN RETURN QUERY SELECT false, 'pin_required'::text, NULL::integer, false; RETURN; END IF;
+  IF NOT auth_identity_args_ok(p_provider, p_uid, v_mail) THEN RETURN QUERY SELECT false, 'bad_arguments'::text, NULL::integer, false; RETURN; END IF;
+  SELECT u.player_id, p.school_id INTO v_boy, v_school FROM app_user u JOIN player p ON p.id = u.player_id WHERE u.id = v_me;
+  IF v_boy IS NOT NULL THEN PERFORM pg_advisory_xact_lock(hashtextextended('pupil_signin:' || v_boy::text, 164)); END IF;
+  v_adult := coalesce(adult_by(v_boy, sa_today()), false);
+  PERFORM 1 FROM pupil_pin p WHERE p.user_id = v_me FOR UPDATE;
+  v_no := CASE WHEN NOT FOUND OR v_boy IS NULL OR NOT pupil_account_opened(v_me) THEN 'no_phone_account'
+               WHEN EXISTS (SELECT 1 FROM pupil_pin_reset r WHERE r.user_id = v_me AND r.settled_at IS NULL AND (r.chosen_at IS NOT NULL OR r.until > now())) THEN 'pin_choose' END;
+  IF v_no IS NULL THEN SELECT x.reason, x.tries INTO v_no, v_tries FROM phone_pin_go(v_me, p_mac) x; END IF;
+  IF v_no IS NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('auth_identity:' || p_provider || ':' || p_uid, 81));
+    PERFORM pg_advisory_xact_lock(hashtextextended('auth_email:' || v_mail, 81));
+    v_no := CASE WHEN EXISTS (SELECT 1 FROM auth_identity i WHERE i.user_id = v_me AND i.provider = p_provider AND i.provider_uid = p_uid AND i.revoked_at IS NULL) THEN 'already_linked'
+                 WHEN EXISTS (SELECT 1 FROM auth_identity i WHERE i.provider = p_provider AND i.provider_uid = p_uid) OR EXISTS (SELECT 1 FROM app_user u WHERE lower(u.email) = v_mail AND u.id <> v_me)
+                      OR EXISTS (SELECT 1 FROM pupil_google g WHERE g.settled_at IS NULL AND g.user_id <> v_me AND (g.address = v_mail OR (g.provider = p_provider AND g.provider_uid = p_uid))) THEN 'identity_in_use'
+                 WHEN EXISTS (SELECT 1 FROM auth_identity i WHERE i.user_id = v_me AND i.revoked_at IS NULL) THEN 'google_already'
+                 WHEN NOT v_adult AND NOT phone_parent_told(v_me) THEN 'no_parent_here'
+                 WHEN (SELECT count(*) FROM pupil_google g WHERE g.user_id = v_me AND sa_date(g.asked_at) = sa_today()) >= 4 THEN 'sent_too_often' END;
+  END IF;
+  IF v_no IS NOT NULL THEN RETURN QUERY SELECT false, v_no, v_tries, false; RETURN; END IF;
+  UPDATE pupil_google g SET settled_at = now(), settled_how = 'another', settled_by = v_me, provider = NULL, provider_uid = NULL, address = NULL WHERE g.user_id = v_me AND g.settled_at IS NULL;
+  INSERT INTO pupil_google (user_id, player_id, school_id, provider, provider_uid, address) VALUES (v_me, v_boy, v_school, p_provider, p_uid, v_mail) RETURNING id INTO v_id;
+  PERFORM pupil_claim_log('pupil_google.asked', v_school, ARRAY[v_boy, v_id]);
+  IF v_adult THEN
+    v_no := pupil_google_link(v_id, v_me, 'own');
+    RETURN QUERY SELECT v_no IS NULL, v_no, NULL::integer, v_no IS NULL; RETURN;
+  END IF;
+  PERFORM phone_tell(v_me, 'Your child asks to add a Google account', format('He added %s to his own sign-in today, on his phone and with his PIN. It opens nothing until a parent says yes to it. Open Family: the whole address is there. Look at his phone, or ask him, before you answer.', sign_in_part(v_mail)), NULL);
+  RETURN QUERY SELECT true, NULL::text, NULL::integer, false;
+END $$;
+
+-- Where it stands, on his own page: what waits, or what opens it.
+CREATE OR REPLACE FUNCTION my_google() RETURNS TABLE (address text, asked_on date, linked boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT i.email_at_link, sa_date(i.linked_at), true FROM auth_identity i WHERE i.user_id = app_user_id() AND i.revoked_at IS NULL AND NOT app_pad_scoped()
+  UNION ALL SELECT g.address, sa_date(g.asked_at), false FROM pupil_google g WHERE g.user_id = app_user_id() AND g.settled_at IS NULL AND NOT app_pad_scoped() AND NOT coalesce(adult_by(g.player_id, sa_today()), false)
+$$;
+
+-- Whose yes is asked: each parent linked to him who has agreed the terms, while he is under eighteen and his page is open.
+CREATE OR REPLACE FUNCTION pupil_google_asked(p_person uuid) RETURNS TABLE (google_id uuid, player_id uuid)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT g.id, g.player_id FROM pupil_google g JOIN ask_parents(p_person) a ON a.player_id = g.player_id AND a.agreed AND a.person_id = p_person
+   WHERE p_person IS NOT NULL AND g.settled_at IS NULL AND g.user_id <> p_person AND NOT adult_by(g.player_id, sa_today()) AND lift_cuts_ok(g.school_id) AND NOT pupil_signin_child_account(p_person) AND pupil_account_opened(g.user_id)
+$$;
+CREATE OR REPLACE FUNCTION pupil_google_mine() RETURNS TABLE (google_id uuid, player_id uuid, player_name text, address text, asked_on date)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT DISTINCT g.id, g.player_id, p.full_name, g.address, sa_date(g.asked_at) FROM pupil_google_asked(app_user_id()) a JOIN pupil_google g ON g.id = a.google_id JOIN player p ON p.id = g.player_id WHERE NOT app_pad_scoped()
+$$;
+-- Her answer. The first counts; whoever answers after it is told that it is answered.
+CREATE OR REPLACE FUNCTION pupil_google_say(p_id uuid, p_yes boolean) RETURNS TABLE (ok boolean, reason text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE v_me uuid := app_user_id(); g pupil_google%ROWTYPE; v_no text; v_who text;
+BEGIN
+  IF v_me IS NULL OR app_pad_scoped() THEN RETURN QUERY SELECT false, 'not_signed_in'::text; RETURN; END IF;
+  SELECT * INTO g FROM pupil_google x WHERE x.id = p_id;
+  IF FOUND THEN PERFORM pg_advisory_xact_lock(hashtextextended('pupil_signin:' || g.player_id::text, 164)); END IF;
+  IF p_yes IS NULL OR NOT EXISTS (SELECT 1 FROM pupil_google_asked(v_me) a WHERE a.google_id = p_id) THEN RETURN QUERY SELECT false, 'not_permitted'::text; RETURN; END IF;
+  SELECT * INTO g FROM pupil_google x WHERE x.id = p_id;
+  v_who := coalesce((SELECT nullif(btrim(u.name), '') FROM app_user u WHERE u.id = v_me), 'A parent or guardian');
+  IF p_yes THEN v_no := pupil_google_link(p_id, v_me, 'parent');
+  ELSE
+    UPDATE pupil_google SET settled_at = now(), settled_how = 'refused', settled_by = v_me, provider = NULL, provider_uid = NULL, address = NULL WHERE id = p_id;
+    PERFORM phone_tell_him(g.user_id, 'The Google account you added was turned down', 'A parent said no to it, so it does not open your page. Your PIN goes on working. Ask them if you did not expect it.');
+  END IF;
+  IF v_no IS NOT NULL THEN RETURN QUERY SELECT false, v_no; RETURN; END IF;
+  PERFORM phone_tell(g.user_id, CASE WHEN p_yes THEN 'Google opens your child''s page now' ELSE 'A Google account was turned down for your child' END,
+    format('%s said %s today to the account %s, which he asked to add. His PIN goes on working. If you did not expect that, ask them, or ring the school office.', v_who, CASE WHEN p_yes THEN 'yes' ELSE 'no' END, sign_in_part(g.address)), v_me);
+  PERFORM pupil_claim_log(CASE WHEN p_yes THEN 'pupil_google.yes' ELSE 'pupil_google.no' END, g.school_id, ARRAY[g.player_id, p_id]);
+  RETURN QUERY SELECT true, NULL::text;
+END $$;
+
+-- Somebody signs in with Google where a boy has asked to add that account: nothing opens, and no other account is made of it.
+CREATE OR REPLACE FUNCTION pupil_google_waits(p_provider text, p_uid text, p_address text) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM pupil_google g WHERE g.settled_at IS NULL AND ((g.provider = p_provider AND g.provider_uid = p_uid) OR g.address = p_address))
+$$;
+
+-- A phone he signs in on with Google has proved him as his PIN does, for as long as his PIN does.
+CREATE OR REPLACE FUNCTION phone_google_key() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+BEGIN
+  IF NEW.pin_at IS NULL AND NEW.added_by IS NULL AND phone_account(NEW.user_id) AND EXISTS (SELECT 1 FROM auth_identity i WHERE i.user_id = NEW.user_id AND i.revoked_at IS NULL AND i.last_sign_in_at >= now() - interval '5 minutes') THEN NEW.pin_at := now(); END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS phone_google_key ON auth_device_key;
+CREATE TRIGGER phone_google_key BEFORE INSERT ON auth_device_key FOR EACH ROW EXECUTE FUNCTION phone_google_key();
+
 -- ── 8 · Existing bodies, each at one line of its own ───────────────
 -- No line here is a comment: a database whose comments were taken out has the same ones.
 DO $edits$
@@ -334,6 +490,12 @@ $b$),
   END IF;
 $a$,
      $b$  PERFORM phone_wrong_told(v_user, v_wrong, v_told);
+$b$),
+    ('auth_identity_sign_in(text,text,text,text)',
+     $a$  SELECT * INTO i FROM auth_identity x WHERE x.provider = p_provider AND x.provider_uid = p_uid;
+$a$,
+     $b$  IF pupil_google_waits(p_provider, p_uid, v_email) THEN RETURN QUERY SELECT 'yes_waits'::text, NULL::uuid; RETURN; END IF;
+  SELECT * INTO i FROM auth_identity x WHERE x.provider = p_provider AND x.provider_uid = p_uid;
 $b$)
   ) AS x(fn, a, b) LOOP
     SELECT p.prosrc, p.proacl::text INTO v_src, v_acl FROM pg_proc p WHERE p.oid = e.fn::regprocedure;
@@ -354,12 +516,13 @@ DO $grants$
 DECLARE
   f text; r text; p record;
   app constant text[] := ARRAY['phone_keys_here(uuid,uuid[])', 'my_pin_digits()', 'pupil_pin_change(text,text)', 'phone_own_digits(uuid)', 'phone_own_pin(uuid,text,uuid,integer,text,text)',
-    'phone_office_ask(uuid,boolean)', 'phone_office_adult(uuid)', 'phone_office_look(uuid,uuid,uuid,timestamptz)', 'phone_office_start(uuid,uuid,uuid,timestamptz,text,jsonb,text)'];
+    'phone_office_ask(uuid,boolean)', 'phone_office_adult(uuid)', 'phone_office_look(uuid,uuid,uuid,timestamptz)', 'phone_office_start(uuid,uuid,uuid,timestamptz,text,jsonb,text)', 'pupil_google_ask(text,text,text,text)', 'my_google()', 'pupil_google_mine()', 'pupil_google_say(uuid,boolean)'];
   own constant text[] := ARRAY['phone_shared(uuid)', 'phone_pin_due_at(uuid,uuid)', 'phone_one_at_a_time(uuid)', 'phone_wrong_told(uuid,integer,date)',
-    'phone_adult(uuid)', 'phone_own_due(uuid)', 'phone_office_began(uuid)', 'phone_office_refusal(uuid,uuid)', 'phone_office_code_refusal(uuid,uuid,uuid,timestamptz)', 'phone_adult_open(uuid,uuid,uuid)'];
+    'phone_adult(uuid)', 'phone_own_due(uuid)', 'phone_office_began(uuid)', 'phone_office_refusal(uuid,uuid)', 'phone_office_code_refusal(uuid,uuid,uuid,timestamptz)', 'phone_adult_open(uuid,uuid,uuid)', 'phone_pin_go(uuid,text)', 'pupil_google_link(uuid,uuid,text)', 'pupil_google_asked(uuid)', 'pupil_google_waits(text,text,text)', 'phone_google_key()'];
 BEGIN
   FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
     CONTINUE WHEN r <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);
+    EXECUTE format('REVOKE ALL ON TABLE pupil_google FROM %s', r);
     FOREACH f IN ARRAY app || own LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %s', f, r); END LOOP;
   END LOOP;
   FOREACH f IN ARRAY app LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO scrbrd_app', f); END LOOP;

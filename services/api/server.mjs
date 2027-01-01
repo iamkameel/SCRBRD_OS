@@ -711,7 +711,7 @@ const step = stepKeys.routes;
 // (auth/pad-resume.mjs); and the AI routes', per address and per account
 // (ai/ai-limits.mjs). Each is this process's memory, kept across requests.
 const stay = stayRoutes({ pool, secret: SECRET, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
-const boysPhone = phonePinRoutes({ pool, secret: SECRET, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
+const boysPhone = phonePinRoutes({ pool, secret: SECRET, verifier: firebase.verifier, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const redeem = redeemRoute({ pool, secret: SECRET, limit: redeemLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV }) });
 const padLimited = padLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const aiLimit = aiLimits({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
@@ -825,7 +825,7 @@ const follows = followRoutes({ pool, secret: SECRET, today: publicSite.followedT
 NO_STORE_ROUTES.add(follows.list);
 NO_STORE_ROUTES.add(follows.today);
 NO_STORE_ROUTES.add(pupilClaims.state);
-for (const h of [boysPhone.state, boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.remove, boysPhone.his, boysPhone.office, boysPhone.letHimChoose, boysPhone.officeHis, boysPhone.mine, boysPhone.officeCode]) NO_STORE_ROUTES.add(h);
+for (const h of [boysPhone.state, boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.remove, boysPhone.his, boysPhone.office, boysPhone.letHimChoose, boysPhone.officeHis, boysPhone.mine, boysPhone.officeCode, boysPhone.googleState, boysPhone.googleAdd, boysPhone.googleAsked]) NO_STORE_ROUTES.add(h);
 NO_STORE_ROUTES.add(pupilClaims.list);
 NO_STORE_ROUTES.add(pupilClaims.asked);
 NO_STORE_ROUTES.add(pupilClaims.coachPhones);
@@ -1325,6 +1325,11 @@ const PLAYER_ROUTES = [
   // file. Every decision is a db/169 definer's, under the caller.
   // A boy with no email: his phone and a PIN, from his parent's side (db/264).
   [/^\/api\/auth\/phone\/mine$/,                     "POST", boysPhone.mine],
+  [/^\/api\/auth\/phone\/google$/,                   "GET",  boysPhone.googleState],
+  [/^\/api\/auth\/phone\/google$/,                   "POST", boysPhone.googleAdd],
+  [/^\/api\/family\/google$/,                       "GET",  boysPhone.googleAsked],
+  [/^\/api\/family\/google\/([^/]+)\/yes$/,         "POST", boysPhone.googleYes],
+  [/^\/api\/family\/google\/([^/]+)\/no$/,          "POST", boysPhone.googleNo],
   [/^\/api\/players\/([^/]+)\/phone$/,               "GET",  boysPhone.state],
   [/^\/api\/players\/([^/]+)\/phone\/code$/,         "POST", boysPhone.code],
   [/^\/api\/players\/([^/]+)\/phone\/yes$/,          "POST", boysPhone.yes],
@@ -2050,7 +2055,7 @@ const OWN_DEDUP = new Set([events.append, pilotMatch.append, dobCapture.preview]
 // and a wrong try is committed and counted, each time it is sent.
 for (const h of Object.values(step)) OWN_DEDUP.add(h);
 // A PIN is in what is sent, and a receipt keeps a plain hash of that; a code is good for ten minutes and kept nowhere (db/264).
-for (const h of [boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.mine, boysPhone.officeCode]) OWN_DEDUP.add(h);
+for (const h of [boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.mine, boysPhone.officeCode, boysPhone.googleAdd]) OWN_DEDUP.add(h);
 
 /**
  * THE OWNER'S KEY OFF THE READ PATH (PLATFORM_CONTROLS slice 6a, db/167).
@@ -2153,6 +2158,8 @@ const NOT_PLATFORM_LOGGED = new Set([
   pupilClaims.state, pupilClaims.asked, pupilClaims.seconds,
   // Her own child's phones and where his sign-in stands (db/264): a parent's link and no key of the platform's answers it.
   boysPhone.state,
+  // The Google account a boy added to his own sign-in: himself about himself, and his parents by their link (db/267).
+  boysPhone.googleState, boysPhone.googleAsked,
   // The check book's state (db/183): may I, is one open; no child.
   checkBook.state,
   // Am I this match's captain of the day (db/194): the caller about himself,

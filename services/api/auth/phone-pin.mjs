@@ -12,6 +12,9 @@
  *   `holds`: the keys a phone two boys share has already (db/267). One that is his own opens his page here now, so nothing is
  *   set up twice; `gone` are the ones of his that no longer do, or that are nobody's, and the phone lets go of them.
  *   POST /api/auth/phone/mine { pin, newPin }         signed in on it: he changes his own PIN, the old one first (db/267)
+ *   GET  /api/auth/phone/google                       { google }: the Google account he added, and whether it opens his page yet
+ *   POST /api/auth/phone/google { pin, idToken }      he adds one, signed in to Google this minute. Under eighteen it opens
+ *                                                     nothing until a parent says yes to its whole address
  * and from then on it is its own key that signs him in, with the PIN beside it (stay.mjs's renew).
  *
  * His parent, signed in:
@@ -22,6 +25,8 @@
  *   POST /api/players/:id/phone/his  { key }          "This is his phone", where the parent who said so has a link that ended
  *   POST /api/players/:id/phone/pin  { pin }          New PIN, once his page has opened
  *   POST /api/players/:id/phone/remove { key }        this phone signs him in no more
+ *   GET  /api/family/google                           { rows }: each Google account a child of hers asked to add
+ *   POST /api/family/google/:id/yes · /no             her answer to one
  *
  * The school office, with him there (db/265):
  *   GET  /api/players/:id/phone/office            { phone }: his phones and what they wait for, or null
@@ -44,6 +49,7 @@ import { publicJwkOf } from "./pad-resume.mjs";
 import { phoneName } from "./stay.mjs";
 import { CLAIM_MS } from "../write/pupil-claim-api.mjs";
 import { RateLimit, limitAddress, rateLimited } from "../public/public-api.mjs";
+import { FRESH_SEC } from "./firebase-verify.mjs";
 import { safeErr } from "../log-safe.mjs";
 /** @import { RouteDeps, Handler, ExactHandler } from "../api-types.mjs" */
 
@@ -97,15 +103,16 @@ export const PHONE_STATUS = Object.freeze({
   poster_day: 409, poster_paused: 409, a_parent_starts: 403, sent_too_often: 429, name_required: 422, born_invalid: 422, request_cooldown: 409, no_such_school: 409,
   own_child: 403, not_here: 422, no_phone: 409, phone_here: 409, phone_asked: 409, two_phones: 409, page_closed: 409, office_first: 409, other_says: 409,
   not_eighteen: 409, team_required: 409,
+  google_off: 409, google_again: 422, google_already: 409, already_linked: 409, identity_in_use: 409, no_parent_here: 409,
 });
 /** A go at the words that is kept by the database, so it goes back as an answer (pupil-claim-api.mjs). */
 const KEPT = ["words_wrong", "words_used_up", "pin_wrong", "pin_locked"];
 
 /**
- * @param {RouteDeps & { trustProxyHops?: number, now?: () => number, production?: boolean, claimMs?: number }} deps
- * @returns {{ look: ExactHandler, start: ExactHandler, poster: ExactHandler, state: Handler, code: Handler, yes: Handler, pin: Handler, mine: Handler, remove: Handler, his: Handler, office: Handler, letHimChoose: Handler, officeHis: Handler, officeCode: Handler }}
+ * @param {RouteDeps & { verifier?: import("./firebase-verify.mjs").FirebaseVerifier | null, trustProxyHops?: number, now?: () => number, production?: boolean, claimMs?: number }} deps
+ * @returns {{ look: ExactHandler, start: ExactHandler, poster: ExactHandler, state: Handler, code: Handler, yes: Handler, pin: Handler, mine: Handler, remove: Handler, his: Handler, office: Handler, letHimChoose: Handler, officeHis: Handler, officeCode: Handler, googleState: Handler, googleAdd: Handler, googleAsked: Handler, googleYes: Handler, googleNo: Handler }}
  */
-export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production", claimMs = CLAIM_MS }) {
+export function phonePinRoutes({ pool, secret, verifier = null, trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production", claimMs = CLAIM_MS }) {
   const err = (/** @type {string} */ code) => Object.assign(new Error(code), { code, status: PHONE_STATUS[code] ?? 409 });
   const byAddress = new RateLimit(now, PHONE_RATE), byCode = new RateLimit(now, PHONE_CODE_RATE);
   const slowly = (/** @type {any} */ req) => {
@@ -136,6 +143,8 @@ export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.no
   /** His own, signed in on his phone: nobody is named. @param {(client: any, body: any) => Promise<unknown>} fn @returns {Handler} */
   const own = (fn) => async (req, res) => hers((client, _player, body) => fn(client, body))({ ...req, params: { id: NOBODY } }, res);
   const verdict = (/** @type {any} */ r) => { if (!r?.ok) throw err(r?.reason ?? "not_permitted"); return { ok: true }; };
+  // An answer that could not be kept is one all the same: what it settled stays settled, so it is not thrown.
+  const said = (/** @type {any} */ x) => (x.rows[0]?.reason === "identity_in_use" ? { ok: false, reason: "identity_in_use" } : verdict(x.rows[0]));
   const stateOf = async (/** @type {any} */ client, /** @type {string} */ player) => {
     const { rows: [s] } = await client.query(`select * from phone_signin_state($1)`, [player]);
     if (!s) throw err("not_permitted");
@@ -258,6 +267,27 @@ export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.no
       if (KEPT.includes(r?.reason)) return { ok: false, reason: r.reason, tries: r.tries };
       return verdict(r);
     }),
+    googleState: own(async (client) => {
+      const { rows: [g] } = await client.query(`select address, asked_on::text, linked from my_google()`);
+      return { google: g ? { address: g.address, on: g.asked_on, linked: g.linked === true } : null };
+    }),
+    googleAdd: own(async (client, body) => {
+      const { rows: [b] } = await client.query(`select account_id from my_pin_digits()`);
+      if (!b) throw err("no_phone_account");
+      if (!isPin(body.pin)) throw err("pin_required");
+      if (!verifier) throw err("google_off");
+      // Google's own refusals are 401, and his session here has nothing wrong with it.
+      const id = await verifier.verify(body.idToken, { freshSec: FRESH_SEC }).catch((/** @type {any} */ e) => { throw e?.status === 401 ? err("google_again") : e; });
+      const { rows: [r] } = await client.query(`select * from pupil_google_ask($1, $2, $3, $4)`, [pinMac(secret, b.account_id, body.pin), id.provider, id.uid, id.email]);
+      if (KEPT.includes(r?.reason)) return { ok: false, reason: r.reason, tries: r.tries };
+      return { ...verdict(r), open: r.is_open === true, address: id.email };
+    }),
+    googleAsked: own(async (client) => {
+      const { rows } = await client.query(`select google_id, player_id, player_name, address, asked_on::text from pupil_google_mine()`);
+      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.google_id, playerId: r.player_id, playerName: r.player_name, address: r.address, askedOn: r.asked_on })) };
+    }),
+    googleYes: hers(async (client, id) => said(await client.query(`select * from pupil_google_say($1, true)`, [id]))),
+    googleNo: hers(async (client, id) => said(await client.query(`select * from pupil_google_say($1, false)`, [id]))),
     remove: hers(async (client, player, body) => {
       if (typeof body.key !== "string" || !UUID.test(body.key)) throw err("no_such_phone");
       const { rows: [r] } = await client.query(`select * from pupil_phone_remove($1, $2)`, [player, body.key]);
