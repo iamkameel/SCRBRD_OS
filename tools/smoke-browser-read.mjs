@@ -4184,6 +4184,15 @@ try {
       const over = new Set((await owner.query(`select id from match where status = 'complete'`)).rows.map((r) => r.id));
       ok("...a finished match in the list is read as its card, each once, and no match's whole log with it", cards.includes(M) && new Set(cards).size === cards.length && logs.every((id) => !over.has(id)), { logs, cards });
       ok("...the played row in her voice", (await said(G.page, `played-line-${M}`)) === "He made 12 off 15, bowled", await said(G.page, `played-line-${M}`));
+      /** @type {string[]} */
+      const reads = [];
+      G.page.on("request", (r) => { const m = new RegExp(`^/api/matches/${M}/(events|result|par|official)$`).exec(new URL(r.url()).pathname); if (m) reads.push(m[1]); });
+      const row = G.page.locator(`[data-testid="played-row-${M}"]`).first();
+      await (await row.locator("button").count() ? row.locator("button").first() : row).click();
+      await G.page.locator('[data-testid="match-view"]').getByText(/Scorebook entry \d+ · score checked/).first().waitFor({ timeout: 15000 }).catch(() => {});
+      await G.page.waitForLoadState("networkidle").catch(() => {});
+      ok("...opened, its log, result, par and official result are each asked once, and the score is still checked", [...reads].sort().join() === "events,official,par,result"
+        && await G.page.locator('[data-testid="match-view"]').getByText(/score checked/).count() > 0, reads);
       ok("no scoping refusals or console errors for the guardian", G.refusals.length === 0 && G.errors.length === 0, [...G.refusals, ...G.errors].join(" | "));
       await G.ctx.close();
 
