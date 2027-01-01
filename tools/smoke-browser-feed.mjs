@@ -225,7 +225,7 @@ try {
     await page.locator(`[data-testid="feed-open-U:${next}"]`).click();
     await page.waitForFunction(() => document.querySelector('[data-testid="os-main"]')?.dataset.page === "matches", null, { timeout: 10000 }).catch(() => {});
     const at = await page.evaluate(() => document.querySelector('[data-testid="os-main"]')?.dataset.page);
-    await page.locator("#os-content", { hasText: "Oakfield College 2XI" }).first().waitFor({ timeout: 10000 }).catch(() => {});
+    await page.locator("#os-content").getByText(/Oakfield College/).first().waitFor({ timeout: 15000 }).catch(() => {});
     const shown = await page.locator("#os-content").innerText();
     ok("a tap on it is the fixture", at === "matches" && /Oakfield College/.test(shown), `${at} ${shown.slice(0, 300)}`);
     await shot(page, "fixture-390");
@@ -282,9 +282,12 @@ try {
   }
 
   group("── Nobody else's first screen is without it ──");
-  for (const [role, email] of [["finance", "walk.finance@example.invalid"], ["enquiry", "walk.enquiry@example.invalid"], ["unionselector", "walk.selector@example.invalid"]]) {
-    const [p] = await q("insert into app_user (school_id, email, name, role) values ($1, $2, $3, $4) returning id", [HIL, email, `Walk ${role}`, role]);
-    await q("insert into role_assignment (person_id, role, school_id) values ($1, $2, $3)", [p.id, role, HIL]);
+  // A selector belongs to a union, never to a school.
+  const union = (await q("select id from school where kind = 'union' and lower(btrim(province)) = 'kwazulu-natal' and archived_at is null order by id limit 1"))[0]?.id
+    ?? (await q("insert into school (code, name, kind, province) values ('FEEDKZN', 'Feed Walk Union', 'union', 'KwaZulu-Natal') returning id"))[0].id;
+  for (const [role, email, of] of [["finance", "walk.finance@example.invalid", HIL], ["enquiry", "walk.enquiry@example.invalid", HIL], ["unionselector", "walk.selector@example.invalid", union]]) {
+    const [p] = await q("insert into app_user (school_id, email, name, role) values ($1, $2, $3, $4) returning id", [of, email, `Walk ${role}`, role]);
+    await q("insert into role_assignment (person_id, role, school_id) values ($1, $2, $3)", [p.id, role, of]);
     const page = await open(email);
     const f = await feed(page);
     ok(`${role}: the one sentence, and no error`, f && f.items.length === 0 && !f.failed && f.quiet === "Nothing new. When there is a match, a result or a post, it will be here.", f);
