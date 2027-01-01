@@ -353,7 +353,7 @@ try {
   group("4. A Google account, added later");
   {
     [boys.e] = await q(`insert into player (school_id, team_code, full_name, surname, known_as, squad_no, playing_role, born)
-      values ($1, $2, 'Bongani Laterboy', 'Laterboy', 'Bongani', 175, 'batter', (sa_today() - interval '13 years 50 days')::date) returning id, full_name, known_as as first, surname as last`, [HIL, SIDE]);
+      values ($1, $2, 'Bongani Laterboy', 'Laterboy', 'Bongani', 175, 'batter', (sa_today() - make_interval(years => 13, days => $3))::date) returning id, full_name, known_as as first, surname as last`, [HIL, SIDE, 40 + (Math.floor(Date.now() / 1000) % 280)]);
     for (const k of ["mum", "dad"]) await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at)
       select r.id, $1, 'parent', 'verified', $2, now(), 'granted', 'popia-2026-01', now() from role_assignment r join app_user u on u.id = r.person_id where u.email = $3`, [boys.e.id, office.id, mail(k)]);
     await q("delete from pupil_claim_wait");
@@ -389,7 +389,7 @@ try {
     ok("now it opens his page", await google() && await inside(O) && await until(async () => (await text(O)).includes("Bongani")), await text(O));
     ok("one record of him", (await q("select u.email, (select count(*)::int from auth_identity i where i.user_id = u.id) n from app_user u where u.player_id = $1", [boys.e.id])).map((r) => `${r.email} ${r.n}`).join() === `${address} 1`);
     await G.goto(`${WEB}/app`, { waitUntil: "networkidle" }); if (await see(G, "pin-input", 3000)) await pinIn(G, "4826");
-    ok("his own phone says that it does", await inside(G) && await go(G, "settings") && await says(G, "my-google-title", "Google opens your page too", 20000) && (await tid(G, "my-google-add").count()) === 0, await text(G));
+    ok("his own phone says that it does", await inside(G) && await go(G, "settings") && await says(G, "my-google-title", "Google opens your page too", 20000) && (await tid(G, "my-google-add").count()) === 0, `${await read(G, "my-google")} ${(await text(G)).slice(0, 200)}`);
     await other.ctx.close(); await his.ctx.close();
     // Two parents at the same moment, and two accounts asked for at the same moment.
     const [{ id: him }] = await q("select id from app_user where player_id = $1", [boys.a.id]), { rows: [{ pin_mac: mac }] } = await pool.query("select pin_mac from pupil_pin where user_id = $1", [him]);

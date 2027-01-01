@@ -17335,12 +17335,12 @@ BEGIN
          -- is one restrictive policy's predicate and asks the family's own read, so it only narrows.
          -- §189 (back), (doors) and (words) prove them.
          -- db/264: my_phone_signin() is a word about the caller's own account, before his page opens. §243 (asked) proves it.
-         || 'my_lifts(),my_match_adult(),my_phone_signin(),nominations_to_decide(),note_share_notice_reach(uuid,uuid),note_share_take_back(uuid,text),notification_named_to_me(uuid),page_second_say(uuid,boolean),pages_second(),'
+         || 'my_lifts(),my_match_adult(),my_phone_signin(),my_pin_digits(),nominations_to_decide(),note_share_notice_reach(uuid,uuid),note_share_take_back(uuid,text),notification_named_to_me(uuid),page_second_say(uuid,boolean),pages_second(),'
          -- db/266: a pupil's account is refused by name (person_is_pupil()), and what is hers is by her own id. §245 proves it.
          || 'parent_home_cards(),parent_home_mine(),parent_home_say(uuid,boolean),parent_home_send(text,text,date,text),passport_consent_writer_ok(uuid),'
          -- db/265: phone_choose() and phone_choose_digits() are his own phone's, with nobody signed in on it, by its key and for the ten minutes the
          -- office gave him; pin_seconds() and pin_second_say() ask what pages_second() asks. §244 (choose) and (second) prove them.
-         || 'phone_choose(uuid,text,uuid,integer,text),phone_choose_digits(uuid),pin_second_say(uuid,boolean),pin_seconds(),player_born_confirm(uuid),player_born_own_child(uuid),'
+         || 'phone_choose(uuid,text,uuid,integer,text),phone_choose_digits(uuid),phone_keys_here(uuid,uuid[]),phone_own_digits(uuid),pin_second_say(uuid,boolean),pin_seconds(),player_born_confirm(uuid),player_born_own_child(uuid),'
          -- db/261: player_hand_say() writes how a boy bats and bowls for the boy himself, or his parent where he has no sign-in;
          -- own_hand_as() is its gate, and answers nobody else. §240 proves it.
          || 'player_hand_say(uuid,text,text,jsonb),'
@@ -17359,12 +17359,15 @@ BEGIN
          -- (officer), (two people) and (enrolled) prove those.
          || 'player_return(uuid,date,text),pupil_account_waits(uuid),pupil_claim_family_not_him(uuid),pupil_claim_family_yes(uuid,text),pupil_claim_not_him(uuid),'
          || 'pupil_claim_recognise(uuid,uuid,text,boolean),pupil_claim_send(uuid,text,text,date),'
+         -- db/267: my_pin_digits(), pupil_pin_change() and pupil_google_ask() are a word about the caller's own account, by the PIN he has;
+         -- phone_keys_here() and phone_own_digits() are a phone's, with nobody signed in on it, by its own keys; pupil_google_mine() and
+         -- pupil_google_say() a linked guardian's who has agreed the terms (pupil_google_asked()). §246 (alone), (own), (adult) and (google) prove it.
          -- db/264: pupil_pin_yes() is pupil_claim_family_yes() with the PIN beside the words: the linked guardian whose code the phone opened,
          -- by the same words and the same tries (phone_parent_refusal(), pupil_signins_asked()). §243 (asked) and (yes) prove it.
          -- db/265: pupil_phone_yes() is the parent's whose code that phone opened, by its words; pupil_phone_his() another linked parent's, or the
          -- office's (pupil_claim_office()) with him there. §244 (add) and (stops) prove them. pupil_pin_reset_open() is the office's, and
          -- none of them for a boy of its own family. §244 (reset) proves it.
-         || 'pupil_phone_his(uuid,uuid,boolean),pupil_phone_yes(uuid,text,text),pupil_pin_reset_open(uuid,boolean),pupil_pin_yes(uuid,text,text),pupil_signin_account(uuid),'
+         || 'pupil_google_ask(text,text,text,text),pupil_google_mine(),pupil_google_say(uuid,boolean),pupil_phone_his(uuid,uuid,boolean),pupil_phone_yes(uuid,text,text),pupil_pin_change(text,text),pupil_pin_reset_open(uuid,boolean),pupil_pin_yes(uuid,text,text),pupil_signin_account(uuid),'
          || 'pupil_signin_consent_set(uuid,boolean),pupil_signin_office_set(uuid,boolean,text,date),'
          || 'pupil_signin_state(uuid),pupil_signins_mine(),pupil_signins_opened(),recognition_review_stand(uuid),recognition_reviews_open(uuid),'
          || 'safeguarding_concern_open(uuid),safeguarding_family(uuid),'
