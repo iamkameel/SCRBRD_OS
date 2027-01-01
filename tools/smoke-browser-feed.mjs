@@ -254,41 +254,6 @@ try {
     await close(desk);
   }
 
-  group("── What is taken back is gone at the next read ──");
-  {
-    // A fifty for a boy of the side, and a post to it: each said to the side as the database says them.
-    await q("select milestone_notify_as($1::uuid, 'fifty', $2::uuid, 1::smallint, 52, false)", [boys[0], last]);
-    const honour = (await q("select id from notification where kind = 'recognition' and subject_person_id = $1 and retracts_id is null", [boys[0]]))[0]?.id;
-    const as = async (path, token, body = {}) => (await fetch(`${API}${path}`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })).json();
-    const token = (await as("/api/auth/dev-login", null, { email: "coach2@example.invalid", deviceId: "device-feed-post" })).token;
-    const posted = await as("/api/news", token, { scope: "team", schoolId: HIL, teamCode: "2XI", title: "Walk kit day", body: "On the top field.", publish: true });
-    const post = (await q("select id, published_at from news_post where title = 'Walk kit day'"))[0];
-    ok("the stage: an honour and a post are told to the side", !!honour && !!post?.published_at, posted);
-    const whole = async (email) => {
-      const page = await open(email);
-      const today = await feed(page);
-      await tid(page, "day-news-all").click();
-      await page.locator('[data-testid="news-scrbrd"][data-feed="ready"]').waitFor({ timeout: 15000 }).catch(() => {});
-      await tid(page, "news-list").first().waitFor({ timeout: 15000 }).catch(() => {});
-      const all = await page.evaluate(() => document.getElementById("os-content")?.innerText ?? "");
-      await close(page);
-      return { today: today?.text ?? "", all };
-    };
-    const before = await whole("coach2@example.invalid");
-    ok("both are in his News", /Fifty for Walk Boy 1/.test(before.all) && /Walk kit day/.test(before.all), before.all.slice(0, 900));
-    ok("and the result is the first one", /Hilton College 2XI beat Northridge College 2XI by 10 wickets/.test(before.all));
-    // The last two sixes did not happen: the chase stops at 24 of 31.
-    await writeEvents(q, last, ["feed-last-1-8", "feed-last-1-9"].map((target, i) => voidEvent({ id: `feed-last-void-${i}`, innings: 1, clientTs: Date.now(), target, reason: "scorer_correction" })), 900);
-    await q("select notification_retract($1, 'correction', true)", [honour]);
-    await as(`/api/news/${post.id}/withdraw`, token);
-    const after = await whole("coach2@example.invalid");
-    ok("a corrected scorecard: the new result, and not the old", /Northridge College 2XI beat Hilton College 2XI by 6 runs/.test(after.all) && !/by 10 wickets/.test(after.today + after.all), after.all.slice(0, 900));
-    ok("an honour taken back is gone, and its withdrawal is said to the side", !/Withdrawn/.test(before.all) && /WITHDRAWN/i.test(after.all) && /'Fifty for Walk Boy 1' was withdrawn/.test(after.all) && !/\nFifty for Walk Boy 1/.test(after.all), after.all.slice(0, 900));
-    ok("a post withdrawn is gone from both", !/Walk kit day/.test(after.today + after.all));
-    const other = await whole("spectator@example.invalid");
-    ok("and the withdrawal is said to nobody the honour was not told to", !/was withdrawn/.test(other.today + other.all), other.all.slice(0, 600));
-  }
-
   group("── A read that fails ──");
   {
     const page = await open("coach2@example.invalid", { cut: /\/match-cards/ });
@@ -303,6 +268,46 @@ try {
     const g = await feed(none);
     ok("with no fixtures read, it says so and never 'Nothing new'", /The results could not be read just now/.test(g.failed ?? "") && !g.quiet && !/Nothing new/.test(g.text), g);
     await close(none);
+  }
+
+  group("── What is taken back is gone at the next read ──");
+  {
+    // A fifty for a boy of the side, and the school's post: each told as the database tells them.
+    await q("select milestone_notify_as($1::uuid, 'fifty', $2::uuid, 1::smallint, 52, false)", [boys[0], last]);
+    const honour = (await q("select id from notification where kind = 'recognition' and subject_person_id = $1 and retracts_id is null", [boys[0]]))[0]?.id;
+    const as = async (path, token, body = {}) => (await fetch(`${API}${path}`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) })).json();
+    const token = (await as("/api/auth/dev-login", null, { email: "sarah@example.invalid", deviceId: "device-feed-post" })).token;
+    const posted = await as("/api/news", token, { scope: "school", schoolId: HIL, title: "Walk kit day", body: "On the top field.", publish: true });
+    const post = (await q("select id, published_at from news_post where title = 'Walk kit day'"))[0];
+    ok("the stage: an honour is told to the side, and a post to the school", !!honour && !!post?.published_at, posted);
+    const whole = async (email) => {
+      const page = await open(email);
+      const today = await feed(page);
+      await tid(page, "day-news-all").click();
+      await page.locator('[data-testid="news-scrbrd"][data-feed="ready"]').waitFor({ timeout: 15000 }).catch(() => {});
+      const more = tid(page, "news-scrbrd-more");
+      if (await more.count()) await more.click();
+      await tid(page, "news-list").first().waitFor({ timeout: 15000 }).catch(() => {});
+      const all = await page.evaluate(() => document.getElementById("os-content")?.innerText ?? "");
+      await close(page);
+      return { today: today?.text ?? "", all };
+    };
+    const before = await whole("coach2@example.invalid"), otherBefore = await whole("coach@example.invalid");
+    ok("both are in his News", /Fifty for Walk Boy 1/.test(before.all) && /Walk kit day/.test(before.all), before.all.slice(0, 900));
+    ok("and the result is the first one", /Hilton College 2XI beat Northridge College 2XI by 10 wickets/.test(before.all));
+    // The last two sixes did not happen: the chase is 24, and it ran its five overs.
+    const chase = (tokens) => sealed(innings(1, "feed-last", "2XI", "Northridge College 2XI", true, tokens, 31), 1, "feed-last");
+    const wrong = chase(Array(6).fill("6")), right = chase([...Array(4).fill("6"), ...Array(26).fill("0")]);
+    const voids = wrong.slice(-3).reverse().map((ev, i) => voidEvent({ id: `feed-last-void-${i}`, innings: 1, clientTs: Date.now(), target: ev.id, reason: "scorer_correction" }));
+    await writeEvents(q, last, [...voids, ...right.slice(wrong.length - 3).map((ev) => ({ ...ev, id: `${ev.id}-again` }))], 900);
+    await q("select notification_retract($1, 'correction', true)", [honour]);
+    await as(`/api/news/${post.id}/withdraw`, token);
+    const after = await whole("coach2@example.invalid");
+    ok("a corrected scorecard: the new result, and not the old", /Northridge College 2XI beat Hilton College 2XI by 6 runs/.test(after.all) && !/by 10 wickets/.test(after.today + after.all), after.all.slice(0, 900));
+    ok("an honour taken back is gone, and its withdrawal is said to the side", !/Withdrawn/.test(before.all) && /WITHDRAWN/i.test(after.all) && /'Fifty for Walk Boy 1' was withdrawn/.test(after.all) && !/\nFifty for Walk Boy 1/.test(after.all), after.all.slice(0, 900));
+    ok("a post withdrawn is gone from both", !/Walk kit day/.test(after.today + after.all));
+    const other = await whole("coach@example.invalid");
+    ok("another side's coach was not told of the honour, and is not told it was withdrawn", !/Walk Boy 1/.test(otherBefore.today + otherBefore.all + other.today + other.all) && !/was withdrawn/.test(other.all), other.all.slice(0, 600));
   }
 
   group("── The same coach, on a match day ──");
