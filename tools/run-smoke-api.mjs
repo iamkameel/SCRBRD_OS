@@ -962,6 +962,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-second-step-phone",
   // Staying signed in, on the screens: a refresh, four hours, no signal, two tabs, the owner's switch.
   "browser-stay",
+  // News on the first screen (docs/design/NEWSFEED.md slices 1 and 2): the platform's people and staff, at 390.
+  "browser-feed",
   // A sign-in that ends (lib/standing.js): a refresh is the sign-in page and never the demo; the time runs out over a
   // half-typed form, the same person carries on and anybody else never sees it; ended from another phone, the page
   // goes; no signal ends nothing; the pad scores through all of it; and Demo is Demo only when pressed.

@@ -144,7 +144,7 @@ const item = (i) => ({ kicker: null, word: null, under: null, age: null, at: nul
  * never why (§3.4). Null where the record does not say one.
  * @param {any} m  @param {any} route  the result route's answer, off the match card
  */
-export function resultLine(m, route) {
+export function resultSentence(m, route) {
   const r = route?.result;
   const said = resultSaidOf(route);
   const sides = sidesLine(m);
@@ -178,14 +178,14 @@ const finished = (/** @type {any[]} */ matches, /** @type {Ctx} */ c) => (matche
   .sort((a, b) => mineOf(c, ends(a)) - mineOf(c, ends(b)) || String(b.startsAt ?? b.date).localeCompare(String(a.startsAt ?? a.date)));
 
 /** @param {any[]} matches @param {Record<string, any>} cards @param {Ctx} c @param {number} days @returns {Item[]} */
-export function results(matches, cards, c, days) {
+export function resultItems(matches, cards, c, days) {
   const over = finished(matches, c);
   const last = over.find((m) => mineOf(c, ends(m)) < 2) ?? null;
   const out = [];
   for (const m of over) {
     const week = inPast(c, m.startsAt ?? m.date, WEEK_DAYS);
     if (!week && m !== last && !inPast(c, m.startsAt ?? m.date, days)) continue;
-    const card = cards?.[m.id], line = resultLine(m, card?.result);
+    const card = cards?.[m.id], line = resultSentence(m, card?.result);
     const put = ms(card?.lines?.correctedAt);
     out.push(item({ key: `R:${m.id}`, lane: "R", from: { read: "matches", id: m.id }, match: m.id, kicker: kick(c, [m.schoolId, m.awaySchoolId]),
       word: !week && m === last ? "Last time out" : "Result", text: line ?? `${sidesLine(m)} · the result is on the match page`,
@@ -196,7 +196,7 @@ export function results(matches, cards, c, days) {
   for (const m of (matches ?? []).filter((x) => x.status === "live")) {
     if (!decidedLive(m, cards?.[m.id]?.result)) continue;
     out.unshift(item({ key: `R:${m.id}`, lane: "R", from: { read: "matches", id: m.id }, match: m.id, kicker: kick(c, [m.schoolId, m.awaySchoolId]), word: "Provisional",
-      text: `${resultLine(m, cards[m.id].result)}, until it is confirmed`, age: dayAge(m.startsAt ?? m.date, c.now), at: ms(m.startsAt),
+      text: `${resultSentence(m, cards[m.id].result)}, until it is confirmed`, age: dayAge(m.startsAt ?? m.date, c.now), at: ms(m.startsAt),
       fresh: isFresh(c, ms(m.startsAt)), mine: mineOf(c, ends(m)), by: BY.card, door: door(c, { to: "matches", match: m.id }) }));
   }
   return out;
@@ -222,7 +222,7 @@ const coming = (/** @type {any[]} */ matches, /** @type {Ctx} */ c) => (matches 
  * @param {{ matches: any[], training?: any[], cards?: Record<string, any>, answers?: { match: string, rows: any[] } | null, bus?: { match: string, at: string } | null }} o
  * @param {Ctx} c  @param {number} days  @returns {Item[]}
  */
-export function comingUp({ matches, training = [], cards = {}, answers = null, bus = null }, c, days) {
+export function comingItems({ matches, training = [], cards = {}, answers = null, bus = null }, c, days) {
   const out = [];
   for (const m of (matches ?? []).filter((x) => x.status === "live" && kindOf(x, c.now) === "live")) {
     if (decidedLive(m, cards?.[m.id]?.result)) continue;
@@ -281,7 +281,7 @@ const SEALED = /sealed by the scorer/;
 const allowed = (/** @type {any} */ n) => FEED_KINDS.includes(n?.type) && !n.tiered && !!n.title;
 
 /** @param {any[]} notices @param {any[]} matches @param {Ctx} c @param {number} days @returns {Item[]} */
-export function changed(notices, matches, c, days) {
+export function changedItems(notices, matches, c, days) {
   const byId = new Map((matches ?? []).map((m) => [m.id, m]));
   const told = new Set();
   const out = [];
@@ -311,7 +311,7 @@ export function changed(notices, matches, c, days) {
 }
 
 /** @param {any[]} notices @param {Ctx} c @param {number} days @returns {Item[]} */
-export function honours(notices, c, days) {
+export function honourItems(notices, c, days) {
   const out = [];
   for (const n of notices ?? []) {
     if (!allowed(n) || n.type !== "recognition" || !inPast(c, n.time, days) || SEALED.test(n.body ?? "")) continue;
@@ -335,7 +335,7 @@ export function honours(notices, c, days) {
  * whether he has opened it on this device (lib/newsFeed.js readStore).
  * @param {any[]} posts @param {any[]} notices @param {Ctx & { opened?: Set<string>, kickers?: boolean }} c @param {number} days @returns {Item[]}
  */
-export function posted(posts, notices, c, days) {
+export function postItems(posts, notices, c, days) {
   const note = new Map((notices ?? []).filter((n) => n.type === "notice" && n.subjectKind === "news").map((n) => [n.subjectId, n]));
   return (posts ?? []).filter((p) => !p.draft && p.kind !== "plan" && p.title && inPast(c, p.at, days)).map((p) => {
     const n = note.get(p.id), fresh = !p.mine && !c.opened?.has(p.id) && !(n && n.read), desk = deskOf(p), week = inPast(c, p.at, WEEK_DAYS);
@@ -353,7 +353,7 @@ const ORD = (/** @type {number} */ n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ?
  * round. Sides alone: a ranking of players is in no lane.
  * @param {{ ladder: any[], competitions: any[], matches: any[], organiser?: boolean }} o @param {Ctx} c @returns {Item[]}
  */
-export function league({ ladder, competitions, matches, organiser = false }, c) {
+export function leagueItems({ ladder, competitions, matches, organiser = false }, c) {
   const names = new Map((competitions ?? []).map((x) => [x.id, x.name]));
   if (organiser) {
     return (competitions ?? []).flatMap((x) => {
@@ -375,7 +375,7 @@ export function league({ ladder, competitions, matches, organiser = false }, c) 
 }
 
 /** What is sold, and the next board to fall free (lib/firstDoors.js boardsOf). @param {any[]} deals @param {Ctx} c @returns {Item[]} */
-export function sponsors(deals, c) {
+export function boardItems(deals, c) {
   const b = boardsOf(deals);
   return [item({ key: "S:boards", lane: "S", from: { read: "sponsorships", id: b.next?.id ?? "boards" }, text: [`${b.sold} of ${b.sold + b.open} boards sold`, b.next ? `${b.next.sponsorName} ends ${humanDate(b.next.endsOn)}` : null].filter(Boolean).join(" · "),
     by: BY.boards, mine: 0, door: door(c, { to: "sponsors" }) })];
@@ -391,12 +391,12 @@ export function sponsors(deals, c) {
  * own set-up wrote is not an act.
  * @param {{ log: any[] | null, requests: any[] | null }} o @param {Ctx} c @param {number} days @param {(r: string) => string} roleLabel @returns {Item[]}
  */
-export function platform({ log, requests }, c, days, roleLabel) {
+export function platformItems({ log, requests }, c, days, roleLabel) {
   const joined = (requests ?? []).filter((r) => r.state === "added" && r.schoolName && inPast(c, r.decidedAt, days)).map((r) =>
     item({ key: `X:${r.id}`, lane: "X", from: { read: "school_add_requests", id: r.id }, text: `${r.schoolName} joined`, age: ageWords(r.decidedAt, c.now), at: ms(r.decidedAt), fresh: isFresh(c, ms(r.decidedAt)), by: BY.platform,
       when: inPast(c, r.decidedAt, WEEK_DAYS) ? "week" : "old", door: door(c, { to: "platform", part: "schools" }) }));
   const acts = acted(log).filter((r) => inPast(c, r.at, days)).map((r) =>
-    item({ key: `X:${r.id}`, lane: "X", from: { read: "control_log", id: r.id }, text: [whatWords(r), r.school ? schoolWords(r) : null, changeWords(r)].filter(Boolean).join(" · "),
+    item({ key: `X:${r.id}`, lane: "X", from: { read: "control_log", id: r.id }, text: [whatWords(r), r.school ? schoolWords(r) : null, changeWords(r)?.replaceAll(" → ", "\u00a0→\u00a0")].filter(Boolean).join(" · "),
       age: ageWords(r.at, c.now), at: ms(r.at), fresh: !r.by?.mine && isFresh(c, ms(r.at)), by: `${BY.platform} · by ${whoWords(r.by, roleLabel)}`, when: inPast(c, r.at, WEEK_DAYS) ? "week" : "old", door: door(c, { to: "platform", part: "log" }) }));
   return [...joined, ...acts];
 }
@@ -412,7 +412,7 @@ export function platformQuiet({ log, requests }, now) {
 // ── O · in the open ──────────────────────────────────────────────────
 
 /** Today's matches as the public home page tells anyone: sides and a result, no child. @param {any[]} fixtures GET /api/public/live @param {Ctx} c @returns {Item[]} */
-export function inTheOpen(fixtures, c) {
+export function openItems(fixtures, c) {
   const WORD = /** @type {Record<string, string>} */ ({ live: "Playing now", complete: "Result", abandoned: "Called off", postponed: "Postponed", scheduled: "Today" });
   return (fixtures ?? []).filter((f) => f?.id && Object.hasOwn(WORD, f.status)).map((f) => {
     const sides = [f.home?.label, f.away?.label].filter(Boolean).join(" v ");
@@ -435,7 +435,7 @@ const byMine = (/** @type {Item} */ a, /** @type {Item} */ b) => a.mine - b.mine
  *   drawn: the matches this screen already shows by themselves; without: lanes it already says
  * @returns {Item[]}
  */
-export function pick(screen, items, max, { drawn = new Set(), without = [] } = {}) {
+export function pickItems(screen, items, max, { drawn = new Set(), without = [] } = {}) {
   const { order, first: lead } = SCREENS[screen];
   const at = (/** @type {Item} */ i) => order.indexOf(i.lane);
   const here = items.filter((i) => order.includes(i.lane) && !without.includes(i.lane));
@@ -465,7 +465,7 @@ export function pick(screen, items, max, { drawn = new Set(), without = [] } = {
  * News section, where the posts are their own list beside it.
  * @param {keyof typeof SCREENS} screen @param {Item[]} items @returns {Item[]}
  */
-export function whole(screen, items) {
+export function wholeFeed(screen, items) {
   const { order } = SCREENS[screen];
   return order.filter((l) => l !== "P").flatMap((l) => items.filter((i) => i.lane === l).sort(byMine));
 }
@@ -479,7 +479,7 @@ export function whole(screen, items) {
  * @param {{ items: Item[], reads: Said[], quiet?: string, offline?: boolean }} o
  * @returns {{ state: "loading" | "ready", items: Item[], failed: string | null, quiet: string | null }}
  */
-export function saidOf({ items, reads, quiet = NOTHING_NEW, offline = false }) {
+export function feedSays({ items, reads, quiet = NOTHING_NEW, offline = false }) {
   if (reads.some((r) => r.state === "loading")) return { state: "loading", items: [], failed: null, quiet: null };
   const lost = [...new Set(reads.filter((r) => r.state === "failed").map((r) => r.what))];
   if (offline && lost.length && !items.length) return { state: "ready", items: [], failed: NO_SIGNAL, quiet: null };

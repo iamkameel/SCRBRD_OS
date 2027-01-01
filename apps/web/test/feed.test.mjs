@@ -13,7 +13,7 @@
  *   node apps/web/test/feed.test.mjs
  */
 import { KINDS, FEED_KINDS } from "@scrbrd/policy/notifications";
-import { NOTHING_NEW, NO_SIGNAL, SCREENS, answersLine, changed, comingUp, honours, inTheOpen, league, nextMine, pick, platform, platformQuiet, posted, resultIds, resultLine, results, saidOf, seenStore, sponsors, whole } from "../src/lib/feed.js";
+import { answersLine, boardItems, changedItems, comingItems, feedSays, honourItems, leagueItems, nextMine, NO_SIGNAL, NOTHING_NEW, openItems, pickItems, platformItems, platformQuiet, postItems, resultIds, resultItems, resultSentence, SCREENS, seenStore, wholeFeed } from "../src/lib/feed.js";
 import { saClock, saDate } from "../src/lib/saTime.js";
 
 let failed = 0, passed = 0;
@@ -69,8 +69,8 @@ function world(now) {
   return { matches, cards, training, notices, posts, ladder, competitions, deals, log, requests, fixtures, secret };
 }
 /** @param {ReturnType<typeof world>} w @param {any} c @param {number} days */
-const all = (w, c, days) => [...sponsors(w.deals, c), ...results(w.matches, w.cards, c, days), ...comingUp({ matches: w.matches, training: w.training, cards: w.cards }, c, days), ...changed(w.notices, w.matches, c, days), ...honours(w.notices, c, days),
-  ...posted(w.posts, w.notices, c, days), ...league({ ladder: w.ladder, competitions: w.competitions, matches: w.matches }, c), ...platform(w, c, days, (r) => r), ...inTheOpen(w.fixtures, c)];
+const all = (w, c, days) => [...boardItems(w.deals, c), ...resultItems(w.matches, w.cards, c, days), ...comingItems({ matches: w.matches, training: w.training, cards: w.cards }, c, days), ...changedItems(w.notices, w.matches, c, days), ...honourItems(w.notices, c, days),
+  ...postItems(w.posts, w.notices, c, days), ...leagueItems({ ladder: w.ladder, competitions: w.competitions, matches: w.matches }, c), ...platformItems(w, c, days, (r) => r), ...openItems(w.fixtures, c)];
 
 const midnight = Date.parse(`${saDate(Date.now())}T23:58:00+02:00`);
 const newYear = Date.parse(`${Number(saDate(Date.now())?.slice(0, 4)) + 1}-01-01T00:20:00+02:00`);
@@ -78,7 +78,7 @@ for (const [when, now] of /** @type {[string, number][]} */ ([["now", Date.now()
   const w = world(now), c = ctx(now);
   const rows = /** @type {Record<string, any[]>} */ ({ matches: w.matches, training: w.training, notifications: w.notices, news: w.posts, league: w.ladder, competitions: w.competitions, sponsorships: w.deals, control_log: w.log, school_add_requests: w.requests, public_live: w.fixtures });
   for (const screen of /** @type {(keyof typeof SCREENS)[]} */ (Object.keys(SCREENS))) {
-    for (const [how, got] of /** @type {[string, any[]][]} */ ([["first screen", pick(screen, all(w, c, 60), 3)], ["wide", pick(screen, all(w, c, 60), 6)], ["whole", whole(screen, all(w, c, 60))]])) {
+    for (const [how, got] of /** @type {[string, any[]][]} */ ([["first screen", pickItems(screen, all(w, c, 60), 3)], ["wide", pickItems(screen, all(w, c, 60), 6)], ["whole", wholeFeed(screen, all(w, c, 60))]])) {
       const at = `${when}, ${screen}, ${how}`;
       if (how !== "whole") ok(`${at}: something, and no more than fits`, got.length > 0 && got.length <= (how === "wide" ? 6 : 3), got.length);
       ok(`${at}: every item is a row that was sent`, got.every((i) => rows[i.from.read]?.some((r) => r.id === i.from.id)), got.map((i) => i.from));
@@ -108,43 +108,43 @@ for (const [when, now] of /** @type {[string, number][]} */ ([["now", Date.now()
   ok(`${when}: where his side stands`, staff.find((i) => i.lane === "L")?.text === "school-a 1XI are 2nd of 3 in The Inland League", staff.find((i) => i.lane === "L")?.text);
   ok(`${when}: the boards`, staff.find((i) => i.lane === "S")?.text.startsWith("1 of 4 boards sold · Oakfield Motors ends "));
   const x = staff.filter((i) => i.lane === "X").map((i) => i.text);
-  ok(`${when}: the platform's lines: who joined and what was switched`, x.length === 2 && x[0] === "Northridge College joined" && /Off → On$/.test(x[1]), x);
+  ok(`${when}: the platform's lines: who joined and what was switched`, x.length === 2 && x[0] === "Northridge College joined" && /Off\s→\sOn$/.test(x[1]), x);
 
   // A quiet day: nothing in a week either way.
   const old = fixture(now - 13 * DAY, { status: "complete" }), next = fixture(now + 12 * DAY, { mySide: "away", schoolId: B, awaySchoolId: A });
   const q = { matches: [old, next, fixture(now + 20 * DAY)], cards: { [old.id]: won() } };
-  const quiet = pick("staff", [...results(q.matches, q.cards, c, 60), ...comingUp({ ...q, training: [{ id: "t9", team: "1XI", school: A, date: saDate(now + 11 * DAY), time: "15:30" }], answers: { match: next.id, rows: [..."yyyyyyyyynn"].map((s) => ({ status: s === "y" ? "available" : "unavailable" })).concat([{ status: null }, { status: null }, { status: "needs_reconfirming" }, { status: null }]) }, bus: { match: next.id, at: "07:15" } }, c, 60)], 3);
+  const quiet = pickItems("staff", [...resultItems(q.matches, q.cards, c, 60), ...comingItems({ ...q, training: [{ id: "t9", team: "1XI", school: A, date: saDate(now + 11 * DAY), time: "15:30" }], answers: { match: next.id, rows: [..."yyyyyyyyynn"].map((s) => ({ status: s === "y" ? "available" : "unavailable" })).concat([{ status: null }, { status: null }, { status: "needs_reconfirming" }, { status: null }]) }, bus: { match: next.id, at: "07:15" } }, c, 60)], 3);
   ok(`${when}: a quiet day is last time out, next, and training`, quiet.map((i) => i.word).join() === "Last time out,Next,Training", quiet.map((i) => [i.word, i.text]));
   ok(`${when}: next says the day, where and how long`, /Ashdown 1XI v Birchwood 1XI · away · in 12 days$/.test(quiet[1]?.text ?? ""), quiet[1]?.text);
   ok(`${when}: and the answers so far, and the bus`, quiet[1]?.under === "9 yes · 2 no · 4 not yet · Bus 07:15", quiet[1]?.under);
   ok(`${when}: the cards asked for are last time out's, and no match's to come`, resultIds(q.matches, c, 7).join() === old.id && nextMine(q.matches, c)?.id === next.id);
 
-  ok(`${when}: what the screen already shows is not said again`, !pick("staff", staff, 6, { drawn: new Set([w.matches[0].id, w.matches[4].id]) }).some((i) => "RU".includes(i.lane) && [w.matches[0].id, w.matches[4].id].includes(i.match)));
-  ok(`${when}: the spectator's three headlines are three`, pick("fan", [...staff, ...posted([post(now - DAY), post(now - 40 * DAY)], [], c, 60)], 3).filter((i) => i.lane === "P").length === 3);
+  ok(`${when}: what the screen already shows is not said again`, !pickItems("staff", staff, 6, { drawn: new Set([w.matches[0].id, w.matches[4].id]) }).some((i) => "RU".includes(i.lane) && [w.matches[0].id, w.matches[4].id].includes(i.match)));
+  ok(`${when}: the spectator's three headlines are three`, pickItems("fan", [...staff, ...postItems([post(now - DAY), post(now - 40 * DAY)], [], c, 60)], 3).filter((i) => i.lane === "P").length === 3);
 }
 
 const now = Date.now(), c = ctx(now);
 const m = fixture(now - DAY, { status: "complete" });
-ok("a result somebody decided says what, and never why", resultLine(m, won({ decision: { kind: "awarded", reason: "a player was unwell" }, text: "Ashdown 1XI awarded the match (a player was unwell)" }).result) === "Ashdown 1XI were awarded the match against Birchwood 1XI");
-ok("a tie is the scorecard's own word", resultLine(m, won({ outcome: "tie", winnerSide: null, text: "Match tied" }).result) === "Ashdown 1XI v Birchwood 1XI · Match tied");
-ok("a match over whose card says no result sends him to its page", results([m], {}, c, 7)[0].text.endsWith("the result is on the match page"));
+ok("a result somebody decided says what, and never why", resultSentence(m, won({ decision: { kind: "awarded", reason: "a player was unwell" }, text: "Ashdown 1XI awarded the match (a player was unwell)" }).result) === "Ashdown 1XI were awarded the match against Birchwood 1XI");
+ok("a tie is the scorecard's own word", resultSentence(m, won({ outcome: "tie", winnerSide: null, text: "Match tied" }).result) === "Ashdown 1XI v Birchwood 1XI · Match tied");
+ok("a match over whose card says no result sends him to its page", resultItems([m], {}, c, 7)[0].text.endsWith("the result is on the match page"));
 const live = fixture(now - 60e3, { status: "live" });
-ok("decided on the pad and not confirmed: provisional, once", results([live], { [live.id]: won() }, c, 7)[0]?.word === "Provisional" && comingUp({ matches: [live], cards: { [live.id]: won() } }, c, 7).length === 0);
+ok("decided on the pad and not confirmed: provisional, once", resultItems([live], { [live.id]: won() }, c, 7)[0]?.word === "Provisional" && comingItems({ matches: [live], cards: { [live.id]: won() } }, c, 7).length === 0);
 const put = won(); put.lines = /** @type {any} */ ({ innings: [], correctedAt: now });
-ok("a corrected result says when, and nothing else", results([m], { [m.id]: put }, c, 7)[0].age === `Yesterday · Updated ${saClock(now)}`, results([m], { [m.id]: put }, c, 7)[0].age);
+ok("a corrected result says when, and nothing else", resultItems([m], { [m.id]: put }, c, 7)[0].age === `Yesterday · Updated ${saClock(now)}`, resultItems([m], { [m.id]: put }, c, 7)[0].age);
 ok("answers in doubt are not 'not yet'", answersLine([{ status: "doubtful" }, { status: null }]) === "0 yes · 0 no · 1 doubtful · 1 not yet" && answersLine([]) === null);
-ok("a page his menu has not is a sentence and no door", results([m], { [m.id]: won() }, ctx(now, { nav: [] }), 7)[0].door === null);
-ok("one school: no kicker; two: its name", results([m], {}, c, 7)[0].kicker === null && results([m], {}, ctx(now, { names: new Map([[A, "Ashdown"], ["z", "Zeta"]]) }), 7)[0].kicker === "Ashdown");
+ok("a page his menu has not is a sentence and no door", resultItems([m], { [m.id]: won() }, ctx(now, { nav: [] }), 7)[0].door === null);
+ok("one school: no kicker; two: its name", resultItems([m], {}, c, 7)[0].kicker === null && resultItems([m], {}, ctx(now, { names: new Map([[A, "Ashdown"], ["z", "Zeta"]]) }), 7)[0].kicker === "Ashdown");
 const p = post(now - HOUR);
-ok("a post is New until it is read, here or in Notices", posted([p], [], c, 7)[0].fresh && !posted([p], [], ctx(now, { opened: new Set([p.id]) }), 7)[0].fresh && !posted([p], [notice(now, { type: "notice", subjectKind: "news", subjectId: p.id, read: true })], c, 7)[0].fresh);
-ok("a result is New until the feed is opened after it", results([m], {}, c, 7)[0].fresh && !results([m], {}, ctx(now, { seenAt: now }), 7)[0].fresh);
+ok("a post is New until it is read, here or in Notices", postItems([p], [], c, 7)[0].fresh && !postItems([p], [], ctx(now, { opened: new Set([p.id]) }), 7)[0].fresh && !postItems([p], [notice(now, { type: "notice", subjectKind: "news", subjectId: p.id, read: true })], c, 7)[0].fresh);
+ok("a result is New until the feed is opened after it", resultItems([m], {}, c, 7)[0].fresh && !resultItems([m], {}, ctx(now, { seenAt: now }), 7)[0].fresh);
 
-ok("every read answered and nothing there: the one sentence", saidOf({ items: [], reads: [{ what: "the results", state: "empty" }] }).quiet === NOTHING_NEW);
-const lost = saidOf({ items: [], reads: [{ what: "the results", state: "failed" }, { what: "the posts", state: "empty" }] });
+ok("every read answered and nothing there: the one sentence", feedSays({ items: [], reads: [{ what: "the results", state: "empty" }] }).quiet === NOTHING_NEW);
+const lost = feedSays({ items: [], reads: [{ what: "the results", state: "failed" }, { what: "the posts", state: "empty" }] });
 ok("a read that failed is said, and then 'Nothing new' is not", lost.failed === "The results could not be read just now" && lost.quiet === null, lost);
-ok("the lanes that answered are drawn with it", saidOf({ items: posted([p], [], c, 7), reads: [{ what: "the results", state: "failed" }] }).items.length === 1);
-ok("no signal says so", saidOf({ items: [], reads: [{ what: "the results", state: "failed" }], offline: true }).failed === NO_SIGNAL);
-ok("a read that is out keeps the grey rows; one he may not make is no lane", saidOf({ items: [], reads: [{ what: "a", state: "loading" }] }).state === "loading" && saidOf({ items: [], reads: [{ what: "a", state: "forbidden" }, { what: "b", state: "disabled" }] }).quiet === NOTHING_NEW);
+ok("the lanes that answered are drawn with it", feedSays({ items: postItems([p], [], c, 7), reads: [{ what: "the results", state: "failed" }] }).items.length === 1);
+ok("no signal says so", feedSays({ items: [], reads: [{ what: "the results", state: "failed" }], offline: true }).failed === NO_SIGNAL);
+ok("a read that is out keeps the grey rows; one he may not make is no lane", feedSays({ items: [], reads: [{ what: "a", state: "loading" }] }).state === "loading" && feedSays({ items: [], reads: [{ what: "a", state: "forbidden" }, { what: "b", state: "disabled" }] }).quiet === NOTHING_NEW);
 ok("the platform's quiet sentence is of the reads that are his", platformQuiet({ log: [], requests: [] }, now) === "No school joined and nothing was switched yet." && platformQuiet({ log: [], requests: null }, now) === "Nothing was switched yet." && /^No school joined since /.test(platformQuiet({ log: null, requests: [{ state: "added", decidedAt: new Date(now - 90 * DAY).toISOString() }] }, now)));
 const box = /** @type {any} */ ({ v: {}, getItem(/** @type {string} */ k) { return this.v[k] ?? null; }, setItem(/** @type {string} */ k, /** @type {string} */ v) { this.v[k] = v; } });
 seenStore("me", box).mark(now);

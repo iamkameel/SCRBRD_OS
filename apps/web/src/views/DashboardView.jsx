@@ -1,6 +1,6 @@
 import { backWords } from "../lib/injury.js";
 import { kindOf } from "../lib/matchDay.js";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { D, T } from "../design/tokens.js";
@@ -42,6 +42,7 @@ import { LastMatch } from "./cockpit/RecentMatches.jsx";
 import { NeedsYou } from "./needsyou.jsx";
 import { GroundDecide } from "./grounds/worddecide.jsx";
 import { DsoCard } from "./family/dso.jsx";
+import { useMedia } from "../ui/useMedia.js";
 import { useFollowed } from "../lib/follow.js";
 import { useMatchCards } from "../lib/matchCards.js";
 import { standingOf } from "../lib/superOver.js";
@@ -54,6 +55,12 @@ const FirstDoors = lazyAgain(() => import("./firstdoors.jsx").then((m) => ({ def
 const AsksMine = lazyAgain(() => import("./asksMine.jsx").then((m) => ({ default: m.AsksMine })));
 // db/266: somebody at a school already who tapped a side's link as a parent. Drawn only while this tab keeps the link.
 const ParentHome = lazyAgain(() => import("../auth/ParentHome.jsx").then((m) => ({ default: m.ParentHome })));
+// The News (docs/design/NEWSFEED.md slice 2), after the first screen: what reads it, and the block it is drawn as.
+const DayNewsRead = lazyAgain(() => import("./feed.jsx").then((m) => ({ default: m.DayNewsRead })));
+const NewsBlock = lazyAgain(() => import("./feed.jsx").then((m) => ({ default: m.NewsBlock })));
+const NEWS_READING = Object.freeze({ said: { state: /** @type {const} */ ("loading"), items: [], failed: null, quiet: null }, onOpen: () => {}, onAll: null });
+/** A match this close makes it a working day, and the News stands under the work (§5.1). */
+const SOON_MS = 48 * 3600e3;
 const DownFor = lazyAgain(() => import("./downFor.jsx").then((m) => ({ default: m.DownFor })));
 
 // ══════════════════════════════════════════════════════
@@ -231,6 +238,8 @@ function useWeekResults(ids) {
  *                13 Nov 2026): no "Who is out" without Injuries, no session in
  *                "This week" without Training (nor for an umpire who is nothing else), no bus or Transport chip without
  *                Logistics. Presentation only; the reads decide what comes back.
+ *   news, newsAt the News block, and where the day leaves it room (NEWSFEED.md §5): "first" when the day holds nothing,
+ *                "under" the day's work when it does, after a spectator's matches ("fan"), or its own column ("side")
  *   onRetry      the one Retry: it re-runs these reads, the same ones, with the same role
  *   onNav, onOpenScorer         the two buttons' handlers
  */
@@ -239,7 +248,7 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
                     reads = null, onRetry, onNav, onOpenScorer, matchDay = null, held = true, off = {},
                     needsYou = null, needsYouAfterNext = false, nextFold = null, lastMatch = null, dso = null, chipDoor = null,
                     liveInnings = null, liveResult = null, liveConditions = null, nowLine = null, nowAction = null, nowAlso = null, openMatch = null,
-                    liveAt = null, lead = null, news = null, doors = null }) {
+                    liveAt = null, lead = null, news = null, newsAt = "under", doors = null }) {
   // The roles the person HOLDS, as the menu is drawn from, not the one badge role: a coach who is also a
   // director of sport keeps the sections the second role reaches (GA-I07). Presentation only. A sheet drawn
   // for a role that is not the viewer's (the pitch deck's coach, `held` false) answers from that role alone.
@@ -301,6 +310,7 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
 
       {lead}
 
+      <div className={newsAt === "side" ? "os-two" : undefined}>
       <Bento>
         {/* 1. Now — a live fixture: the match card at its board size (slice 1), the Board under its two sides. */}
         {liveMatch && (
@@ -330,6 +340,7 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
             Drawn only for someone who can act on a row (Q17), and only when one is open. On his side's match day,
             before the toss, it follows the match instead (Kameel, 25 Nov; DESIGN_DIRECTION §3.3). */}
         {doors?.drawn}
+        {newsAt === "first" && news}
         {!needsYouAfterNext && needsYou}
 
         {/* 2. Today / next — the next fixture, ready or not. */}
@@ -389,6 +400,7 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
         {/* 2b. Match day — the coach's cards for his other fixtures within seven days (SCRBRD-136). Handed in, so the
             pitch deck's frame draws the day sheet without them; nothing for anyone the gate does not admit. */}
         {matchDay}
+        {newsAt === "under" && news}
 
         {/* 3. Who is out — availability, never the clinical tier. */}
         {holds("medical.status.read") && !off.injuries && (
@@ -477,7 +489,7 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
             <EmptyState message="Nothing is on today or this week. Matches show here when they are arranged." icon="calendar-days"/>
           </BentoCard>
         )}
-        {fan && news}
+        {newsAt === "fan" && news}
 
         {/* 4b. Last match, and the side's season, in a line each (§3.10). */}
         {lastMatch}
@@ -501,51 +513,12 @@ function DaySheet({ role, live = true, demoNote = "sample fixtures, no server co
           )}
         </BentoCard>}
       </Bento>
+      {newsAt === "side" && news}
+      </div>
       {/* Last on every Today (Q7; SAFEGUARDING_DSO §2.5): the school's DSOs by name and how to reach them. The same
           card for everyone at the school; nothing on it says whether a concern exists. */}
       {dso && <div style={{ marginTop: T.space.lg }}>{dso}</div>}
     </div>
-  );
-}
-
-/**
- * The spectator's news (§3.5): the three latest headlines of the posts his school's feed already gives him, the same
- * read the Newsfeed makes (news.read, which a spectator holds). Titles and days, and one link to the news section of his Today. Not drawn while it is read or when there is nothing; a failed read is said, with Retry.
- * @param {{role: string, nonce: number, onNav?: ((page: string) => void) | null}} p
- */
-function FanNews({ role, nonce, onNav }) {
-  const [again, setAgain] = useState(0);
-  const read = useLive("news", role, nonce + again);
-  const state = readState(read, { what: "the news" });
-  const posts = read.rows.filter((n) => !n.draft && n.title).sort((a, b) => String(b.at ?? "").localeCompare(String(a.at ?? ""))).slice(0, 3);
-  if (state.state === "failed") {
-    return <BentoCard level="c" title="News" data-testid="day-news"><ReadState read={state} onRetry={() => setAgain((n) => n + 1)} compact/></BentoCard>;
-  }
-  if (posts.length === 0) return null;
-  return (
-    <BentoCard level="c" title="News" data-testid="day-news">
-      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: T.space.sm }}>
-        {posts.map((n) => (
-          <li key={n.id} data-testid={`news-headline-${n.id}`}>
-            {onNav ? (
-              // The post opens in the Newsfeed by its own address (#read-<id>, which that screen reads on opening).
-              <button type="button" className="pressBtn" data-testid={`news-headline-open-${n.id}`} aria-label={`Read: ${n.title}`}
-                onClick={() => onNav("news", null, `#read-${n.id}`)}
-                style={{ ...T.role.body, display: "block", width: "100%", minHeight: T.floor.target, textAlign: "left", padding: 0, border: "none", background: "transparent",
-                  fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere", cursor: "pointer" }}>{n.title}</button>
-            ) : <div style={{ ...T.role.body, fontWeight: 600, color: T.content.primary, overflowWrap: "anywhere" }}>{n.title}</div>}
-            <div style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{n.audience ? `${n.audience} · ` : ""}{humanDate(String(n.at ?? "").slice(0, 10))}</div>
-          </li>
-        ))}
-      </ul>
-      {onNav && (
-        <button type="button" className="pressBtn" data-testid="day-news-all" onClick={() => onNav("news")}
-          style={{ minHeight: T.floor.target, marginTop: T.space.sm, padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, border: `1px solid ${T.line.normal}`,
-            background: "transparent", color: T.content.primary, fontFamily: T.type.head, fontSize: "14px", fontWeight: 700, cursor: "pointer" }}>
-          All news <span aria-hidden="true">›</span>
-        </button>
-      )}
-    </BentoCard>
   );
 }
 
@@ -713,14 +686,43 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
   const nowAlso = nowAction && onOpenScorer && scoresItHere(assignments, liveMatch, { onThisPhone: logHere, appointedByDuty: dutyHere })
     ? { label: "Open scorer", testid: "day-now-scorer", pad: liveMatch, onClick: () => onOpenScorer(liveMatch) } : null;
 
+  // ── News (NEWSFEED.md slice 2). It takes the room the day leaves: under the day's work when there is some, first when
+  // there is none, and a read still out counts as work, so it never stands first and then drops. Once under, it stays.
+  const wide = useMedia("(min-width: 1200px)");
+  const [waits, setWaits] = useState(/** @type {{ needs?: boolean, asks?: boolean }} */ ({}));
+  const tell = useMemo(() => ({ needs: (/** @type {boolean | undefined} */ v) => setWaits((w) => (w.needs === v ? w : { ...w, needs: v })),
+    asks: (/** @type {boolean | undefined} */ v) => setWaits((w) => (w.asks === v ? w : { ...w, asks: v })) }), []);
+  const soon = !!next && Date.parse(next.startsAt ?? `${next.date}T00:00:00+02:00`) - Date.now() <= SOON_MS;
+  const works = !!liveMatch || soon || !!waits.needs || !!waits.asks;
+  const asking = matchesRead.loading || !!matchesRead.error || waits.needs === undefined || waits.asks === undefined;
+  const [stands, setStands] = useState(/** @type {"first" | "under" | null} */ (null));
+  const nowStands = works ? "under" : stands ?? (asking ? null : "first");
+  useEffect(() => { setStands(nowStands); }, [nowStands]);
+  const newsAt = wide ? "side" : fan ? "fan" : nowStands ?? "under";
+  const [feed, setFeed] = useState(/** @type {any} */ (NEWS_READING));
+  // What this screen shows by itself already: the board's match, the next one on a working day, a spectator's week.
+  const drawn = new Set([liveMatch?.id, ...(nowStands !== "first" ? [next?.id] : []), ...(fan ? weekMatches.map((m) => m.id) : [])].filter(Boolean));
+  const doorsHere = led ? doorsOf(roles) : [];
+  const newsScreen = leagueOnly ? "league" : fan ? "fan" : ["fixture.read", "news.read"].some((c) => holdsAsHeld(role, c, roles)) ? "staff" : "open";
+  const retry = () => setNonce((n) => n + 1);
+
   const followedBlock = showFollowed
     ? <div className="os-page" data-testid="today-followed"><FollowedSchools followed={followed} lead={followedFirst}/></div> : null;
   return (
     <>
     {followedFirst && !fan && followedBlock}
+    {signedIn() && (
+      <Suspense fallback={null}>
+        {/* The league's and the boards' own doors above say the table and the boards: the News does not say them again. */}
+        <DayNewsRead role={role} onNav={onNav} screen={newsScreen} wide={wide} drawn={drawn} nonce={nonce} onSaid={setFeed}
+          without={[...(led && organises(roles) ? ["L"] : []), ...(doorsHere.includes("boards") ? ["S"] : [])]}
+          held={{ matches: MATCHES, matchesRead, training: TRAINING, trainingRead: off.training ? null : trainingRead, notices: NOTIFICATIONS, noticesRead: notificationsRead,
+            bus: next && busTime && !off.logistics ? { match: next.id, at: busTime } : null }}/>
+      </Suspense>
+    )}
     <DaySheet role={role} live={matchesAreLive || signedIn()} liveMatch={liveMatch} board={board} boardState={liveScore}
       liveInnings={liveInnings} liveResult={signedIn() ? liveScore.result : null} liveConditions={signedIn() ? liveScore.conditions : null} nowLine={nowLine} nowAction={nowAction} nowAlso={nowAlso} openMatch={openMatch} liveAt={liveScore.at}
-      news={fan && signedIn() ? <FanNews role={role} nonce={nonce} onNav={onNav}/> : null}
+      newsAt={newsAt} news={signedIn() ? <Suspense fallback={null}><NewsBlock said={feed.said} onOpen={feed.onOpen} onAll={feed.onAll} onRetry={retry}/></Suspense> : null}
       lead={<>
         {signedIn() && cameByLink() && <Suspense fallback={null}><ParentHome member/></Suspense>}
         {fan && followedFirst && followedBlock ? <div data-testid="today-followed"><FollowedSchools followed={followed} lead/></div> : null}
@@ -730,7 +732,7 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
         decided={liveMatch && decidedOn(liveMatch, liveInnings?.length ? { innings: liveInnings, result: liveScore.result, conditions: liveScore.conditions } : null) ? liveMatch.id : null}/></Suspense> } : null}
       next={next} busTime={busTime} weather={weather} dutyRows={dutyRows}
       weekMatches={weekMatches} weekTraining={weekTraining} out={out} unread={unread}
-      reads={reads} off={off} onRetry={() => setNonce((n) => n + 1)}
+      reads={reads} off={off} onRetry={retry}
       onNav={onNav} onOpenScorer={onOpenScorer} chipDoor={chipDoor}
       // The set-up list leads Needs you for a school with no fixtures (Slice 6), from the fixtures and players read here,
       // once both have answered whole: a read still out, or failed, draws no list rather than one that is wrong.
@@ -738,8 +740,8 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
       // already live keeps its board above both.
       needsYouAfterNext={!!(signedIn() && next && isMatchDay(next, Date.now()) && cockpitGate(assignments, next))}
       needsYou={signedIn() ? <><GroundDecide matches={MATCHES} onOpen={openMatch}/><NeedsYou role={role} matches={MATCHES} onNav={onNav} players={PLAYERS}
-        matchesAnswered={[matchesRead, playersRead].every((r) => r.live && !r.loading && !r.error)}/>
-        {!fan && <Suspense fallback={null}><AsksMine role={role} onNav={onNav} onOpenPlayer={onOpenPlayer}/></Suspense>}</> : null}
+        matchesAnswered={[matchesRead, playersRead].every((r) => r.live && !r.loading && !r.error)} onHolds={tell.needs}/>
+        {!fan && <Suspense fallback={null}><AsksMine role={role} onNav={onNav} onOpenPlayer={onOpenPlayer} onHolds={tell.asks}/></Suspense>}</> : null}
       nextFold={signedIn() && next ? <MatchDayCard matches={MATCHES} onNav={onNav} only={next.id}/> : null}
       matchDay={signedIn() ? <MatchDayCard matches={MATCHES} onNav={onNav} skip={next?.id ?? null}/> : null}
       lastMatch={signedIn() ? <><LastMatch matches={MATCHES} role={role} onNav={onNav}/><RecentMatches matches={MATCHES} onNav={onNav}/></> : null}
