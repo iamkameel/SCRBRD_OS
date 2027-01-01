@@ -17,7 +17,7 @@ import { requestCompetition } from "../lib/competitionNav.js";
 import { holdJump, requestFix } from "../lib/fixNote.js";
 import { open as openNotice } from "../lib/notifications.js";
 import { schoolNames } from "../lib/noticeList.js";
-import { boardItems, changedItems, comingItems, feedSays, FULL_DAYS, honourItems, leagueItems, nextMine, openItems, pickItems, platformItems, platformQuiet, postItems, resultIds, resultItems, SCREENS, seenStore, WEEK_DAYS, wholeFeed } from "../lib/feed.js";
+import { answersFor, boardItems, changedItems, comingItems, feedSays, FULL_DAYS, honourItems, leagueItems, openItems, pickItems, platformItems, platformQuiet, postItems, resultIds, resultItems, SCREENS, seenStore, WEEK_DAYS, wholeFeed } from "../lib/feed.js";
 import { useMatchCards } from "../lib/matchCards.js";
 import { useNotifications } from "../lib/notifications.js";
 import { holdsAsHeld } from "../lib/held.js";
@@ -193,20 +193,21 @@ export function useShared(path, nonce, rowsOf) {
 
 /**
  * The public page's own answer for today, asked as the public page asks it: with no sign-in on it. The pages switched
- * off (404) is an answer of none, and so is an app served from another address than they are, which they do not answer
- * at all (lib/follow.js meets the same); a server that answers with a fault has failed.
+ * off (404) is an answer of none. An app served from another address than they are is never answered, so it does not
+ * ask; a server that answers with a fault has failed.
  * @param {boolean} on  @param {number} nonce
  */
 export function useOpenFixtures(on, nonce) {
-  const [s, setS] = useState(/** @type {{ rows: any[], loading: boolean, error: string | null, status: number | null }} */ ({ rows: [], loading: on, error: null, status: null }));
+  const asks = on && new URL(apiBase() || "/", window.location.href).origin === window.location.origin;
+  const [s, setS] = useState(/** @type {{ rows: any[], loading: boolean, error: string | null, status: number | null }} */ ({ rows: [], loading: asks, error: null, status: null }));
   useEffect(() => {
-    if (!on) return undefined;
+    if (!asks) return undefined;
     let off = false;
     const say = (/** @type {any[]} */ rows, /** @type {number | null} */ status = null) => { if (!off) setS({ rows, loading: false, error: status ? "error" : null, status }); };
     fetch(`${apiBase()}/api/public/live`, { credentials: "omit", headers: { accept: "application/json" }, signal: AbortSignal.timeout(6000) })
       .then(async (r) => say(r.ok ? (await r.json())?.fixtures ?? [] : [], r.ok || r.status === 404 ? null : r.status), () => say([]));
     return () => { off = true; };
-  }, [on, nonce]);
+  }, [asks, nonce]);
   return s;
 }
 
@@ -262,7 +263,7 @@ function useLanes({ role, screen, full = false, without = [], nonce, ctx, held }
   const organiser = onlyOrganises(roles);
   const ids = plays ? resultIds(held.matches, ctx, days) : [];
   const cards = useMatchCards(ids, { nonce });
-  const mine = plays && has("U") && mayRead("availability.read") ? nextMine(held.matches, ctx) : null;
+  const mine = plays && has("U") && mayRead("availability.read") ? answersFor(held.matches, ctx) : null;
   const answers = useLive(mine ? "availability" : null, role, nonce, mine ? { matchId: mine.id } : null);
   const posts = useLive(posted ? "news" : null, role, nonce);
   const ladder = useLive(league ? "league" : null, role, nonce), competitions = useLive(league ? "competitions" : null, role, nonce);

@@ -214,6 +214,16 @@ export function answersLine(rows) {
 
 /** The next match of his that is still to come: the one whose answers and bus are worth a read. @param {any[]} matches @param {Ctx} c */
 export const nextMine = (matches, c) => coming(matches, c).find((m) => mineOf(c, ends(m)) < 2) ?? null;
+/**
+ * The match whose answers are asked for: his next, where nothing of his school's is sooner. Somebody who has the whole
+ * school and a side of his own is told of the nearer match, and a far one's answers are not read for him.
+ * @param {any[]} matches @param {Ctx} c
+ */
+export function answersFor(matches, c) {
+  const mine = nextMine(matches, c);
+  const day = (/** @type {any} */ m) => String(m.startsAt ?? m.date);
+  return mine && !coming(matches, c).some((m) => mineOf(c, ends(m)) < 2 && day(m) < day(mine)) ? mine : null;
+}
 const coming = (/** @type {any[]} */ matches, /** @type {Ctx} */ c) => (matches ?? [])
   .filter((m) => m.status === "upcoming" && kindOf(m, c.now) === "upcoming" && m.date && (ms(m.startsAt) == null || Number(ms(m.startsAt)) > c.now))
   .sort((a, b) => mineOf(c, ends(a)) - mineOf(c, ends(b)) || String(a.startsAt ?? a.date).localeCompare(String(b.startsAt ?? b.date)));

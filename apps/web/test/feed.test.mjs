@@ -13,7 +13,7 @@
  *   node apps/web/test/feed.test.mjs
  */
 import { KINDS, FEED_KINDS } from "@scrbrd/policy/notifications";
-import { answersLine, boardItems, changedItems, comingItems, feedSays, honourItems, leagueItems, nextMine, NO_SIGNAL, NOTHING_NEW, openItems, pickItems, platformItems, platformQuiet, postItems, resultIds, resultItems, resultSentence, SCREENS, seenStore, wholeFeed } from "../src/lib/feed.js";
+import { answersFor, answersLine, boardItems, changedItems, comingItems, feedSays, honourItems, leagueItems, nextMine, NO_SIGNAL, NOTHING_NEW, openItems, pickItems, platformItems, platformQuiet, postItems, resultIds, resultItems, resultSentence, SCREENS, seenStore, wholeFeed } from "../src/lib/feed.js";
 import { saClock, saDate } from "../src/lib/saTime.js";
 
 let failed = 0, passed = 0;
@@ -132,6 +132,10 @@ const live = fixture(now - 60e3, { status: "live" });
 ok("decided on the pad and not confirmed: provisional, once", resultItems([live], { [live.id]: won() }, c, 7)[0]?.word === "Provisional" && comingItems({ matches: [live], cards: { [live.id]: won() } }, c, 7).length === 0);
 const put = won(); put.lines = /** @type {any} */ ({ innings: [], correctedAt: now });
 ok("a corrected result says when, and nothing else", resultItems([m], { [m.id]: put }, c, 7)[0].age === `Yesterday · Updated ${saClock(now)}`, resultItems([m], { [m.id]: put }, c, 7)[0].age);
+{
+  const his = fixture(now + 12 * DAY), other = fixture(now + 3 * DAY, { homeTeam: "2XI" });
+  ok("the answers asked for are his next match's, and nobody's when the school plays sooner", answersFor([his], c)?.id === his.id && answersFor([his, other], c) === null && answersFor([], c) === null);
+}
 ok("answers in doubt are not 'not yet'", answersLine([{ status: "doubtful" }, { status: null }]) === "0 yes · 0 no · 1 doubtful · 1 not yet" && answersLine([]) === null);
 ok("a page his menu has not is a sentence and no door", resultItems([m], { [m.id]: won() }, ctx(now, { nav: [] }), 7)[0].door === null);
 ok("one school: no kicker; two: its name", resultItems([m], {}, c, 7)[0].kicker === null && resultItems([m], {}, ctx(now, { names: new Map([[A, "Ashdown"], ["z", "Zeta"]]) }), 7)[0].kicker === "Ashdown");

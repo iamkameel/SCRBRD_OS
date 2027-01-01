@@ -42,6 +42,13 @@ const group = (t) => console.log("\n" + t);
 const srv = spawn(process.execPath, ["services/api/server.mjs"], { env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(API_PORT), NODE_ENV: "development", ALLOW_DEV_LOGIN: "1", SESSION_SECRET: "browser-feed-walk", WEB_ORIGIN: WEB.slice(0, -1), PUBLIC_PAGES: "" }, stdio: "ignore" });
 const web = createServer(async (req, res) => {
   const url = new URL(req.url, "http://x").pathname;
+  // The app and the API at one address, as it is deployed: only then does the app ask the public page.
+  if (url.startsWith("/api/")) {
+    const chunks = []; for await (const c of req) chunks.push(c);
+    const r = await fetch(`${API}${req.url}`, { method: req.method, headers: { "content-type": "application/json", ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}) }, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) });
+    res.writeHead(r.status, { "content-type": r.headers.get("content-type") ?? "application/json" }); res.end(Buffer.from(await r.arrayBuffer()));
+    return;
+  }
   let body, type;
   try { const f = join("apps/web/dist", url === "/" ? "index.html" : url); body = await readFile(f); type = TYPES[extname(f)] ?? "application/octet-stream"; }
   catch { body = await readFile("apps/web/dist/index.html"); type = "text/html"; }
@@ -57,15 +64,16 @@ const see = (page, id, ms = 15000) => tid(page, id).first().waitFor({ timeout: m
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: false }); };
 const errors = [];
 
-/** Signed in, on the first screen, with the feed answered. `cut`: paths whose answer never comes. */
-async function open(email, { dark = false, desk = false, still = false, cut = null, wait = true } = {}) {
+/** Signed in, on the first screen, with the feed answered. `cut`: paths whose answer never comes. `live`: what the public page says today, with the app and the API at one address. */
+async function open(email, { dark = false, desk = false, still = false, cut = null, wait = true, live = null } = {}) {
   const ctx = await browser.newContext({ colorScheme: dark ? "dark" : "light", reducedMotion: still ? "reduce" : "no-preference", ...(desk ? { viewport: { width: 1366, height: 900 } } : { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }) });
   await offline(ctx);
-  await ctx.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
+  await ctx.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(live ? WEB.slice(0, -1) : API)};`);
   const page = await ctx.newPage();
   watchReads(page);
   page.cut = cut;
   await page.route((u) => u.href.startsWith(API) && !!page.cut?.test(u.pathname), (r) => (r.request().method() === "OPTIONS" ? r.continue() : r.fulfill({ status: 500, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: '{"error":"error"}' })));
+  if (live) await page.route("**/api/public/live", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ fixtures: live }) }));
   page.on("pageerror", (e) => errors.push(`${email}: ${e.message}`));
   await page.goto(WEB, { waitUntil: "networkidle" });
   await see(page, "login-title");
@@ -292,6 +300,12 @@ try {
     const f = await feed(page);
     ok(`${role}: the one sentence, and no error`, f && f.items.length === 0 && !f.failed && f.quiet === "Nothing new. When there is a match, a result or a post, it will be here.", f);
     await floors(page, role);
+    await close(page);
+  }
+  {
+    const page = await open("walk.enquiry@example.invalid", { live: [{ id: "00000000-0000-4000-8000-00000000f00d", status: "complete", startsAt: new Date().toISOString(), home: { label: "Corrie College 1XI" }, away: { label: "Dunmore College 1XI" }, result: "Corrie College 1XI won by 12 runs" }] });
+    const f = await feed(page);
+    ok("with a match on the public page, he sees it as anybody does", f?.items.length === 1 && /Corrie College 1XI v Dunmore College 1XI · Corrie College 1XI won by 12 runs/.test(f.items[0].text) && f.items[0].by === "SCRBRD · from the public page", f);
     await close(page);
   }
   await q("update news_post set published_at = published_at + interval '90 days', created_at = created_at + interval '90 days' where published_at is not null");

@@ -1059,7 +1059,7 @@ const WEIGHTS = {
   "browser-narrow": 510, "browser-second-step": 490, "browser-boarding": 470, "browser-pupil": 420,
   "browser-opening-back": 410, "browser-display": 490, "browser-tv-graphics": 70, "browser-homes": 390, "browser-matchday-kit": 380, "browser-demo-start": 120,
   "browser-office": 330, "browser-check-book": 290, "browser-lifts": 260, "browser-padfeel": 250,
-  "browser-scorer-missing": 250, "browser-stay": 240, "browser-push": 230, "browser-queue": 230,
+  "browser-scorer-missing": 250, "browser-stay": 240, "browser-feed": 190, "browser-push": 230, "browser-queue": 230,
   "browser-pad-steps": 220, "browser-keeper-bowls": 200, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220, "browser-pad-opens": 260,
   "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-boys-phone": 450, "browser-parent-home": 300, "browser-own-phone": 40, "browser-own-hand": 70, "browser-hold-back": 90, "browser-dso-stop": 200, "browser-scorebook": 200, "browser-team-page": 200,
   "browser-whole-match": 200, "browser-saturday-more": 190, "browser-first-run": 180, "browser-league": 180,
