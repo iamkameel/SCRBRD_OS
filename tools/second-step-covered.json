@@ -26,6 +26,8 @@
     {"route":"/api/read/child_links","covered":["guardian.link.manage","user.role.assign"],"roles":["directorofsport","platformadmin","principal","schooladmin","superadmin"],"component":"apps/web/src/views/familylinks.jsx#FamilyLinks"},
     {"route":"/api/read/competition_discipline","covered":["competition.discipline.read"],"roles":["competitionadmin","superadmin"],"component":"none: no screen asks for it"},
     {"route":"/api/read/disciplinary_records","covered":["discipline.read"],"roles":["directorofsport","principal","schooladmin","superadmin"],"component":"apps/web/src/views/discipline.jsx#ConductTab"},
+    {"route":"/api/read/fitness","covered":["wellness.read"],"roles":["directorofsport","medical","superadmin"],"component":"apps/web/src/views/family/fitness.jsx#FitnessTests"},
+    {"route":"/api/read/fitness_sheet","covered":["fitness.test.write"],"roles":["medical","superadmin"],"component":"apps/web/src/views/fitnesssheet.jsx#Boys"},
     {"route":"/api/read/guardian_terms_count","covered":["guardian.link.manage"],"roles":["principal","schooladmin","superadmin"],"component":"apps/web/src/lib/officeTiles.js#termsTile"},
     {"route":"/api/read/guardian_terms_missing","covered":["guardian.link.manage"],"roles":["principal","schooladmin","superadmin"],"component":"apps/web/src/views/termsMissing.jsx#SchoolMissing"},
     {"route":"/api/read/hurt_off","covered":["medical.write"],"roles":["medical","superadmin"],"component":"apps/web/src/views/hurtlook.jsx#HurtToLook"},

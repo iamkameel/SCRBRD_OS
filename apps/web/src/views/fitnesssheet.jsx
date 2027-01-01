@@ -88,7 +88,7 @@ function Sheet({ role, school, team, onClose }) {
 
 function Boys({ role, school, team, kind, side, on, today }) {
   const [nonce, setNonce] = useState(0);
-  const read = useLive("fitness_sheet", role, nonce, { schoolId: school, team, kind: kind.code, on });
+  const read = useLive("fitness_sheet", role, nonce, { schoolId: school, teamCode: team, test: kind.code, on });
   const list = useRef(/** @type {HTMLUListElement | null} */ (null));
   const again = () => setNonce((n) => n + 1);
   if (isCovered(read)) return <Covered step={read.step} compact onRetry={again} testId="fitness-sheet-covered"/>;

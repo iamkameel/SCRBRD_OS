@@ -2745,7 +2745,7 @@ export const READ_QUERIES = {
    */
   fitness_sheet: {
     text: `select player_id, school_id, full_name, yes, adult, is_out, done from fitness_sheet($1::uuid, $2::text, $3::text, coalesce($4::date, sa_today()))`,
-    params: (q) => [uuidParam(q, "schoolId", true), req(q, "team"), req(q, "kind"), /^\d{4}-\d{2}-\d{2}$/.test(q?.on ?? "") ? q.on : null],
+    params: (q) => [uuidParam(q, "schoolId", true), req(q, "teamCode"), req(q, "test"), /^\d{4}-\d{2}-\d{2}$/.test(q?.on ?? "") ? q.on : null],
     logsReads: () => [],
     noStore: true,
   },

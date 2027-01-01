@@ -197,7 +197,7 @@ try {
   };
   const resources = (await api("/api/health")).body?.read ?? [];
   const QUERIES = (() => {
-    const all = new URLSearchParams({ matchId: MATCH, playerId: PILLAY, schoolId: HIL, competitionId: IDS.competitions[0], teamCode: "1XI", on: "2026-10-10", date: "2026-10-10", from: "2026-10-01", to: "2026-10-31", ids: IDS.matches.join(), org: HIL,
+    const all = new URLSearchParams({ matchId: MATCH, playerId: PILLAY, schoolId: HIL, competitionId: IDS.competitions[0], teamCode: "1XI", test: "beep", on: "2026-10-10", date: "2026-10-10", from: "2026-10-01", to: "2026-10-31", ids: IDS.matches.join(), org: HIL,
                                       personId: id[NOT_ASKED.coach], tripId: NOBODY, injuryId: "cccccccc-0000-0000-0000-000000000001" });
     return ["", `?${all}`];
   })();

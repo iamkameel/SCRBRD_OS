@@ -275,11 +275,11 @@ try {
   group("Nobody else");
   {
     for (const email of ["mate@example.invalid", "coach2@example.invalid", "coach.wes@example.invalid", "scorer@example.invalid", "spectator@example.invalid", "analyst@example.invalid", "registrar@example.invalid", "principal@example.invalid", "parent.bekker@example.invalid", "owner@example.invalid", "platform@example.invalid", "dso@example.invalid"]) {
-      const rows = await his(email), sheet = (await ask(email, `/api/read/fitness_sheet?schoolId=${HIL}&team=1XI&kind=beep`)).body?.rows;
+      const rows = await his(email), sheet = (await ask(email, `/api/read/fitness_sheet?schoolId=${HIL}&teamCode=1XI&test=beep`)).body?.rows;
       const put = await ask(email, `/api/players/${PILLAY}/fitness-tests`, { kind: "vertical_jump", value: 40 });
       ok(`${email.split("@")[0]} is sent nothing and writes nothing`, (rows?.length ?? 0) === 0 && (sheet?.length ?? 0) === 0 && put.status === 403, JSON.stringify([rows, sheet, put]));
     }
-    const coach = (await ask("coach@example.invalid", `/api/read/fitness_sheet?schoolId=${HIL}&team=1XI&kind=beep`)).body?.rows, cput = await ask("coach@example.invalid", `/api/players/${PILLAY}/fitness-tests`, { kind: "vertical_jump", value: 40 });
+    const coach = (await ask("coach@example.invalid", `/api/read/fitness_sheet?schoolId=${HIL}&teamCode=1XI&test=beep`)).body?.rows, cput = await ask("coach@example.invalid", `/api/players/${PILLAY}/fitness-tests`, { kind: "vertical_jump", value: 40 });
     ok("his own coach reads, and has no sheet and no pen", coach?.length === 0 && cput.status === 403 && cput.body.error === "not_permitted", JSON.stringify([coach, cput]));
     const open1 = await fetch(`${API}/api/read/fitness?playerId=${PILLAY}`);
     ok("nobody signed out", open1.status === 401, String(open1.status));
@@ -297,7 +297,7 @@ try {
   {
     const r = await ask("parent@example.invalid", `/api/players/${PILLAY}/consents/health`, { yes: false, version: VERSION }); ok("she says no", r.status === 200, JSON.stringify(r));
     for (const email of ["coach@example.invalid", "medical@example.invalid", FIT, "sarah@example.invalid"]) ok(`${email.split("@")[0]} reads none`, figures(await his(email)) === 0);
-    const sheet = (await ask(FIT, `/api/read/fitness_sheet?schoolId=${HIL}&team=1XI&kind=beep`)).body?.rows?.find((x) => x.player_id === PILLAY);
+    const sheet = (await ask(FIT, `/api/read/fitness_sheet?schoolId=${HIL}&teamCode=1XI&test=beep`)).body?.rows?.find((x) => x.player_id === PILLAY);
     ok("the sheet shows him with no yes, and nothing that was down", sheet?.yes === false && !sheet?.done, JSON.stringify(sheet));
     ok("he and she still see them all", figures(await his("pillay@example.invalid")) === 9 && figures(await his("parent@example.invalid")) === 9);
     const c = await open(390, `/app/players/${PILLAY}`), p = c.page;
