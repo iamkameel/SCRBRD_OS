@@ -516,7 +516,7 @@ export const READ_QUERIES = {
     //
     // `playerId`, optional, is one boy's row: his own page opens on it. Row security is asked of each boy a read
     // looks at, so the boys are read once, and a read that names one asks about one.
-    text: `with seen as materialized (select * from player_masked where $1::uuid is null or id = $1::uuid)
+    text: `with seen as materialized (select * from player_masked pm where $1::uuid is null or pm.id = $1::uuid)
            select pm.id, pm.school_id, s.name as school_name, pm.full_name, pm.team_code, pm.squad_no, pm.playing_role,
                   pm.batting_style, pm.bowling_arm, pm.bowling_style, pm.fitness,
                   pm.born, ag.age_group, pm.hometown, pm.height, pm.weight,           -- masked per role
@@ -5439,7 +5439,8 @@ export async function exportResource(pool, secret, bearer, resource, query = {})
  */
 /** @param {string} resource */
 function columnsOf(resource) {
-  const text = (Object.hasOwn(READ_QUERIES, resource) ? READ_QUERIES[resource]?.text : undefined) ?? "";
+  // A first line of its own that only names rows (`with seen as …`) is not the SELECT list.
+  const text = ((Object.hasOwn(READ_QUERIES, resource) ? READ_QUERIES[resource]?.text : undefined) ?? "").replace(/^with [^\n]*\)\n/i, "");
   const select = text.match(/select\s+([\s\S]*?)\s+from\s/i)?.[1];
   if (!select) return [];
   // Split on commas that are not inside brackets: the SELECT lists contain

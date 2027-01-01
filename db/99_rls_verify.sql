@@ -57819,6 +57819,7 @@ $v49$;
     -- (players)  ── the `players` read, as read-api.mjs has it ──
     FOR r IN
     -- players:begin
+    with seen as materialized (select * from player_masked pm where NULL::uuid is null or pm.id = NULL::uuid)
     select pm.id, pm.school_id, s.name as school_name, pm.full_name, pm.team_code, pm.squad_no, pm.playing_role,
                   pm.batting_style, pm.bowling_arm, pm.bowling_style, pm.fitness,
                   pm.born, ag.age_group, pm.hometown, pm.height, pm.weight,
@@ -57827,10 +57828,10 @@ $v49$;
                   coalesce(n.kind, case when pm.id_number is not null then 'sa_id' end) as id_kind,
                   coalesce(n.country, case when n.kind is null and pm.id_number is not null then 'ZA' end) as id_country,
                   n.given_by_kind as id_given_by, n.given_at as id_given_at, n.seen_at as id_seen_at, n.doubt as id_doubt
-             from player_masked pm
+             from seen pm
              join school s on s.id = pm.school_id
              left join identity_number_lines() n on n.player_id = pm.id
-             left join player_age_groups(array(select y.id from player_masked y)) ag on ag.player_id = pm.id
+             left join player_age_groups(array(select y.id from seen y)) ag on ag.player_id = pm.id
             order by pm.full_name
     -- players:end
     LOOP
