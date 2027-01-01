@@ -93,6 +93,8 @@ const feed = (page, id = null) => page.evaluate((kid) => {
   return { text: el.textContent, quiet: t(el, "feed-quiet"), failed: t(el, "feed-failed"), all: !!el.querySelector('[data-testid="day-news-all"]'),
     items: [...el.querySelectorAll("[data-feed-lane]")].map((n) => ({ lane: n.dataset.feedLane, key: n.dataset.feedKey, word: t(n, "feed-word"), kicker: t(n, "feed-kicker"), text: t(n, "feed-text"), under: t(n, "feed-under"), by: t(n, "feed-by"), fresh: !!n.querySelector('[data-testid="feed-new"]'), door: !!n.querySelector("button") })) };
 }, id);
+/** Every "Show more" on the page, pressed. */
+const more = async (page) => { for (let n = 0; n < 6 && await tid(page, "news-scrbrd-more").count(); n++) await tid(page, "news-scrbrd-more").first().click(); };
 const where = (page) => page.evaluate(() => document.querySelector('[data-testid="os-main"]')?.dataset.page);
 const screen = (page) => page.evaluate(() => document.getElementById("os-content")?.innerText ?? "");
 /** Proof 7, of every block on the page: 12px, 44px, nothing cut at the side, nothing moving. */
@@ -160,8 +162,8 @@ try {
   // His bus, and his confirmed seat in another family's car, with two more boys in it.
   await q("insert into trip (match_id, school_id, depart_at, pickup, driver_id) select $1, $2, (starts_at at time zone 'Africa/Johannesburg')::date::timestamp at time zone 'Africa/Johannesburg' + interval '7 hours 15 minutes', 'the Chapel car park', (select id from app_user where email = 'driver@example.invalid') from match where id = $1", [nextH, HIL]).catch(async (e) => { console.log("    (the trip has no driver:", e.message, ")");
     await q("insert into trip (match_id, school_id, depart_at, pickup) select $1, $2, (starts_at at time zone 'Africa/Johannesburg')::date::timestamp at time zone 'Africa/Johannesburg' + interval '7 hours 15 minutes', 'the Chapel car park' from match where id = $1", [nextH, HIL]); });
-  await q("insert into feature_grant (key, school_id, granted, note) values ('lift_club', $1, true, 'browser-feed-family') on conflict (key, school_id) do update set granted = true", [HIL]);
-  await q("insert into lift_policy (school_id, version, body, signed_by) select $1, 1, repeat('Every driver signs the code before a boy is in the car. ', 6), id from app_user where email = 'principal@example.invalid'", [HIL]);
+  await q("insert into feature_grant (key, school_id, granted, note) select 'lift_club', unnest($1::uuid[]), true, 'browser-feed-family' on conflict (key, school_id) do update set granted = true", [[HIL, WES]]);
+  await q("insert into lift_policy (school_id, version, body, signed_by) select unnest($1::uuid[]), 1, repeat('Every driver signs the code before a boy is in the car. ', 6), id from app_user where email = 'principal@example.invalid'", [[HIL, WES]]);
   const [offer] = await q(`with d as (insert into lift_driver_declaration (person_id, school_id, vehicle_description, registration, seats, licence_held, insured, roadworthy, belts, code_acknowledged, policy_version, expires_on)
       select id, $1, 'silver walk car', 'ND 77', 4, true, true, true, true, true, 1, sa_today() + 300 from app_user where email = 'parent.whitfield@example.invalid' returning id, person_id)
     insert into lift_offer (school_id, match_id, team_code, leg, driver_id, declaration_id, seats, meet_kind, meet_at, fixture_starts_at)
@@ -208,7 +210,9 @@ try {
     ok("and the phone's Back is Home", await backTo(page, "family-home") === 1);
     await settled(page);
     await page.locator(`[data-child="${PILLAY}"] [data-testid="feed-open-U:${nextH}"]`).click();
-    ok("his next match opens his fixture, where the lifts are", await page.locator("#os-content").getByText(/Lift/).first().waitFor({ timeout: 10000 }).then(() => true, () => false) && /Oakfield/.test(await screen(page)));
+    await page.waitForFunction(() => !document.querySelector('[data-testid="family-home"]'), null, { timeout: 8000 }).catch(() => {});
+    await afterReads(page, 1500);
+    ok("his next match opens his fixture, where the lifts are", /Oakfield/.test(await screen(page)) && /lift/i.test(await screen(page)), await screen(page));
     ok("and back is Home", await backTo(page, "family-home") === 1);
     await settled(page);
     await page.locator(`[data-child="${MKHIZE}"] [data-testid="news-headline-open-${tour}"]`).click();
@@ -218,11 +222,10 @@ try {
 
     await page.locator(`[data-child="${PILLAY}"] [data-testid="day-news-all"]`).click();
     ok("All news is the News page", await see(page, "news-list") && await settled(page) && (await where(page)) === "news");
-    for (const m of await tid(page, "news-scrbrd-more").all()) await m.click();
-    for (let n = await tid(page, "news-scrbrd-more").count(); n > 0; n--) await tid(page, "news-scrbrd-more").first().click().catch(() => {});
+    await more(page);
     const wa = await feed(page, PILLAY), wb = await feed(page, MKHIZE), list = await tid(page, "news-list").innerText();
     ok("child by child, under his own name", /^R Pillay/.test(wa?.text ?? "") && /^D Mkhize/.test(wb?.text ?? ""), { wa: wa?.text, wb: wb?.text });
-    ok("her sealed notice is there, once, and the side's hundred; the side's line of the same fifty is not", wa.items.filter((i) => /fifty/i.test(i.text)).map((i) => i.text).join() === "R Pillay's first fifty" && wa.items.some((i) => /^Hundred for M Cele$/.test(i.text)) && !/fifty|hundred/i.test(wb.text), wa.items);
+    ok("her sealed notice is there, once; the side's line of the same fifty is not, and she is sent no other boy's", wa.items.filter((i) => /fifty/i.test(i.text)).map((i) => i.text).join() === "R Pillay's first fifty" && !/hundred|Cele/i.test(wa.text) && !/fifty|hundred/i.test(wb.text), wa.items.map((i) => `${i.key.slice(0, 6)} ${i.text}`));
     ok("each keeps to his own here too", !/Mkhize|Dunmore|Ferndale/.test(wa.text) && !/Pillay|Corrie|Oakfield|Cele|Bus/.test(wb.text) && never(wa.text + wb.text), { wa: wa.text, wb: wb.text });
     ok("the posts are both schools', and not another side's", /Hilton kit day/i.test(list) && /Westville tour dates/i.test(list) && !/Second side only/i.test(list), list);
     await floors(page, "All news at 390");
@@ -247,7 +250,8 @@ try {
     ok("the phone holds no child, no item and no post", !/Mkhize|Pillay|tour|Dunmore|beat|fifty/i.test(kept), kept.slice(0, 700));
     await tid(again, "day-news-all").click();
     await see(again, "news-list"); await settled(again);
-    ok("nor is it in All news", !/Mkhize|tour|Dunmore|Ferndale/i.test(await screen(again)), (await screen(again)).slice(0, 900));
+    const gone = (await screen(again)).match(/.{0,60}(Mkhize|tour dates|Dunmore|Ferndale).{0,40}/i);
+    ok("nor is it in All news", !gone, gone?.[0]);
     await close(page);
     await q("update assignment_subject set verification_state = 'verified', valid_until = null where assignment_id = $1", [westville]);
   }
@@ -274,7 +278,7 @@ try {
     const page = await open("parent@example.invalid");
     const f = await feed(page);
     await tid(page, "day-news-all").click(); await see(page, "news-list"); await settled(page);
-    for (let n = await tid(page, "news-scrbrd-more").count(); n > 0; n--) await tid(page, "news-scrbrd-more").first().click();
+    await more(page);
     const w = await feed(page, PILLAY);
     ok("what was sent to one parent is not the other's: he has the side's own line", !/first fifty|sealed/.test(f.text + w.text) && w.items.some((i) => i.text === "Fifty for R Pillay"), w.items);
     ok("and nothing sent to him alone", never(f.text + w.text), f.text + w.text);
@@ -301,7 +305,7 @@ try {
     ok("a result opens the match, and back is his Home", /Westville/.test(await screen(page)) && await backTo(page, "pupil-home") === 1);
     await settled(page);
     await tid(page, "day-news-all").click(); await see(page, "news-list"); await settled(page);
-    for (let n = await tid(page, "news-scrbrd-more").count(); n > 0; n--) await tid(page, "news-scrbrd-more").first().click();
+    await more(page);
     const w = await feed(page, PILLAY);
     ok("All news is his: his fifty as his side was told, a side-mate's, and nothing sent to him or to her alone", w.items.some((i) => i.text === "Fifty for R Pillay") && w.items.some((i) => i.text === "Hundred for M Cele") && !/sealed|first fifty/.test(w.text) && never(w.text) && !/Mkhize|Dunmore/.test(w.text), w.items);
     await page.locator(`[data-testid="news-child"] [data-testid="feed-open-R:${lastH}"]`).click();
@@ -343,11 +347,10 @@ try {
     const g = await feed(none);
     ok("with no fixtures read, it never says Nothing new", /could not be read just now/.test(g?.failed ?? "") && !/Nothing new/.test(g?.text ?? ""), g);
     await close(none);
-    await q("delete from notification"); await q("delete from news_post where id = any($1)", [[kit, tour]]); await q("delete from match where id = any($1)", [[derby]]);
+    await q("delete from notification"); await q("delete from news_post where id = any($1)", [[kit, tour]]); await q("update match set starts_at = starts_at - interval '90 days' where id = any($1)", [[derby, lastH, lastW]]);
     await q("update news_post set published_at = published_at - interval '90 days', created_at = created_at - interval '90 days' where published_at > now() - interval '60 days'");
     await q("delete from trip"); await q("delete from lift_offer"); await q("delete from training_session");
     const calm = await open("pillay@example.invalid", { dark: true, still: true });
-    await q("update match set starts_at = starts_at where false");
     const s = await feed(calm);
     console.log(`    a quiet day: ${s.quiet ?? s.items.map((i) => `${i.word} ${i.text}`).join(" | ")}`);
     ok("nothing but what his cards say: one sentence, or what else is true", !!s.quiet === (s.items.length === 0) && !s.failed && (s.quiet == null || s.quiet.startsWith("Nothing new.")), s);

@@ -13,7 +13,7 @@
  *   node apps/web/test/feed.test.mjs
  */
 import { KINDS, FEED_KINDS } from "@scrbrd/policy/notifications";
-import { answersFor, answersLine, boardItems, busWords, changedItems, childCtx, childRows, comingItems, feedSays, honourItems, leagueItems, liftWords, nextMine, NO_SIGNAL, NOTHING_NEW, openItems, pickItems, platformItems, platformQuiet, postItems, resultIds, resultItems, resultSentence, SCREENS, seenStore, staffRows, wholeFeed } from "../src/lib/feed.js";
+import { answersFor, answersLine, boardItems, busWords, changedItems, childCtx, childRows, comingItems, feedSays, homeLine, honourItems, leagueItems, liftWords, nextMine, NO_SIGNAL, NOTHING_NEW, openChildren, openItems, parentPosts, pickItems, platformItems, platformQuiet, postItems, resultIds, resultItems, resultSentence, SCREENS, seenStore, staffRows, wholeFeed } from "../src/lib/feed.js";
 import { saClock, saDate } from "../src/lib/saTime.js";
 
 let failed = 0, passed = 0;
@@ -230,6 +230,28 @@ ok("the platform's quiet sentence is of the reads that are his", platformQuiet({
 const box = /** @type {any} */ ({ v: {}, getItem(/** @type {string} */ k) { return this.v[k] ?? null; }, setItem(/** @type {string} */ k, /** @type {string} */ v) { this.v[k] = v; } });
 seenStore("me", box).mark(now);
 ok("one time is kept on the device, and nothing else", seenStore("me", box).load() === now && seenStore("you", box).load() === null && Object.values(box.v).join() === String(now) && seenStore("me", null).load() === null);
+
+// ── A parent's News page and the coach's one line to Home (slice 3) ──
+{
+  const kid = (/** @type {any} */ o) => ({ id: "k1", name: "Rohan Vale", knownAs: null, school: A, team: "1XI", verification: "verified", consent: "granted", standing: "enrolled", ...o });
+  const gone = Object.entries({ "her terms are not agreed": { consent: "pending" }, "he has left the school": { standing: "left" } });
+  const first = (/** @type {string} */ n) => n.split(" ")[0];
+  ok("one child: his news is on Home", homeLine([kid({})], first)?.words === "Rohan's news is on Home" && homeLine([kid({})], first)?.child === "k1");
+  ok("two: both are named; three: none is", homeLine([kid({}), kid({ id: "k2", name: "Theo Vale", school: B })], first)?.words === "Rohan's and Theo's news is on Home"
+    && homeLine([kid({}), kid({ id: "k2", name: "Theo Vale" }), kid({ id: "k3", name: "Sam Vale" })], first)?.words === "Your children's news is on Home");
+  ok("no child: no line", homeLine([], first) === null && homeLine(/** @type {any} */ (null), first) === null);
+  for (const [why, o] of gone) ok(`${why}: no line and no block`, homeLine([kid(o)], first) === null && openChildren([kid(o)]).length === 0);
+  const mine = { role: "guardian", school: A, team: null }, his = { role: "guardian", school: B, team: null };
+  const a = post(Date.now()), b = post(Date.now(), { schoolId: B }), side = post(Date.now(), { schoolId: B, scope: "team", teamCode: "U14A" }), l = post(Date.now(), { schoolId: null, scope: "league" }), all = [a, b, side, l];
+  const reads = (/** @type {any[]} */ as, /** @type {any[]} */ kids) => parentPosts(all, as, kids).map((p) => p.id).join();
+  const both = [kid({}), kid({ id: "k2", school: B, team: "U14A" })];
+  ok("two live links: both schools' posts", reads([mine, his], both) === all.map((p) => p.id).join());
+  ok("the second's terms are not agreed: nothing from his school, and the league's stays", reads([mine, his], [both[0], { ...both[1], consent: "pending" }]) === [a.id, l.id].join());
+  ok("the second link waits, so he is not among her children: the same", reads([mine, his], [both[0]]) === [a.id, l.id].join());
+  ok("one brother's terms are not agreed: his side's post is not hers, the school's is", reads([his], [kid({ school: B, team: "1XI" }), { ...both[1], consent: "pending" }]) === [a.id, b.id, l.id].join());
+  ok("she works at that school: her own posts stand", reads([mine, his, { role: "coach", school: B, team: "1XI" }], [both[0]]) === all.map((p) => p.id).join());
+  ok("nobody's parent: the page is as it was", reads([{ role: "coach", school: A, team: "1XI" }], []) === all.map((p) => p.id).join());
+}
 
 console.log(failed ? `\n${failed} failed, ${passed} passed` : `\n${passed} passed`);
 process.exit(failed ? 1 : 0);
