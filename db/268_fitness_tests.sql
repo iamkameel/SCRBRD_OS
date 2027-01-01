@@ -310,7 +310,7 @@ BEGIN
      OR NOT fitness_on(p_school) THEN RETURN; END IF;
   RETURN QUERY
   SELECT p.id, p.school_id, player_name_apart(p.id), y.yes, adult_by(p.id, sa_today()), fitness_out(p.id),
-         CASE WHEN y.yes THEN (SELECT jsonb_agg(jsonb_build_object('id', t.id, 'side', t.side, 'value', t.value, 'putRight', t.corrects IS NOT NULL) ORDER BY t.side)
+         CASE WHEN y.yes THEN (SELECT jsonb_agg(jsonb_build_object('id', t.id, 'side', t.side, 'value', t.value) ORDER BY t.side)
                                  FROM capacity_test t WHERE t.player_id = p.id AND t.kind_code = p_kind AND t.tested_on = p_on AND t.ended_at IS NULL) END
     FROM player p CROSS JOIN LATERAL (SELECT fitness_yes(p.id) AS yes) y
    WHERE p.school_id = p_school AND p.team_code = p_team AND player_kept(p.id) = p.id AND NOT player_left_own_school(p.id)

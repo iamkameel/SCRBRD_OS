@@ -50,7 +50,7 @@ export function FitnessTests({ fitness, self = false, family = self }) {
 
 /** No yes stands: what that means to the one reading. @param {{ adult: boolean }} h @param {boolean} self @param {boolean} family */
 const noYes = (h, self, family) => (self ? `No new ones are recorded until ${h.adult ? "you say" : "your parent says"} yes to health monitoring.`
-  : family ? `No new ones are recorded until ${h.adult ? "he says" : "you say"} yes to health monitoring${h.adult ? "" : ", under Consents"}.`
+  : family ? (h.adult ? "No new ones are recorded until he says yes to health monitoring." : "No new ones are recorded until you say yes to health monitoring, under Consents.")
   : `${h.adult ? "He hasn't" : "His parent hasn't"} said yes yet, so there is nothing to see or record.`);
 
 /** One test of his: the figure, the day, and the line once there are two. */

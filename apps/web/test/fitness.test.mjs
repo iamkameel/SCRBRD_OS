@@ -1,5 +1,5 @@
 /** Fitness tests in words (lib/fitness.js, db/268): what is typed, what is kept, what is said. */
-import { bare, byTest, changeWords, figureWords, fitnessRefusal, noBox, readFigure, testName } from "../src/lib/fitness.js";
+import { typedAs, byTest, changeWords, figureWords, fitnessRefusal, noBox, readFigure, testName } from "../src/lib/fitness.js";
 import { NO_RESULTS, asFitness, asFitnessKind, asSheetBoy, recorderLine } from "../src/lib/fitness.js";
 import { readFileSync, readdirSync } from "node:fs";
 
@@ -12,9 +12,9 @@ const v = (/** @type {any} */ k, /** @type {string} */ t) => /** @type {any} */ 
 
 ok("seconds, with a point or a comma", v(s10, "1.82") === 1.82 && v(s10, " 1,82 ") === 1.82 && v(s10, "1.8") === 1.8 && v(s10, "2") === 2);
 ok("level 9 shuttle 2 is not level 9 shuttle 20, and 12.1 is not 12.10", v(beep, "9.2") === 9.02 && v(beep, "12.10") === 12.1 && v(beep, "12.1") === 12.01 && v(beep, "9") === 9);
-ok("...and each is said as it was typed", ["9.2", "12.10", "12.1", "9"].every((t) => bare(beep, v(beep, t)) === t && figureWords(beep, v(beep, t)) === `Level ${t}`));
+ok("...and each is said as it was typed", ["9.2", "12.10", "12.1", "9"].every((t) => typedAs(beep, v(beep, t)) === t && figureWords(beep, v(beep, t)) === `Level ${t}`));
 ok("a shuttle no level has is not one", v(beep, "9.17") === undefined);
-ok("minutes and seconds, three ways", ["7.45", "7:45", "7,45"].every((t) => v(run, t) === 465) && figureWords(run, 465) === "7 min 45 s" && bare(run, 465) === "7.45" && figureWords(run, 425) === "7 min 05 s");
+ok("minutes and seconds, three ways", ["7.45", "7:45", "7,45"].every((t) => v(run, t) === 465) && figureWords(run, 465) === "7 min 45 s" && typedAs(run, 465) === "7.45" && figureWords(run, 425) === "7 min 05 s");
 ok("...and nothing that could be read two ways", ["7.5", "7", "465", "7.75"].every((t) => /like 7\.45/.test(/** @type {any} */ (readFigure(run, t)).problem)));
 ok("centimetres are whole, kilograms to one place", v(jump, "212") === 212 && v(jump, "212.0") === 212 && /whole number/.test(/** @type {any} */ (readFigure(jump, "212.5")).problem) && v(grip, "31.5") === 31.5 && figureWords(grip, 31) === "31 kg" && /after the point/.test(/** @type {any} */ (readFigure(grip, "31.55")).problem));
 ok("a figure out of reach is asked about, in its own words", /18\.20 s can't be right/.test(/** @type {any} */ (readFigure(s10, "18.2")).problem));

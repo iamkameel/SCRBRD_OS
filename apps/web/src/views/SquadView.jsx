@@ -561,6 +561,9 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
         )}
         <div className="os-squad">
           <div style={{display:"grid",gap:T.space.lg,minWidth:0}}>
+            {/* Over the list: it is what she came for (db/268). Never assumed on: nothing is asked for and nothing is said until the school's switches have answered. */}
+            {team&&!sideEmpty&&signedIn()&&features.fitness_tests===true&&mayReadLoad(profile()?.assignments, loadSchool, team, "fitness.test.write")&&(
+              <Suspense fallback={null}><FitnessSheet key={`fitness:${team}`} role={role} school={loadSchool} team={team}/></Suspense>)}
             {/* Keyed by the side and the fixture: changing either drops the old
                 one's state (an open row, its groups, a half-typed answer). The
                 rows are the read's under the caller's own policy: a guardian's
@@ -588,9 +591,6 @@ function SquadView({ role, onOpenTeam = null, onNav = null, onOpenPlayer = null 
               {(!online||sideLoad.failed)&&sideLoad.at!=null&&<p data-testid="squad-load-asat" style={{margin:0,fontFamily:D.body,fontSize:"14px",color:D.textMuted}}>The last read, at {clockWords(sideLoad.at)}.</p>}
             </div>}
             {team&&!sideEmpty&&<RecordLoad key={`load:${team}`} role={role} players={players}/>}
-            {/* Never assumed on: nothing is asked for and nothing is said until the school's switches have answered. */}
-            {team&&!sideEmpty&&signedIn()&&features.fitness_tests===true&&mayReadLoad(profile()?.assignments, loadSchool, team, "fitness.test.write")&&(
-              <Suspense fallback={null}><FitnessSheet key={`fitness:${team}`} role={role} school={loadSchool} team={team}/></Suspense>)}
             {/* At a desk the office's leavers sit under the list, and the side's own business under them (slice 28). */}
             {desk&&<div style={{display:"grid",gap:T.space.xl,minWidth:0}}>{leaving}{business}</div>}
           </div>

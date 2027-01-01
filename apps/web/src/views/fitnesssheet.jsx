@@ -1,5 +1,5 @@
 /**
- * Fitness tests, one side on one day (db/268): on Squad under the side, for the physio and the fitness coach, at a
+ * Fitness tests, one side on one day (db/268): on Squad over the side, for the physio and the fitness coach, at a
  * school that has switched them on. A test and a day are picked; then each boy by name has one box, and is saved by
  * himself. A boy whose parent hasn't said yes, or who is out, is listed and has no box. Nobody else's figure is beside
  * his, and the boys are never in any order but their names'.
@@ -10,7 +10,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { D, T } from "../design/tokens.js";
 import { api } from "../lib/api.js";
-import { asFitnessKind, asSheetBoy, bare, figureWords, fitnessRefusal, howTo, noBox, readFigure } from "../lib/fitness.js";
+import { asFitnessKind, asSheetBoy, typedAs, figureWords, fitnessRefusal, howTo, noBox, readFigure } from "../lib/fitness.js";
 import { humanDay } from "../lib/format.js";
 import { useLive } from "../lib/live.js";
 import { isCovered } from "../lib/secondStep.js";
@@ -21,6 +21,8 @@ import { teamLabel } from "@scrbrd/policy/teams";
 import { DBtn, dField, dHead } from "./publicname.jsx";
 
 const say = (bad = false) => ({ ...T.role.body, margin: 0, color: bad ? T.semantic.criticalText : T.content.secondary });
+/** A box whose edge can be found in the sun: the kit's own is a hairline. */
+const boxStyle = () => ({ ...dField(), border: `1px solid ${T.content.tertiary}` });
 const SIDES = /** @type {const} */ ([["left", "Left"], ["right", "Right"]]);
 
 /** @param {{ role: string, school: string, team: string }} p */
@@ -29,7 +31,7 @@ export default function FitnessSheet({ role, school, team }) {
   return (
     <Card sx={{ padding: "16px", marginBottom: "14px" }} data-testid="fitness-sheet">
       <h3 style={{ fontFamily: D.head, fontSize: "14px", fontWeight: 700, color: D.textPrimary, margin: 0 }}>Fitness tests</h3>
-      <p style={{ ...say(), marginTop: "4px" }}>Write down what {teamLabel(team)} did. Each boy and his parents see his own.</p>
+      <p style={{ ...say(), marginTop: "4px" }}>Write down the side&apos;s results, boy by boy. Each boy and his parents see his own.</p>
       {open ? <Sheet role={role} school={school} team={team} onClose={() => setOpen(false)}/>
         : <DBtn onClick={() => setOpen(true)} testid="fitness-open">Record a test</DBtn>}
     </Card>
@@ -51,14 +53,14 @@ function Sheet({ role, school, team, onClose }) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,180px),1fr))", gap: "10px" }}>
         <div>
           <label htmlFor={`${id}-kind`} style={dHead()}>Test</label>
-          <select id={`${id}-kind`} data-testid="fitness-kind" value={code} onChange={(e) => setCode(e.target.value)} style={dField()}>
+          <select id={`${id}-kind`} data-testid="fitness-kind" value={code} onChange={(e) => setCode(e.target.value)} style={boxStyle()}>
             <option value="">{kinds.loading ? "Reading the tests…" : "Choose a test…"}</option>
             {kinds.rows.map((k) => <option key={k.code} value={k.code}>{k.label}</option>)}
           </select>
         </div>
         <div>
           <label htmlFor={`${id}-on`} style={dHead()}>Day</label>
-          <input id={`${id}-on`} data-testid="fitness-on" type="date" max={today} value={on} onChange={(e) => setOn(e.target.value)} style={dField()}/>
+          <input id={`${id}-on`} data-testid="fitness-on" type="date" max={today} value={on} onChange={(e) => setOn(e.target.value)} style={boxStyle()}/>
         </div>
       </div>
       {kind?.perSide && (
@@ -124,7 +126,7 @@ function Boy({ boy, kind, side, on, onNext }) {
     catch (/** @type {any} */ e) {
       const stands = e?.data?.stands ?? null;
       // Somebody else wrote one down first: theirs is drawn, and this one is put right from there.
-      if (e?.code === "already_down" && stands) { setDone({ id: stands.id, side, value: stands.value, putRight: false }); setFixing(false); setSaid({ bad: true, text: `${figureWords(kind, stands.value)} was down already, so ${typed.trim()} was not saved. Put it right if it is wrong.` }); }
+      if (e?.code === "already_down" && stands) { setDone({ id: stands.id, side, value: stands.value }); setFixing(false); setSaid({ bad: true, text: `${figureWords(kind, stands.value)} was down already, so ${typed.trim()} was not saved. Put it right if it is wrong.` }); }
       else setSaid({ bad: true, text: fitnessRefusal(e) });
     } finally { setBusy(false); }
   };
@@ -137,7 +139,7 @@ function Boy({ boy, kind, side, on, onNext }) {
       fixing && done ? { value: f.value } : { kind: kind.code, side, value: f.value, on },
       (r) => {
         if (from && !fixing) onNext(from);
-        setDone({ id: r.id, side, value: r.value, putRight: fixing });
+        setDone({ id: r.id, side, value: r.value });
         setSaid({ text: `${fixing ? "Put right" : "Saved"}: ${figureWords(kind, r.value)}` }); setFixing(false); setTyped("");
       });
   };
@@ -149,7 +151,7 @@ function Boy({ boy, kind, side, on, onNext }) {
         <form onSubmit={(e) => { e.preventDefault(); save(); }} style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
           <input ref={box} data-box="" data-testid={`fitness-box-${boy.id}`} aria-labelledby={name} aria-describedby="fitness-how" type="text" inputMode="decimal" enterKeyHint="next" autoComplete="off" maxLength={7}
             value={typed} onChange={(e) => { setTyped(e.target.value); setSaid(null); }}
-            style={{ ...dField(), width: "96px", minHeight: "48px", fontSize: "20px", fontWeight: 600, textAlign: "right", fontVariantNumeric: "tabular-nums" }}/>
+            style={{ ...boxStyle(), width: "96px", minHeight: "48px", fontSize: "20px", fontWeight: 600, textAlign: "right", fontVariantNumeric: "tabular-nums" }}/>
           <button type="submit" className="pressBtn" disabled={busy || !typed.trim()} data-testid={`fitness-save-${boy.id}`} aria-label={`Save for ${boy.name}`}
             style={{ minHeight: "48px", minWidth: "72px", padding: "0 14px", borderRadius: D.pill, ...T.role.control, fontWeight: 700, cursor: typed.trim() ? "pointer" : "default",
               ...(typed.trim() ? { background: D.gradMain, border: `1px solid ${D.actEdge}`, color: D.actInk } : { background: "transparent", border: `1px solid ${T.line.normal}`, color: T.content.secondary }) }}>{busy ? "Saving" : "Save"}</button>
@@ -159,7 +161,7 @@ function Boy({ boy, kind, side, on, onNext }) {
       ) : done ? (
         <span style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
           <b data-testid={`fitness-done-${boy.id}`} style={{ ...T.role.body, fontSize: "18px", fontWeight: 600, fontVariantNumeric: "tabular-nums", color: T.content.primary }}>{figureWords(kind, done.value)}</b>
-          <button type="button" className="pressBtn" data-testid={`fitness-fix-${boy.id}`} aria-label={`Put right, ${boy.name}`} onClick={() => { setTyped(bare(kind, done.value)); setFixing(true); setSaid(null); }}
+          <button type="button" className="pressBtn" data-testid={`fitness-fix-${boy.id}`} aria-label={`Put right, ${boy.name}`} onClick={() => { setTyped(typedAs(kind, done.value)); setFixing(true); setSaid(null); }}
             style={{ minHeight: "44px", padding: "0 14px", borderRadius: D.pill, background: "transparent", border: `1px solid ${T.line.normal}`, color: T.content.primary, cursor: "pointer", ...T.role.control }}>Put right</button>
         </span>
       ) : null}

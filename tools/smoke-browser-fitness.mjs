@@ -29,7 +29,7 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const HIL = "11111111-1111-1111-1111-111111111111";
 const boyId = (/** @type {number} */ n) => `aaaaaaaa-0000-0000-0000-00000000000${n}`;
 const JAMES = boyId(1), BEKKER = boyId(2), PILLAY = boyId(5);   // all Hilton 1st XI, each with a parent who signs in
-const FIT = "fit.walk@example.invalid", VERSION = "health-monitoring-2027-01";
+const FIT = `fit.${Date.now()}@example.invalid`, VERSION = "health-monitoring-2027-01";
 let pass = 0, fail = 0;
 const ok = (n, c, d = "") => { if (c) pass++; else { fail++; console.log("  ✗", n, d ? `— ${String(d).slice(0, 500)}` : ""); } };
 const group = (t) => console.log("\n" + t);
@@ -108,8 +108,10 @@ async function toSquad(page) {
   await afterReads(page, 3000);
 }
 async function toProfile(page) {
-  await tid(page, "header-account").click(); await there(page, "header-account-menu", 5000);
-  await tid(page, "menu-me").click(); await there(page, "profile-head"); await afterReads(page, 4000);
+  const own = page.locator('[data-testid="mnav-me"], [data-testid="nav-me"]').first();
+  if (await own.count()) await own.click({ timeout: 8000 });
+  else { await tid(page, "header-account").click({ timeout: 8000 }); await tid(page, "menu-me").click({ timeout: 8000 }); }
+  await there(page, "profile-head"); await afterReads(page, 4000);
 }
 const SAYS = /fitness test|beep test|10 m sprint/i;
 const text = (page) => tid(page, "os-main").innerText();
@@ -127,7 +129,7 @@ try {
   for (let i = 0; i < 60; i++) { if (await fetch(`${API}/api/health`).then(() => true, () => false)) break; await new Promise((r) => setTimeout(r, 300)); }
   await clean();
   await q("update injury set restricted = false where player_id = any($1)", [[PILLAY, JAMES]]);
-  fitId = (await q("select id from app_user where email = $1", [FIT]))[0]?.id ?? (await q(`with u as (insert into app_user (school_id, email, name, role) values ($1, $2, 'F Dlamini', 'fitness') returning id)
+  fitId = (await q(`with u as (insert into app_user (school_id, email, name, role) values ($1, $2, 'F Dlamini', 'fitness') returning id)
     insert into role_assignment (person_id, role, school_id) select id, 'fitness', $1 from u returning person_id as id`, [HIL, FIT]))[0].id;
 
   group("Switched off, as it ships: no screen says a word of them");
@@ -301,7 +303,7 @@ try {
     ok("he is told no new ones are recorded", /No new ones are recorded until your parent says yes/.test(await inner(sp, "fitness-no-yes")) && /1\.90 s/.test(await inner(sp, "fitness-tests")), await inner(sp, "fitness-no-yes")); await s.ctx.close();
   }
 } catch (e) {
-  fail++; console.log("  ✗ the walk stopped:", e?.stack ?? e);
+  fail++; console.log("  ✗ the walk stopped:", `${e?.message} ${e?.stack}`);
 } finally {
   await clean();
   if (fitId) { await q("delete from role_assignment where person_id = $1", [fitId]).catch(() => {}); await q("update app_user set disabled_at = now() where id = $1", [fitId]).catch(() => {}); }

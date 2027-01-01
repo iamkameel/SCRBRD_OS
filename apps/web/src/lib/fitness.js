@@ -21,12 +21,12 @@ const places = (k) => (k.unit === "s" ? 2 : k.unit === "kg" ? 1 : 0);
 export function figureWords(k, v) {
   if (k.unit === "level") return `Level ${levelOf(v)}`;
   if (k.unit === "clock") return `${Math.floor(v / 60)} min ${two(Math.round(v % 60))} s`;
-  return `${bare(k, v)} ${k.unit}`;
+  return `${typedAs(k, v)} ${k.unit}`;
 }
 /** Level and shuttle, as it is written on a field. @param {number} v */
 const levelOf = (v) => { const whole = Math.floor(v + 1e-9), s = Math.round((v - whole) * 100); return s ? `${whole}.${s}` : String(whole); };
 /** A figure with no unit, as it goes back into the box. @param {{ unit: string }} k @param {number} v */
-export function bare(k, v) {
+export function typedAs(k, v) {
   if (k.unit === "level") return levelOf(v);
   if (k.unit === "clock") return `${Math.floor(v / 60)}.${two(Math.round(v % 60))}`;
   const s = v.toFixed(places(k));
@@ -136,4 +136,4 @@ export const asFitness = (r) => ({
 export const asFitnessKind = (r) => ({ code: r.code, label: r.label, unit: r.unit, perSide: r.per_side === true, lowerIsOn: r.lower_is_on === true, lowest: r.lowest, highest: r.highest, step: r.step, mostShuttles: r.most_shuttles ?? null });
 /** One boy of the sheet. @param {any} r */
 export const asSheetBoy = (r) => ({ id: r.player_id, schoolId: r.school_id, name: r.full_name, yes: r.yes === true, adult: r.adult === true, out: r.is_out === true,
-  done: (r.done ?? []).map((/** @type {any} */ d) => ({ id: d.id, side: d.side ?? null, value: Number(d.value), putRight: d.putRight === true })) });
+  done: (r.done ?? []).map((/** @type {any} */ d) => ({ id: d.id, side: d.side ?? null, value: Number(d.value) })) });
