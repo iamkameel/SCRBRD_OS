@@ -19,7 +19,8 @@ import { D, GLOBAL_CSS, clr } from "./design/tokens.js";
 import { useTheme } from "./design/theme.js";
 import { canScore, holdsCapability, loadDemo, scoped } from "./rbac/index.js";
 import { api, forgetReads, serverAnswers, signedIn, timeIsUp } from "./lib/api.js";
-import { carryOn, choseDemo, drop, inDemo, keepPage, keyKept, onStanding, ranOut } from "./lib/standing.js";
+import { asksWho, boysHere } from "./lib/boysHere.js";
+import { carryOn, choseDemo, drop, inDemo, keepPage, keyKept, onStanding, pinPhone, ranOut } from "./lib/standing.js";
 import { SignInCover, SignalLine } from "./shell/SignInCover.jsx";
 import { askFollow, dropFollowAsk, followAsked } from "./lib/follow.js";
 import { useLive } from "./lib/live.js";
@@ -36,7 +37,7 @@ import { holdsAsHeld } from "./lib/held.js";
 import { scorerLanding } from "./lib/scorerLanding.js";
 import { padOpenOf } from "./lib/padOpen.js";
 import { clearSession, holdsAnyMatch, loadSession, saveSession } from "./lib/persist.js";
-import { forgetPerson, profile, signOut, refreshProfile, resumeHere, stopKeys, stopsChanged } from "./lib/session.js";
+import { forgetPerson, lockPhone, profile, signOut, refreshProfile, resumeHere, stopKeys, stopsChanged } from "./lib/session.js";
 import { openPhoneNext, stepSignedOut, whoIsAsked } from "./lib/secondStep.js";
 import { primaryRole } from "./lib/primaryRole.js";
 import { ErrorBoundary } from "./ui/ErrorBoundary.jsx";
@@ -146,6 +147,8 @@ const Opening = lazy(() => import("./shell/Opening.jsx").then((m) => ({ default:
 // The demonstration's rows (rbac/demo.js), asked for at once where somebody chose the demo here: a refresh in it.
 // The sign-in page has fetched them before it lets anybody in (auth/LoginPage.jsx).
 if (inDemo()) void loadDemo();
+// "Your PIN?" (db/264): the phone of a boy with no email, opened again.
+const PinScreen = lazyAgain(() => import("./auth/PinScreen.jsx"));
 // If it cannot be fetched he stays where he is, with what he wrote.
 function StayHere() { useEffect(keepWriting, []); return null; }
 const LeaveAsk = lazy(() => import("./shell/LeaveAsk.jsx").then((m) => ({ default: m.LeaveAsk }), () => ({ default: StayHere })));
@@ -273,7 +276,7 @@ export default function SCRBRD_OS() {
   // already signed in still reaches the join form with it; the form asks the server what it means.
   const [onJoinLink, setOnJoinLink] = useState(() => {
     const m = /^\/j\/([A-Za-z0-9_-]{22})\/?$/.exec(window.location.pathname);
-    if (m) { try { sessionStorage.setItem("scrbrd:invite", m[1]); sessionStorage.setItem("scrbrd:invite-for", window.location.search); } catch { /* no storage: the form is the ordinary one */ } }
+    if (m) { try { sessionStorage.setItem("scrbrd:invite", m[1]); sessionStorage.setItem("scrbrd:invite-for", window.location.search + window.location.hash); } catch { /* no storage: the form is the ordinary one */ } }
     return !!m;
   });
   const [role,      setRole]      = useState("superadmin");
@@ -373,7 +376,7 @@ export default function SCRBRD_OS() {
   const lookedAt = useRef(0);
   // A phone kept signed in, opened again (lib/deviceKey.js): its key is asking for the person's screens. "asking", or
   // why there is no answer yet. The pad is drawn over it and waits for none of it.
-  const [opening, setOpening] = useState(/** @type {false | "asking" | "signal" | "slow" | "server"} */ (() => (keyKept() && !inDemo() ? "asking" : false)));
+  const [opening, setOpening] = useState(/** @type {false | "asking" | "signal" | "slow" | "server" | "pin"} */ (() => ((keyKept() || boysHere().length) && !inDemo() ? "asking" : false)));
   // A pushed notice opened from inside the app: Notices is drawn afresh for each, and reads the address again.
   const [noticeKey, setNoticeKey] = useState(0);
   const isMobile = useIsMobile();
@@ -472,10 +475,14 @@ export default function SCRBRD_OS() {
   // had it in. Who he is and what he holds is the server's answer; the phone only remembers which page.
   const wasOn = useRef(/** @type {any} */ (null));
   const openAgain = useRef(async () => {});
+  const pinAsk = useRef(/** @type {any} */ (null));
   openAgain.current = async () => {
+    // Two boys on one phone (db/267): he says which he is first, and nobody's key is asked before that.
+    if (asksWho()) { pinAsk.current = { why: "who" }; setOpening("pin"); return; }
     /** @type {any} */ let r;
     try { r = await resumeHere(); }
     catch (/** @type {any} */ e) { if (keyKept()) setOpening(e?.status ? "server" : navigator.onLine !== false && await serverAnswers() ? "slow" : "signal"); return; }
+    if (r.how === "pin") { pinAsk.current = r; setOpening("pin"); return; }
     setOpening(false);
     if (r.how === "ended") { onEnding.current("ended"); return; }
     // Over: the sign-in page, or the pad as it stands.
@@ -491,7 +498,7 @@ export default function SCRBRD_OS() {
     if (his && s.page) { begins.current.fresh = false; replacePage(s.page); }
   };
   useEffect(() => {
-    if (!opening || opening === "asking") return undefined;
+    if (!opening || opening === "asking" || opening === "pin") return undefined;
     const again = () => { if (document.visibilityState !== "hidden") openAgain.current(); };
     const every = setInterval(again, 10_000);
     window.addEventListener("online", again); document.addEventListener("visibilitychange", again);
@@ -550,10 +557,15 @@ export default function SCRBRD_OS() {
    */
   // `keepDoor`: "Sign in again" on a page restored after a reload is the same
   // person carrying on, so the home page's door (?door=parent) still applies.
-  const handleSignOut = ({ keepDoor = false } = {}) => {
+  // `gone`: his account is no more, so a phone that opens with a PIN keeps nothing of it either.
+  const handleSignOut = ({ keepDoor = false, gone = false } = {}) => {
+    if (pinPhone() && signedIn() && !gone) { clearSession(); throwPageAway(); lockPhone().catch(() => {}); return; }
     signOut();
     leaveShell();
     if (!keepDoor) { setDoor(null); setFollowAsk(null); }
+    // A boy's page opens on this phone too: it asks him again, and not for an email address.
+    if (gone) import("./lib/deviceKey.js").then((m) => m.letGo()).then((left) => { if (left) location.reload(); }, () => {});
+    else if (!keepDoor && boysHere().length) location.reload();
   };
   /** The shell as it is before anybody signs in: the saved session, and everything App holds of a person. */
   const leaveShell = () => {
@@ -964,7 +976,9 @@ export default function SCRBRD_OS() {
   const backToPad = () => { const back = loginForPad; setPadLeft(false); setLoginForPad(false); if (back) setAppState(back); };
   if (opening && !padUp) return (
     <><style>{GLOBAL_CSS}</style>
-      {opening === "asking" ? <Loading what="your screens"/> : <Suspense fallback={<Still/>}><Opening waiting={opening} held={held} onAgain={() => openAgain.current()} onOut={() => handleSignOut()}
+      {opening === "asking" ? <Loading what="your screens"/> : opening === "pin"
+        ? <Suspense fallback={<Loading what="your screen"/>}><PinScreen first={pinAsk.current} held={held} onIn={(/** @type {any} */ p) => { setOpening(false); loginAgain.current(p); }} onGone={() => handleSignOut()} onOther={() => { setOpening(false); setAppState("login"); }}/></Suspense>
+        : <Suspense fallback={<Still/>}><Opening waiting={opening} held={held} onAgain={() => openAgain.current()} onOut={pinPhone() ? undefined : () => handleSignOut()}
         onBack={padLeft && loginForPad ? backToPad : undefined}/></Suspense>}
     </>
   );
@@ -1054,7 +1068,7 @@ export default function SCRBRD_OS() {
             left the persisted session behind, so a reload put the next person
             back where the last one stood. */}
         <Suspense fallback={<Loading what="your account"/>}>
-          <NoSchool key={sitting} name={userName} onSignOut={() => handleSignOut()} onSignInAgain={() => handleSignOut({ keepDoor: true })} onJoined={handleJoined} onOpenPad={openPadNoSchool} joinFirst={joinFirst} kindFirst={door}/>
+          <NoSchool key={sitting} name={userName} onSignOut={() => handleSignOut()} onRemoved={() => handleSignOut({ gone: true })} onSignInAgain={() => handleSignOut({ keepDoor: true })} onJoined={handleJoined} onOpenPad={openPadNoSchool} joinFirst={joinFirst} kindFirst={door}/>
         </Suspense>
         {covered && signedIn() && <SignInCover onLogin={handleLogin}/>}
       </>

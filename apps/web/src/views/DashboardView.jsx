@@ -52,6 +52,8 @@ import { FollowedSchools } from "../follow/Followed.jsx";
 const FirstDoors = lazyAgain(() => import("./firstdoors.jsx").then((m) => ({ default: m.FirstDoors })));
 // What SCRBRD asks the reader for by itself (db/238), after the first screen: a chunk of its own.
 const AsksMine = lazyAgain(() => import("./asksMine.jsx").then((m) => ({ default: m.AsksMine })));
+// db/266: somebody at a school already who tapped a side's link as a parent. Drawn only while this tab keeps the link.
+const ParentHome = lazyAgain(() => import("../auth/ParentHome.jsx").then((m) => ({ default: m.ParentHome })));
 const DownFor = lazyAgain(() => import("./downFor.jsx").then((m) => ({ default: m.DownFor })));
 
 // ══════════════════════════════════════════════════════
@@ -107,6 +109,9 @@ function demoInnings(match, players) {
 
 // The four readiness chips and their order live in lib/readyChips.js (the Matches inspector draws them too).
 export { READY_SLOTS, chipOrder };
+
+/** Did this tab open a side's link? (App.jsx keeps it at boot.) */
+const cameByLink = () => { try { return !!sessionStorage.getItem("scrbrd:invite"); } catch { return false; } };
 
 /**
  * "This week": what was played since Monday, said by its result, and what is to come in the next seven days, said
@@ -717,6 +722,7 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
       liveInnings={liveInnings} liveResult={signedIn() ? liveScore.result : null} liveConditions={signedIn() ? liveScore.conditions : null} nowLine={nowLine} nowAction={nowAction} nowAlso={nowAlso} openMatch={openMatch} liveAt={liveScore.at}
       news={fan && signedIn() ? <FanNews role={role} nonce={nonce} onNav={onNav}/> : null}
       lead={<>
+        {signedIn() && cameByLink() && <Suspense fallback={null}><ParentHome member/></Suspense>}
         {fan && followedFirst && followedBlock ? <div data-testid="today-followed"><FollowedSchools followed={followed} lead/></div> : null}
         {((signedIn() && umpire) || (assignments ?? []).some((a) => a.fixture)) && <Suspense fallback={null}><div style={{ marginBottom: T.space.md }}><DownFor role={role} umpire={umpire} onNav={onNav} onOpenScorer={onOpenScorer}/></div></Suspense>}
       </>}

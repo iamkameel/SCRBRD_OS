@@ -17,7 +17,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { T } from "../../design/tokens.js";
-import { useLive, useRatings } from "../../lib/live.js";
+import { readLive, useLive, useRatings } from "../../lib/live.js";
 import { signedIn } from "../../lib/api.js";
 import { profile } from "../../lib/session.js";
 import { askAbout, takeAbout } from "../../lib/meDoor.js";
@@ -54,10 +54,10 @@ import { BowlingLoad, ConductRecord, RatingsLine, SharedNotes, SkillsView } from
 
 const FirstAidDoor = lazyAgain(() => import("../firstaid/FirstAid.jsx").then((m) => ({ default: m.FirstAidDoor })));
 
-/** The pupil himself, in the shape the shared cards take: his own player row. */
+/** The pupil himself, in the shape the shared cards take: his own player row, asked for by itself. */
 function useSelf(role) {
   const id = ownRecordId();
-  const { rows, loading, error } = useLive("players", role);
+  const { rows, loading, error } = useLive("players", role, 0, id ? { playerId: id } : null);
   const p = id ? rows.find((r) => r.id === id) : null;
   const me = p ? { id: p.id, name: p.name, knownAs: null, team: p.team, school: p.school, schoolName: p.schoolName,
     batHand: p.batHand, bowlStyle: p.bowlStyle, bowlArm: p.bowlArm, squadNo: p.squadNo ?? null, role: p.role ?? null } : null;
@@ -204,6 +204,8 @@ const toMatch = (onNav) => (/** @type {string} */ id) => { fixtureDoorTo(id, nul
  */
 export function PupilProfile({ role, onNav }) {
   const { me, loading, error } = useSelf(role);
+  // What his page draws first is asked for beside his row, not after it: the page shares these answers (api.js readShared).
+  useEffect(() => { const id = ownRecordId(); if (id) for (const r of ["career", "career_by_season", "innings_by_season", "innings_figures", "fielding_by_match"]) void readLive(r, { playerId: id }); }, []);
   const { features } = useFeatures();
   const [show, setShow] = useState(() => ({ about: takeAbout(), record: false, conduct: false, skills: openAgain() === "skills", compare: false }));
   // One answer, two places (as Settings → Me had it): the eighteen card and his own row redraw together.

@@ -13,6 +13,9 @@ const UUID = "aaaaaaaa-0000-0000-0000-000000000005";
 const SCHOOL = "11111111-1111-1111-1111-111111111111";
 const is = (url, want) => { const got = scrubForAnalytics(url); ok(`${url} → ${want}`, got === want, got); };
 
+// A parent's code on her son's phone (db/264) is after the #, and stays there.
+ok("a parent's code is not told", !scrubForAnalytics(`${O}/phone#${"A".repeat(91)}`).includes("AAAA"));
+
 // The things' addresses (lib/things.js) and the Match Centre's.
 is(`${O}/app/players/${UUID}`, `${O}/app/players/:id`);
 is(`${O}/app/players/p1`, `${O}/app/players/:id`);

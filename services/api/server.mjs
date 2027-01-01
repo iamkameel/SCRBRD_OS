@@ -91,6 +91,7 @@ import { stepAnswer, withStepHeaders } from "./auth/second-step.mjs";
 import { isPadAuthorization, padRoute, padPrincipal, padRefusal, padLimit, padCredentialRoutes } from "./auth/pad-resume.mjs";
 import { secondStepRoutes } from "./auth/second-step-api.mjs";
 import { signInToken, stayRoutes } from "./auth/stay.mjs";
+import { phonePinRoutes } from "./auth/phone-pin.mjs";
 import { signInRoutes, verifierFromEnv, redeemLimit, redeemRoute } from "./auth/signin-api.mjs";
 import { aiLimits } from "./ai/ai-limits.mjs";
 import { readRoute, exportRoute, liveResources, readIsNoStore } from "./read/read-api.mjs";
@@ -174,6 +175,7 @@ import { followRoutes } from "./write/follow-api.mjs";
 import { pupilClaimRoutes } from "./write/pupil-claim-api.mjs";
 import { parentLinksRoutes } from "./write/parent-links-api.mjs";
 import { teamInviteRoutes, JOIN_HEADERS } from "./write/team-invite-api.mjs";
+import { parentHomeRoutes } from "./write/parent-home-api.mjs";
 // "Allow his own sign-in" (SCRBRD-140 honesty model, Migration B; db/169).
 import { pupilSigninRoutes } from "./write/pupil-signin-api.mjs";
 // Practice Match's live weather hint, from Google (2026-10-02): a hint, never
@@ -685,6 +687,7 @@ const staffRegister = registerRoutes({ pool, secret: SECRET });
 const familyList = familyRegisterRoutes({ pool, secret: SECRET });
 // Parent links the office finishes, and the week's links read by a second person (db/216).
 const parentLinks = parentLinksRoutes({ pool, secret: SECRET });
+const parentHome = parentHomeRoutes({ pool, secret: SECRET });
 const pupilClaims = pupilClaimRoutes({ pool, secret: SECRET });
 // Team invite links (db/196, INVITE_LINKS.md). The join read is signed out,
 // behind its own per-address limiter, and kept nowhere (JOIN_HEADERS).
@@ -708,6 +711,7 @@ const step = stepKeys.routes;
 // (auth/pad-resume.mjs); and the AI routes', per address and per account
 // (ai/ai-limits.mjs). Each is this process's memory, kept across requests.
 const stay = stayRoutes({ pool, secret: SECRET, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
+const boysPhone = phonePinRoutes({ pool, secret: SECRET, verifier: firebase.verifier, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const redeem = redeemRoute({ pool, secret: SECRET, limit: redeemLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV }) });
 const padLimited = padLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const aiLimit = aiLimits({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
@@ -821,14 +825,17 @@ const follows = followRoutes({ pool, secret: SECRET, today: publicSite.followedT
 NO_STORE_ROUTES.add(follows.list);
 NO_STORE_ROUTES.add(follows.today);
 NO_STORE_ROUTES.add(pupilClaims.state);
+for (const h of [boysPhone.state, boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.remove, boysPhone.his, boysPhone.office, boysPhone.letHimChoose, boysPhone.officeHis, boysPhone.mine, boysPhone.officeCode, boysPhone.googleState, boysPhone.googleAdd]) NO_STORE_ROUTES.add(h);
 NO_STORE_ROUTES.add(pupilClaims.list);
 NO_STORE_ROUTES.add(pupilClaims.asked);
+NO_STORE_ROUTES.add(pupilClaims.coachPhones);
 NO_STORE_ROUTES.add(pupilClaims.seconds);
 NO_STORE_ROUTES.add(familyList.list);
 NO_STORE_ROUTES.add(invites.list);
 NO_STORE_ROUTES.add(invites.requests);
 NO_STORE_ROUTES.add(invites.pupils);
 NO_STORE_ROUTES.add(invites.join);
+for (const h of [parentHome.ask, parentHome.mine, parentHome.cards, parentHome.letters, parentHome.print]) NO_STORE_ROUTES.add(h);
 NO_STORE_ROUTES.add(familyList.redactDue);
 NO_STORE_ROUTES.add(parentLinks.note);
 NO_STORE_ROUTES.add(parentLinks.links);
@@ -905,6 +912,10 @@ const EXACT = {
   // A phone's own key gets its next token (db/220, auth/stay.mjs).
   "POST /api/auth/stay/challenge": stay.challenge,
   "POST /api/auth/stay/renew": stay.renew,
+  // A boy with no email: his phone, from his parent's code (db/264, auth/phone-pin.mjs).
+  "POST /api/auth/phone/look": boysPhone.look,
+  "POST /api/auth/phone/start": boysPhone.start,
+  "POST /api/auth/phone/poster": boysPhone.poster,
   // Sign-in with Google (SCRBRD-140): Google's signed statement, verified
   // here, exchanged for the same token a code ends in. Unauthenticated, rate
   // limited per address and per Google account; auth_identity_sign_in()
@@ -1303,6 +1314,7 @@ const PLAYER_ROUTES = [
   [/^\/api\/pupil-claims\/([^/]+)\/decline$/,        "POST", pupilClaims.decline],
   [/^\/api\/pupil-claims\/([^/]+)\/not-him$/,        "POST", pupilClaims.notHim],
   [/^\/api\/pupil-claims\/([^/]+)\/coach$/,          "POST", pupilClaims.coach],
+  [/^\/api\/schools\/([^/]+)\/sides\/([^/]+)\/phones$/, "GET",  pupilClaims.coachPhones],
   [/^\/api\/pupil-claims\/([^/]+)\/family-yes$/,     "POST", pupilClaims.familyYes],
   [/^\/api\/pupil-claims\/([^/]+)\/family-not-him$/, "POST", pupilClaims.familyNotHim],
   [/^\/api\/pupil-claims\/([^/]+)\/new-words$/,      "POST", pupilClaims.newWords],
@@ -1311,6 +1323,23 @@ const PLAYER_ROUTES = [
   [/^\/api\/pupil-seconds\/([^/]+)$/,              "POST", pupilClaims.secondSay],
   // db/169: a boy's own sign-in, the family's yes or no and the office's form on
   // file. Every decision is a db/169 definer's, under the caller.
+  // A boy with no email: his phone and a PIN, from his parent's side (db/264).
+  [/^\/api\/auth\/phone\/mine$/,                     "POST", boysPhone.mine],
+  [/^\/api\/auth\/phone\/google$/,                   "GET",  boysPhone.googleState],
+  [/^\/api\/auth\/phone\/google$/,                   "POST", boysPhone.googleAdd],
+  [/^\/api\/family\/google\/([^/]+)\/yes$/,         "POST", boysPhone.googleYes],
+  [/^\/api\/family\/google\/([^/]+)\/no$/,          "POST", boysPhone.googleNo],
+  [/^\/api\/players\/([^/]+)\/phone$/,               "GET",  boysPhone.state],
+  [/^\/api\/players\/([^/]+)\/phone\/code$/,         "POST", boysPhone.code],
+  [/^\/api\/players\/([^/]+)\/phone\/yes$/,          "POST", boysPhone.yes],
+  [/^\/api\/players\/([^/]+)\/phone\/pin$/,          "POST", boysPhone.pin],
+  [/^\/api\/players\/([^/]+)\/phone\/remove$/,       "POST", boysPhone.remove],
+  // The school office's part of it, with him there (db/265).
+  [/^\/api\/players\/([^/]+)\/phone\/his$/,          "POST", boysPhone.his],
+  [/^\/api\/players\/([^/]+)\/phone\/office$/,       "GET",  boysPhone.office],
+  [/^\/api\/players\/([^/]+)\/phone\/office\/new-pin$/, "POST", boysPhone.letHimChoose],
+  [/^\/api\/players\/([^/]+)\/phone\/office\/his$/, "POST", boysPhone.officeHis],
+  [/^\/api\/players\/([^/]+)\/phone\/office\/code$/, "POST", boysPhone.officeCode],
   [/^\/api\/players\/([^/]+)\/own-signin$/,          "GET",  ownSignin.state],
   [/^\/api\/players\/([^/]+)\/own-signin$/,          "POST", ownSignin.set],
   [/^\/api\/players\/([^/]+)\/own-signin\/office$/,  "POST", ownSignin.office],
@@ -1347,6 +1376,13 @@ const PLAYER_ROUTES = [
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})$/,           "GET",  invites.open],
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/school$/,   "GET",  invites.join],
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/follow$/,   "POST", invites.follow],
+  // A parent asking from home (db/266).
+  [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/child$/,    "POST", parentHome.ask],
+  [/^\/api\/invites\/([^/]+)\/letters$/,            "GET",  parentHome.letters],
+  [/^\/api\/invites\/([^/]+)\/letters$/,            "POST", parentHome.print],
+  [/^\/api\/parent-askings\/mine$/,                "GET",  parentHome.mine],
+  [/^\/api\/parent-askings$/,                      "GET",  parentHome.cards],
+  [/^\/api\/parent-askings\/([^/]+)$/,            "POST", parentHome.say],
   [/^\/api\/players\/([^/]+)\/parent-links-note$/,  "GET",  parentLinks.note],
   [/^\/api\/players\/([^/]+)\/parent-links-mark$/,  "POST", parentLinks.mark],
   [/^\/api\/parent-links-second$/,                "GET",  parentLinks.second],
@@ -2017,6 +2053,8 @@ const OWN_DEDUP = new Set([events.append, pilotMatch.append, dobCapture.preview]
 // The second step's: an answer that shows digits or codes is never kept as a receipt,
 // and a wrong try is committed and counted, each time it is sent.
 for (const h of Object.values(step)) OWN_DEDUP.add(h);
+// A PIN is in what is sent, and a receipt keeps a plain hash of that; a code is good for ten minutes and kept nowhere (db/264).
+for (const h of [boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.mine, boysPhone.officeCode, boysPhone.googleAdd]) OWN_DEDUP.add(h);
 
 /**
  * THE OWNER'S KEY OFF THE READ PATH (PLATFORM_CONTROLS slice 6a, db/167).
@@ -2057,6 +2095,7 @@ const PLATFORM_LOGGED = new Map(/** @type {[unknown, import("./read/platform-rea
   // Migration B (db/169): a boy's own sign-in, yes or no and who gave it, read by
   // his family and the office (neither door answers the key; logged all the same).
   [ownSignin.state,           { resource: "pupil_own_signin" }],
+  [boysPhone.office,          { resource: "pupil_phone_office" }],
   // db/261: how a boy bats and bowls and who set it, to himself, his family and his side's staff.
   [ownHand.read,              { resource: "player_hand" }],
   [signIn.accountSignIns,     { resource: "account_sign_ins",    subject: "account" }],
@@ -2116,6 +2155,10 @@ const NOT_PLATFORM_LOGGED = new Set([
   signIn.stayState,
   // The caller's own claim state: his own account, not a child he reads.
   pupilClaims.state, pupilClaims.asked, pupilClaims.seconds,
+  // Her own child's phones and where his sign-in stands (db/264): a parent's link and no key of the platform's answers it.
+  boysPhone.state,
+  // The Google account a boy added to his own sign-in: himself about himself (db/267).
+  boysPhone.googleState,
   // The check book's state (db/183): may I, is one open; no child.
   checkBook.state,
   // Am I this match's captain of the day (db/194): the caller about himself,
@@ -2165,12 +2208,16 @@ const NOT_PLATFORM_LOGGED = new Set([
   // platform-wide key or a support hour (team_invite_may_for()); the join read
   // names a school and a side, never a child.
   invites.list, invites.requests, invites.pupils, invites.open, invites.join,
+  // The boys of his own side whose parent has set up a phone (db/265): to their coach, by the side he holds now.
+  pupilClaims.coachPhones,
   // Parent links (db/216): the school's own office, principal and DSO, a platform
   // key only inside a support session there (pupil_claim_office()). The week's
   // page writes its own row; the note is a mark and a date, and names nobody's parent.
   parentLinks.note, parentLinks.links,
   // The parents who wait for a second person (db/252): the school's own safeguarding officer or principal, by name.
   parentLinks.second,
+  // db/266: her own askings; and the cards and the letters, which the school's own staff alone read (parent_home_may(), team_invite_office_for()).
+  parentHome.mine, parentHome.cards, parentHome.letters,
   // The second step (db/212): the caller's own key, and the staff whose keys she may confirm; no child.
   step.key, step.waiting,
   // The boarding house (db/233): the school's own office, never a platform-wide key or
@@ -2472,7 +2519,11 @@ async function answer(req, res) {
     // A route's own refusal may carry the sentence a screen shows (`detail`,
     // only where the route set a status: never a Postgres error's).
     return json(res, err.status || 500, { error: err.code || err.message || "internal_error",
-                                         ...(err.status && typeof err.detail === "string" ? { detail: err.detail } : {}) });
+                                         ...(err.status && typeof err.detail === "string" ? { detail: err.detail } : {}),
+                                         // How many goes at his PIN are left (db/264).
+                                         ...(err.status && Number.isInteger(err.tries) ? { tries: err.tries } : {}),
+                                         // The two words another phone of his shows, to that phone alone (db/265).
+                                         ...(err.status && typeof err.words === "string" ? { words: err.words } : {}) });
   }
 }
 

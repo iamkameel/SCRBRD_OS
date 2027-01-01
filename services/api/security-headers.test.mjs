@@ -129,6 +129,7 @@ ok("...carrying exactly security-headers.mjs's set",
 const later = (/** @type {string} */ source) => rules.slice(1).find((r) => r.source === source)?.headers
   .find((h) => h.key.toLowerCase() === "referrer-policy")?.value;
 ok("the join page keeps no-referrer on Hosting", later("/j/**") === "no-referrer");
+ok("and so does the page a parent's code opens on a boy's phone", later("/phone") === "no-referrer");
 ok("the public shells keep no-referrer on Hosting", later("/@(live|scorecard|display|table|fixtures)/**") === "no-referrer");
 
 console.log(`\nSECURITY HEADERS: ${passes} passed, ${fails} failed`);

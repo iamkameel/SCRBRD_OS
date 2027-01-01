@@ -247,6 +247,15 @@ export async function endReadingStep(client, principal, ending) {
 }
 
 /**
+ * A phone that signs in with a PIN (db/264): its session went when the PIN fell due, was changed, or the phone was
+ * removed, and it is the phone's own key that is told which. So its token is over, and not the sign-in.
+ * @param {Db} client @param {Principal} principal
+ */
+async function phoneAnswers(client, principal) {
+  try { return (await client.query(`select phone_asks_again($1, $2) as yes`, [principal.userId, principal.deviceId]))?.rows?.[0]?.yes === true; } catch { return false; }
+}
+
+/**
  * Run `fn(client)` with the principal's RLS context, correctly scoped.
  * Opens a transaction, sets LOCAL config, runs the callback, commits — or
  * rolls back on error. `client` must be a single dedicated connection
@@ -283,6 +292,7 @@ export async function withPrincipal(client, principal, fn) {
     return result;
   } catch (e) {
     try { await endReadingStep(client, principal, "ROLLBACK"); } catch { /* connection already broken */ }
+    if (e instanceof AuthError && e.code === "session_revoked" && principal?.userId && await phoneAnswers(client, principal)) throw new AuthError("token_expired");
     throw e;
   } finally {
     line.removeListener?.("notice", hear);

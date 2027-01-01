@@ -68,7 +68,9 @@ export function startAsksSweep(pool, opts) {
       const aid = await ask("first-aiders", "select first_aid_watch() as n");
       const reminded = await ask("first-aiders' reminders", "select first_aid_remind() as n");
       const asks = turn++ % ASKS_EVERY_TURNS === 0 ? await ask("asks", "select asks_told($1) as n", [opts.numbersKept]) : 0;
-      return { lifts, aid, reminded, asks };
+      // db/266: a parent who asked from home, told between 06:00 and 21:00 that there is an answer; and an asking removed after 30 days.
+      const home = await ask("parents from home", "select parent_home_sweep() as n");
+      return { lifts, aid, reminded, asks, home };
     } finally { running = false; }
   };
 

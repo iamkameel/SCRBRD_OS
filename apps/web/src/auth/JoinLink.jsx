@@ -37,6 +37,7 @@ import { NIGHT_LIME, NightTop, nightHead } from "./NightTop.jsx";
 //  and his parent's code opens her sign-up.
 // ══════════════════════════════════════════════════════
 
+const PosterPhone = lazy(() => import("./PosterPhone.jsx"));
 const KeepMe = lazy(() => import("./KeepMe.jsx").then((m) => ({ default: m.KeepMe }), () => ({ default: () => null })));
 const FONT = { head: "'Syne',sans-serif", body: "'DM Sans',sans-serif" };
 
@@ -75,7 +76,7 @@ export function JoinLink({ onLogin, onLeave }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [whom] = useState(() => forIn(window.location.search));
-  const [forParent, setForParent] = useState(false);
+  const [forParent, setForParent] = useState(false), [noEmail, setNoEmail] = useState(false);
   const googleOn = googleAvailable();
   const [keep, setKeep] = useState(false);
 
@@ -129,6 +130,7 @@ export function JoinLink({ onLogin, onLeave }) {
   // A poster's code, before or after its day. On a boy's phone alone: nobody else is held one up.
   const offDay = dead && !!read.day && whom !== "parent";
   if (asks || ((live || offDay) && forParent)) return <ParentCode schoolName={read.schoolName ?? ""} to={{ schoolId: null, token: live ? token : null, teamCode: live ? read.teamCode : null }} asks={asks} onDone={asks ? null : () => setForParent(false)}/>;
+  if (noEmail && live) return <Suspense fallback={null}><PosterPhone token={token} schoolName={read.schoolName} teamCode={read.teamCode} onBack={() => setNoEmail(false)}/></Suspense>;
   const card = { borderRadius: "18px", border: `1px solid ${T.line.normal}`, borderTop: `3px solid ${T.brand.accentText}`, background: T.surface.base, padding: "22px 18px" };
   return (
     <main data-testid="join-link" style={{ minHeight: "100dvh", boxSizing: "border-box", background: T.surface.canvas }}>
@@ -157,7 +159,9 @@ export function JoinLink({ onLogin, onLeave }) {
                   : <button type="button" className="pressBtn" data-testid="join-link-signin" onClick={leave} style={mainBtn()}>Sign in</button>}
                 {whom === "pupil" && (
                   <div style={{ marginTop: "14px", fontFamily: FONT.body, fontSize: "14px", lineHeight: 1.5, color: T.content.secondary }}>
-                    Under 13, or no Google account? Your parent can do it.
+                    No email address, or under 13? This phone and a PIN are enough.
+                    <button type="button" className="pressBtn" data-testid="join-link-no-email" onClick={() => setNoEmail(true)} style={{ ...quietBtn(), width: "100%", marginBottom: "14px" }}>No email address?</button>
+                    Or your parent can do it.
                     <button type="button" className="pressBtn" data-testid="join-link-parent" onClick={() => setForParent(true)} style={{ ...quietBtn(), width: "100%" }}>Show a code to my parent</button>
                   </div>
                 )}

@@ -161,7 +161,7 @@ export async function redeemMagicLink(db, secret, { email, code, deviceId, stay,
 export async function sessionProfile(pool, secret, bearer) {
   return runAsPrincipal(pool, secret, bearer, async (client, principal) => {
     const { rows: me } = await client.query(
-      `select id, name, email from app_user where id = $1`, [principal.userId]);
+      `select id, name, email, my_phone_signin() is not null as phone from app_user where id = $1`, [principal.userId]);
     // db/169: a pupil's account whose own sign-in is not in force holds
     // nothing the API will honour (app_can() refuses every assignment), so
     // its workspace is drawn as the account with no school's: his basic view.
@@ -220,7 +220,9 @@ export async function sessionProfile(pool, secret, bearer) {
     // himself alone, so his app can tell him rather than look empty.
     const { rows: stops } = await client.query(`select school_id, school_name, since from my_work_stops()`);
     return {
-      user: me[0] ? { id: me[0].id, name: me[0].name, email: me[0].email } : null,
+      // db/264: a boy who signs in with his phone and a PIN has no address, and is never shown the one that stands in its place.
+      // db/267: with a Google account beside them he has one, and still signs in with his phone.
+      user: me[0] ? { id: me[0].id, name: me[0].name, ...(me[0].email === `phone+${me[0].id}@invalid` ? { email: null } : { email: me[0].email }), ...(me[0].phone ? { phone: true } : {}) } : null,
       deviceId: principal.deviceId,
       ...(closed ? { ownSignInClosed: true } : {}),
       ...(stops.length ? { workStops: stops.map(w => ({ school: w.school_id, schoolName: w.school_name, since: w.since })) } : {}),

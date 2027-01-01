@@ -111,7 +111,8 @@ ok("the players read is from player_masked, never from player", /\bfrom player_m
 const sql = (/** @type {string} */ s) => s.replace(/--[^\n]*/g, "").replace(/\s+/g, " ").trim();
 const db99 = readFileSync(join(ROOT, "db", "99_rls_verify.sql"), "utf8");
 const copy = /-- players:begin\n([\s\S]*?)-- players:end/.exec(db99)?.[1] ?? "";
-ok("db/99 §110 asks the players read word for word", copy !== "" && sql(copy) === sql(players),
+// db/99 asks it as a screen does: of no boy by name (`playerId` absent, so $1 is NULL).
+ok("db/99 §110 asks the players read word for word", copy !== "" && sql(copy) === sql(players).replaceAll("$1::uuid", "NULL::uuid"),
    `db/99:  ${sql(copy)}\n    API:    ${sql(players)}`);
 
 console.log(`\nPLAYER COLUMNS: ${passes} passed, ${fails} failed`);

@@ -1,6 +1,7 @@
-import { StrictMode } from "react";
+import { StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import SCRBRD_OS from "./App.jsx";
+import { lazyAgain } from "./lib/lazyAgain.jsx";
 // Analytics starts only on a device that said yes — see lib/firebase.js for
 // what it does and does not collect; the switch is in the home page's footer.
 import { startAnalyticsIfConsented } from "./lib/firebase.js";
@@ -31,9 +32,11 @@ if (demo) {
   import("./demo/index.jsx").then((m) => m.openDemo(root))
     .catch(() => root.render(<p style={{ padding: "24px", font: "16px sans-serif", color: "gray" }}>The demo needs a signal the first time it opens on a phone.</p>));
 } else {
+  // /phone#<code>: a boy's phone, from his parent's code (db/264). A page of its own, in place of the app.
+  const PhoneStart = window.location.pathname === "/phone" && lazyAgain(() => import("./auth/PhoneStart.jsx"));
   root.render(
     <StrictMode>
-      <SCRBRD_OS />
+      {PhoneStart ? <Suspense fallback={null}><PhoneStart /></Suspense> : <SCRBRD_OS />}
     </StrictMode>,
   );
 }

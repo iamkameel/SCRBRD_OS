@@ -6588,7 +6588,7 @@ In this order:
 <!-- ── db/262: after the match, one boy's shots are his own ── -->
 #### After the match, one boy's shots are his own (db/262)
 
-`db/262_one_boys_shots.sql`. Not pasted yet. While a match is live, whoever may open it reads everything, as now. Once it is over, where
+`db/262_one_boys_shots.sql` (#616). Pasted on the demo, then production, 1 Jan 2027, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. While a match is live, whoever may open it reads everything, as now. Once it is over, where
 one boy hit the ball, how he met it, and where a bowler was hit go to him, his parents and his own side's coach, assistant coach and team
 manager (Kameel, 27 Dec 2026). Everybody else keeps the scorecard, every ball's runs, the dismissals and the whole side's chart.
 
@@ -6612,7 +6612,7 @@ In this order:
 <!-- ── db/263: pages that stay quick when a school has history ── -->
 #### Pages that stay quick when a school has history (db/263)
 
-`db/263_quick_pages.sql`. Not pasted yet. With a season's matches on file, a profile, the coach's page, Today and the match list asked the
+`db/263_quick_pages.sql` (#616). Pasted on the demo, then production, 1 Jan 2027, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. With a season's matches on file, a profile, the coach's page, Today and the match list asked the
 same questions at every match and every ball. Each is asked once now, or its answer kept. Nobody reads anything more or less, and no figure
 changes.
 
@@ -6629,6 +6629,100 @@ In this order:
 2. **The API**, whose `services/api/expected-migrations.json` lists 263. Not before the paste: it reads what this adds.
 3. **The web app**, straight after: it asks the API's new line whether the server is up before it says there is no signal.
 <!-- ── end db/263 ── -->
+
+<!-- ── db/264: a boy with no email signs in with his phone and a PIN ── -->
+#### A boy with no email signs in with his phone and a PIN (db/264)
+
+`db/264_phone_and_pin.sql`. Not pasted yet. A parent who is already linked to her son, and has agreed to the terms, gives him his own
+sign-in from Family. His phone's camera opens her code; she types the two words his phone shows and a PIN they choose together; the
+school answers on its Pupil claims list as it does today. His page opens when both have said yes, and he types his PIN when he opens it.
+
+- **It works only while staying signed in is on** (db/220): his phone's own key is what signs him in. With it off, she is told so.
+- The PIN reaches the database as the server's HMAC of it, and is in no log, no notice and no answer. The HMAC is made with
+  `SESSION_SECRET`: **a new `SESSION_SECRET` ends every PIN**, and each parent then chooses a new one.
+- Three wrong PINs tell his parents. Five lock his phone until a parent chooses a new one.
+- It adds two closed tables (`pupil_pin`, `phone_code_used`), four columns and no capability. Its proof is db/99 §243.
+- **If db/81, db/122, db/169, db/198, db/220, db/230 or db/252 is pasted again after it, paste this one again.**
+
+In this order:
+
+1. **Paste it after db/263, as the schema owner, as one transaction.** It can be pasted twice. The app that is live goes on working.
+2. **The API**, whose `services/api/expected-migrations.json` lists 264. Not before the paste: it reads what this adds.
+3. **The web app**, straight after.
+<!-- ── end db/264 ── -->
+
+<!-- ── db/265: a new PIN at the office, another phone, and the side's poster with no email ── -->
+#### A new PIN at the office, another phone, and the side's poster with no email (db/265)
+
+`db/265_new_pin_and_phone.sql`. Not pasted yet. What db/264 left for later:
+
+- **At the school office**, with him there and the box ticked, "Let him choose a new PIN": he chooses it on his own phone within ten
+  minutes, the office never sees it, and every parent who has agreed is told who did it and when. With no parent on SCRBRD to tell, it
+  opens nothing until a second person at the school has said yes.
+- **Another phone**, by a parent alone, from Family: two at most, and his other parents, his own phones and the office are told. When
+  that parent's link is paused or ends, the phone opens nothing until another parent, or the office with him there, says it is his.
+- **From the side's poster**, "No email address?": his name, his date of birth, and two words for his coach or the office. It works on
+  the poster's own day, counts among its forty, and only while the school lets a pupil ask for himself.
+- **His coach** may say yes to a phone a parent set up, for a boy on his side now and never for his own family.
+- **A boy with no parent on SCRBRD** chooses his first PIN at the office. His page waits for the signed form and a second person.
+
+It adds two closed tables (`pupil_pin_reset`, `pupil_phone_added`) and no capability. Its proof is db/99 §244.
+**If db/252 or db/264 is pasted again after it, paste this one again.** In this order:
+
+1. **Paste it after db/264, as the schema owner, as one transaction.** It can be pasted twice. The app that is live goes on working.
+2. **The API**, whose `services/api/expected-migrations.json` lists 265. Not before the paste: it reads what this adds.
+3. **The web app**, straight after.
+<!-- ── end db/265 ── -->
+
+<!-- ── db/266: a parent asks from home ── -->
+#### A parent asks from home (db/266)
+
+`db/266_parent_from_home.sql`. Not pasted yet. A parent who signs up through her son's side link is asked one thing, which child she is
+here for, and somebody at the school answers on Today. It ships switched off.
+
+- **She gives** his name, his date of birth and, if she has one, the code on his letter. The app answers the same, and as fast, whatever
+  she typed. Three askings a day. One nobody answers is removed after 30 days. The date she typed is never kept.
+- **Letters home**: the office prints one A4 page a boy under the side's link, each with its own code, for one use in 14 days and only
+  with his date of birth. Withdrawing the side's link ends them. No other boy and no date of birth is on a page.
+- **The second person** reads what ties her to him and what is missing, and says yes or no. Never whoever listed her or printed that
+  letter, never his own family. With nothing that ties her to him there is no yes to press. Somebody who works at the school also waits
+  for the safeguarding officer or the principal, as every such link does.
+- **After a yes** his other agreed parents are told, she is told by day, and she reads nothing of his until she agrees the terms. A no
+  says to come to the office with her ID, and doesn't say who said it.
+
+It adds one closed table (`parent_asking`), two columns to `team_invite` and no capability. Its proof is db/99 §245 and
+`tools/smoke-browser-parent-home.mjs`.
+**If db/161, 174, 196, 238, 240, 242, 243, 251, 252 or 254 is pasted again after it, paste this one again.** In this order:
+
+1. **Paste it after db/265, as the schema owner, as one transaction.** It can be pasted twice. The app that is live goes on working.
+2. **The API**, whose `services/api/expected-migrations.json` lists 266. Not before the paste: it reads what this adds.
+3. **The web app**, straight after.
+4. **The switch**, `parent_from_home`, is a school's own, given by a platform administrator when the school is ready. Off, the link opens
+   the sign-up it opens today. While it is on at a school, the school's list links nobody there by itself.
+<!-- ── end db/266 ── -->
+
+<!-- ── db/267: a boy with no email, later ── -->
+#### A boy with no email, later (db/267)
+
+`db/267_phone_and_pin_later.sql`. Not pasted yet. What a boy with a phone and a PIN does after his first day:
+
+- **Two boys on one phone**: it asks "Who are you?" by first name, and then for that boy's PIN, every time. Opening one signs the other
+  out of that phone, and nothing of his stays on it.
+- **His own PIN**: he changes it under Settings, the old one first. A wrong one counts in the same five. His parents are told that he
+  did, and not what it is.
+- **At eighteen** a parent chooses his PIN no more, and his phone asks him for one of his own. The school office, with him there, sets up
+  a phone for a boy of eighteen, and no parent is asked.
+- **A Google account of his own**, added under Settings with his PIN. Under eighteen it opens nothing until a parent has said yes to the
+  whole address. His PIN goes on working.
+- **Sixty days**: a phone he doesn't open for that long has to be set up again. It was thirty. Half a year at most is as it was.
+
+It adds one closed table (`pupil_google`) and no capability. Its proof is db/99 §246 and `tools/smoke-browser-boys-later.mjs`.
+**If db/81, db/220, db/264 or db/265 is pasted again after it, paste this one again.** In this order:
+
+1. **Paste it after db/266, as the schema owner, as one transaction.** It can be pasted twice. The app that is live goes on working.
+2. **The API**, whose `services/api/expected-migrations.json` lists 267. Not before the paste: it reads what this adds.
+3. **The web app**, straight after.
+<!-- ── end db/267 ── -->
 
 ### 5 · Cloud Run, the first time
 

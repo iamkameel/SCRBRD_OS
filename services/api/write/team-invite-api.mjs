@@ -22,7 +22,8 @@
  *                                                 else, but parentStarts where a pupil there may not
  *                                                 send his own request (db/249); behind a per-address limiter; noindex, no-store,
  *                                                 no-referrer
- *   GET  /api/join/:token/school                  signed in: the same, with schoolId (the form's prefill)
+ *   GET  /api/join/:token/school                  signed in: the same, with schoolId (the form's prefill), and `home` where a
+ *                                                 parent there asks for her child from home (db/266, parent-home-api.mjs)
  *   POST /api/join/:token/follow                  "I just want to follow matches": one follow counted
  *
  * POST /api/requests and POST /api/pupil/claim take an optional `invite`
@@ -132,6 +133,9 @@ export async function inviteTagClaim(client, invite) {
   return String(rows[0]?.t ?? "untagged");
 }
 
+/** Does a parent at this school ask from home (db/266)? @param {any} client @param {string} school */
+const asksHome = async (client, school) => (await client.query(`select parent_home_on($1) as on`, [school])).rows[0]?.on === true;
+
 /** A list row, as the share screen reads it. @param {any} r */
 export const inviteRow = (r) => ({
   id: r.id, teamCode: r.team_code, token: r.token ?? null, state: r.state,
@@ -223,7 +227,7 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
            from team_invite_list($1)`, [idOf(req)]);
       const { rows: posters } = await client.query(
         `select id, team_code, token, state, works_on::text as works_on, requests, waiting, claims, answers from team_posters($1)`, [idOf(req)]);
-      return { rows: rows.map(inviteRow), posters: posters.map(posterRow), ...starts(await parentStarts(client, idOf(req))) };
+      return { rows: rows.map(inviteRow), posters: posters.map(posterRow), ...starts(await parentStarts(client, idOf(req))), ...(await asksHome(client, idOf(req)) ? { home: true } : {}) };
     }),
 
     // GET /api/invites/:id/requests
@@ -277,7 +281,11 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
       const token = tokenOf(req);
       if (!TOKEN.test(token)) return { state: "ended", words: JOIN_WORDS.ended };
       const { rows: [r] } = await client.query(`select state, school_id, school_name, team_code, ${POSTER_DAY} from team_invite_join($1)`, [token]);
-      if (r?.state === "live") return { state: "live", schoolId: r.school_id, schoolName: r.school_name, teamCode: r.team_code, ...starts(await parentStarts(client, r.school_id)) };
+      if (r?.state === "live") {
+        // db/266: a side's link, not a poster, at a school whose parents ask from home.
+        const home = r.day == null && await asksHome(client, r.school_id);
+        return { state: "live", schoolId: r.school_id, schoolName: r.school_name, teamCode: r.team_code, ...starts(await parentStarts(client, r.school_id)), ...(home ? { home: true } : {}) };
+      }
       const state = r?.state === "paused" || r?.state === "early" ? /** @type {"paused" | "early"} */ (r.state) : "ended";
       return { state, words: joinWords(state, r?.day, true) };
     }),

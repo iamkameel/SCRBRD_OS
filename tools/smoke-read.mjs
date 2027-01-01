@@ -82,6 +82,7 @@ try {
   const scorer = await login("scorer@example.invalid");   // school-wide, no medical
   const medic = await login("medical@example.invalid");
   const guardian = await login("parent@example.invalid"); // one child
+  const pupil = await login("mate@example.invalid");   // assignment: player
 
   // ── Every query runs ────────────────────────────────────────────
   group("Every wired query actually runs");
@@ -168,6 +169,16 @@ try {
   ok("a guardian's roster is only their own child", guardianPlayers.length === 1);
 
   // ── Columns, per row, per capability ────────────────────────────
+  // One boy's row, as his own page asks for it: the same row, to the same readers, and no other.
+  group("The roster narrowed to one boy is the same row, and no more");
+  for (const [who, token] of [["a coach", coach], ["a parent", guardian], ["a boy", pupil], ["a scorer", scorer]]) {
+    const all = await read("players", token), one = all.length ? await read(`players?playerId=${all[0].id}`, token) : [];
+    ok(`${who} reads one boy's row exactly as the whole roster has it`, all.length > 0 && one.length === 1 && JSON.stringify(one[0]) === JSON.stringify(all[0]));
+  }
+  const hers = new Set(guardianPlayers.map((p) => p.id)), notHers = coachPlayers.find((p) => !hers.has(p.id));
+  ok("naming a boy gives a parent nothing the roster would not", !!notHers && (await read(`players?playerId=${notHers.id}`, guardian)).length === 0);
+  ok("...and a boy's id that is not one is refused", (await api("/api/read/players?playerId=x", coach)).status === 400);
+
   group("Sensitive columns are masked per capability");
   ok("the scorer reads a player without their date of birth",
      (await read("players", scorer)).every((p) => p.born == null));
@@ -194,7 +205,6 @@ try {
   // Safeguarding Policy p52: a child's medical needs are "not in general view
   // to other ... children". db/55 withdrew medical.status.read from `player`,
   // so a pupil reads no team-mate's injury row at all, at any tier.
-  const pupil = await login("mate@example.invalid");   // assignment: player
   const pupilInjuries = await read("injuries", pupil);
   ok("a pupil reads no team-mate's injury — not that he is out, nor until when (K3)",
      pupilInjuries.length === 0);

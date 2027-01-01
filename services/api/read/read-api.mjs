@@ -513,7 +513,11 @@ export const READ_QUERIES = {
     // the caller is of each boy. id_number is what is still in the plain column.
     //
     // The age groups are asked of the boys the reader may read, and of them alone.
-    text: `select pm.id, pm.school_id, s.name as school_name, pm.full_name, pm.team_code, pm.squad_no, pm.playing_role,
+    //
+    // `playerId`, optional, is one boy's row: his own page opens on it. Row security is asked of each boy a read
+    // looks at, so the boys are read once, and a read that names one asks about one.
+    text: `with seen as materialized (select * from player_masked pm where $1::uuid is null or pm.id = $1::uuid)
+           select pm.id, pm.school_id, s.name as school_name, pm.full_name, pm.team_code, pm.squad_no, pm.playing_role,
                   pm.batting_style, pm.bowling_arm, pm.bowling_style, pm.fitness,
                   pm.born, ag.age_group, pm.hometown, pm.height, pm.weight,           -- masked per role
                   pm.address, pm.guardian,                           -- masked per role
@@ -521,11 +525,12 @@ export const READ_QUERIES = {
                   coalesce(n.kind, case when pm.id_number is not null then 'sa_id' end) as id_kind,
                   coalesce(n.country, case when n.kind is null and pm.id_number is not null then 'ZA' end) as id_country,
                   n.given_by_kind as id_given_by, n.given_at as id_given_at, n.seen_at as id_seen_at, n.doubt as id_doubt
-             from player_masked pm
+             from seen pm
              join school s on s.id = pm.school_id
              left join identity_number_lines() n on n.player_id = pm.id
-             left join player_age_groups(array(select y.id from player_masked y)) ag on ag.player_id = pm.id
+             left join player_age_groups(array(select y.id from seen y)) ag on ag.player_id = pm.id
             order by pm.full_name`,
+    params: (q) => [uuidParam(q, "playerId", false)],
   },
   injuries: {
     masked: true,
@@ -5434,7 +5439,8 @@ export async function exportResource(pool, secret, bearer, resource, query = {})
  */
 /** @param {string} resource */
 function columnsOf(resource) {
-  const text = (Object.hasOwn(READ_QUERIES, resource) ? READ_QUERIES[resource]?.text : undefined) ?? "";
+  // A first line of its own that only names rows (`with seen as …`) is not the SELECT list.
+  const text = ((Object.hasOwn(READ_QUERIES, resource) ? READ_QUERIES[resource]?.text : undefined) ?? "").replace(/^with [^\n]*\)\n/i, "");
   const select = text.match(/select\s+([\s\S]*?)\s+from\s/i)?.[1];
   if (!select) return [];
   // Split on commas that are not inside brackets: the SELECT lists contain

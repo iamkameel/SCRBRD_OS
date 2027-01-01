@@ -130,10 +130,10 @@ const FOR = ["pupil", "parent"];
 const FOR_KEY = "scrbrd:invite-for", PARENT_KEY = "scrbrd:invite-parent";
 /** Whom a link's address is held up for, or null. @param {string | null | undefined} search @returns {"pupil" | "parent" | null} */
 export function forIn(search) {
-  const who = new URLSearchParams(search ?? "").get("for");
+  const who = new URLSearchParams(String(search ?? "").replace(/#.*$/, "")).get("for");
   return who !== null && FOR.includes(who) ? /** @type {any} */ (who) : null;
 }
-/** What App.jsx kept at boot beside the token (the address's query). */
+/** What App.jsx kept at boot beside the token (the address's query, and a letter's code after its #: lib/parentHome.js). */
 export function keptFor() {
   try { return keptToken() ? forIn(globalThis.sessionStorage?.getItem(FOR_KEY)) : null; } catch { return null; }
 }

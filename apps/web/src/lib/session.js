@@ -13,7 +13,7 @@
  */
 import { forgetKeptSides } from "./persist.js";
 import { READ_TIMEOUT_MS, api, setToken, apiStatus, resetApi, getToken, signInLine } from "./api.js";
-import { leftDemo } from "./standing.js";
+import { leftDemo, pinPhone } from "./standing.js";
 import { setWho } from "./secondStep.js";
 import { forgetAllPadCredentials } from "./padKeyStore.js";
 import { leavePush } from "./pushLeave.js";
@@ -42,7 +42,7 @@ async function enter(token, how) {
   return (_profile = p);
 }
 
-/** @typedef {{ jwk: any, privateKey: CryptoKey, keep: boolean }} MadeKey */
+/** @typedef {{ jwk: any, privateKey: CryptoKey, keep: boolean, pin?: boolean, first?: string }} MadeKey  `pin`: a phone that opens with a PIN (db/264), and the name he was added to it under */
 
 /** Is staying signed in on? The server's word (its health), asked before it is offered. */
 export async function stayOffered() { return (await apiStatus()).health?.stay === "on"; }
@@ -67,20 +67,22 @@ export const stayOf = (made) => (made ? { stay: { jwk: made.jwk, keep: made.keep
 /** A sign-in the server answered. @param {{ token: string, stay?: { key: string } }} r @param {MadeKey | null} [made] */
 async function signedInWith(r, made) {
   const p = await enter(r.token);
-  if (made && r.stay?.key) await (await import("./deviceKey.js")).hold({ key: r.stay.key, privateKey: made.privateKey, kept: made.keep });
+  if (made && r.stay?.key) await (await import("./deviceKey.js")).hold({ key: r.stay.key, privateKey: made.privateKey, kept: made.keep, ...(made.pin ? { pin: true, first: made.first } : {}) });
   return p;
 }
 
 /**
  * After a refresh, on a phone that has a key: the same person, with nothing asked.
  * Throws when nobody answered: that ends nothing, and it is asked again.
- * @returns {Promise<{ how: "renewed" | "over" | "ended", profile?: any }>}
+ * @param {string | null} [pin]  what he typed, on a phone that opens with one (db/264)
+ * @param {boolean} [choose]  it is the new PIN he chose (db/265)
+ * @returns {Promise<{ how: "renewed" | "over" | "ended" | "pin", profile?: any, why?: string, tries?: number | null, words?: string }>}
  */
-export async function resumeHere() {
-  const r = await (await import("./deviceKey.js")).resume();
-  if (!r.token) return { how: r.how };
+export async function resumeHere(pin = null, choose = false) {
+  const r = await (await import("./deviceKey.js")).resume(pin, choose);
+  if (!r.token) return pinPhone() && r.how === "over" ? { how: "pin", why: "over" } : { how: r.how, why: r.why, tries: r.tries, words: r.words };
   const p = await enter(r.token, { sameKey: true });
-  r.resumed?.();
+  r.resumed?.(p.user?.name);
   window.dispatchEvent(new Event("scrbrd:signed-in"));
   return { how: "renewed", profile: p };
 }
@@ -177,6 +179,13 @@ export async function stopsChanged(lifts) {
 export async function devLoginAvailable() {
   const { health } = await apiStatus();
   return health?.auth === "dev_login_enabled";
+}
+
+/** Signing out of a phone that opens with a PIN (db/264): the page goes, and the phone's key stays to ask for it. */
+export async function lockPhone() {
+  forgetAllPadCredentials().catch(() => {});
+  leavePush(); forgetNames(); showAs(null);
+  await (await import("./deviceKey.js")).lock();
 }
 
 export function signOut() {
