@@ -30376,6 +30376,8 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'ask_stop_stands:12e0bae5843b0f79d258034177cec510 school_has_keeper:4df23338acb3bd000e00ddeb59e5b86d stop_lifters:2d4b757fc4531ecdf99b6401ca408467'),
     ('internal', 'Is a boy out today (db/268): yes or no, asked by the sheet and by the door that records a fitness test, and by no reader.',
      'fitness_out:689dbb0f3850be793c4739205feb0ccc'),
+    ('named', 'Why a fitness test may not be recorded (db/268): app_can_held() only to say, once app_can() has refused, that it was the step.',
+     'fitness_write_refusal:1b0ffc242a7a298663d96ac3762ade08'),
     ('named', 'The two doors a fitness test is recorded and put right by (db/268): each asks fitness_write_refusal() first, which asks app_can() for fitness.test.write over the boy.',
      'fitness_test_correct:b06f573bf93af43d6a566d01095a990c fitness_test_record:0a915d9b84bf77bae51f8de287eda9e7'),
     ('trigger', 'A role, a link, a duty or a trip that would give new work to somebody stopped (db/251): it refuses the write or lets it by, and reads whose the assignment is.',
@@ -72669,7 +72671,7 @@ $m130$;
     SELECT string_agg(x, ' ' ORDER BY x) INTO got FROM (
       SELECT p.proname AS x FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname !~ '^_' AND p.prosrc ~ 'app_can_held'
       UNION ALL SELECT p.tablename || '.' || p.policyname FROM pg_policies p WHERE coalesce(p.qual, '') || coalesce(p.with_check, '') ~ 'app_can_held') q;
-    PERFORM _assert(got = 'app_can app_can_but_player app_can_but_scorer app_can_list assignment_suspended audit_log ground_screen_names injury_write_refusal official_conflict safeguarding_authority_held safeguarding_upward_held second_step_hides_notice', format('§187 (held): asked without the step, and by no line here: %s', got));
+    PERFORM _assert(got = 'app_can app_can_but_player app_can_but_scorer app_can_list assignment_suspended audit_log fitness_write_refusal ground_screen_names injury_write_refusal official_conflict safeguarding_authority_held safeguarding_upward_held second_step_hides_notice', format('§187 (held): asked without the step, and by no line here: %s', got));
 
     PERFORM _v209_concern();
     -- One person of every role, at Hilton or at no school. (A union's selector
@@ -82986,6 +82988,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   --   (right)    a correction keeps both, with who and when; a row is never changed or written by the application
   --   (sheet)    by name; who has no yes, who is out, and no reason for either; nothing to anybody who doesn't record
   --   (joined)   two records that are one boy: staff read both, a later no on either stands, and nothing new goes on the closed one
+  --   (step)     where the school asks for it, the physio's second sign-in step comes before anything she reads or writes
   --   (rest)     a result moves no row of selection, availability, injury, rating, form or notice, and nothing of those reads it
   --   (rights)   the application may call six functions and select from two tables
   -- ┌── db/268 (section 247) ─────────────────────────────────────────
@@ -83174,6 +83177,12 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _assert(_v268_sees('ftcoach', a) LIKE '0/0 0 no%' AND _v268_put('ftfit', a, 'grip', 'left', 30) = 'no_yes' AND _v268_sees('ftmum', a) LIKE '% mine,no,somebody', '§247 (joined): a later no on the other record');
     PERFORM _v212_do(format('UPDATE health_monitoring_consent SET recorded_at = clock_timestamp() WHERE player_id = %L AND ended_on IS NULL', a));
     PERFORM _assert(_v268_sees('ftcoach', a) LIKE '% 2 yes,somebody', '§247 (joined): a yes after it');
+
+    -- (step): where the school asks for a second sign-in step, the physio reads and writes nothing until she has passed it
+    PERFORM _v212_do(format('INSERT INTO second_step_switch (school_id) VALUES (%L)', sch));
+    PERFORM _assert(_v268_sees('ftdoc', e) = '0/0 0 -' AND _v268_put('ftdoc', e, 'beep', NULL, 9.05) = 'second_step_needed' AND _v268_sheet('ftdoc', sch, '1XI', 'beep') = 'nothing' AND _v268_sees('ftdir', e) = '0/0 0 -' AND _v268_put('ftdir', e, 'beep', NULL, 9.05) = 'not_permitted'
+      AND _v268_sees('ftfit', e) LIKE '1/1%' AND _v268_sees('ftevan', e) LIKE '1/1%', '§247 (step): without it the physio sees ' || _v268_sees('ftdoc', e) || ' and is answered ' || _v268_put('ftdoc', e, 'beep', NULL, 9.05));
+    PERFORM _v212_do(format('DELETE FROM second_step_switch WHERE school_id = %L', sch));
 
     -- (off) again: switched off, nobody is told anything, and nothing is lost
     PERFORM _v212_do(format('UPDATE feature_grant SET granted = false, note = ''verify 268: off'' WHERE key = ''fitness_tests'' AND school_id = %L', sch));

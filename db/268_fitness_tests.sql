@@ -262,15 +262,18 @@ CREATE OR REPLACE FUNCTION fitness_out(p_player uuid) RETURNS boolean AS $$
       OR EXISTS (SELECT 1 FROM player_ids(p_player) i(id) JOIN hurt_off h ON h.player_id = i.id WHERE h.ended_at IS NULL)
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 
-/** Why the caller may not record for this boy, or NULL. In this order: nobody; not hers to write; the switch; his yes. */
+/** Why the caller may not record for this boy, or NULL. In this order: nobody; not hers to write, or her second step; the switch; his yes. */
 CREATE OR REPLACE FUNCTION fitness_write_refusal(p_player uuid) RETURNS text AS $$
 DECLARE p player%ROWTYPE;
 BEGIN
   IF app_user_id() IS NULL THEN RETURN 'not_signed_in'; END IF;
   IF app_support_access_id() IS NOT NULL THEN RETURN 'not_under_support'; END IF;
   SELECT * INTO p FROM player x WHERE x.id = p_player;
-  IF NOT FOUND OR app_pad_scoped() OR app_is_platform_wide() OR app_reader_is_pupil() OR player_left_own_school(p.id)
-     OR NOT app_can('fitness.test.write', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid) THEN RETURN 'not_permitted'; END IF;
+  IF NOT FOUND OR app_pad_scoped() OR app_is_platform_wide() OR app_reader_is_pupil() OR player_left_own_school(p.id) THEN RETURN 'not_permitted'; END IF;
+  IF NOT app_can('fitness.test.write', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid) THEN
+    -- It is hers, and she has not passed her second sign-in step (db/209).
+    RETURN CASE WHEN app_can_held('fitness.test.write', p.school_id, p.team_code, p.id, '00000000-0000-0000-0000-000000000000'::uuid) THEN 'second_step_needed' ELSE 'not_permitted' END;
+  END IF;
   IF NOT fitness_on(p.school_id) THEN RETURN 'switched_off'; END IF;
   IF player_kept(p.id) <> p.id THEN RETURN 'record_joined'; END IF;
   IF NOT fitness_yes(p.id) THEN RETURN 'no_yes'; END IF;

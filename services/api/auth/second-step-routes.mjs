@@ -42,6 +42,8 @@ export const GUARDED = {
   "/api/read/child_links": { covers: ["guardian.link.manage", "user.role.assign"] },
   "/api/read/competition_discipline": { covers: ["competition.discipline.read"] },
   "/api/read/disciplinary_records": { covers: ["discipline.read"] },
+  "/api/read/fitness": { covers: ["wellness.read"] },
+  "/api/read/fitness_sheet": { covers: ["fitness.test.write"] },
   "/api/read/guardian_terms_count": { covers: ["guardian.link.manage"] },
   "/api/read/guardian_terms_missing": { covers: ["guardian.link.manage"] },
   "/api/read/injuries": { covers: ["medical.details.read", "medical.nature.read"] },

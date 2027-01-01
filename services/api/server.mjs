@@ -150,6 +150,7 @@ import { injuryRoutes } from "./write/injury-api.mjs";
 import { firstAidRoutes } from "./write/first-aid-api.mjs";
 import { rosterAddRoutes } from "./write/roster-add-api.mjs";
 import { ownHandRoutes } from "./write/own-hand-api.mjs";
+import { fitnessRoutes } from "./write/fitness-api.mjs";
 import { keyRingLine, readKeyRing } from "./crypto/key-ring.mjs";
 import { identityKeeper, identityNumberRoutes, lapseIdentityNumbers } from "./write/identity-number-api.mjs";
 import { playerJoinRoutes } from "./write/player-join-api.mjs";
@@ -767,6 +768,7 @@ const injuries = injuryRoutes({ pool, secret: SECRET });
 const firstAid = firstAidRoutes({ pool, secret: SECRET });
 const rosterAdd = rosterAddRoutes({ pool, secret: SECRET, numbers });
 const ownHand = ownHandRoutes({ pool, secret: SECRET });
+const fitness = fitnessRoutes({ pool, secret: SECRET });
 const training = trainingRoutes({ pool, secret: SECRET });
 // A publish or withdrawal drops the public cache's entry before it answers,
 // not when db/59's notification arrives (publication-api.mjs).
@@ -1423,6 +1425,10 @@ const PLAYER_ROUTES = [
   // decide everything; the module gate is here and in the stamp.
   [/^\/api\/load-entry$/,                           "POST", load.entry, "workload_monitoring"],
   [/^\/api\/load-entry\/([^/]+)\/take-back$/,       "POST", load.takeBack, "workload_monitoring"],
+  // A boy's fitness tests (db/268): one result, and one put right or taken back.
+  // No module key: the functions ask the switch for the boy's own school.
+  [/^\/api\/players\/([^/]+)\/fitness-tests$/,     "POST", fitness.record],
+  [/^\/api\/fitness-tests\/([^/]+)\/correct$/,     "POST", fitness.correct],
   // Health monitoring's own consent, for one child: his guardian, the office
   // from its forms, or he himself from eighteen. NOT module-gated, as the
   // scouting consent below is not: a withdrawal a school could switch off by
