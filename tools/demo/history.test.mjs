@@ -1,7 +1,7 @@
 // The demo history's generator: what it promises before anything is pasted.
 import { createHash } from "node:crypto";
 import { deriveInnings } from "@scrbrd/scoring";
-import { history, historyFiles, HONOURS, PILLAY, LAST_DAY } from "./history.mjs";
+import { history, historyFiles, fitnessFile, FITNESS, FITNESS_DAYS, HONOURS, PILLAY, LAST_DAY } from "./history.mjs";
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { if (cond) pass += 1; else { fail += 1; console.error("FAIL", name, extra ?? ""); } };
@@ -51,6 +51,14 @@ for (const [name, sql] of files) {
   // (not in the ball strings, where '@' is a digit)
   ok(`${name}: every address is invented`, [...body.replace(/\$d\$[\s\S]*?\$d\$/, "").matchAll(/[\w.]+@[\w.-]+/g)].every(([a]) => a.endsWith("@example.invalid")));
 }
+
+// ── Fitness tests (db/268), a third file ──
+const [fitName, fit] = fitnessFile();
+const fitBody = /\$scrbrd_paste\$\n([\s\S]*)\n\$scrbrd_paste\$/.exec(fit)?.[1] ?? "";
+ok(`${fitName}: its md5 is the one it checks, and it refuses a real account`, fit.includes(`'${createHash("md5").update(fitBody).digest("hex")}'`) && fitBody.includes("email NOT LIKE '%@example.invalid'"));
+ok("...it is small, and adds no person and no player", Buffer.byteLength(fit) < 8 * 1024 && !/INSERT INTO (player|app_user|role_assignment|assignment_subject)\b/.test(fitBody));
+ok("...a yes is added only where nobody has answered, and no result without one", /IF NOT EXISTS \(SELECT 1 FROM health_monitoring_consent c WHERE c\.player_id = g\.id\)/.test(fitBody) && /CONTINUE WHEN NOT health_consent_live/.test(fitBody));
+ok("...every result is inside a year, and three days of each", Math.max(...FITNESS_DAYS) < 340 && FITNESS.every(([, , x]) => x.length === FITNESS_DAYS.length));
 
 console.log(`demo history: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

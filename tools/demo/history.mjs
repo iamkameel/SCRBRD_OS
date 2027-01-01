@@ -5,8 +5,8 @@
  *
  *   node tools/demo/history.mjs <out-dir>
  *
- * Writes history-1.sql and history-2.sql: paste them into scrbrd-demo's SQL
- * Editor in that order. Each file is one statement, one transaction, and
+ * Writes history-1.sql, history-2.sql and history-3.sql (fitness tests, after
+ * db/268): paste them into scrbrd-demo's SQL Editor in that order. Each file is one statement, one transaction, and
  * checks its own text by md5 before running. Pasting a file twice adds
  * nothing. The first also adds the invented players and two officials; the
  * second also adds R Pillay's honours.
@@ -413,6 +413,14 @@ BEGIN
   END IF;
 END $demo$;`;
 
+/** The half of it that a file with no match in it needs. */
+const GUARD_ACCOUNTS = `DO $demo$
+BEGIN
+  IF EXISTS (SELECT 1 FROM app_user WHERE email NOT LIKE '%@example.invalid') THEN
+    RAISE EXCEPTION 'This database holds a real person''s account, so it is not the demo copy. Nothing was changed.';
+  END IF;
+END $demo$;`;
+
 /** The added players and the two officials' accounts, before any match. */
 const SETUP = `SELECT set_config('app.effective_on', '2024-01-15', true);
 INSERT INTO player (id, school_id, team_code, full_name, squad_no, playing_role, batting_style, bowling_style, born) VALUES
@@ -651,11 +659,65 @@ END $p$;`;
   ];
 }
 
+/**
+ * Fitness tests for the demo (db/268): a year of them, invented, for the Hilton 1st XI boys whose demo parent is linked to
+ * them. [test, side, three results from the oldest]. The days follow from the day it is pasted, because a result older
+ * than a year is refused. Every second boy has no third sprint, so a page with an older result can be shown too.
+ */
+export const FITNESS_DAYS = [300, 170, 40];
+export const FITNESS = [
+  ["sprint_10m", null, [2.02, 1.96, 1.91]],
+  ["sprint_20m", null, [3.41, 3.35, 3.31]],
+  ["run_three", null, [10.94, 10.71, 10.8]],
+  ["beep", null, [8.04, 8.09, 9.02]],
+  ["run_2km", null, [558, 540, 531]],
+  ["long_jump", null, [196, 201, 207]],
+  ["hop", "left", [142, 149, 153]],
+  ["hop", "right", [151, 153, 156]],
+  ["grip", "right", [31.5, 33, 34.5]],
+];
+/**
+ * history-3.sql, pasted after db/268. It switches fitness tests on for the demo's Hilton, and nowhere else. A boy whose
+ * family has said anything about health monitoring is left as they said it: a parent's yes is added only where nobody
+ * has answered, and a boy with no live yes gets no result.
+ */
+export function fitnessFile() {
+  const sql = `DO $f$
+DECLARE doc uuid := (SELECT a.person_id FROM role_assignment a JOIN app_user u ON u.id = a.person_id WHERE a.role = 'medical' AND a.school_id = '${HIL}' AND a.active ORDER BY u.email LIMIT 1);
+  g record; r record; n int := 0;
+BEGIN
+  IF to_regclass('capacity_test') IS NULL THEN RAISE EXCEPTION 'Paste db/268 first. Nothing was changed.'; END IF;
+  IF doc IS NULL THEN RAISE EXCEPTION 'The demo''s physio is not here. Nothing was changed.'; END IF;
+  INSERT INTO feature_grant (key, school_id, granted, note) SELECT 'fitness_tests', '${HIL}', true, 'The demo shows them (history-3).'
+   WHERE NOT EXISTS (SELECT 1 FROM feature_grant x WHERE x.key = 'fitness_tests' AND x.school_id = '${HIL}');
+  FOR g IN SELECT DISTINCT ON (p.id) p.id, s.id AS link, s.assignment_id AS a, ra.person_id AS who FROM player p JOIN assignment_subject s ON s.player_id = p.id
+             JOIN role_assignment ra ON ra.id = s.assignment_id AND ra.role = 'guardian'
+            WHERE p.school_id = '${HIL}' AND p.team_code = '1XI' AND p.born > sa_today() - interval '18 years' AND health_giver_link_live(s.id) ORDER BY p.id, s.id LOOP
+    IF NOT EXISTS (SELECT 1 FROM health_monitoring_consent c WHERE c.player_id = g.id) THEN
+      INSERT INTO health_monitoring_consent (player_id, given_by, giver_assignment_id, giver_link_id, version, given_on, recorded_by)
+      VALUES (g.id, 'guardian', g.a, g.link, 'health-monitoring-2027-01', sa_today(), g.who);
+    END IF;
+    CONTINUE WHEN NOT health_consent_live(g.id);
+    n := n + 1;
+    FOR r IN SELECT v.k, v.s, v.o, v.x[v.o] AS x, (ARRAY[${FITNESS_DAYS.join(",")}])[v.o] AS ago FROM (SELECT k, s, x, generate_subscripts(x, 1) AS o FROM (VALUES
+      ${FITNESS.map(([k, s, x]) => `(${lit(k)}, ${s ? lit(s) : "NULL"}, ARRAY[${x.join(",")}]::numeric[])`).join(",\n      ")}) AS t(k, s, x)) v LOOP
+      CONTINUE WHEN r.k = 'sprint_10m' AND r.o = 3 AND n % 2 = 0;
+      -- A little apart for each boy, in the test's own steps.
+      INSERT INTO capacity_test (id, player_id, school_id, kind_code, side, tested_on, value, recorded_by, recorded_at)
+      SELECT md5('demo-fitness:' || g.id || r.k || coalesce(r.s, '') || r.o)::uuid, g.id, '${HIL}', r.k, r.s, sa_today() - r.ago, r.x + k.step * ((n * 7) % 5), doc, (sa_today() - r.ago + time '16:00') AT TIME ZONE 'Africa/Johannesburg'
+        FROM capacity_test_kind k WHERE k.code = r.k
+         AND NOT EXISTS (SELECT 1 FROM capacity_test x WHERE x.id = md5('demo-fitness:' || g.id || r.k || coalesce(r.s, '') || r.o)::uuid);
+    END LOOP;
+  END LOOP;
+END $f$;`;
+  return ["history-3.sql", wrap("history-3", thin([GUARD_ACCOUNTS, sql].join("\n")))];
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const out = process.argv[2];
   if (!out || out.startsWith("-")) { console.error("usage: node tools/demo/history.mjs <out-dir>"); process.exit(2); }
   mkdirSync(out, { recursive: true });
-  for (const [name, sql] of historyFiles()) {
+  for (const [name, sql] of [...historyFiles(), fitnessFile()]) {
     writeFileSync(`${out}/${name}`, sql);
     console.log(`${out}/${name}  ${(Buffer.byteLength(sql) / 1024).toFixed(1)} KB`);
   }

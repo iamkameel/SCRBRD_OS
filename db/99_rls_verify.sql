@@ -45252,7 +45252,8 @@ $v49$;
      WHERE schemaname = 'public' AND coalesce(qual, '') ~ 'app_user_id\(\) IS NOT NULL';
     PERFORM _assert(detail IS NULL, format('§60 (d14): a policy still opens on any signed-in account: %s', detail));
     SELECT count(*) INTO k FROM pg_policies WHERE schemaname = 'public' AND qual ~ 'app_enrolled\(\)';
-    PERFORM _assert(k = 13, format('§60 (d14): %s policies read app_enrolled(), expected thirteen (sixteen less db/107''s three)', k));
+    -- db/268 added one: the closed list of fitness tests, reference like `drill` and about nobody.
+    PERFORM _assert(k = 14, format('§60 (d14): %s policies read app_enrolled(), expected fourteen (sixteen less db/107''s three, and db/268''s list of fitness tests)', k));
 
     -- ── (grant) the office answers; the next statement sees it ──
     SELECT d.ok, d.reason INTO v_ok, v_reason FROM decide_role_request(v_req, true, 'Known to the sportsmaster.', NULL, NULL) d;

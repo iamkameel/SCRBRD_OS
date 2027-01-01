@@ -482,6 +482,7 @@ const SUITES = [
   ["profile-charts", "apps/web/test/profile-charts.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["my-work", "apps/web/test/my-work.test.mjs"],
   ["own-hand-web", "apps/web/test/own-hand.test.mjs"],
+  ["fitness-web", "apps/web/test/fitness.test.mjs"],
   ["shots-held-web", "apps/web/test/shots-held.test.mjs"],
   // Where he hits it and how he meets it: a dot is not a 0, the sums, both hands, a corrected ball, a super over.
   ["playing-areas", "apps/web/test/playing-areas.test.mjs"],
@@ -690,6 +691,7 @@ const SUITES = [
   // Correcting a player's name: the rule, and full_name the only column written.
   ["roster-rename", "services/api/write/roster-rename.test.mjs"],
   ["own-hand", "services/api/write/own-hand-api.test.mjs"],
+  ["fitness-api", "services/api/write/fitness-api.test.mjs"],
   // Correcting an adult's name (db/203): the name rule and the route.
   ["account-rename", "services/api/write/account-rename.test.mjs"],
   ["player-name", "apps/web/test/player-name.test.mjs"],
