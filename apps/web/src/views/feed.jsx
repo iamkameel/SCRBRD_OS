@@ -255,14 +255,14 @@ export function PlatformNews({ role, onNav, parts, wide }) {
 function useLanes({ role, screen, full = false, without = [], nonce, ctx, held }) {
   // A first screen says the week's results and his last; the full feed has sixty days of them, and asks for their words.
   const days = full ? FULL_DAYS : WEEK_DAYS;
-  const roles = shownRoles(), holds = (/** @type {string} */ c) => holdsAsHeld(role, c, roles);
+  const roles = shownRoles(), mayRead = (/** @type {string} */ c) => holdsAsHeld(role, c, roles);
   const has = (/** @type {import("../lib/feed.js").Lane} */ l) => SCREENS[screen].order.includes(l) && !without.includes(l);
-  const plays = holds("fixture.read") && has("R"), posted = has("P") && ctx.nav.includes("news");
+  const plays = mayRead("fixture.read") && has("R"), posted = has("P") && ctx.nav.includes("news");
   const league = has("L") && ctx.nav.includes("competitions"), boards = has("S") && ctx.nav.includes("sponsors");
   const organiser = onlyOrganises(roles);
   const ids = plays ? resultIds(held.matches, ctx, days) : [];
   const cards = useMatchCards(ids, { nonce });
-  const mine = plays && has("U") && holds("availability.read") ? nextMine(held.matches, ctx) : null;
+  const mine = plays && has("U") && mayRead("availability.read") ? nextMine(held.matches, ctx) : null;
   const answers = useLive(mine ? "availability" : null, role, nonce, mine ? { matchId: mine.id } : null);
   const posts = useLive(posted ? "news" : null, role, nonce);
   const ladder = useLive(league ? "league" : null, role, nonce), competitions = useLive(league ? "competitions" : null, role, nonce);

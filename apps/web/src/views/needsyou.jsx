@@ -17,7 +17,7 @@ import { shownAssignments, shownRoles } from "../lib/showAs.js";
 import { setupLines } from "../lib/setupList.js";
 import { officeTiles } from "../lib/officeTiles.js";
 import { OfficeTiles } from "./officeTiles.jsx";
-import { Tell } from "../lib/tell.js";
+import { SayWaiting } from "../lib/sayWaiting.js";
 
 // The sheet is read only when its door is tapped (the bundle ceiling, tools/check-bundle.mjs).
 const ContactParentSheet = lazyAgain(() => import("./ContactParentSheet.jsx").then((m) => ({ default: m.ContactParentSheet })));
@@ -86,12 +86,12 @@ export function needsYouRows(q, assignments = null) {
  * grounds and the role assignments (lib/setupList.js).
  *
  * @param {{ role: string, matches: any[], onNav: (page: string, section?: string | null) => void,
- *           matchesAnswered?: boolean, players?: any[], onHolds?: ((holds: boolean | undefined) => void) | null }} p  onHolds: told whether anything waits
+ *           matchesAnswered?: boolean, players?: any[], onHolds?: ((waiting: boolean | undefined) => void) | null }} p  onHolds: told whether anything waits
  */
 export function NeedsYou({ role, matches, onNav, matchesAnswered = false, players = [], onHolds = null }) {
   const reach = useNav(role);
   const offered = signedIn() && reach.includes("readiness");
-  if (!offered) return <Tell holds={false} to={onHolds}/>;
+  if (!offered) return <SayWaiting waiting={false} to={onHolds}/>;
   return <NeedsYouRead role={role} reach={reach} matches={matches} onNav={onNav} matchesAnswered={matchesAnswered} players={players} onHolds={onHolds}/>;
 }
 
@@ -129,7 +129,7 @@ function SetupList({ lines, onNav }) {
   );
 }
 
-/** @param {{ role: string, reach: string[], matches: any[], onNav: (page: string, section?: string | null) => void, matchesAnswered: boolean, players: any[], onHolds: ((holds: boolean | undefined) => void) | null }} p */
+/** @param {{ role: string, reach: string[], matches: any[], onNav: (page: string, section?: string | null) => void, matchesAnswered: boolean, players: any[], onHolds: ((waiting: boolean | undefined) => void) | null }} p */
 function NeedsYouRead({ role, reach, matches, onNav, matchesAnswered, players, onHolds }) {
   const now = useMemo(() => Date.now(), []);
   // Of the one role shown, where he chose one; what waits under the others is counted above (shell/ShowingAs.jsx).
@@ -148,7 +148,7 @@ function NeedsYouRead({ role, reach, matches, onNav, matchesAnswered, players, o
   const grounds = useLive(settingUp && reach.includes("fields") && may("facility.manage") ? "grounds" : null, role);
   const roles = useLive(settingUp && may("user.role.assign") ? "assignments" : null, role);
   const answered = (/** @type {{ rows: any[], live: boolean, loading: boolean, error: any }} */ r) => (r.live && !r.loading && !r.error ? r.rows : null);
-  if (!q.reader) return <Tell holds={false} to={onHolds}/>;
+  if (!q.reader) return <SayWaiting waiting={false} to={onHolds}/>;
   const doorOf = doorsFor({ nav: reach, byId, assignments, onNav });
   const rows = needsYouRows(q, assignments);
   const failed = q.header.failed ?? 0;
@@ -175,12 +175,12 @@ function NeedsYouRead({ role, reach, matches, onNav, matchesAnswered, players, o
     return doorOf(/** @type {any} */ ({ action: a }));
   };
   const tilesCard = tiles ? <OfficeTiles tiles={tiles} doorOf={tileDoor}/> : null;
-  if (!rows.length && !failed && !q.header.loading) return <><Tell holds={!!setupCard} to={onHolds}/>{setupCard}{tilesCard}</>;
+  if (!rows.length && !failed && !q.header.loading) return <><SayWaiting waiting={!!setupCard} to={onHolds}/>{setupCard}{tilesCard}</>;
   const shown = rows.slice(0, NEEDS_YOU_SHOWN);
   const line = { ...T.role.body, color: T.content.secondary, margin: 0 };
   return (
     <>
-    <Tell holds={rows.length || failed ? true : undefined} to={onHolds}/>
+    <SayWaiting waiting={rows.length || failed ? true : undefined} to={onHolds}/>
     {setupCard}
     <BentoCard level="a" title="Needs you" data-testid="needs-you">
       <div style={{ display: "grid", gap: T.space.xs }}>
