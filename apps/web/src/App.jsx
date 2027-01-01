@@ -19,6 +19,7 @@ import { D, GLOBAL_CSS, clr } from "./design/tokens.js";
 import { useTheme } from "./design/theme.js";
 import { canScore, holdsCapability, loadDemo, scoped } from "./rbac/index.js";
 import { api, forgetReads, serverAnswers, signedIn, timeIsUp } from "./lib/api.js";
+import { asksWho, boysHere } from "./lib/boysHere.js";
 import { carryOn, choseDemo, drop, inDemo, keepPage, keyKept, onStanding, pinPhone, ranOut } from "./lib/standing.js";
 import { SignInCover, SignalLine } from "./shell/SignInCover.jsx";
 import { askFollow, dropFollowAsk, followAsked } from "./lib/follow.js";
@@ -375,7 +376,7 @@ export default function SCRBRD_OS() {
   const lookedAt = useRef(0);
   // A phone kept signed in, opened again (lib/deviceKey.js): its key is asking for the person's screens. "asking", or
   // why there is no answer yet. The pad is drawn over it and waits for none of it.
-  const [opening, setOpening] = useState(/** @type {false | "asking" | "signal" | "slow" | "server" | "pin"} */ (() => (keyKept() && !inDemo() ? "asking" : false)));
+  const [opening, setOpening] = useState(/** @type {false | "asking" | "signal" | "slow" | "server" | "pin"} */ (() => ((keyKept() || boysHere().length) && !inDemo() ? "asking" : false)));
   // A pushed notice opened from inside the app: Notices is drawn afresh for each, and reads the address again.
   const [noticeKey, setNoticeKey] = useState(0);
   const isMobile = useIsMobile();
@@ -476,6 +477,8 @@ export default function SCRBRD_OS() {
   const openAgain = useRef(async () => {});
   const pinAsk = useRef(/** @type {any} */ (null));
   openAgain.current = async () => {
+    // Two boys on one phone (db/267): he says which he is first, and nobody's key is asked before that.
+    if (asksWho()) { pinAsk.current = { why: "who" }; setOpening("pin"); return; }
     /** @type {any} */ let r;
     try { r = await resumeHere(); }
     catch (/** @type {any} */ e) { if (keyKept()) setOpening(e?.status ? "server" : navigator.onLine !== false && await serverAnswers() ? "slow" : "signal"); return; }
@@ -560,6 +563,9 @@ export default function SCRBRD_OS() {
     signOut();
     leaveShell();
     if (!keepDoor) { setDoor(null); setFollowAsk(null); }
+    // A boy's page opens on this phone too: it asks him again, and not for an email address.
+    if (gone) import("./lib/deviceKey.js").then((m) => m.letGo()).then((left) => { if (left) location.reload(); }, () => {});
+    else if (!keepDoor && boysHere().length) location.reload();
   };
   /** The shell as it is before anybody signs in: the saved session, and everything App holds of a person. */
   const leaveShell = () => {
@@ -971,7 +977,7 @@ export default function SCRBRD_OS() {
   if (opening && !padUp) return (
     <><style>{GLOBAL_CSS}</style>
       {opening === "asking" ? <Loading what="your screens"/> : opening === "pin"
-        ? <Suspense fallback={<Loading what="your screen"/>}><PinScreen first={pinAsk.current} held={held} onIn={(/** @type {any} */ p) => { setOpening(false); loginAgain.current(p); }} onGone={() => handleSignOut()}/></Suspense>
+        ? <Suspense fallback={<Loading what="your screen"/>}><PinScreen first={pinAsk.current} held={held} onIn={(/** @type {any} */ p) => { setOpening(false); loginAgain.current(p); }} onGone={() => handleSignOut()} onOther={() => { setOpening(false); setAppState("login"); }}/></Suspense>
         : <Suspense fallback={<Still/>}><Opening waiting={opening} held={held} onAgain={() => openAgain.current()} onOut={pinPhone() ? undefined : () => handleSignOut()}
         onBack={padLeft && loginForPad ? backToPad : undefined}/></Suspense>}
     </>

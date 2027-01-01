@@ -4,8 +4,8 @@ import { useTheme } from "../design/theme.js";
 import { api } from "../lib/api.js";
 import { deviceId } from "../lib/device.js";
 import { signInWithToken } from "../lib/session.js";
-import { forgetKey, keyKept, pinPhone } from "../lib/standing.js";
-import { CANT_KEEP, CODE_ENDED, SOMEBODY_HERE, codeIn, startOver, startWords } from "../lib/boysPhone.js";
+import { keyKept, pinPhone } from "../lib/standing.js";
+import { CANT_KEEP, CODE_ENDED, HERE_ALREADY, SOMEBODY_HERE, codeIn, startOver, startWords } from "../lib/boysPhone.js";
 import { mainPill, quietPill } from "./ParentCode.jsx";
 import { NIGHT_LIME, NightTop, nightHead } from "./NightTop.jsx";
 
@@ -18,11 +18,15 @@ import { NIGHT_LIME, NightTop, nightHead } from "./NightTop.jsx";
 //  account it signs in to; from then on the app opens as anybody's does.
 //
 //  A page of its own, drawn in place of the app (main.jsx): nobody else's
-//  screens are behind it, and a phone somebody is signed in on is left as it
-//  was, because one phone for two is a later step.
+//  screens are behind it, and a phone somebody with an email is signed in on
+//  is left as it was. One that opens his brother's page takes his as well
+//  (db/267), and from then on it asks "Who are you?".
 // ══════════════════════════════════════════════════════
 
 const words = (size = 16) => ({ margin: 0, fontFamily: "'DM Sans',sans-serif", fontSize: `${size}px`, lineHeight: 1.5, color: T.content.primary });
+
+/** The keys of the boys this phone opens. */
+const holds = async () => (await (await import("../lib/deviceKey.js")).boys()).map((b) => b.key);
 
 export function PhoneStart() {
   useTheme();
@@ -41,13 +45,8 @@ export function PhoneStart() {
     if (!code) return undefined;
     let off = false;
     (async () => {
-      if (keyKept()) {
-        // His own phone again, after it was removed or left too long, or before anybody said yes to it: this is a fresh start.
-        const r = pinPhone() ? await (await import("../lib/deviceKey.js")).resume() : null;
-        if (!r || !(r.how === "over" || r.why === "phone_removed" || r.why === "phone_waits")) return { no: SOMEBODY_HERE };
-        forgetKey();
-      }
-      return api("/api/auth/phone/look", { method: "POST", body: { code } });
+      if (keyKept() && !pinPhone()) return { no: SOMEBODY_HERE };
+      return api("/api/auth/phone/look", { method: "POST", body: { code, holds: await holds() } });
     })().then((r) => { if (!off) setRead(r); }, (e) => { if (!off) setRead({ no: startWords(e), again: !startOver(e) }); });
     return () => { off = true; };
   }, [code, asked]);
@@ -61,12 +60,14 @@ export function PhoneStart() {
         const key = await import("../lib/deviceKey.js");
         const made = await key.canKeep() ? await key.newKey() : null;
         if (!made) { setProblem(CANT_KEEP); setBusy(false); return; }
-        got.current = { made, r: await api("/api/auth/phone/start", { method: "POST", body: { code, deviceId: deviceId(), stay: { jwk: made.jwk } } }) };
+        got.current = { made, r: await api("/api/auth/phone/start", { method: "POST", body: { code, deviceId: deviceId(), holds: await holds(), stay: { jwk: made.jwk } } }) };
       }
-      const { made, r } = got.current;
+      const { made, r } = got.current, { hold, letGo } = await import("../lib/deviceKey.js");
+      // His own, from before: this is a fresh start.
+      for (const k of r.gone ?? []) await letGo(k);
       // Another phone of his (db/265) is given its key and no sign-in: the app opens on the two words his parent reads off it.
-      if (r.token) await signInWithToken(r.token, r.stay, { ...made, keep: true, pin: true });
-      else await (await import("../lib/deviceKey.js")).hold({ key: r.stay.key, privateKey: made.privateKey, kept: true, pin: true });
+      if (r.token) await signInWithToken(r.token, r.stay, { ...made, keep: true, pin: true, first: read?.name });
+      else await hold({ key: r.stay.key, privateKey: made.privateKey, kept: true, pin: true, first: read?.name });
       // The app from its beginning, on the key this phone now holds.
       window.location.replace("/app");
     } catch (e) {
@@ -89,7 +90,7 @@ export function PhoneStart() {
         {read?.no && <p role="alert" data-testid="phone-start-no" style={words()}>{read.no}</p>}
         {read?.no && read.again && <button type="button" className="pressBtn" data-testid="phone-start-again" onClick={() => { setRead(null); setAsked((n) => n + 1); }} style={mainPill()}>Try again</button>}
         {read && !read.no && <button type="button" className="pressBtn" data-testid="phone-start-go" disabled={busy} onClick={start} style={{ ...mainPill(), cursor: busy ? "wait" : "pointer" }}>{busy ? "Setting up…" : "Start"}</button>}
-        {read?.no === SOMEBODY_HERE && <button type="button" className="pressBtn" data-testid="phone-start-leave" onClick={() => window.location.replace("/app")} style={quietPill()}>Open SCRBRD</button>}
+        {(read?.no === SOMEBODY_HERE || read?.no === HERE_ALREADY) && <button type="button" className="pressBtn" data-testid="phone-start-leave" onClick={() => window.location.replace("/app")} style={quietPill()}>Open SCRBRD</button>}
         {problem && <p role="alert" data-testid="phone-start-problem" style={words()}>{problem}</p>}
       </div>
     </main>

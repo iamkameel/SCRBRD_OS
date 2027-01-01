@@ -2,13 +2,15 @@
  * SCRBRD — a boy with no email: his phone and a PIN (db/264, docs/design/BOY_NO_EMAIL.md, slices 1 and 2).
  *
  * His phone, with nobody signed in on it:
- *   POST /api/auth/phone/look  { code }                       → { name }     whose phone his parent's code is for
- *   POST /api/auth/phone/start { code, deviceId, stay: { jwk } } → { token, stay: { key } }
+ *   POST /api/auth/phone/look  { code, holds? }               → { name }     whose phone his parent's code is for
+ *   POST /api/auth/phone/start { code, deviceId, holds?, stay: { jwk } } → { token, stay: { key }, gone }
  *                                             or { stay: { key } } alone, where his page is open already and this is another
  *                                             phone of his: it opens nothing before she has read two words off it (db/265)
  *   POST /api/auth/phone/poster { token, name, born, deviceId, stay: { jwk } } → { token, stay: { key } }
  *                                             from his side's poster, on its day and no other: he says who he is, as a boy with
  *                                             a Google account does there, and is answered the same whoever he says (db/265)
+ *   `holds`: the keys a phone two boys share has already (db/267). One that is his own opens his page here now, so nothing is
+ *   set up twice; `gone` are the ones of his that no longer do, or that are nobody's, and the phone lets go of them.
  * and from then on it is its own key that signs him in, with the PIN beside it (stay.mjs's renew).
  *
  * His parent, signed in:
@@ -86,7 +88,7 @@ export const PHONE_STATUS = Object.freeze({
   terms_not_agreed: 409, no_date_of_birth: 409, player_is_an_adult: 409, no_phone_account: 409, no_such_phone: 404,
   pin_required: 422, pin_weak: 422, words_required: 422, already_answered: 409,
   poster_day: 409, poster_paused: 409, a_parent_starts: 403, sent_too_often: 429, name_required: 422, born_invalid: 422, request_cooldown: 409, no_such_school: 409,
-  own_child: 403, not_here: 422, no_phone: 409, phone_asked: 409, two_phones: 409, page_closed: 409, office_first: 409, other_says: 409,
+  own_child: 403, not_here: 422, no_phone: 409, phone_here: 409, phone_asked: 409, two_phones: 409, page_closed: 409, office_first: 409, other_says: 409,
 });
 /** A go at the words that is kept by the database, so it goes back as an answer (pupil-claim-api.mjs). */
 const KEPT = ["words_wrong", "words_used_up"];
@@ -140,6 +142,12 @@ export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.no
     return pinMac(secret, b.account_id, pin);
   };
 
+  /** The keys this phone holds, as they stand beside the boy the code is for. @param {any} body @param {string} player */
+  const holds = async (body, player) => {
+    const keys = Array.isArray(body?.holds) ? body.holds.filter((/** @type {unknown} */ k) => typeof k === "string" && UUID.test(k)).slice(0, 10) : [];
+    return keys.length ? (await pool.query(`select key_id, standing from phone_keys_here($1, $2::uuid[])`, [player, keys])).rows : [];
+  };
+
   return {
     look: async (body, req) => {
       const c = codeOf(body, req);
@@ -147,22 +155,25 @@ export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.no
       let { rows: [r] } = await pool.query(`select * from phone_code_look($1, $2, $3, to_timestamp($4))`, said);
       if (r?.reason === "has_a_sign_in") ({ rows: [r] } = await pool.query(`select * from phone_add_look($1, $2, $3, to_timestamp($4))`, said));
       if (!r || r.reason) throw err(r?.reason ?? "code_ended");
+      if ((await holds(body, c.player)).some((h) => h.standing === "his")) throw err("phone_here");
       return { name: r.first_name };
     },
     start: async (body, req) => {
       const c = codeOf(body, req), jwk = publicJwkOf(body?.stay?.jwk), device = body?.deviceId;
       if (typeof device !== "string" || !device.trim() || device.length > 200) throw new AuthError("missing_device");
       if (!jwk) throw err("phones_off");   // a browser that can't keep a key: there is nothing here to sign him in with
+      if ((await holds(body, c.player)).some((h) => h.standing === "his")) throw err("phone_here");
+      const gone = async () => (await holds(body, c.player)).filter((h) => h.standing !== "his").map((h) => h.key_id);
       const { rows: [r] } = await pool.query(`select * from phone_account_start($1, $2, $3, to_timestamp($4), $5, $6, $7, $8)`,
         [c.pair, c.player, c.by, c.until, device, JSON.stringify(jwk), phoneName(req.headers?.["user-agent"]), TOKEN.ttlSec]);
       if (r?.reason === "has_a_sign_in") {
         const { rows: [more] } = await pool.query(`select * from phone_add_start($1, $2, $3, to_timestamp($4), $5, $6, $7)`,
           [c.pair, c.player, c.by, c.until, device, JSON.stringify(jwk), phoneName(req.headers?.["user-agent"])]);
         if (!more?.ok) throw err(more?.reason ?? r.reason);
-        return { stay: { key: more.key_id } };
+        return { stay: { key: more.key_id }, gone: await gone() };
       }
       if (!r?.ok) throw err(r?.reason ?? "code_ended");
-      return { token: signToken({ userId: r.user_id, deviceId: device, sessionId: r.session_id, epoch: r.epoch }, secret), stay: { key: r.key_id } };
+      return { token: signToken({ userId: r.user_id, deviceId: device, sessionId: r.session_id, epoch: r.epoch }, secret), stay: { key: r.key_id }, gone: await gone() };
     },
     poster: async (body, req) => {
       slowly(req);

@@ -42,7 +42,7 @@ async function enter(token, how) {
   return (_profile = p);
 }
 
-/** @typedef {{ jwk: any, privateKey: CryptoKey, keep: boolean, pin?: boolean }} MadeKey  `pin`: a phone that opens with a PIN (db/264) */
+/** @typedef {{ jwk: any, privateKey: CryptoKey, keep: boolean, pin?: boolean, first?: string }} MadeKey  `pin`: a phone that opens with a PIN (db/264), and the name he was added to it under */
 
 /** Is staying signed in on? The server's word (its health), asked before it is offered. */
 export async function stayOffered() { return (await apiStatus()).health?.stay === "on"; }
@@ -67,7 +67,7 @@ export const stayOf = (made) => (made ? { stay: { jwk: made.jwk, keep: made.keep
 /** A sign-in the server answered. @param {{ token: string, stay?: { key: string } }} r @param {MadeKey | null} [made] */
 async function signedInWith(r, made) {
   const p = await enter(r.token);
-  if (made && r.stay?.key) await (await import("./deviceKey.js")).hold({ key: r.stay.key, privateKey: made.privateKey, kept: made.keep, ...(made.pin ? { pin: true } : {}) });
+  if (made && r.stay?.key) await (await import("./deviceKey.js")).hold({ key: r.stay.key, privateKey: made.privateKey, kept: made.keep, ...(made.pin ? { pin: true, first: made.first } : {}) });
   return p;
 }
 
@@ -82,7 +82,7 @@ export async function resumeHere(pin = null, choose = false) {
   const r = await (await import("./deviceKey.js")).resume(pin, choose);
   if (!r.token) return pinPhone() && r.how === "over" ? { how: "pin", why: "over" } : { how: r.how, why: r.why, tries: r.tries, words: r.words };
   const p = await enter(r.token, { sameKey: true });
-  r.resumed?.();
+  r.resumed?.(p.user?.name);
   window.dispatchEvent(new Event("scrbrd:signed-in"));
   return { how: "renewed", profile: p };
 }

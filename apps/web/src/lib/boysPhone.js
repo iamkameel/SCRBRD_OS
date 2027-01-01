@@ -21,12 +21,14 @@ const left = (/** @type {number} */ n) => (n === 1 ? "1 go left." : `${n} goes l
 // ── His ──
 export const CODE_ENDED = "That code has ended. Ask your parent to show it again.";
 export const SOMEBODY_HERE = "Somebody is signed in on this phone already. Use your own phone, or ask them to sign out here first.";
+export const HERE_ALREADY = "Your page opens on this phone already. Open SCRBRD and type your PIN.";
 export const CANT_KEEP = "This browser can't keep you signed in, so it can't be set up here. Open the camera again and choose Safari or Chrome, not a private window.";
 /** @type {Record<string, string>} */
 const START = {
   code_ended: CODE_ENDED,
   code_used: "That code has been used. Ask your parent to show a new one.",
   has_a_sign_in: "You already have a sign-in. Ask your parent, or go to the school office.",
+  phone_here: HERE_ALREADY,
   phones_off: "A phone can't be set up this way just now. Ask your school office.",
   two_phones: "Two phones open your page already. Ask your parent to remove one first.",
   office_first: "Your school answers this one first. Go to the school office with your phone.",
@@ -34,6 +36,8 @@ const START = {
   too_many_today: "Your parent has shown four codes today. Try again tomorrow, or go to the school office.",
   rate_limited: WAIT,
 };
+/** A boy this phone opened before it kept their names. */
+export const NO_NAME = "The first boy on this phone";
 /** Why his phone was not set up. @param {any} e */
 export const startWords = (e) => (e?.status == null ? NO_SIGNAL : START[e.code] ?? CODE_ENDED);
 /** @type {Record<string, string>} */
@@ -56,11 +60,12 @@ export const startOver = (e) => e?.status != null && e.code !== "rate_limited" &
  * "Your PIN?": what is said under it, and whether he may type.
  * @param {{ why?: string, tries?: number | null, late?: boolean, words?: string } | null | undefined} a
  * `late`: he saved a new PIN after his ten minutes.
- * @returns {{ says: string | null, type: boolean, gone: boolean, choose?: boolean, words?: string }}  `words`: what this phone shows his parent
+ * @returns {{ says: string | null, type: boolean, gone: boolean, choose?: boolean, who?: boolean, words?: string }}  `words`: what this phone shows his parent
  */
 export function pinWords(a) {
   if (a?.late && (a.why === "pin_needed" || a.why === "pin_locked")) return { says: "The ten minutes ended before it was saved. Ask the school office to start again.", type: a.why === "pin_needed", gone: false };
   switch (a?.why) {
+    case "who": return { says: null, type: false, gone: false, who: true };
     case "pin_choose": return { says: null, type: false, gone: false, choose: true };
     case "pin_weak": return { says: "Choose one that is harder to guess: not your birthday, not 1234.", type: false, gone: false, choose: true };
     case "pin_second": return { says: "Your new PIN is saved. It works when a second person at your school has said yes to it. Keep this page open.", type: false, gone: false };

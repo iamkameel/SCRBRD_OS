@@ -33114,6 +33114,43 @@ CREATE OR REPLACE FUNCTION _v266_told(p_tag text, p_title text) RETURNS int AS $
 LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/266 (section 245) helpers ─────────────────────────────────────────
 
+-- ┌── db/267 (section 246) helpers ─────────────────────────────────────────
+/** One renew from a phone a minute after whatever was done before it, with a PIN or none, and the page's session where one is open: "in <session>", or why not. */
+CREATE OR REPLACE FUNCTION _v267_go(p_key text, p_pin text DEFAULT NULL, p_session text DEFAULT NULL) RETURNS text AS $$
+DECLARE h text := encode(sha256(gen_random_uuid()::text::bytea), 'hex'); r record;
+BEGIN
+  PERFORM _v216_do('UPDATE auth_device_key SET pin_at = pin_at - interval ''1 minute'' WHERE pin_at IS NOT NULL');
+  PERFORM _v216_do('UPDATE auth_session SET issued_at = issued_at - interval ''1 minute''');
+  PERFORM _v220_nobody();
+  PERFORM stay_challenge_start(p_key::uuid, h);
+  IF p_pin IS NULL THEN SELECT x.ok, x.reason, NULL::int AS tries, x.session_id INTO r FROM stay_renew(p_key::uuid, h, p_session::uuid, 1800) x;
+  ELSE SELECT x.ok, x.reason, x.tries, x.session_id INTO r FROM phone_renew(p_key::uuid, h, p_session::uuid, 1800, _v264_mac(p_pin)) x; END IF;
+  RETURN CASE WHEN r.ok THEN 'in ' || r.session_id ELSE r.reason || coalesce(' ' || r.tries, '') END;
+END $$ LANGUAGE plpgsql;
+/** A boy with an open page and a PIN, on a phone: { user, key }. */
+CREATE OR REPLACE FUNCTION _v267_boy(p_boy uuid, p_pin text, p_device text) RETURNS jsonb AS $$
+DECLARE a jsonb := _v264_start(p_boy, 'mum');
+BEGIN
+  PERFORM _assert(_v264_yes('mum', a->>'user', _v264_words(a->>'user'), p_pin) = 'ok' AND _v264_office(a->>'user', p_boy) = 'ok', '§246: his page is not open');
+  PERFORM _v216_do(format('UPDATE auth_device_key SET device_id = %L WHERE id = %L', p_device, a->>'key'));
+  PERFORM _v216_do(format('DELETE FROM auth_session WHERE user_id = %L', a->>'user'));
+  RETURN a;
+END $$ LANGUAGE plpgsql;
+/** A school, its office and a mother and father, under db/264's names. The sections before have people of these names: they step aside. */
+CREATE OR REPLACE FUNCTION _v267_school(p_school uuid, p_code text) RETURNS void AS $$
+DECLARE k text;
+BEGIN
+  PERFORM _v216_do('DELETE FROM stay_switch'); PERFORM _v216_do('INSERT INTO stay_switch DEFAULT VALUES'); PERFORM _v216_do('DELETE FROM pupil_claim_wait');
+  PERFORM _v216_do(format('INSERT INTO school (id, code, name, born_confirm_only) VALUES (%L, %L, ''Verify Later High'', false)', p_school, p_code));
+  PERFORM _v216_do(format('UPDATE app_user SET email = %L || email WHERE email LIKE ''v264.%%''', lower(p_code) || '.'));
+  FOREACH k IN ARRAY ARRAY['office', 'other', 'dso', 'principal', 'coach', 'mum', 'dad', 'stranger'] LOOP
+    PERFORM _v216_do(format('INSERT INTO app_user (email, name, role) VALUES (%L, %L, ''none'')', 'v264.' || k || '@example.invalid', 'V267 ' || k));
+    CONTINUE WHEN k = 'stranger';
+    PERFORM _v216_do(format('INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES (%L, %L, %L, %L)', _v264_id(k), CASE WHEN k IN ('office', 'other') THEN 'schooladmin' WHEN k IN ('dso', 'principal', 'coach') THEN k ELSE 'guardian' END, p_school, CASE k WHEN 'coach' THEN 'U14A' END));
+  END LOOP;
+END $$ LANGUAGE plpgsql;
+-- └── db/267 (section 246) helpers ─────────────────────────────────────────
+
 -- From here on we are the unprivileged application role, so every read below
 -- is subject to RLS exactly as it would be through the API.
 SET ROLE scrbrd_app;
@@ -82598,6 +82635,60 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/266 (section 245) ─────────────────────────────────────────
+
+  -- ┌── db/267 (section 246) ─────────────────────────────────────────
+  RAISE NOTICE '%', pg_temp._v_section('§246 A boy with no email, later: one phone for two, a PIN of his own, eighteen, Google, sixty days (db/267)');
+  --   (two)      two boys on one phone: the PIN at every opening, only his own opens his, and the one before him is signed out of it
+  --   (alone)    a boy on a phone of his own is asked as before, and on a phone where somebody else is kept signed in, every time
+  DECLARE
+    SCH uuid := gen_random_uuid(); k text; r record; got text; a jsonb; b jsonb; n int; s1 text; s2 text;
+    BORN date := (sa_today() - interval '13 years 100 days')::date; S uuid; T uuid;
+  BEGIN
+    PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+    PERFORM _v267_school(SCH, 'V267');
+    S := _v264_boy(SCH, 'Sipho', BORN, ARRAY['mum', 'dad']); T := _v264_boy(SCH, 'Themba', BORN - 700, ARRAY['mum', 'dad']);
+    a := _v267_boy(S, '4826', 'v267-family');
+
+    -- (alone)
+    PERFORM _assert(_v267_go(a->>'key') = 'pin_needed' AND _v267_go(a->>'key', '4826') LIKE 'in %' AND _v267_go(a->>'key') LIKE 'in %', '§246 (alone): on his own phone he is asked at each opening, or never');
+    FOREACH k IN ARRAY ARRAY['false', 'true'] LOOP
+      PERFORM _v216_do(format('INSERT INTO auth_device_key (user_id, device_id, public_jwk, kept, epoch) SELECT %L, ''v267-family'', k.public_jwk, %L, 0 FROM auth_device_key k WHERE k.id = %L', _v264_id('mum'), k, a->>'key'));
+      got := _v267_go(a->>'key');
+      PERFORM _assert(CASE k WHEN 'true' THEN got = 'pin_needed' ELSE got LIKE 'in %' END, format('§246 (alone): his mother signed in on it, kept %s: %s', k, got));
+    END LOOP;
+    PERFORM _v216_do(format('UPDATE auth_device_key SET ended_at = now(), ended_why = ''signed_out'' WHERE user_id = %L', _v264_id('mum')));
+    PERFORM _assert(_v267_go(a->>'key') LIKE 'in %', '§246 (alone): she signed out, and he is still asked every time');
+
+    -- (two)
+    b := _v267_boy(T, '7310', 'v267-family');
+    PERFORM _assert(_v267_go(a->>'key') = 'pin_needed' AND _v267_go(b->>'key') = 'pin_needed', '§246 (two): a phone with two boys'' keys opens with no PIN');
+    got := _v267_go(a->>'key', '4826'); s1 := substr(got, 4);
+    PERFORM _assert(got LIKE 'in %' AND _v267_go(a->>'key') = 'pin_needed', format('§246 (two): his own: %s; or a second opening asks nothing', got));
+    PERFORM _assert(_v267_go(a->>'key', NULL, s1) = 'in ' || s1, '§246 (two): the page he has open is not carried on');
+    PERFORM _assert(_v267_go(b->>'key', NULL, s1) IN ('pin_needed', 'session_revoked') AND _v267_go(b->>'key', '4826') = 'pin_wrong 4', '§246 (two): his brother''s session, or his brother''s PIN, opens the other''s page');
+    PERFORM _v216_do(format('INSERT INTO device_push_token (person_id, token, platform, device_id) VALUES (%L, ''v267-token-of-his-own'', ''web'', ''v267-family''), (%L, ''v267-token-of-hers-too'', ''web'', ''v267-family'')', a->>'user', _v264_id('mum')));
+    got := _v267_go(b->>'key', '7310'); s2 := substr(got, 4);
+    PERFORM _assert(got LIKE 'in %' AND _v212_sql(format('SELECT count(*) FROM auth_session x WHERE x.user_id = %L', a->>'user')) = '0', format('§246 (two): %s, or the boy before him is still signed in', got));
+    PERFORM _assert(_v212_sql('SELECT string_agg(coalesce(t.retired_reason, ''live''), '' '' ORDER BY t.token) FROM device_push_token t WHERE t.device_id = ''v267-family''') = 'live signed_out', '§246 (two): the notices of the boy before him still come to this phone');
+    PERFORM _assert(_v267_go(a->>'key', NULL, s1) = 'pin_needed' AND _v267_go(b->>'key', NULL, s2) = 'in ' || s2, '§246 (two): the page left open goes on, or his own does not');
+    -- Two pages, each with a session: the one that was opened last goes on, and the other asks.
+    PERFORM _v216_do(format('INSERT INTO auth_session (id, user_id, device_id, epoch, expires_at, device_key_id, issued_at) VALUES (%L, %L, ''v267-family'', 0, now() + interval ''20 minutes'', %L, now() - interval ''1 hour'')', s1, a->>'user', a->>'key'));
+    PERFORM _assert(_v267_go(a->>'key', NULL, s1) = 'pin_needed' AND _v267_go(b->>'key', NULL, s2) = 'in ' || s2, '§246 (two): a page opened before his brother''s goes on with no PIN');
+    PERFORM _assert(_v267_go(a->>'key', '4826') LIKE 'in %', '§246 (two): and he cannot open it again');
+    FOR n IN 1..5 LOOP got := _v267_go(a->>'key', '0' || n || '71'); END LOOP;
+    PERFORM _assert(got = 'pin_locked 0' AND _v267_go(b->>'key', '7310') LIKE 'in %', '§246 (two): five wrong goes at one lock the other');
+    PERFORM _as(_v264_id('mum')); PERFORM pupil_pin_set(S, _v264_mac('4826'));
+    PERFORM _v220_nobody();
+    PERFORM _assert((SELECT string_agg(h.standing, ' ' ORDER BY h.standing) FROM phone_keys_here(S, ARRAY[(a->>'key')::uuid, (b->>'key')::uuid, gen_random_uuid()]) h) = 'gone his', '§246 (two): what a phone is told of the keys it holds');
+    PERFORM _as(_v264_id('mum')); PERFORM _assert(NOT EXISTS (SELECT 1 FROM phone_keys_here(S, ARRAY[(a->>'key')::uuid])), '§246 (two): and somebody signed in is told it');
+    PERFORM _as(_v264_id('mum')); PERFORM pupil_phone_remove(T, (b->>'key')::uuid);
+    PERFORM _assert(_v267_go(b->>'key', '7310') LIKE 'phone_removed%' AND _v267_go(a->>'key', '4826') LIKE 'in %' AND _v267_go(a->>'key') LIKE 'in %', '§246 (two): one removed, and the other is not as on a phone of his own');
+    PERFORM _v220_nobody(); PERFORM _assert((SELECT h.standing FROM phone_keys_here(T, ARRAY[(a->>'key')::uuid, (b->>'key')::uuid]) h) = 'was_his', '§246 (two): the phone keeps the one that was removed');
+
+    FOREACH k IN ARRAY ARRAY['phone_shared(uuid)', 'phone_pin_due_at(uuid,uuid)', 'phone_one_at_a_time(uuid)'] LOOP PERFORM _assert(NOT has_function_privilege('scrbrd_app', k, 'EXECUTE'), format('§246: the application calls %s', k)); END LOOP;
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/267 (section 246) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

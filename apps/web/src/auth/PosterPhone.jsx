@@ -4,8 +4,9 @@ import { api } from "../lib/api.js";
 import { deviceId } from "../lib/device.js";
 import { dropToken } from "../lib/invites.js";
 import { signInWithToken } from "../lib/session.js";
-import { keyKept } from "../lib/standing.js";
-import { CANT_KEEP, SOMEBODY_HERE, posterWords } from "../lib/boysPhone.js";
+import { boysHere, firstOf } from "../lib/boysHere.js";
+import { keyKept, pinPhone } from "../lib/standing.js";
+import { CANT_KEEP, HERE_ALREADY, SOMEBODY_HERE, posterWords } from "../lib/boysPhone.js";
 import { mainPill, quietPill } from "./ParentCode.jsx";
 import { NIGHT_LIME, NightTop, nightHead } from "./NightTop.jsx";
 
@@ -35,17 +36,19 @@ export function PosterPhone({ token, schoolName, teamCode, onBack }) {
   const start = async (/** @type {any} */ e) => {
     e.preventDefault();
     if (busy || !ready) return;
-    if (!got.current && keyKept()) { setProblem(SOMEBODY_HERE); return; }
+    if (!got.current && keyKept() && !pinPhone()) { setProblem(SOMEBODY_HERE); return; }
+    if (!got.current && boysHere().some((b) => b.first.toLowerCase() === firstOf(name).toLowerCase())) { setProblem(HERE_ALREADY); return; }
     setBusy(true); setProblem("");
     try {
       if (!got.current) {
         const key = await import("../lib/deviceKey.js");
         const made = await key.canKeep() ? await key.newKey() : null;
         if (!made) { setProblem(CANT_KEEP); setBusy(false); return; }
+        await key.boys();
         got.current = { made, r: await api("/api/auth/phone/poster", { method: "POST", body: { token, name: name.trim(), born, deviceId: deviceId(), stay: { jwk: made.jwk } } }) };
       }
       const { made, r } = got.current;
-      await signInWithToken(r.token, r.stay, { ...made, keep: true, pin: true });
+      await signInWithToken(r.token, r.stay, { ...made, keep: true, pin: true, first: firstOf(name) });
       dropToken();
       window.location.replace("/app");
     } catch (x) { setProblem(posterWords(x)); setBusy(false); }

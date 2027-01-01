@@ -73,6 +73,18 @@ await it("his phone: a code that is not one of ours never reaches the database, 
   await refused(routes().start({ code: good, stay: { jwk } }, req), "missing_device");
   assert.equal(asked.length, 0);
 });
+await it("a phone that two boys share: one that opens his page already is not set up again, and keys that open nothing are let go", async () => {
+  const code = phoneCode(APP, { pair: PAIR, player: BOY, by: MUM, until: until() }), ok = { ok: true, reason: null, user_id: HIM, session_id: SESSION, epoch: 0, key_id: KEY };
+  const ask = { code, deviceId: "theirs", stay: { jwk }, holds: [id("8"), "nonsense", 7] };
+  asked = []; says = { phone_keys_here: { key_id: id("8"), standing: "his" }, phone_code_look: { reason: null, first_name: "Sipho" }, phone_account_start: ok };
+  await refused(routes().look(ask, req), "phone_here");
+  await refused(routes().start(ask, req), "phone_here");
+  assert.equal(asked.some(([q]) => q.includes("phone_account_start")), false);
+  assert.deepEqual(asked.find(([q]) => q.includes("phone_keys_here"))?.[1], [BOY, [id("8")]]);
+  says.phone_keys_here = { key_id: id("8"), standing: "was_his" };
+  assert.deepEqual(await routes().look(ask, req), { name: "Sipho" });
+  assert.deepEqual(/** @type {any} */ (await routes().start(ask, req)).gone, [id("8")]);
+});
 await it("his phone: its key is kept with the account, and it is signed in", async () => {
   asked = []; says = { phone_account_start: { ok: true, reason: null, user_id: HIM, session_id: SESSION, epoch: 0, key_id: KEY } };
   const r = /** @type {any} */ (await routes().start({ code: phoneCode(APP, { pair: PAIR, player: BOY, by: MUM, until: until() }), deviceId: "his", stay: { jwk } }, req));
@@ -83,7 +95,7 @@ await it("another phone of his is given its key and no sign-in, and his PIN stay
   const code = phoneCode(APP, { pair: PAIR, player: BOY, by: MUM, until: until() });
   asked = []; says = { phone_account_start: { ok: false, reason: "has_a_sign_in" }, phone_add_start: { ok: true, reason: null, key_id: KEY }, phone_code_look: { reason: "has_a_sign_in" }, phone_add_look: { reason: null, first_name: "Sipho" } };
   assert.deepEqual(await routes().look({ code }, req), { name: "Sipho" });
-  assert.deepEqual(await routes().start({ code, deviceId: "his", stay: { jwk } }, req), { stay: { key: KEY } });
+  assert.deepEqual(await routes().start({ code, deviceId: "his", stay: { jwk } }, req), { stay: { key: KEY }, gone: [] });
   says = { phone_account_start: { ok: false, reason: "has_a_sign_in" }, phone_add_start: { ok: false, reason: "two_phones" } };
   await refused(routes().start({ code, deviceId: "his", stay: { jwk } }, req), "two_phones");
   says = { phone_signin_state: { claim_id: CLAIM, opened: true, refusal: "has_a_sign_in" }, phone_birth_digits: DIGITS, pupil_phone_yes: { ok: true }, phone_add_state: { refusal: null }, "app_user_id() as id": { id: MUM } };
