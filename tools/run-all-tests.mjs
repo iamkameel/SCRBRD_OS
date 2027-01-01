@@ -544,6 +544,8 @@ const SUITES = [
   // The stands, the fall of wickets and a boy's five highest scores (28 Dec 2026):
   // shares add to the stand, the stands to the total, over invented hard innings.
   ["stands",   "apps/web/test/stands.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // The opening, middle and last overs, or the sessions: which a match has, and the words where there are none.
+  ["innings-parts", "apps/web/test/innings-parts.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["board",    "apps/web/test/board.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // No emoji in the client outside a reasoned allow-list, every icon name
   // resolves, and the glyphs sit on Lucide's grid (DESIGN_DIRECTION §3.4).

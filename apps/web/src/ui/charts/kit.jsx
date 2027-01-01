@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { T } from "../../design/tokens.js";
-import { Card } from "../primitives.jsx";
+import { Card } from "../card.jsx";
 
 /**
  * THE CHART KIT: one look for every chart (Kameel, 28 Dec 2026).
