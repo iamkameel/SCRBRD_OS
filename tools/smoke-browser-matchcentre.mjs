@@ -657,6 +657,7 @@ try {
         cut: text.filter((e) => e.getBoundingClientRect().right > r.right + 1).length, page: document.documentElement.scrollWidth > innerWidth + 1 };
     });
     ok("...at 390 nothing under 12px, no tap under 44px, nothing cut off", !!geom && !geom.small && !geom.taps && !geom.cut && !geom.page, JSON.stringify(geom));
+    ok("...and how they were found", await until(P, () => /Sessions are found from the time on each ball\./.test(document.querySelector('[data-testid="source-line-parts"]')?.textContent ?? "")), await words(tid(P, "source-line-parts")));
     await tid(P, "parts-table-toggle").click();
     const rows = await tid(P, "parts-table").locator("tbody tr").evaluateAll((trs) => trs.map((t) => [...t.children].map((c) => c.textContent?.trim()).join(" ")));
     ok("...and the same in a table", JSON.stringify(rows) === JSON.stringify(ss?.map((x, i) => `Session ${i + 1} ${x.balls / 6}.0 ${x.runs} ${x.wickets} ${x.runRate?.toFixed(2)}`)), rows.join(" | "));

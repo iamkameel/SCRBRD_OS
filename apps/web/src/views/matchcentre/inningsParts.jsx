@@ -2,8 +2,7 @@ import { PHASE_NAMES, derivePhases, deriveSessions, fmtOvers, formatKind } from 
 import { T } from "../../design/tokens.js";
 import { ChartFrame, Columns, useLit } from "../../ui/charts/kit.jsx";
 import { ChartTable } from "../../ui/ChartTable.jsx";
-import { SourceLine } from "../../ui/sourceLine.jsx";
-import { ballsLine } from "../../ui/sourcedLazy.jsx";
+import { SourcedLazy, ballsLine } from "../../ui/sourcedLazy.jsx";
 import { teamOf } from "../../lib/matchCentre.js";
 
 /**
@@ -66,13 +65,16 @@ export default function InningsParts({ match, inn }) {
     label: <>{[p.short, p.under, ...(p.bowled ? [isLimited ? null : oversWords(p.balls), rateWords(p.runRate)] : [still])].filter(Boolean)
       .map((w, i) => <span key={i} style={{ display: "block", ...(i ? { color: T.content.secondary, fontWeight: 500 } : {}) }}>{w}</span>)}</> }));
   return (
-    <ChartFrame title={title} data-testid="mc-parts" data-parts={parts.length} sx={sx} figure={lit.bowled ? `${lit.runs}/${lit.wickets}` : "–"} say={`${lit.name}: ${said}.`}
-      source={<SourceLine {...ballsLine(`${teamOf(match, inn).full} innings`, inn.balls ?? 0)} testid="source-line-parts">{isLimited ? null : "Sessions are found from the time on each ball."}</SourceLine>}>
-      <Columns items={items} max={Math.max(1, ...parts.map((p) => p.runs))} kind="bat" lit={lit.key} onLight={setLit} rowProps={(it) => ({ "data-testid": "mc-part", "data-part": it.key })}/>
-      {penalty > 0 && <p style={{ margin: `${T.space.sm} 0 0`, fontFamily: T.type.body, fontSize: "14px", lineHeight: 1.4, color: T.content.secondary }}>
-        {penalty} penalty run{penalty === 1 ? " is" : "s are"} in the total and in no {isLimited ? "part" : "session"}.</p>}
-      <ChartTable testid="parts-table" tables={[{ caption: title, columns: [isLimited ? "Part" : "Session", "Overs", "Runs", "Wickets", "Runs an over"],
-        rows: parts.map((p) => [[p.name, p.under].filter(Boolean).join(", "), ...(p.bowled ? [fmtOvers(p.balls), p.runs, p.wickets, p.runRate?.toFixed(2) ?? null] : [null, null, null, null])]) }]}/>
+    <ChartFrame title={title} data-testid="mc-parts" data-parts={parts.length} sx={sx} figure={lit.bowled ? `${lit.runs}/${lit.wickets}` : "–"} say={`${lit.name}: ${said}.`}>
+      <SourcedLazy after testid="source-line-parts" line={ballsLine(`${teamOf(match, inn).full} innings`, inn.balls ?? 0, isLimited ? null : "Sessions are found from the time on each ball.")}>
+        <div>
+          <Columns items={items} max={Math.max(1, ...parts.map((p) => p.runs))} kind="bat" lit={lit.key} onLight={setLit} rowProps={(it) => ({ "data-testid": "mc-part", "data-part": it.key })}/>
+          {penalty > 0 && <p style={{ margin: `${T.space.sm} 0 0`, fontFamily: T.type.body, fontSize: "14px", lineHeight: 1.4, color: T.content.secondary }}>
+            {penalty} penalty run{penalty === 1 ? " is" : "s are"} in the total and in no {isLimited ? "part" : "session"}.</p>}
+          <ChartTable testid="parts-table" tables={[{ caption: title, columns: [isLimited ? "Part" : "Session", "Overs", "Runs", "Wickets", "Runs an over"],
+            rows: parts.map((p) => [[p.name, p.under].filter(Boolean).join(", "), ...(p.bowled ? [fmtOvers(p.balls), p.runs, p.wickets, p.runRate?.toFixed(2) ?? null] : [null, null, null, null])]) }]}/>
+        </div>
+      </SourcedLazy>
     </ChartFrame>
   );
 }

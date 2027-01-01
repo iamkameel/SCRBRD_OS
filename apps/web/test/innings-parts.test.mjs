@@ -55,7 +55,7 @@ ok("a limited innings from a scorebook: nothing", words(T20, { summarised: {}, r
   const inn = innings(240, { overs: 90, breaks: [90, 180], more: [{ kind: "penalty", innings: 0, runs: 5, toBattingTeam: true, reason: "other" }] }), w = words(DAY, inn);
   ok("a day's three sessions", /^Session by session 60\/0 Session 3: 10 overs, 6\.00 an over\. 90\/0 Session 1 15 overs 6\.00 an over 90\/0 Session 2 15 overs/.test(w), w);
   ok("...penalty runs said, not hidden", /5 penalty runs are in the total and in no session\./.test(w), w);
-  ok("...how they were found, and no time of day", /found from the time on each ball/.test(w) && !/\d\d:\d\d/.test(w), w);
+  ok("...and no time of day", !/\d\d:\d\d/.test(w), w);
 }
 ok("one session is said, not drawn", words(DAY, innings(60, { overs: 90 })) === "Session by session All in one session: 60 for 0 in 10 overs.");
 ok("no times: said, and the innings whole", words(DAY, innings(60, { overs: 90, time: false })) === "Session by session The times were not recorded, so this is the whole innings: 60 for 0 in 10 overs.");
