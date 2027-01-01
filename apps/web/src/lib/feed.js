@@ -57,8 +57,6 @@ const DAY = 864e5;
 /** How long an item stands on a first screen, and in the full feed (§5.4). */
 export const WEEK_DAYS = 7;
 export const FULL_DAYS = 60;
-/** A fixture this close makes it a working day (§5.1). */
-export const SOON_MS = 48 * 3600e3;
 
 /**
  * The order belongs to the first screen, not to a role (§2.1). `first` is the
