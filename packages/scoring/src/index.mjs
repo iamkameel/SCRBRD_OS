@@ -9,6 +9,7 @@ export * from "./events.mjs";
 export * from "./replay.mjs";
 export * from "./result.mjs";
 export * from "./phases.mjs";
+export * from "./sessions.mjs";   // a declared or timed innings, by the time on each ball
 export * from "./undo.mjs";
 export * from "./correction.mjs";   // an approved correction, in the old ball's place
 export * from "./placement.mjs";

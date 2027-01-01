@@ -163,6 +163,8 @@ const SUITES = [
   // Who bats first on a live fixture: the recorded toss, never a default (SCRBRD-067).
   ["toss",     "packages/scoring/test/toss.test.mjs"],
   ["phases",   "packages/scoring/test/phases.test.mjs"],
+  // A declared innings by session, from the time on each ball; null where those times cannot be true.
+  ["sessions", "packages/scoring/test/sessions.test.mjs"],
   // The commentary every viewer shares (SCRBRD-098): lines from the fold,
   // names only from the caller, a void has none, the same log the same words.
   ["commentary", "packages/scoring/test/commentary.test.mjs"],
