@@ -18,7 +18,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { KINDS, SUBJECT_KINDS, RETRACTION_KINDS, CONTRACT, NOTICE_URGENCY, RESULT_NOTICES, isTiered,
+import { KINDS, FEED_KINDS, SUBJECT_KINDS, RETRACTION_KINDS, CONTRACT, NOTICE_URGENCY, RESULT_NOTICES, isTiered,
          MUTABLE_KINDS, PER_CHILD_KINDS, QUIET_HOURS } from "../src/notifications.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -206,6 +206,9 @@ const wrongLife = LIFE_SQL.text.replace("WHEN 'recognition'  THEN p_from + inter
 ok("a changed life is seen", wrongLife !== LIFE_SQL.text && lifeArms(wrongLife).recognition !== arms.recognition);
 const wrongRetract = RETRACT_SQL.text.replace("n.kind NOT IN ('recognition', 'welfare')", "n.kind NOT IN ('recognition', 'welfare', 'injury')");
 ok("a wider correction is seen", wrongRetract !== RETRACT_SQL.text && !same(retractRules(wrongRetract).correction ?? [], byWord("correction")));
+group("── The newsfeed's closed list (NEWSFEED.md §3.3) ──");
+ok("three kinds, each a kind", same(FEED_KINDS, ["fixture", "recognition", "notice"]) && FEED_KINDS.every((k) => KINDS.includes(k)));
+ok("none of health, a concern, an account, or an answer asked of somebody", !["injury", "welfare", "safeguarding", "compromise", "system", "availability", "lift"].some((k) => FEED_KINDS.includes(k)));
 // The latest file is the one read: an older text that disagrees is not.
 ok("the kinds are read from db/116, which wrote them last", KIND_SQL.file === "116_readers_privacy.sql");
 

@@ -21,6 +21,15 @@ export const KINDS = Object.freeze([
   "availability", "fixture", "lift", "notice", "compromise",
 ]);
 
+/**
+ * NEWSFEED.md §3.3, a closed list: the kinds of notice the newsfeed may show.
+ * A feed is read at a glance and in company, so a kind whose opening is logged
+ * (injury, welfare, safeguarding, compromise) is never on it, nor one that
+ * asks for something (availability, lift), nor one about the reader's own
+ * account (system). notifications.test.mjs holds the list to that.
+ */
+export const FEED_KINDS = Object.freeze(["fixture", "recognition", "notice"]);
+
 /** D5: what a notice may be about. `welfare` and `news` arrived with db/89. */
 export const SUBJECT_KINDS = Object.freeze([
   "match", "injury", "training", "transport", "facility",

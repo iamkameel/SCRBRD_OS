@@ -1136,7 +1136,7 @@ export default function SCRBRD_OS() {
     officials:    <OfficialsView     role={role} onNav={setPage}/>,
     sponsors:     <SponsorsView      role={role}/>,
     modules:      <ModulesView       role={role}/>,
-    news:         <NewsView          role={role}/>,
+    news:         <NewsView          role={role} onNav={setPage}/>,
     notifications:<NotificationsView key={noticeKey} role={role} onNav={setPage}/>,
     safeguarding: <SafeguardingView  role={role}/>,
     // The person's own Settings, under their name in the header (§1.6): Me, and their own record's passport. Slice 24d:

@@ -995,6 +995,7 @@ body{background:${T.surface.canvas};color:${T.content.primary};font-family:${T.t
 .bento-d{grid-column:span 3}
 @media(max-width:1180px){.bento-c{grid-column:span 6}.bento-d{grid-column:span 4}}
 @media(max-width:880px){.os-bento{gap:${T.space.sm}}.bento-b,.bento-c,.bento-d{grid-column:span 12}}
+@media(min-width:1200px){.os-two{--tile:120px;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:${T.space.md};align-items:start}.os-two>*{grid-column:auto}.os-two .bento-b{grid-column:span 12}.os-two .bento-c{grid-column:span 6}}
 
 /* An event worth interrupting for (§13). Deliberately the only animation in
    the system over half a second. */

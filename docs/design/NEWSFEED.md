@@ -1,6 +1,6 @@
 # The newsfeed — one for everybody, made for each role: the design
 
-Status: design, **decided by Kameel on 28 Dec 2026: "Yes, all as recommended"** (questions 1 to 6 of §8 and P1 to P6 of §10.7). Nothing here is built yet. Slices 1 to 4 come first; photographs last, after the pilot, counsel and the information officer.
+Status: design, **decided by Kameel on 28 Dec 2026: "Yes, all as recommended"** (questions 1 to 6 of §8 and P1 to P6 of §10.7). Slices 1 and 2 are built (1 Jan 2027: `lib/feed.js`, `views/feed.jsx`, `tools/smoke-browser-feed.mjs`); 3 and 4 are next; photographs last, after the pilot, counsel and the information officer.
 Asked for 28 Dec 2026 (Kameel): "When I log in as system admin I don't have a newsfeed." "All users should have a bespoke newsfeed."
 
 All names in this document are invented.
@@ -430,10 +430,13 @@ Six on the feed. Each has a recommendation and what follows from the other answe
 ## 9 · Assumptions, and what could not be settled
 
 - **A1.** The `matches` read carries a completed fixture's result words and its status. The day sheet's last-match card suggests so; Opus confirms.
+  - **Traced (slice 1):** it carries the status and not the words; the words come from `GET /api/match-cards`, the read Today already makes, and nothing read there says a completed result is still unconfirmed.
 - **A2.** A coach who is also a parent keeps two feeds (§2.3). Kameel may prefer one.
 - **A3.** The side's `recognition` notice reaches the readers `NOTIFICATIONS.md` D7 lists, and no others. The feed leans on that and checks nothing itself.
 - **A4.** `selfaccess` alone, `enquiry` and `unionselector` get lane O and the quiet sentence. Their thin first screens are older gaps the mapper listed; this design does not close them.
-- **Not settled:** what "stopped work" is beyond a field that can't be played on (§2.2); what the `news` read sends a platform role; whether posts and honour notices carry their match (slice 5 depends on it); whether the `matches` read reaches back a year.
+- **Traced (slice 1), `news` for a platform role with no school:** it returns posts, a league's and a school's, so lane P has rows on Platform.
+- **Traced (slice 1), `useLive` when the signal is lost:** a screen opened without signal keeps nothing of an earlier answer, so there is no "As at" line; the feed says there is no signal and asks again when it is back.
+- **Not settled:** what "stopped work" is beyond a field that can't be played on (§2.2); whether posts and honour notices carry their match (slice 5 depends on it); whether the `matches` read reaches back a year.
 - **Outside this design, for the lead:** the mapper found that a reader who reaches To resolve loses Today's doors (the report door, the boards door) though he holds what they need. That is why a director of sport has no "Write today's report". It is not the feed's to fix, and lane R makes the gap easier to see.
 
 ---
