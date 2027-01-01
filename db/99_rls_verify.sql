@@ -19352,9 +19352,10 @@ BEGIN
   ELSIF p_case = 'door' THEN
     -- (door) db/92's foot check as it now stands: the one grant door has
     -- these callers by name and no other, and the application calls none.
-    -- db/196 made team_invite_confirm() the fifth (INVITE_LINKS Q2), and db/266 parent_home_say() the sixth.
+    -- db/196 made team_invite_confirm() the fifth (INVITE_LINKS Q2), db/266 parent_home_say() the sixth, and db/267
+    -- phone_adult_open() the seventh: a boy of 18, at the school office with his phone (docs/design/BOY_NO_EMAIL.md).
     PERFORM _assert(_v174_door_callers() = 'decide_role_request(uuid,boolean,text,uuid,text), family_register_claim(uuid,date,bytea,text), '
-                                          || 'parent_home_say(uuid,boolean), pupil_signin_after_yes(uuid,text), register_claim(uuid), team_invite_confirm(uuid,uuid)',
+                                          || 'parent_home_say(uuid,boolean), phone_adult_open(uuid,uuid,uuid), pupil_signin_after_yes(uuid,text), register_claim(uuid), team_invite_confirm(uuid,uuid)',
       format('§149 (door): the door''s callers are %s', _v174_door_callers()));
     PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'role_request_grant_as(uuid,uuid,text,uuid,text)', 'EXECUTE'),
       '§149 (door): the application may call role_request_grant_as()');
@@ -27582,7 +27583,7 @@ BEGIN
 
   ELSIF p_case = 'body' THEN
     PERFORM _assert(_v174_door_callers() = 'decide_role_request(uuid,boolean,text,uuid,text), family_register_claim(uuid,date,bytea,text), '
-                                          || 'parent_home_say(uuid,boolean), pupil_signin_after_yes(uuid,text), register_claim(uuid), team_invite_confirm(uuid,uuid)',
+                                          || 'parent_home_say(uuid,boolean), phone_adult_open(uuid,uuid,uuid), pupil_signin_after_yes(uuid,text), register_claim(uuid), team_invite_confirm(uuid,uuid)',
       format('§176 (body): the door''s callers are %s', _v174_door_callers()));
     FOR v IN SELECT unnest(ARRAY['team_invite_make(uuid,text)', 'team_invite_open(text)', 'team_invite_confirm(uuid,uuid)',
                                  'team_invite_decline_since(uuid,timestamptz)', 'team_invite_tag_request(uuid,text)']) LOOP
