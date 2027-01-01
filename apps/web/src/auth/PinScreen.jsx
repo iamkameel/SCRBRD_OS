@@ -23,6 +23,9 @@ import { NIGHT_LIME, NightTop, nightHead } from "./NightTop.jsx";
 //  Another phone of his (db/265, H1): the two words his parent reads off it,
 //  until she has. Nothing else of his is on it.
 //
+//  The same at eighteen (db/267), where the PIN he has is one a parent chose: he
+//  types that one, and then his own twice before his page opens.
+//
 //  "Who are you?" (db/267, H5) comes first where two boys share the phone: the
 //  first names they were added to it under, and nothing else of either. The
 //  server asks for the PIN every time there, whoever was in before.
@@ -37,6 +40,8 @@ export default function PinScreen({ first, held = null, onIn, onGone, onOther })
   const w = pinWords(now);
   // Which of the boys of this phone he said he is; the page names nobody until he has.
   const [him, setHim] = useState(/** @type {import("../lib/boysHere.js").BoyHere | null} */ (null));
+  // The PIN he has just typed, while he is asked for his own beside it. It is kept nowhere else, and not for longer.
+  const old = useRef(/** @type {string | null} */ (null));
   const [mine, setMine] = useState(/** @type {string | null} */ (null)), [round, setRound] = useState(0);
 
   // The phone lets go of his key. Where his brother's is still on it, it starts again with him.
@@ -45,15 +50,16 @@ export default function PinScreen({ first, held = null, onIn, onGone, onOther })
     if (left) location.reload(); else onGone();
   }, [him, onGone]);
 
-  const ask = useCallback(async (/** @type {string | null} */ typed, choose = false) => {
+  const ask = useCallback(async (/** @type {string | null} */ typed, /** @type {boolean | { own: string }} */ choose = false) => {
     /** @type {any} */ let r;
     try { r = await resumeHere(typed, choose); }
     catch (/** @type {any} */ e) { r = { why: e?.status === 429 ? "rate_limited" : "no_answer" }; if (!typed || choose) return r; }
     if (r.profile) { onIn(r.profile); return; }
     // An account that is no more, or one the school has stopped: nothing here signs him in.
     if (r.how === "ended") { await gone(); return; }
+    old.current = typed && ["pin_own", "pin_same", "pin_weak"].includes(r.why ?? "") && choose !== true ? typed : null;
     // Asked again by itself while he may type: only another answer changes what he reads.
-    setNow((/** @type {any} */ was) => (!typed && r.why === "pin_needed" && pinWords(was).type ? was : choose ? { ...r, late: true } : r));
+    setNow((/** @type {any} */ was) => (!typed && r.why === "pin_needed" && pinWords(was).type ? was : choose === true ? { ...r, late: true } : r));
   }, [onIn, gone]);
   const iAm = async (/** @type {import("../lib/boysHere.js").BoyHere} */ b) => {
     if (busy) return;
@@ -67,8 +73,8 @@ export default function PinScreen({ first, held = null, onIn, onGone, onOther })
   const save = async () => {
     if (busy || !mine) return;
     setBusy(true);
-    const no = await ask(mine, true);
-    if (no) setNow({ why: "pin_choose", again: pinWords(no).says?.replace(" Type it again.", "") });
+    const no = old.current ? await ask(old.current, { own: mine }) : await ask(mine, true);
+    if (no) setNow({ why: old.current ? "pin_own" : "pin_choose", again: pinWords(no).says?.replace(" Type it again.", "") });
     else { setMine(null); setRound((n) => n + 1); }
     setBusy(false);
   };
@@ -105,7 +111,7 @@ export default function PinScreen({ first, held = null, onIn, onGone, onOther })
         {w.type && <PinBoxes value={pin} onChange={type} label="Your PIN, four digits" hideLabel disabled={busy} bad={now?.why === "pin_wrong"} says="pin-says" testid="pin-input" inputRef={box} size={72}/>}
         {w.words && <ShowWords words={w.words} alone/>}
         {w.choose && <TwoPins key={round} onPin={setMine} disabled={busy} label="Your new PIN"/>}
-        {!w.who && <p id="pin-says" role={w.says || now?.again ? "alert" : undefined} data-testid="pin-says" style={{ margin: 0, minHeight: "24px", fontFamily: "'DM Sans',sans-serif", fontSize: "17px", lineHeight: 1.45, fontWeight: 600, color: T.content.primary }}>{w.says ?? now?.again}</p>}
+        {!w.who && <p id="pin-says" role={w.says || now?.again ? "alert" : undefined} data-testid="pin-says" style={{ margin: 0, minHeight: "24px", fontFamily: "'DM Sans',sans-serif", fontSize: "17px", lineHeight: 1.45, fontWeight: 600, color: T.content.primary }}>{now?.again ?? w.says}</p>}
         {w.choose && <button type="button" className="pressBtn" data-testid="pin-save" disabled={busy || !mine} onClick={save} style={{ ...mainPill(), ...(busy || !mine ? { opacity: 0.55, cursor: "default" } : null) }}>{busy ? "Saving…" : "Save"}</button>}
         {w.type && <p data-testid="pin-forgotten" style={{ margin: 0, fontFamily: "'DM Sans',sans-serif", fontSize: "15px", lineHeight: 1.5, color: T.content.secondary }}>{FORGOTTEN}</p>}
         {w.gone && <button type="button" className="pressBtn" data-testid="pin-gone" onClick={gone} style={quietPill()}>{boysHere().length > 1 ? "Take it off this phone" : "Go to the sign-in page"}</button>}

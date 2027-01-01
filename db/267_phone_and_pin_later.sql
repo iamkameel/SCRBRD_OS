@@ -14,6 +14,11 @@
 -- one is one of the same five. Every parent who has agreed is told that it
 -- changed, and nobody what to.
 --
+-- AT EIGHTEEN a parent sets his PIN no more (db/264's own refusal). One that
+-- a parent chose still proves him, and then he chooses his own before his
+-- page opens. The office gives a boy of 18 his phone sign-in, or another
+-- phone, with him there: its code, ten minutes, once. Nobody else is asked.
+--
 -- One transaction, safe to run twice. Runs as the owner. Nothing here
 -- switches anything on.
 -- ═══════════════════════════════════════════════════════════════════
@@ -23,26 +28,46 @@ DO $$ BEGIN
   IF to_regprocedure('phone_held(uuid)') IS NULL THEN RAISE EXCEPTION 'db/267: db/265 comes first'; END IF;
 END $$;
 
-CREATE INDEX IF NOT EXISTS auth_device_key_phone ON auth_device_key (device_id) WHERE ended_at IS NULL;
+-- His account, and he is eighteen by the school's own record of him.
+CREATE OR REPLACE FUNCTION phone_adult(p_user uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM app_user u WHERE u.id = p_user AND adult_by(u.player_id, sa_today()))
+$$;
+
+-- He is eighteen, and the PIN he has is one a parent chose: the next is his own.
+CREATE OR REPLACE FUNCTION phone_own_due(p_user uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM pupil_pin p WHERE p.user_id = p_user AND p.pin_mac IS NOT NULL AND p.set_how = 'parent') AND phone_adult(p_user)
+$$;
+
+-- One the office began for a boy of eighteen with him there, before he has chosen his PIN.
+CREATE OR REPLACE FUNCTION phone_office_began(p_user uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM pupil_claim c WHERE c.user_id = p_user AND c.state IN ('with_office', 'recognised') AND c.in_person AND c.pair IS NOT NULL AND c.pair_by IS NULL)
+$$;
+
+CREATE INDEX IF NOT EXISTS auth_device_key_phone ON auth_device_key (device_id);
 
 -- ── 1 · Two boys, one phone ────────────────────────────────────────
 -- Somebody else's key is kept on this phone too.
 CREATE OR REPLACE FUNCTION phone_shared(p_key uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  SELECT EXISTS (SELECT 1 FROM auth_device_key k JOIN auth_device_key o ON o.device_id = k.device_id AND o.user_id <> k.user_id AND o.ended_at IS NULL AND o.kept
+  SELECT EXISTS (SELECT 1 FROM auth_device_key k JOIN auth_device_key o ON o.device_id = k.device_id AND o.user_id <> k.user_id AND o.kept
+                                                      AND (o.ended_at IS NULL OR o.ended_at > coalesce(k.pin_at, '-infinity'))
                   WHERE k.id = p_key)
 $$;
 
--- What a phone is asked for now (phone_pin_due()); and on a shared one the PIN, unless it was given in this same transaction or
--- the page that asks is open and nobody else has opened the phone since.
+-- What a phone is asked for now (phone_pin_due()); and on a shared one, or where he has to choose his own, the PIN, unless it was
+-- given in this same transaction or the page that asks is open and nobody else has opened the phone since.
 CREATE OR REPLACE FUNCTION phone_pin_due_at(p_key uuid, p_session uuid) RETURNS text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   SELECT coalesce(phone_pin_due(k.id),
-         CASE WHEN p.pin_mac IS NOT NULL AND k.pin_at IS DISTINCT FROM now() AND phone_shared(k.id)
-               AND NOT EXISTS (SELECT 1 FROM auth_session s WHERE s.id = p_session AND s.device_key_id = k.id AND s.revoked_at IS NULL AND s.expires_at > now() - interval '5 minutes'
-                                  AND NOT EXISTS (SELECT 1 FROM auth_session o WHERE o.device_id = k.device_id AND o.user_id <> k.user_id AND o.revoked_at IS NULL AND o.issued_at > s.issued_at))
-              THEN 'pin_needed' END)
-    FROM auth_device_key k JOIN pupil_pin p ON p.user_id = k.user_id WHERE k.id = p_key
+         CASE WHEN p.pin_mac IS NULL THEN CASE WHEN phone_office_began(k.user_id) THEN 'pin_not_set' END
+              WHEN EXISTS (SELECT 1 FROM auth_session s WHERE s.id = p_session AND s.device_key_id = k.id AND s.revoked_at IS NULL AND s.expires_at > now() - interval '5 minutes'
+                              AND NOT EXISTS (SELECT 1 FROM auth_session o WHERE o.device_id = k.device_id AND o.user_id <> k.user_id AND o.issued_at > s.issued_at)) THEN NULL
+              WHEN k.pin_at IS DISTINCT FROM now() AND (d.own OR phone_shared(k.id)) THEN 'pin_needed'
+              WHEN d.own THEN 'pin_own' END)
+    FROM auth_device_key k JOIN pupil_pin p ON p.user_id = k.user_id CROSS JOIN LATERAL (SELECT phone_own_due(k.user_id) AS own) d WHERE k.id = p_key
 $$;
 
 -- He opens it: whoever had it before him is signed out of it. A session somebody is renewing at this moment is passed over,
@@ -107,7 +132,8 @@ BEGIN
     -- Every other phone of his asks for the new one; the page he did it on stays open.
     DELETE FROM auth_session s WHERE s.user_id = v_me AND s.device_id IS DISTINCT FROM app_device_id();
     UPDATE auth_device_key k SET pin_at = NULL WHERE k.user_id = v_me AND k.ended_at IS NULL AND k.device_id IS DISTINCT FROM app_device_id();
-    PERFORM phone_tell(v_me, 'Your child changed his own PIN', 'He changed the PIN of his phone himself today, with the old one. SCRBRD does not say what it is. If it was not him, open Family: you can choose a new PIN, or remove the phone.', NULL);
+    PERFORM phone_tell(v_me, 'Your child changed his own PIN', 'He changed the PIN of his phone himself today, with the old one. SCRBRD does not say what it is. If it was not him, '
+      || CASE WHEN phone_adult(v_me) THEN 'ask him, or ring the school office.' ELSE 'open Family: you can choose a new PIN, or remove the phone.' END, NULL);
     PERFORM pupil_claim_log('pupil_pin.changed', v_school, ARRAY[v_boy]);
     RETURN QUERY SELECT true, NULL::text, NULL::integer; RETURN;
   END IF;
@@ -124,11 +150,154 @@ BEGIN
   IF p_wrong = 3 AND p_told IS DISTINCT FROM sa_today() THEN
     UPDATE pupil_pin p SET told_on = sa_today() WHERE p.user_id = p_user;
     PERFORM phone_tell(p_user, 'Three wrong PINs on your child''s phone',
-      'Three wrong PINs were typed on your child''s phone today. After five it locks. If it was not him, open Family: you can choose a new PIN, or remove the phone.', NULL);
+      'Three wrong PINs were typed on your child''s phone today. After five it locks. If it was not him, '
+        || CASE WHEN phone_adult(p_user) THEN 'ask him, or ring the school office.' ELSE 'open Family: you can choose a new PIN, or remove the phone.' END, NULL);
   ELSIF p_wrong >= 5 THEN
-    PERFORM phone_tell(p_user, 'Your child''s phone is locked',
-      'Five wrong PINs were typed, so it opens nothing until a parent chooses a new PIN. Open Family, find his own sign-in, and tap New PIN.', NULL);
+    PERFORM phone_tell(p_user, 'Your child''s phone is locked', 'Five wrong PINs were typed, so it opens nothing until '
+      || CASE WHEN phone_adult(p_user) THEN 'he chooses a new one at the school office, with his phone.' ELSE 'a parent chooses a new PIN. Open Family, find his own sign-in, and tap New PIN.' END, NULL);
   END IF;
+END $$;
+
+-- ── 3 · At eighteen ────────────────────────────────────────────────
+-- What the one he chooses may not be, as my_pin_digits().
+CREATE OR REPLACE FUNCTION phone_own_digits(p_key uuid) RETURNS TABLE (account_id uuid, digits text[])
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT k.user_id, ARRAY[to_char(p.born, 'YYYY'), to_char(p.born, 'DDMM'), to_char(p.born, 'MMDD')]
+    FROM auth_device_key k JOIN app_user u ON u.id = k.user_id JOIN player p ON p.id = u.player_id
+   WHERE k.id = p_key AND k.ended_at IS NULL AND app_user_id() IS NULL AND phone_own_due(k.user_id)
+$$;
+
+-- The PIN he has, and the one he chooses, in one go: a wrong old one is one of the five, and the new one is his from now on.
+CREATE OR REPLACE FUNCTION phone_own_pin(p_key uuid, p_hash text, p_session uuid, p_ttl_sec integer, p_old text, p_new text)
+RETURNS TABLE (ok boolean, reason text, user_id uuid, device_id text, session_id uuid, epoch integer, resumed boolean, tries integer)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+#variable_conflict use_column
+DECLARE v_user uuid := phone_key_account(p_key); v_boy uuid; t record;
+BEGIN
+  SELECT u.player_id INTO v_boy FROM app_user u WHERE u.id = v_user;
+  IF v_boy IS NOT NULL THEN PERFORM pg_advisory_xact_lock(hashtextextended('pupil_signin:' || v_boy::text, 164)); END IF;
+  SELECT x.reason, x.tries INTO t FROM pupil_pin_try(p_key, p_hash, p_old) x;
+  IF t.reason IS NULL AND (p_new IS NULL OR p_new !~ '^[0-9a-f]{64}$') THEN t.reason := 'stay_proof'; END IF;
+  -- pin_at is this moment's only where the old one was right.
+  IF t.reason IS NULL AND phone_own_due(v_user) AND EXISTS (SELECT 1 FROM auth_device_key k WHERE k.id = p_key AND k.pin_at = now()) THEN
+    IF p_new = p_old THEN t.reason := 'pin_same';
+    ELSE
+      UPDATE pupil_pin p SET pin_mac = p_new, set_by = v_user, set_how = 'self', set_at = now(), wrong = 0, locked_at = NULL WHERE p.user_id = v_user;
+      PERFORM phone_lock(v_user, NULL);
+      UPDATE auth_device_key k SET pin_at = now() WHERE k.id = p_key;
+      PERFORM phone_tell(v_user, 'Your child chose his own PIN', 'He is 18, so he chose the PIN of his phone himself today. SCRBRD does not say what it is, and a parent does not choose it any more. If he forgets it, he chooses another at the school office.', NULL);
+      INSERT INTO access_log (school_id, person_id, resource, record_ids, record_count) SELECT p.school_id, v_user, 'pupil_pin.changed', ARRAY[v_boy], 1 FROM player p WHERE p.id = v_boy;
+    END IF;
+  END IF;
+  IF t.reason IS NOT NULL THEN RETURN QUERY SELECT false, t.reason, NULL::uuid, NULL::text, NULL::uuid, NULL::integer, NULL::boolean, t.tries; RETURN; END IF;
+  RETURN QUERY SELECT r.ok, r.reason, r.user_id, r.device_id, r.session_id, r.epoch, r.resumed, NULL::integer FROM stay_renew(p_key, p_hash, NULL, p_ttl_sec) r;
+END $$;
+
+-- The office and a boy of eighteen with his phone in his hand. Asked again when his phone opens the code: whoever showed it is no
+-- longer signed in there, so this reads the person and not the caller.
+CREATE OR REPLACE FUNCTION phone_office_refusal(p_player uuid, p_by uuid) RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT CASE WHEN p.id IS NULL OR NOT coalesce(family_may_link_for(p_by, p.school_id, 'pupil'), false) THEN 'not_permitted'
+              WHEN guardian_link_family_ever(p.id, p_by) THEN 'own_child'
+              WHEN p.born IS NULL THEN 'no_date_of_birth'
+              WHEN NOT adult_by(p.id, sa_today()) THEN 'not_eighteen'
+              WHEN EXISTS (SELECT 1 FROM player_departure d WHERE d.player_id = p.id AND d.returned_on IS NULL AND d.left_on <= sa_today())
+                OR EXISTS (SELECT 1 FROM school s WHERE s.id = p.school_id AND s.archived_at IS NOT NULL) THEN 'not_at_a_school'
+              WHEN u.id IS NOT NULL AND NOT pupil_account_opened(u.id) THEN 'page_closed'
+              WHEN u.id IS NULL AND (family_child_has_account(p.id, (SELECT c.user_id FROM pupil_claim c WHERE c.player_id = p.id AND c.state = 'recognised' AND NOT pupil_claim_school_said(c.id)))
+                                     OR EXISTS (SELECT 1 FROM pupil_claim c WHERE p.id IN (c.player_id, c.match_id) AND c.state IN ('with_office', 'recognised') AND pupil_claim_held(c.user_id))) THEN 'has_a_sign_in'
+              WHEN u.id IS NULL AND p.team_code IS NULL THEN 'team_required'
+              WHEN NOT stay_on() THEN 'phones_off' END
+    FROM (SELECT 1) one LEFT JOIN player p ON p.id = p_player
+    LEFT JOIN LATERAL (SELECT c.user_id AS id FROM pupil_claim c JOIN pupil_pin n ON n.user_id = c.user_id JOIN app_user a ON a.id = c.user_id AND a.active WHERE c.player_id = p.id AND c.state = 'open' LIMIT 1) u ON true
+$$;
+
+CREATE OR REPLACE FUNCTION phone_office_code_refusal(p_pair uuid, p_player uuid, p_by uuid, p_until timestamptz) RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT CASE WHEN app_user_id() IS NOT NULL OR p_pair IS NULL OR p_until IS NULL OR p_until <= now() OR p_until > now() + interval '10 minutes 30 seconds' THEN 'code_ended'
+              WHEN EXISTS (SELECT 1 FROM phone_code_used x WHERE x.pair = p_pair) THEN 'code_used'
+              ELSE phone_office_refusal(p_player, p_by) END
+$$;
+
+-- Before the office shows a code: may it, and did it say that he is there?
+CREATE OR REPLACE FUNCTION phone_office_ask(p_player uuid, p_here boolean) RETURNS TABLE (ok boolean, reason text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE v_school uuid := (SELECT p.school_id FROM player p WHERE p.id = p_player); v_no text;
+BEGIN
+  v_no := CASE WHEN app_user_id() IS NULL OR app_pad_scoped() THEN 'not_signed_in'
+               WHEN NOT coalesce(pupil_claim_office(v_school), false) THEN 'not_permitted'
+               ELSE coalesce(phone_office_refusal(p_player, app_user_id()), CASE WHEN p_here IS DISTINCT FROM true THEN 'not_here' END) END;
+  IF v_no IS NULL THEN PERFORM pupil_claim_log('pupil_phone.office_code', v_school, ARRAY[p_player]); END IF;
+  RETURN QUERY SELECT v_no IS NULL, v_no;
+END $$;
+
+-- What his sheet offers: NULL for a boy under eighteen, and to anybody but the office.
+CREATE OR REPLACE FUNCTION phone_office_adult(p_player uuid) RETURNS TABLE (refusal text, has_account boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT phone_office_refusal(p.id, app_user_id()), phone_account_of(p.id, NULL) IS NOT NULL
+    FROM player p WHERE p.id = p_player AND coalesce(pupil_claim_office(p.school_id), false) AND adult_by(p.id, sa_today())
+$$;
+
+CREATE OR REPLACE FUNCTION phone_office_look(p_pair uuid, p_player uuid, p_by uuid, p_until timestamptz) RETURNS TABLE (reason text, first_name text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT x.no, CASE WHEN x.no IS NULL THEN (SELECT split_part(btrim(p.full_name), ' ', 1) FROM player p WHERE p.id = p_player) END
+    FROM (SELECT phone_office_code_refusal(p_pair, p_player, p_by, p_until) AS no) x
+$$;
+
+-- His phone opens it. The first is an account that opens nothing until he has chosen his PIN on this phone, within ten minutes;
+-- after that, another phone of his, which opens with the PIN he has. It is given its key and no sign-in.
+CREATE OR REPLACE FUNCTION phone_office_start(p_pair uuid, p_player uuid, p_by uuid, p_until timestamptz, p_device text, p_jwk jsonb, p_name text)
+RETURNS TABLE (ok boolean, reason text, key_id uuid)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+#variable_conflict use_column
+DECLARE v_no text; v_user uuid; v_key uuid; v_old record; p player%ROWTYPE; v_name text := left(nullif(btrim(p_name), ''), 80);
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('pupil_signin:' || coalesce(p_player::text, ''), 164));
+  v_no := phone_office_code_refusal(p_pair, p_player, p_by, p_until);
+  IF v_no IS NULL AND (p_jwk IS NULL OR nullif(btrim(p_device), '') IS NULL OR length(p_device) > 200) THEN v_no := 'phones_off'; END IF;
+  IF v_no IS NOT NULL THEN RETURN QUERY SELECT false, v_no, NULL::uuid; RETURN; END IF;
+  DELETE FROM phone_code_used x WHERE x.used_at < now() - interval '1 day';
+  INSERT INTO phone_code_used (pair) VALUES (p_pair) ON CONFLICT DO NOTHING;
+  IF NOT FOUND THEN RETURN QUERY SELECT false, 'code_used'::text, NULL::uuid; RETURN; END IF;
+  SELECT * INTO p FROM player x WHERE x.id = p_player;
+  SELECT c.user_id INTO v_user FROM pupil_claim c JOIN pupil_pin n ON n.user_id = c.user_id WHERE c.player_id = p_player AND c.state = 'open';
+  IF v_user IS NULL THEN
+    -- A phone set up for him before, here or by a parent while he was younger, whose page never opened: this one is instead of it.
+    FOR v_old IN SELECT c.id, c.user_id FROM pupil_claim c WHERE p_player IN (c.player_id, c.match_id) AND c.state IN ('with_office', 'recognised') ORDER BY c.user_id LOOP
+      PERFORM pg_advisory_xact_lock(hashtextextended('pupil_claim:' || v_old.user_id::text, 163));
+      PERFORM pupil_claim_back(v_old.id);
+      IF phone_account(v_old.user_id) THEN PERFORM pupil_claim_remove_account(v_old.user_id); END IF;
+    END LOOP;
+    v_user := gen_random_uuid();
+    INSERT INTO app_user (id, school_id, email, name, role, active) VALUES (v_user, NULL, 'phone+' || v_user::text || '@invalid', left(btrim(p.full_name), 120), 'none', true);
+    INSERT INTO pupil_pin (user_id) VALUES (v_user);
+    INSERT INTO pupil_claim (user_id, school_id, typed_name, said_under_18_on, match_id, pair, in_person)
+    VALUES (v_user, p.school_id, left(rpad(btrim(p.full_name), greatest(length(btrim(p.full_name)), 2), '.'), 80), sa_today(), p_player, p_pair, true);
+    INSERT INTO pupil_pin_reset (user_id, player_id, school_id, opened_by, until, second) VALUES (v_user, p_player, p.school_id, p_by, now() + interval '10 minutes', false);
+  ELSE
+    -- Two phones at most: the one he has not opened for the longest time makes room.
+    PERFORM phone_keys_end(v_user, l.id) FROM (SELECT k.id FROM phone_live(v_user) x JOIN auth_device_key k ON k.id = x ORDER BY k.used_at DESC, k.id OFFSET 1) l;
+  END IF;
+  INSERT INTO auth_device_key (user_id, device_id, public_jwk, kept, epoch, name, added_by)
+  VALUES (v_user, p_device, p_jwk, true, auth_epoch_of(v_user), v_name, p_by) RETURNING id INTO v_key;
+  PERFORM phone_tell_him(v_user, 'A phone was added to your sign-in', format('%s added it with you at the school office: %s. If that is not your phone, tell your school office.', actor_words(p_by), coalesce(v_name, 'a phone')));
+  INSERT INTO access_log (school_id, person_id, resource, record_ids, record_count) VALUES (p.school_id, p_by, 'pupil_phone.added', ARRAY[p_player, v_key], 2);
+  RETURN QUERY SELECT true, NULL::text, v_key;
+END $$;
+
+-- He has chosen his PIN: his page opens, on the word of the one at the office who had him there. Under eighteen, this opens nothing.
+CREATE OR REPLACE FUNCTION phone_adult_open(p_user uuid, p_player uuid, p_by uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE c pupil_claim%ROWTYPE; v_req uuid; v_ok boolean; v_why text;
+BEGIN
+  IF NOT phone_office_began(p_user) OR phone_office_refusal(p_player, p_by) IS NOT NULL THEN RETURN; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('pupil_claim:' || p_user::text, 163));
+  SELECT * INTO c FROM pupil_claim x WHERE x.user_id = p_user AND x.match_id = p_player AND x.state IN ('with_office', 'recognised') FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  INSERT INTO role_request (person_id, role, school_id, player_id, note) VALUES (p_user, 'player', c.school_id, p_player, 'His own sign-in: he is 18, and was at the office') RETURNING id INTO v_req;
+  SELECT d.ok, d.reason INTO v_ok, v_why FROM role_request_grant_as(v_req, p_by, 'His own sign-in: he is 18, and was at the office', p_player, NULL) d;
+  IF NOT coalesce(v_ok, false) THEN RAISE EXCEPTION 'phone_adult_open: %', coalesce(v_why, 'refused') USING ERRCODE = 'check_violation'; END IF;
+  UPDATE pupil_claim SET state = 'open', player_id = p_player, known_how = 'office', known_by = p_by, known_at = now(), decided_at = now(), decided_by = p_by WHERE id = c.id;
 END $$;
 
 -- ── 8 · Existing bodies, each at one line of its own ───────────────
@@ -147,6 +316,24 @@ $b$),
 $a$,
      $b$    PERFORM phone_one_at_a_time(k.id);
     INSERT INTO auth_session (user_id, device_id, epoch, expires_at, device_key_id, resumed)
+$b$),
+    ('phone_choose(uuid,text,uuid,integer,text)',
+     $a$  IF NOT pupil_account_opened(v_user) THEN PERFORM pupil_signin_after_yes(r.player_id, NULL); END IF;
+$a$,
+     $b$  IF NOT pupil_account_opened(v_user) THEN PERFORM phone_adult_open(v_user, r.player_id, r.opened_by); END IF;
+  IF NOT pupil_account_opened(v_user) THEN PERFORM pupil_signin_after_yes(r.player_id, NULL); END IF;
+$b$),
+    ('pupil_pin_try(uuid,text,text)',
+     $a$  IF v_wrong = 3 AND v_told IS DISTINCT FROM sa_today() THEN
+    UPDATE pupil_pin p SET told_on = sa_today() WHERE p.user_id = v_user;
+    PERFORM phone_tell(v_user, 'Three wrong PINs on your child''s phone',
+      'Three wrong PINs were typed on your child''s phone today. After five it locks. If it was not him, open Family: you can choose a new PIN, or remove the phone.', NULL);
+  ELSIF v_wrong >= 5 THEN
+    PERFORM phone_tell(v_user, 'Your child''s phone is locked',
+      'Five wrong PINs were typed, so it opens nothing until a parent chooses a new PIN. Open Family, find his own sign-in, and tap New PIN.', NULL);
+  END IF;
+$a$,
+     $b$  PERFORM phone_wrong_told(v_user, v_wrong, v_told);
 $b$)
   ) AS x(fn, a, b) LOOP
     SELECT p.prosrc, p.proacl::text INTO v_src, v_acl FROM pg_proc p WHERE p.oid = e.fn::regprocedure;
@@ -166,8 +353,10 @@ END $edits$;
 DO $grants$
 DECLARE
   f text; r text; p record;
-  app constant text[] := ARRAY['phone_keys_here(uuid,uuid[])', 'my_pin_digits()', 'pupil_pin_change(text,text)'];
-  own constant text[] := ARRAY['phone_shared(uuid)', 'phone_pin_due_at(uuid,uuid)', 'phone_one_at_a_time(uuid)', 'phone_wrong_told(uuid,integer,date)'];
+  app constant text[] := ARRAY['phone_keys_here(uuid,uuid[])', 'my_pin_digits()', 'pupil_pin_change(text,text)', 'phone_own_digits(uuid)', 'phone_own_pin(uuid,text,uuid,integer,text,text)',
+    'phone_office_ask(uuid,boolean)', 'phone_office_adult(uuid)', 'phone_office_look(uuid,uuid,uuid,timestamptz)', 'phone_office_start(uuid,uuid,uuid,timestamptz,text,jsonb,text)'];
+  own constant text[] := ARRAY['phone_shared(uuid)', 'phone_pin_due_at(uuid,uuid)', 'phone_one_at_a_time(uuid)', 'phone_wrong_told(uuid,integer,date)',
+    'phone_adult(uuid)', 'phone_own_due(uuid)', 'phone_office_began(uuid)', 'phone_office_refusal(uuid,uuid)', 'phone_office_code_refusal(uuid,uuid,uuid,timestamptz)', 'phone_adult_open(uuid,uuid,uuid)'];
 BEGIN
   FOREACH r IN ARRAY ARRAY['public', 'anon', 'authenticated', 'service_role', 'scrbrd_app'] LOOP
     CONTINUE WHEN r <> 'public' AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r);

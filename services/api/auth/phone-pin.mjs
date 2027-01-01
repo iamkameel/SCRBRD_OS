@@ -27,6 +27,8 @@
  *   GET  /api/players/:id/phone/office            { phone }: his phones and what they wait for, or null
  *   POST /api/players/:id/phone/office/new-pin { here: true }   for ten minutes his own phone asks him to choose one
  *   POST /api/players/:id/phone/office/his { key, here: true }  it says that a phone is his
+ *   POST /api/players/:id/phone/office/code { here: true }      { code, seconds }, for a boy of eighteen alone (db/267): his phone
+ *                                             opens it as it opens a parent's, and there he chooses his own PIN
  *
  * THE PIN stays in this process. What Postgres is given is its HMAC under this server's secret with the
  * account in it, so the same four digits are never the same twice, and it is in no bind, log line or error.
@@ -58,20 +60,22 @@ export const PHONE_CODE_RATE = Object.freeze({ perMinute: 6, burst: 12 });
 // ── Her code ──
 const hex = (/** @type {string} */ id) => Buffer.from(id.replaceAll("-", ""), "hex");
 const uuidOf = (/** @type {Buffer} */ b) => b.toString("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
-const sealOf = (/** @type {string} */ secret, /** @type {Buffer} */ body) => createHmac("sha256", secret).update("phone-code:").update(body).digest().subarray(0, 16);
+const sealOf = (/** @type {string} */ secret, /** @type {Buffer} */ body, office = false) => createHmac("sha256", secret).update(office ? "phone-office-code:" : "phone-code:").update(body).digest().subarray(0, 16);
 
-/** @param {string} secret @param {{ pair: string, player: string, by: string, until: number }} c  until: seconds */
-export function phoneCode(secret, { pair, player, by, until }) {
+/** @param {string} secret @param {{ pair: string, player: string, by: string, until: number, office?: boolean }} c  until: seconds; `office`: the school office shows it (db/267) */
+export function phoneCode(secret, { pair, player, by, until, office = false }) {
   const end = Buffer.alloc(4); end.writeUInt32BE(until);
   const body = Buffer.concat([hex(pair), hex(player), hex(by), end]);
-  return Buffer.concat([body, sealOf(secret, body)]).toString("base64url");
+  return Buffer.concat([body, sealOf(secret, body, office)]).toString("base64url");
 }
 /** What a code says, or null: not one of ours. Whether it has ended is the database's to say. @param {string} secret @param {unknown} code */
 export function readPhoneCode(secret, code) {
   if (typeof code !== "string" || !/^[\w-]{91}$/.test(code)) return null;
   const raw = Buffer.from(code, "base64url");
-  if (raw.length !== 68 || !timingSafeEqual(raw.subarray(52), sealOf(secret, raw.subarray(0, 52)))) return null;
-  return { pair: uuidOf(raw.subarray(0, 16)), player: uuidOf(raw.subarray(16, 32)), by: uuidOf(raw.subarray(32, 48)), until: raw.readUInt32BE(48) };
+  if (raw.length !== 68) return null;
+  const office = timingSafeEqual(raw.subarray(52), sealOf(secret, raw.subarray(0, 52), true));
+  if (!office && !timingSafeEqual(raw.subarray(52), sealOf(secret, raw.subarray(0, 52)))) return null;
+  return { office, pair: uuidOf(raw.subarray(0, 16)), player: uuidOf(raw.subarray(16, 32)), by: uuidOf(raw.subarray(32, 48)), until: raw.readUInt32BE(48) };
 }
 
 // ── The PIN ──
@@ -92,13 +96,14 @@ export const PHONE_STATUS = Object.freeze({
   pin_required: 422, pin_weak: 422, pin_same: 422, pin_choose: 409, words_required: 422, already_answered: 409,
   poster_day: 409, poster_paused: 409, a_parent_starts: 403, sent_too_often: 429, name_required: 422, born_invalid: 422, request_cooldown: 409, no_such_school: 409,
   own_child: 403, not_here: 422, no_phone: 409, phone_here: 409, phone_asked: 409, two_phones: 409, page_closed: 409, office_first: 409, other_says: 409,
+  not_eighteen: 409, team_required: 409,
 });
 /** A go at the words that is kept by the database, so it goes back as an answer (pupil-claim-api.mjs). */
 const KEPT = ["words_wrong", "words_used_up", "pin_wrong", "pin_locked"];
 
 /**
  * @param {RouteDeps & { trustProxyHops?: number, now?: () => number, production?: boolean, claimMs?: number }} deps
- * @returns {{ look: ExactHandler, start: ExactHandler, poster: ExactHandler, state: Handler, code: Handler, yes: Handler, pin: Handler, mine: Handler, remove: Handler, his: Handler, office: Handler, letHimChoose: Handler, officeHis: Handler }}
+ * @returns {{ look: ExactHandler, start: ExactHandler, poster: ExactHandler, state: Handler, code: Handler, yes: Handler, pin: Handler, mine: Handler, remove: Handler, his: Handler, office: Handler, letHimChoose: Handler, officeHis: Handler, officeCode: Handler }}
  */
 export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production", claimMs = CLAIM_MS }) {
   const err = (/** @type {string} */ code) => Object.assign(new Error(code), { code, status: PHONE_STATUS[code] ?? 409 });
@@ -157,8 +162,8 @@ export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.no
     look: async (body, req) => {
       const c = codeOf(body, req);
       const said = [c.pair, c.player, c.by, c.until];
-      let { rows: [r] } = await pool.query(`select * from phone_code_look($1, $2, $3, to_timestamp($4))`, said);
-      if (r?.reason === "has_a_sign_in") ({ rows: [r] } = await pool.query(`select * from phone_add_look($1, $2, $3, to_timestamp($4))`, said));
+      let { rows: [r] } = await pool.query(c.office ? `select * from phone_office_look($1, $2, $3, to_timestamp($4))` : `select * from phone_code_look($1, $2, $3, to_timestamp($4))`, said);
+      if (!c.office && r?.reason === "has_a_sign_in") ({ rows: [r] } = await pool.query(`select * from phone_add_look($1, $2, $3, to_timestamp($4))`, said));
       if (!r || r.reason) throw err(r?.reason ?? "code_ended");
       if ((await holds(body, c.player)).some((h) => h.standing === "his")) throw err("phone_here");
       return { name: r.first_name };
@@ -169,6 +174,13 @@ export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.no
       if (!jwk) throw err("phones_off");   // a browser that can't keep a key: there is nothing here to sign him in with
       if ((await holds(body, c.player)).some((h) => h.standing === "his")) throw err("phone_here");
       const gone = async () => (await holds(body, c.player)).filter((h) => h.standing !== "his").map((h) => h.key_id);
+      // The office's, for a boy of eighteen: a key and no sign-in, and the phone asks him to choose his PIN, or for the one he has.
+      if (c.office) {
+        const { rows: [his] } = await pool.query(`select * from phone_office_start($1, $2, $3, to_timestamp($4), $5, $6, $7)`,
+          [c.pair, c.player, c.by, c.until, device, JSON.stringify(jwk), phoneName(req.headers?.["user-agent"])]);
+        if (!his?.ok) throw err(his?.reason ?? "code_ended");
+        return { stay: { key: his.key_id }, gone: await gone() };
+      }
       const { rows: [r] } = await pool.query(`select * from phone_account_start($1, $2, $3, to_timestamp($4), $5, $6, $7, $8)`,
         [c.pair, c.player, c.by, c.until, device, JSON.stringify(jwk), phoneName(req.headers?.["user-agent"]), TOKEN.ttlSec]);
       if (r?.reason === "has_a_sign_in") {
@@ -261,12 +273,19 @@ export function phonePinRoutes({ pool, secret, trustProxyHops = 0, now = Date.no
     office: hers(async (client, player) => {
       const { rows: [r] } = await client.query(`select phones, locked, choosing_until, second_waits, own_child, first, opened from phone_office($1)`, [player]);
       const { rows: asked } = r ? await client.query(`select key_id, name, added_at, added_by from phone_office_asked($1)`, [player]) : { rows: [] };
-      return { phone: r ? { phones: r.phones, locked: r.locked, choosingUntil: r.choosing_until ?? null, secondWaits: r.second_waits === true, ownChild: r.own_child === true, first: r.first === true, opened: r.opened === true,
+      const { rows: [of18] } = await client.query(`select refusal, has_account from phone_office_adult($1)`, [player]);
+      return { adult: of18 ? { refusal: of18.refusal ?? null, has: of18.has_account === true } : null, phone: r ? { phones: r.phones, locked: r.locked, choosingUntil: r.choosing_until ?? null, secondWaits: r.second_waits === true, ownChild: r.own_child === true, first: r.first === true, opened: r.opened === true,
         asked: asked.map((/** @type {any} */ a) => ({ key: a.key_id, name: a.name, addedAt: a.added_at, addedBy: a.added_by })) } : null };
     }),
     letHimChoose: hers(async (client, player, body) => {
       const { rows: [r] } = await client.query(`select * from pupil_pin_reset_open($1, $2)`, [player, body.here === true]);
       return { ...verdict(r), until: r.until, second: r.second === true };
+    }),
+    officeCode: hers(async (client, player, body) => {
+      const { rows: [r] } = await client.query(`select ok, reason from phone_office_ask($1, $2)`, [player, body.here === true]);
+      verdict(r);
+      const { rows: [me] } = await client.query(`select app_user_id() as id`);
+      return { code: phoneCode(secret, { pair: randomUUID(), player, by: me.id, until: Math.floor(now() / 1000) + CODE_SEC, office: true }), seconds: CODE_SEC };
     }),
     officeHis: hers(async (client, player, body) => {
       if (typeof body.key !== "string" || !UUID.test(body.key)) throw err("no_such_phone");

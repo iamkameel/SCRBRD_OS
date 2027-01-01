@@ -825,7 +825,7 @@ const follows = followRoutes({ pool, secret: SECRET, today: publicSite.followedT
 NO_STORE_ROUTES.add(follows.list);
 NO_STORE_ROUTES.add(follows.today);
 NO_STORE_ROUTES.add(pupilClaims.state);
-for (const h of [boysPhone.state, boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.remove, boysPhone.his, boysPhone.office, boysPhone.letHimChoose, boysPhone.officeHis]) NO_STORE_ROUTES.add(h);
+for (const h of [boysPhone.state, boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.remove, boysPhone.his, boysPhone.office, boysPhone.letHimChoose, boysPhone.officeHis, boysPhone.mine, boysPhone.officeCode]) NO_STORE_ROUTES.add(h);
 NO_STORE_ROUTES.add(pupilClaims.list);
 NO_STORE_ROUTES.add(pupilClaims.asked);
 NO_STORE_ROUTES.add(pupilClaims.coachPhones);
@@ -1335,6 +1335,7 @@ const PLAYER_ROUTES = [
   [/^\/api\/players\/([^/]+)\/phone\/office$/,       "GET",  boysPhone.office],
   [/^\/api\/players\/([^/]+)\/phone\/office\/new-pin$/, "POST", boysPhone.letHimChoose],
   [/^\/api\/players\/([^/]+)\/phone\/office\/his$/, "POST", boysPhone.officeHis],
+  [/^\/api\/players\/([^/]+)\/phone\/office\/code$/, "POST", boysPhone.officeCode],
   [/^\/api\/players\/([^/]+)\/own-signin$/,          "GET",  ownSignin.state],
   [/^\/api\/players\/([^/]+)\/own-signin$/,          "POST", ownSignin.set],
   [/^\/api\/players\/([^/]+)\/own-signin\/office$/,  "POST", ownSignin.office],
@@ -2049,7 +2050,7 @@ const OWN_DEDUP = new Set([events.append, pilotMatch.append, dobCapture.preview]
 // and a wrong try is committed and counted, each time it is sent.
 for (const h of Object.values(step)) OWN_DEDUP.add(h);
 // A PIN is in what is sent, and a receipt keeps a plain hash of that; a code is good for ten minutes and kept nowhere (db/264).
-for (const h of [boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.mine]) OWN_DEDUP.add(h);
+for (const h of [boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.mine, boysPhone.officeCode]) OWN_DEDUP.add(h);
 
 /**
  * THE OWNER'S KEY OFF THE READ PATH (PLATFORM_CONTROLS slice 6a, db/167).

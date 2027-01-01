@@ -67,6 +67,8 @@ export function pinWords(a) {
   switch (a?.why) {
     case "who": return { says: null, type: false, gone: false, who: true };
     case "pin_choose": return { says: null, type: false, gone: false, choose: true };
+    case "pin_own": return { says: "You are 18, so your PIN is yours alone now. Choose a new one. Nobody is told what it is.", type: false, gone: false, choose: true };
+    case "pin_same": return { says: "That is the PIN you have now. Choose another one.", type: false, gone: false, choose: true };
     case "pin_weak": return { says: "Choose one that is harder to guess: not your birthday, not 1234.", type: false, gone: false, choose: true };
     case "pin_second": return { says: "Your new PIN is saved. It works when a second person at your school has said yes to it. Keep this page open.", type: false, gone: false };
     case "pin_wrong": return { says: `Not right. ${left(Number(a.tries ?? 1))}`, type: true, gone: false };
@@ -169,7 +171,16 @@ const OFFICES = {
   no_phone_account: "He has no page that opens with a phone and a PIN.",
   phones_off: "Signing in with a phone and a PIN is switched off just now.",
   not_permitted: "Only the school office can do this.",
+  not_eighteen: "He is not 18 yet, so a parent of his sets up his phone, on Family.",
+  no_date_of_birth: "His date of birth is not on the register. Put it there first.",
+  has_a_sign_in: "He has a sign-in already.",
+  page_closed: "His own page is closed just now.",
+  not_at_a_school: "He has left the school.",
+  team_required: "Put him in a side first.",
 };
+/** A boy of eighteen, at the office with his phone (db/267). @param {boolean} has  he opens his page with a phone already */
+export const SET_UP_HIS = (has) => (has ? "He has a new phone? Set it up here, with him. It opens with the PIN he has. Where two phones open his page already, the one he has not used for longer stops."
+  : "He is 18, so he needs no parent for this. If he has no email address, set up his phone here: he opens his page with it and a PIN he chooses himself.");
 /** @param {any} e */
 export const officeWords = (e) => (e?.status == null ? NO_SIGNAL : OFFICES[e.code] ?? "That did not go through. Nothing was changed. Try again.");
 export const HE_IS_HERE = "He is here with me, with his phone. The record keeps that you said so.";

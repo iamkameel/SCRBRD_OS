@@ -1,11 +1,14 @@
 /**
  * HIS PHONE AND HIS PIN, AT THE SCHOOL OFFICE  (db/265, docs/design/BOY_NO_EMAIL.md O3).
  * On Squad, Edit Profile, inside his own sign-in, for a boy who opens his page
- * with a phone and a PIN; for any other boy it draws nothing.
+ * with a phone and a PIN, and for one of eighteen who has no sign-in yet, or a
+ * new phone (db/267): nobody at home sets that up any more. For any other boy
+ * it draws nothing.
  *
  *   GET  /api/players/:id/phone/office
  *   POST /api/players/:id/phone/office/new-pin { here: true }
  *   POST /api/players/:id/phone/office/his { key, here: true }
+ *   POST /api/players/:id/phone/office/code { here: true }
  *
  * A phone whose adding parent's link has ended or is paused is asked about
  * here too: he shows it, and she says that it is his.
@@ -17,19 +20,20 @@
 import { useEffect, useState } from "react";
 import { D, T } from "../design/tokens.js";
 import { api } from "../lib/api.js";
-import { HE_IS_HERE, LET_HIM, LET_HIM_FIRST, NO_PIN_YET, countdown, officeWords } from "../lib/boysPhone.js";
+import { HE_IS_HERE, LET_HIM, LET_HIM_FIRST, NO_PIN_YET, SET_UP_HIS, countdown, officeWords, phoneUrl } from "../lib/boysPhone.js";
 import { longDate } from "../lib/family.js";
+import { QrCode } from "../ui/qrCode.jsx";
 import { DBtn, dHead, dNote } from "./publicname.jsx";
 
 /** @param {{ player: { id: string, name: string } }} p */
 export function OfficePhone({ player }) {
-  const [s, setS] = useState(/** @type {any} */ (null)), [nonce, setNonce] = useState(0);
+  const [s, setS] = useState(/** @type {any} */ (null)), [adult, setAdult] = useState(/** @type {{ refusal: string | null, has: boolean } | null} */ (null)), [nonce, setNonce] = useState(0);
   const [here, setHere] = useState(false), [busy, setBusy] = useState(false);
   const [done, setDone] = useState(/** @type {{ second: boolean, first: boolean } | null} */ (null)), [problem, setProblem] = useState("");
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     let off = false;
-    api(`/api/players/${player.id}/phone/office`).then((r) => { if (!off) { setS(r?.phone ?? null); setNow(Date.now()); } }, () => { /* the panel above says what could not be read */ });
+    api(`/api/players/${player.id}/phone/office`).then((r) => { if (!off) { setS(r?.phone ?? null); setAdult(r?.adult ?? null); setNow(Date.now()); } }, () => { /* the panel above says what could not be read */ });
     return () => { off = true; };
   }, [player.id, nonce]);
   const left = s?.choosingUntil ? Date.parse(s.choosingUntil) - now : 0, choosing = left > 0;
@@ -38,7 +42,9 @@ export function OfficePhone({ player }) {
     const tick = setInterval(() => setNow(Date.now()), 1000), ask = setInterval(() => setNonce((n) => n + 1), 5000);
     return () => { clearInterval(tick); clearInterval(ask); };
   }, [choosing]);
-  if (!s) return null;
+  const again = () => setNonce((n) => n + 1);
+  const of18 = adult && (!adult.refusal || adult.refusal === "own_child" || adult.refusal === "team_required") ? <NewPhone key={player.id} player={player} adult={adult} onOpened={again}/> : null;
+  if (!s) return of18 && <div data-testid="office-phone" data-state="none" style={{ margin: "14px 0" }}><p style={dHead()}>His phone and PIN</p>{of18}</div>;
   const his = async (/** @type {string} */ key) => {
     if (busy) return;
     setBusy(true); setProblem("");
@@ -80,6 +86,50 @@ export function OfficePhone({ player }) {
           {opens > 0 && <DBtn disabled={busy || !here} onClick={go} testid="office-phone-new-pin">{busy ? "Working…" : s.first ? "Let him choose his PIN" : "Let him choose a new PIN"}</DBtn>}
         </>}
       {problem && <p role="alert" data-testid="office-phone-problem" style={{ ...dNote(true), fontSize: "14px" }}>{problem}</p>}
+      {!choosing && of18}
+    </div>
+  );
+}
+
+/**
+ * The code his own phone's camera opens, for ten minutes and once. He is there, and it is he who chooses the PIN.
+ * @param {{ player: { id: string }, adult: { refusal: string | null, has: boolean }, onOpened: () => void }} p
+ */
+function NewPhone({ player, adult, onOpened }) {
+  const [here, setHere] = useState(false), [busy, setBusy] = useState(false), [problem, setProblem] = useState("");
+  const [code, setCode] = useState(/** @type {{ url: string, ends: number } | null} */ (null)), [now, setNow] = useState(() => Date.now());
+  const live = !!code && code.ends > now;
+  useEffect(() => {
+    if (!live) return undefined;
+    const tick = setInterval(() => setNow(Date.now()), 1000), ask = setInterval(onOpened, 5000);
+    return () => { clearInterval(tick); clearInterval(ask); };
+  }, [live]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const line = { ...dNote(), fontSize: "14px", color: D.textPrimary };
+  const show = async () => {
+    if (busy) return;
+    setBusy(true); setProblem("");
+    try {
+      const r = await api(`/api/players/${player.id}/phone/office/code`, { method: "POST", body: { here } });
+      setCode({ url: phoneUrl(window.location.origin, r.code), ends: Date.now() + Number(r.seconds) * 1000 }); setNow(Date.now());
+    } catch (e) { setProblem(officeWords(e)); }
+    setBusy(false);
+  };
+  return (
+    <div data-testid="office-new-phone" data-live={live}>
+      <p style={line} data-testid="office-new-phone-words">{adult.refusal ? officeWords({ status: 409, code: adult.refusal }) : SET_UP_HIS(adult.has)}</p>
+      {!adult.refusal && (live ? <>
+        <p style={{ ...line, fontWeight: 600 }}>He points his own phone's camera at this, and {adult.has ? "types his PIN" : "chooses his PIN"} on it. You don't see it.</p>
+        <div data-testid="office-new-phone-code" data-url={code?.url} style={{ width: "240px", maxWidth: "100%", margin: "10px 0" }}><QrCode text={code?.url ?? ""} label="The code his phone opens"/></div>
+        <p style={line}><span aria-hidden="true" style={{ fontVariantNumeric: "tabular-nums" }}>{countdown((code?.ends ?? 0) - now)}</span> left. It works once.</p>
+      </> : <>
+        {code && <p role="status" style={line}>That code has ended.</p>}
+        <label style={{ ...line, display: "flex", alignItems: "center", gap: "10px", minHeight: "44px", fontWeight: 600 }}>
+          <input type="checkbox" checked={here} disabled={busy} onChange={(e) => { setHere(e.target.checked); setProblem(""); }} data-testid="office-new-phone-here" style={{ width: "22px", height: "22px", flex: "none", accentColor: T.brand.accentText }}/>
+          {HE_IS_HERE}
+        </label>
+        <DBtn disabled={busy || !here} onClick={show} testid="office-new-phone-go">{busy ? "Working…" : code ? "Show another code" : "Set up his phone"}</DBtn>
+      </>)}
+      {problem && <p role="alert" data-testid="office-new-phone-problem" style={{ ...dNote(true), fontSize: "14px" }}>{problem}</p>}
     </div>
   );
 }

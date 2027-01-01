@@ -164,16 +164,16 @@ const post = (/** @type {string} */ what, /** @type {any} */ body) => api(`/api/
 const sessionOf = (token) => { try { return JSON.parse(atob(String(token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sid ?? null; } catch { return null; } };
 
 /** What a phone that opens with a PIN may be answered. */
-const PIN_ASKS = new Set(["pin_needed", "pin_wrong", "pin_locked", "pin_not_set", "phone_removed", "pin_choose", "pin_weak", "pin_second", "phone_waits", "phone_asked"]);
+const PIN_ASKS = new Set(["pin_needed", "pin_wrong", "pin_locked", "pin_not_set", "phone_removed", "pin_choose", "pin_weak", "pin_own", "pin_same", "pin_second", "phone_waits", "phone_asked"]);
 
-/** @param {DeviceKey} k @param {string | null} session @param {string | null} [pin] @param {boolean} [choose]  the PIN is a new one, not a go @returns {Promise<Answer>} */
+/** @param {DeviceKey} k @param {string | null} session @param {string | null} [pin] @param {boolean | { own: string }} [choose]  the PIN is a new one, not a go; `own`: it is a go, and this is the one he chooses at eighteen (db/267) @returns {Promise<Answer>} */
 async function exchange(k, session, pin = null, choose = false) {
   for (let again = false; ; again = true) {
     try {
       const { challenge } = await post("challenge", { key: k.key });
       // The same words as services/api/auth/stay.mjs stayWords().
       const sig = b64(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, new TextEncoder().encode(`scrbrd-stay-1.${k.key}.${challenge}.${session ?? "-"}`)));
-      const r = await post("renew", { key: k.key, challenge, session, sig, ...(pin ? { pin } : {}), ...(choose ? { choose } : {}) });
+      const r = await post("renew", { key: k.key, challenge, session, sig, ...(pin ? { pin } : {}), ...(choose === true ? { choose } : choose || {}) });
       return { how: "renewed", token: r.token, resumed: r.resumed };
     } catch (/** @type {any} */ e) {
       const code = e?.status === 401 ? e.code : null;
@@ -225,7 +225,7 @@ async function once() {
  * After a refresh: a token by the key kept here. It is held by nobody until
  * session.js enter() has asked whose it is; then resumed() keeps it going.
  * @param {string | null} [pin]  what he typed, on a phone that opens with one
- * @param {boolean} [chosen]  it is the new PIN he chose, and not a go at the old one (db/265)
+ * @param {boolean | { own: string }} [chosen]  it is the new PIN he chose, and not a go at the old one (db/265); `own`: beside the old one, the one he chooses at eighteen
  * @returns {Promise<Omit<Answer, "resumed"> & { resumed?: (name?: string) => void }>}  `resumed`: with his name, as the server has it
  */
 export async function resume(pin = null, chosen = false) {

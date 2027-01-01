@@ -107,8 +107,14 @@ export function stayRoutes({ pool, secret, trustProxyHops = 0, now = Date.now, p
       // The office let him choose a new one (db/265): this is it, and not a go. Once those ten minutes are over the plain renew says what is asked.
       const { rows: [mine] } = pin !== null && body.choose === true ? await pool.query(`select account_id, digits from phone_choose_digits($1)`, [key]) : { rows: [] };
       if (mine && pinIsWeak(pin, mine.digits)) throw new AuthError("pin_weak");
+      // He is eighteen and a parent chose the one he has (db/267): that one, as a go, and his own beside it.
+      const his = body.own ?? null;
+      if (his !== null && !(isPin(his) && pin !== null && body.choose !== true)) throw new AuthError("stay_proof");
+      const { rows: [own] } = his !== null ? await pool.query(`select account_id, digits from phone_own_digits($1)`, [key]) : { rows: [] };
+      if (own && his !== pin && pinIsWeak(his, own.digits)) throw new AuthError("pin_weak");
       const plain = pin === null || (body.choose === true && !mine);
       const { rows: [r] } = plain ? await pool.query(`select * from stay_renew($1, $2, $3, $4)`, [key, hashOf(challenge), session, TOKEN.ttlSec])
+        : own ? await pool.query(`select * from phone_own_pin($1, $2, $3, $4, $5, $6)`, [key, hashOf(challenge), session, TOKEN.ttlSec, pinMac(secret, own.account_id, pin), pinMac(secret, own.account_id, his)])
         : await pool.query(mine ? `select * from phone_choose($1, $2, $3, $4, $5)` : `select * from phone_renew($1, $2, $3, $4, $5)`, [key, hashOf(challenge), session, TOKEN.ttlSec, pinMac(secret, /** @type {any} */ (who).id, pin)]);
       if (!r?.ok) {
         const more = Number.isInteger(r?.tries) ? { tries: r.tries } : {};
