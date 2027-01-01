@@ -69,8 +69,9 @@ export const FULL_DAYS = 60;
  * The order belongs to the first screen, not to a role (§2.1). `first` is the
  * lane whose items are taken before any other's: the spectator's posts, which
  * his Today led with before (FanNews) and whose matches and results have their
- * own blocks above.
- * @type {Readonly<Record<string, { order: Lane[], first?: Lane }>>}
+ * own blocks above. `lead`: how many of them, three where it is not said; a
+ * keeper's two leave room for a match on his fields that changed.
+ * @type {Readonly<Record<string, { order: Lane[], first?: Lane, lead?: number }>>}
  */
 export const SCREENS = Object.freeze({
   platform: { order: ["X", "P", "O"] },
@@ -81,7 +82,7 @@ export const SCREENS = Object.freeze({
   pupil:    { order: ["R", "P", "U", "C", "H"] },
   scorer:   { order: ["R", "C", "P"] },
   driver:   { order: ["T", "P"] },
-  grounds:  { order: ["G", "C", "U", "P"] },
+  grounds:  { order: ["G", "C", "U", "P"], first: "G", lead: 2 },
   open:     { order: ["O"] },
 });
 
@@ -619,7 +620,7 @@ const byMine = (/** @type {Item} */ a, /** @type {Item} */ b) => a.mine - b.mine
  * @returns {Item[]}
  */
 export function pickItems(screen, items, max, { drawn = new Set(), without = [] } = {}) {
-  const { order, first: lead } = SCREENS[screen];
+  const { order, first: lead, lead: many = 3 } = SCREENS[screen];
   const at = (/** @type {Item} */ i) => order.indexOf(i.lane);
   const here = items.filter((i) => order.includes(i.lane) && !without.includes(i.lane));
   // A result or a coming match the screen already shows is not said again; a change to one is.
@@ -633,7 +634,7 @@ export function pickItems(screen, items, max, { drawn = new Set(), without = [] 
     got.push(i);
     if (i.match) said.add(i.match);
   };
-  if (lead) lanes[order.indexOf(lead)].slice(0, 3).forEach(take);
+  if (lead) lanes[order.indexOf(lead)].slice(0, many).forEach(take);
   for (const l of lanes) take(l[0]);
   // The quiet day's first lines come before a lane's second item: where his side stands beats a third notice.
   open.filter((i) => i.when === "quiet").sort((a, b) => QUIET(a) - QUIET(b) || byMine(a, b)).forEach((i, n, all) => {

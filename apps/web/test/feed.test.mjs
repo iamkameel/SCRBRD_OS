@@ -266,6 +266,8 @@ for (const now of [Date.parse("2027-03-10T10:00:00+02:00"), Date.parse("2027-03-
   const shut = (/** @type {number} */ from, /** @type {number} */ to) => ({ g2: [{ id: "c1", from: new Date(now + from * DAY).toISOString(), to: new Date(now + to * DAY).toISOString(), reason: "K Dlamini was hurt here" }] });
   const closed = groundItems({ matches: [], grounds: [g, g2], closures: shut(-2, 2) }, c);
   ok("a ground closed since before today: its name and the day, and never why", closed.length === 1 && /^Field 2 can't be played on since \w{3} \d+ \w{3}( \d{4})?$/.test(closed[0].text) && !/hurt|Dlamini/.test(JSON.stringify(closed)), closed);
+  const off = on(2, { calledOff: true }), busy = pickItems("grounds", [...groundItems({ matches: ms4, grounds: [g, g2, { ...g2, id: "g3" }], weather: sky, closures: { ...shut(-2, 2), g3: shut(-3, 2).g2.map((x) => ({ ...x, id: "c3" })) } }, c), ...changedItems([], [off], c, 7), ...comingItems({ matches: [near] }, c, 7)], 3);
+  ok("the week and a closed ground lead, and a match called off on his fields is not pushed out by them", busy.map((i) => i.lane).join() === "G,G,C" && busy[0].key === "G:week", busy);
   ok("one closed today, over, or to come is not that", [shut(0, 1), shut(-3, -1), shut(1, 2)].every((x) => groundItems({ matches: [], grounds: [g, g2], closures: x }, c).length === 0));
   ok("a ground he does not keep says nothing", groundItems({ matches: ms4, grounds: [], closures: shut(-2, 2), weather: sky }, c).length === 0);
 
