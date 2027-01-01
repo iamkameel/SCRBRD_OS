@@ -26,15 +26,13 @@ const EDGED = new Set(["inside_edge", "outside_edge", "top_edge", "leading_edge"
 export const FEW = 6;
 
 /**
- * Did he hit it, and did it score? `told` false: rows that carry neither how the bat met it nor how he was out (his
- * wheel across innings), so a ball he was out to is never claimed.
- * @param {any} b @param {{ told?: boolean }} [o]
+ * Did he hit it, and did it score?
+ * @param {any} b
  * @returns {"scored" | "none" | null}
  */
-export function hitOf(b, { told = true } = {}) {
+export function hitOf(b) {
   const type = b?.type ?? "run";
   if (type === "W") {
-    if (!told) return null;
     const ran = runsOffBat(b) > 0;
     const hit = b.dismissal === "caught" || (b.contact != null ? MET.has(b.contact) : ran || EDGED.has(b.shot));
     return hit ? (ran ? "scored" : "none") : null;
@@ -69,15 +67,14 @@ const blank = () => TEN_AREAS.map((a) => ({ ...a, balls: 0, scored: 0, none: 0, 
 
 /**
  * The balls he (or a side) hit, by area. What the areas hold and what had no place come to `hit`, always.
- * @param {any[]} balls @param {{ handOf?: (b: any) => string, told?: boolean }} [o]  `handOf`: the hand of whoever played it
+ * @param {any[]} balls @param {{ handOf?: (b: any) => string }} [o]  `handOf`: the hand of whoever played it
  */
-export function areasOf(balls, { handOf = () => "R", told = true } = {}) {
+export function areasOf(balls, { handOf = () => "R" } = {}) {
   const areas = blank(), unplaced = { scored: 0, none: 0, runs: 0 };
-  let hit = 0, scored = 0, none = 0, runs = 0, outs = 0, noBallRuns = 0;
+  let hit = 0, scored = 0, none = 0, runs = 0, noBallRuns = 0;
   for (const b of balls ?? []) {
-    const how = hitOf(b, { told });
+    const how = hitOf(b);
     if (!how) {
-      if ((b.type ?? "run") === "W" && isPlaced(b)) outs += 1;
       if (b.type === "Nb") noBallRuns += runsOffBat(b);
       continue;
     }
@@ -89,7 +86,7 @@ export function areasOf(balls, { handOf = () => "R", told = true } = {}) {
     const a = areas[AT[sector]];
     a.balls += 1; a[how] += 1; a.runs = Number(a.runs) + n;
   }
-  return { areas, hit, scored, none, runs, unplaced, placed: hit - unplaced.scored - unplaced.none, outs, noBallRuns };
+  return { areas, hit, scored, none, runs, unplaced, placed: hit - unplaced.scored - unplaced.none, noBallRuns };
 }
 
 /**
@@ -109,7 +106,7 @@ export function areasFromSectors(sectors, hands) {
     const a = areas[AT[own]];
     a.balls += s.shots; a.scored += s.shots; hit += s.shots;
   }
-  return { areas, hit, scored: hit, none: 0, runs: null, unplaced: { scored: 0, none: 0, runs: 0 }, placed: hit, outs: 0, noBallRuns: 0, hand: one[0] };
+  return { areas, hit, scored: hit, none: 0, runs: null, unplaced: { scored: 0, none: 0, runs: 0 }, placed: hit, noBallRuns: 0, hand: one[0] };
 }
 
 const count = (/** @type {number} */ n, /** @type {string} */ one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -143,7 +140,7 @@ export function runsWords(here, career, self) {
   const his = self ? "your" : "his", he = self ? "you have" : "he has";
   if (here === career) return `Every run ${he} made is here.`;
   if (here > career) return `${self ? "Your" : "His"} figures say ${count(career, "run")}: they were read at a different moment.`;
-  return `These are ${here} of ${his} ${count(career, "run")}. The rest came off balls with no place recorded, off no-balls or a ball ${self ? "you were" : "he was"} out to, or in a match not scored ball by ball.`;
+  return `These are ${here} of ${his} ${count(career, "run")}. The rest came off balls with no place recorded, off no-balls, or in a match not scored ball by ball.`;
 }
 
 // ── How he meets each shot ─────────────────────────────────────────
@@ -159,16 +156,17 @@ const HOW = { middle: "middled", outside_edge: "edged", inside_edge: "edged", to
 /**
  * For each shot he played, how the bat met it, in counts out of how many: only where a scorer recorded both. Every other
  * ball he faced is `unsaid`, and never a miss. A wide is not faced, and a ball left is neither. The most played first.
- * @param {any[]} balls  one batter's, from a match's log
+ * @param {any[]} balls  one batter's, from a match's log; or counted across his innings, `n` of them alike
  */
 export function meetsOf(balls) {
   const by = new Map(); let unsaid = 0;
   for (const b of balls ?? []) {
     if (b.type === "Wd" || b.shot === "leave") continue;
     const word = STROKES[b.shot], how = HOW[b.contact];
-    if (!word || !how) { unsaid += 1; continue; }
+    const many = b.n ?? 1;
+    if (!word || !how) { unsaid += many; continue; }
     const r = by.get(b.shot) ?? { shot: b.shot, label: word, n: 0, middled: 0, edged: 0, missed: 0, body: 0 };
-    r.n += 1; r[how] += 1;
+    r.n += many; r[how] += many;
     by.set(b.shot, r);
   }
   const rows = [...by.values()].sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));

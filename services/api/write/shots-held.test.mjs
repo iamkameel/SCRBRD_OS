@@ -53,7 +53,7 @@ for (const f of ["services/api/write/events-api.mjs", "services/api/read/read-ap
   const asks = [...readFileSync(f, "utf8").matchAll(/(.{0,30})\(select shot_detail_balls\(/g)];
   ok(`${f}: each query asks it once, and not of every row`, asks.length > 0 && asks.every((a) => a[1].endsWith("with d as materialized ")), asks.map((a) => a[1]));
 }
-ok("every read that names a ball's shot asks whose it is", naming.map((t) => t.name).join() === "shot_points,player_shot_points,phases" && naming.every((t) => /shot_detail_(balls|matches)\(\$1\)/.test(t.text)),
+ok("every read that names a ball's shot asks whose it is", naming.map((t) => t.name).join() === "shot_points,player_shot_points,player_shot_meets,phases" && naming.every((t) => /shot_detail_(balls|matches)\(\$1\)/.test(t.text)),
   naming.map((t) => t.name).join(" "));
 for (const f of files(API).filter((x) => x !== "read/read-api.mjs")) {
   const at = [...readFileSync(join(API, f), "utf8").matchAll(/`[^`]*`/g)].map((m) => m[0]).filter((s) => /\bselect\b/i.test(s) && NAMED.test(s));

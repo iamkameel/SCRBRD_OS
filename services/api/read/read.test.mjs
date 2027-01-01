@@ -429,7 +429,7 @@ group("A. REACH-D2 (Kameel, 7 and 11 Nov 2026): a boy's figures across matches a
 
   // Every read of a boy's figures across matches carries it.
   const has = (/** @type {string} */ r) => flat(READ_QUERIES[r].text).includes(g);
-  for (const r of ["career", "career_by_season", "dismissal_breakdown", "player_shot_points", "matchups", "matchup_coverage", "personal_bests"]) {
+  for (const r of ["career", "career_by_season", "dismissal_breakdown", "player_shot_points", "player_shot_meets", "matchups", "matchup_coverage", "personal_bests"]) {
     ok(`${r} asks the gate`, has(r));
   }
   ok("career: one row a boy, under the gate or the one team-mate named, narrowed by ?playerId=",
@@ -454,10 +454,10 @@ group("A. REACH-D2 (Kameel, 7 and 11 Nov 2026): a boy's figures across matches a
   ok("career_by_season carries the captain and the one team-mate, ORed beside the gate",
      cbs.startsWith(`with ${flat(C)} select`) && cbs.includes(`and (${g} or ${flat(S)} or ${flat(M)})`));
   ok("...the captain's arm is in no other read",
-     ["career", "dismissal_breakdown", "player_shot_points", "matchups", "matchup_coverage", "personal_bests"]
+     ["career", "dismissal_breakdown", "player_shot_points", "player_shot_meets", "matchups", "matchup_coverage", "personal_bests"]
        .every((r) => !READ_QUERIES[r].text.includes("reach_captaincy k")));
   ok("...and the wheel, the breakdown and the bests take no team-mate",
-     ["dismissal_breakdown", "player_shot_points", "personal_bests"].every((r) => !READ_QUERIES[r].text.includes("reach_self")));
+     ["dismissal_breakdown", "player_shot_points", "player_shot_meets", "personal_bests"].every((r) => !READ_QUERIES[r].text.includes("reach_self")));
   ok("...?playerId= narrows every reader's rows to that one boy", cbs.includes("where ($2::uuid is null or p.id = $2::uuid) and ("));
   ok("the captain: his own live self link, a live captaincy or vice-captaincy, his side and school, that season's label",
      flat(C).includes("a.role = 'selfaccess'") && flat(C).includes("g.relationship = 'self' and g.verification_state = 'verified'")

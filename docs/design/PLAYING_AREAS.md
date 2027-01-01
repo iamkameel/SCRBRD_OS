@@ -19,9 +19,9 @@ the balls that scored. These charts also hold the balls he hit for no run, and k
 |---|---|---|
 | Where he hits it, every innings | My profile, Wheel; his page, Career | him, his family, his side's staff |
 | Where he hit it, and how he met each shot, one innings | Match Centre, Charts, with his name picked | live: the staff who may open the match, and him and his family for himself. Over: him, his family, his side's staff |
-| Where the side hit it | Match Centre, Charts and Coach | live: staff. Over: his side's staff whole; the other side's staff the scoring shots by area, and no more |
+| Where the side hit it | Match Centre, Charts and Coach | live: everybody signed in who may open the match. Over: his side's staff whole; the other side's staff the scoring shots by area, and no more |
 
-Nothing new is read: each chart is drawn from what that reader was already sent (db/262). The side's chart after a match has no
+Each chart is drawn from what that reader is sent under db/262's one question; the only new read is section 4's. The side's chart after a match has no
 ball for no run, no runs, no name and no filter. Tapping an area lights it and says nothing more.
 
 ## 3 · The drawing
@@ -37,13 +37,13 @@ Fewer than six balls are listed, not drawn.
   middled, 2 missed". A ball with no contact recorded is counted once at the foot, never as a miss. Nothing is red, and no word judges.
 - A ball taken back or put right counts once, as it stands. A super over is an innings of its own.
 
-## 4 · What his career chart cannot say yet
+## 4 · Across his innings
 
-The read behind it holds only balls with a place, and not how the bat met them or how he was out. So on that page:
-
-- **How he meets each shot is absent.** It is in each match. Across a season it needs the contact added to that read, for the same readers.
-- A ball off the pads that was given a place counts as hit, and a ball he was out to is left out. Both are said.
-- His runs here are set beside his career line, with why they differ.
+- **His field** is drawn from his wheel's read, which holds only balls with a place. His runs there are set beside his career line,
+  with why they differ.
+- **How he meets each shot** has a read of its own, `player_shot_meets`: counts by shot and by how the bat met it, for the same readers
+  and the same matches as his wheel. A ball he missed has no place, so the wheel's read cannot say it. More than 24 balls of one
+  shot are drawn as a bar, as long as the shot was played, and never as a percentage.
 
 ## 5 · The public page and the big screen
 

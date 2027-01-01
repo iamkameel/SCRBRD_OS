@@ -126,6 +126,12 @@ export function AnalyticsTab({ match, role = null, innings, inningsSel, setInnin
         <div><H>Bowling economy</H><Sourced line={ballsLine(scope, inn.balls ?? 0)} testid="source-line-bowler"><BowlerChart inn={inn}/></Sourced></div>
       </div>
       )}
+      {/* While it is being played, whoever may open it sees where the side hits it (Kameel, 27 Dec 2026): the side's, and nobody's own. */}
+      {!full && !shots && match?.status === "live" && inn.ballLog.length > 0 && (
+        <Sourced line={ballsLine(scope, inn.ballLog.length, shotsCaptured(placed(inn.ballLog), inn.ballLog.length))} testid="source-line-side-areas">
+          <InningsAreas balls={inn.ballLog} handOf={(b) => batHandOf(inn, b.strikerId)} who="they" unsaid={handsBatted(inn).includes("?")} title="Where the side hit it" testid="side-areas"/>
+        </Sourced>
+      )}
       {(full || familyShots) && (
       <div data-testid="mc-shot-placement">
       <H>Shot placement</H>

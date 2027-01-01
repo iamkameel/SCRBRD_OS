@@ -37,7 +37,6 @@ ok("out, and the record says he hit it: a catch, or how the bat met it", hitOf({
   && hitOf({ type: "W", value: 0, dismissal: "bowled", contact: "inside_edge" }) === "none");
 ok("out, and it does not", ["bowled", "lbw", "stumped", "run_out", "hit_wicket"].every((dismissal) => hitOf({ type: "W", value: 0, dismissal, ...at(240) }) === null) && hitOf({ type: "W", value: 0, dismissal: "bowled", contact: "beat" }) === null);
 ok("run out going for the second: the one he made is his; off byes it is not", hitOf({ type: "W", value: 1, dismissal: "run_out" }) === "scored" && hitOf({ type: "W", value: 1, dismissal: "run_out", nbRuns: "byes" }) === null);
-ok("rows that do not say how he was out claim none of them", ["caught", undefined].every((dismissal) => hitOf({ type: "W", value: 1, dismissal, ...at(240) }, { told: false }) === null));
 
 group("Scored before the pad asked how the bat met it");
 ok("a place and no run is a hit; no place is not, and is not a miss either", hitOf(run(0, at(240), { shot: "drive" })) === "none" && hitOf(run(0, null, { shot: "drive" })) === null && meetsOf([run(0, null, { shot: "drive" })]).rows.length === 0);
@@ -53,7 +52,7 @@ group("The sums");
   ok("cover: three balls, five runs, one for no run", (({ balls: b, runs, none }) => [b, runs, none].join())(area(t, "cover")) === "3,5,1", area(t, "cover"));
   ok("a ball dead straight, and one dead behind, are in an area", area(t, "straight").balls === 1 && area(t, "straight_behind").balls === 1);
   ok("the unplaced are counted apart, with their runs", t.unplaced.scored === 1 && t.unplaced.none === 1 && t.unplaced.runs === 3);
-  ok("what is his and not here is known, to be said", t.noBallRuns === 4 && t.outs === 1 && t.runs === 10);
+  ok("what is his and not here is known, to be said", t.noBallRuns === 4 && t.runs === 10);
   ok("nothing at all is nothing, and does not break", adds(areasOf([])) && areasOf([]).hit === 0 && areasOf(/** @type {any} */ (null)).hit === 0);
   ok("one ball", areasOf([run(1, at(90))]).hit === 1 && 1 < FEW);
   // Every whole degree lands in one area, for both hands.
@@ -111,6 +110,8 @@ group("How he meets each shot");
   ok("each way adds to the whole", m.rows.every((r) => r.middled + r.edged + r.missed + r.body === r.n) && m.said === 6);
   ok("one with no shot, or not how he met it, is not recorded and never a miss; a ball left and a wide are neither", m.unsaid === 3, m.unsaid);
   ok("in words", meetWords(m.rows[0]) === "2 of 4 middled, 1 edged, 1 missed" && meetWords(m.rows[2]) === "0 of 1 middled, 1 off the pads or body");
+  const c = meetsOf([{ shot: "drive", contact: "middle", n: 40 }, { shot: "drive", contact: "beat", n: 9 }, { shot: null, contact: null, n: 12 }, { shot: "cut", contact: "top_edge", n: 3 }]);
+  ok("counted across his innings, the same arithmetic", c.rows.map((r) => `${r.shot}:${r.middled}/${r.missed}/${r.n}`).join(" ") === "drive:40/9/49 cut:0/0/3" && c.said === 52 && c.unsaid === 12, c);
   ok("nothing recorded, nothing to draw", meetsOf([run(1), run(0)]).rows.length === 0 && meetsOf([run(1), run(0)]).unsaid === 2);
 }
 

@@ -707,7 +707,7 @@ export const READ_QUERIES = {
            -- Those matches' logs, read once: his balls, and what each innings
            -- declared before its first (innings_declared_profile, db/31).
            log as materialized (
-             select l.match_id, l.innings, l.seq, l.kind, l.ball_type, l.value, l.shot, l.theta, l.radius, l.seg, l.close_position,
+             select l.match_id, l.innings, l.seq, l.kind, l.ball_type, l.value, l.shot, l.contact, l.dismissal, l.theta, l.radius, l.seg, l.close_position,
                     l.capture_profile, l.placement_source, l.striker_id, l.bowler_id, case when l.striker_id = $1 then l.super_over end as super_over,
                     min(case when l.kind = 'ball' then l.seq end) over (partition by l.match_id, l.innings) as first_ball
                from ball_event_live l where l.match_id = any ((select his.ids from his)::uuid[])),
@@ -716,7 +716,7 @@ export const READ_QUERIES = {
                from log l
               where l.kind = 'innings_start' and l.capture_profile is not null and (l.first_ball is null or l.first_ball > l.seq)
               order by l.match_id, l.innings, l.seq desc)
-           select b.match_id, b.innings, b.seq, b.ball_type, b.value, b.shot,
+           select b.match_id, b.innings, b.seq, b.ball_type, b.value, b.shot, b.contact, b.dismissal,
                   b.theta, b.radius, b.seg, b.close_position, b.capture_profile,
                   -- placement_source is what tells a MEASURED point from a
                   -- sector estimate, and the wheel's geometry branches on it:
@@ -753,6 +753,30 @@ export const READ_QUERIES = {
               and b.kind = 'ball'
               and (b.theta is not null or b.seg is not null)
             order by m.starts_at, b.seq`,
+    params: q => [req(q, "playerId")],
+  },
+
+  /**
+   * HOW HE MEETS EACH SHOT, across the same innings and for the same readers as
+   * the wheel above: how many balls of each stroke were met each way. Counts, no
+   * ball of its own. A ball he missed went nowhere, so the wheel, which holds only
+   * balls with a place, cannot say this. No wide, and no ball he left; a ball with
+   * no stroke or no contact recorded comes back as one, to be said and not guessed.
+   */
+  player_shot_meets: {
+    text: `with his as materialized (select array(select shot_detail_matches($1)) as ids)
+           select b.shot, b.contact, count(*)::int as n
+             from ball_event_live b
+            where b.match_id = any ((select his.ids from his)::uuid[])
+              and b.striker_id = $1
+              and exists (select 1 from player p where p.id = $1
+                             and ${REACH_FAMILY_OR_STAFF})
+              and b.super_over is null
+              and b.kind = 'ball'
+              and b.ball_type is distinct from 'Wd'
+              and b.shot is distinct from 'leave'
+            group by b.shot, b.contact
+            order by b.shot, b.contact`,
     params: q => [req(q, "playerId")],
   },
 

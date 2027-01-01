@@ -138,7 +138,7 @@ const left = new Set([NAIDOO]);
 /** One after another for each boy: the stroke, how he met it and where it went, for a ball that scored and for one that did not. */
 const SCORED = [["drive", "middle", "cover"], ["pull", "middle", "mid_wicket"], ["cut", "outside_edge", "third"], ["drive", "middle", "straight"], ["flick", "middle", "square_leg"]];
 const NOUGHT = [["drive", "middle", "cover"], ["cut", "outside_edge", "point"], ["drive", "beat", null], ["leave", null, null], ["fwd_def", "middle", null], ["flick", "body", "square_leg"], ["pull", "top_edge", "fine_leg"]];
-const book = () => ({ areas: {}, hit: 0, scored: 0, runs: 0, none: 0, pads: 0 });
+const book = () => ({ areas: {}, hit: 0, scored: 0, runs: 0, none: 0, pads: 0, meets: {} });
 /** Dress a log's balls, and say what each boy's come to. `told` false: as scored before the pad asked how the bat met it. */
 function dress(log, { told = true } = {}) {
   /** @type {Record<string, any>} */ const of = {}, turn = {};
@@ -157,6 +157,7 @@ function dress(log, { told = true } = {}) {
       x = { ...x, shot: shotId, ...(told && contact ? { contact } : {}),
         ...(where && (told || contact !== "body") ? placementFromTap({ angle: hand === "L" ? 360 - d : d, radius: e.value === 4 ? 1 : 0.7, batHand: hand }) : { placementNull: contact === "beat" || contact === null ? "no_contact" : "not_applicable", captureProfile: "full" }) };
       const hit = e.type !== "LB" && e.type !== "Nb" && !["beat", "body", null].includes(contact) && (told || where);
+      if (stands.has(e.id) && told && contact) b.meets[shotId] = (b.meets[shotId] ?? 0) + 1;
       if (stands.has(e.id) && hit) {
         b.hit += 1; if (e.value > 0) { b.scored += 1; b.runs += e.value; } else b.none += 1;
         if (where) { const a = (b.areas[where] ??= [0, 0, 0, 0]); a[0] += 1; if (e.value > 0) { a[1] += e.value; a[3] += 1; } else a[2] += 1; if (caught) a[4] = (a[4] ?? 0) + 1; }
@@ -235,14 +236,16 @@ try {
     await floors(page, "side-areas", `live: the ${who}'s side`);
     if (who === "coach") { await shot(page, "side-areas", "a1-side-dark"); await mine(page); ok("live: the coach picks the boy: his own", same((await read(page, "innings-areas"))?.areas, wants([P], "scoring"))); await page.locator('[aria-label="Whose shots"] button', { hasText: "Whole innings" }).click().catch(() => {}); }
   }
-  ok("live: a team-mate's Charts has no chart of one boy's shots, as before", await open.mate.page.locator('[data-testid="innings-areas"], [data-testid="meets-shots"], [aria-label="Whose shots"]').count() === 0 && await tid(open.mate.page, "mc-analytics").count() === 1);
+  ok("live: a team-mate's Charts has no chart of one boy's shots, as before; and where the side hits it, all of it, as everybody may while it is played", same((await every(open.mate.page, "side-areas").catch(() => null))?.areas, wants(side, "every")) && await open.mate.page.locator('[data-testid="innings-areas"], [data-testid="meets-shots"], [aria-label="Whose shots"]').count() === 0 && await tid(open.mate.page, "mc-analytics").count() === 1);
+  ok("live: the boy has the side's beside his own", same((await every(open.boy.page, "side-areas").catch(() => null))?.areas, wants(side, "every")));
 
   group("It is over: what the server sends, first");
   await q(`update match set status = 'complete' where id = $1`, [match]);
   for (const [who, email] of Object.entries(WHO)) {
-    const keeps = ["boy", "parent", "coach"].includes(who), r = await get(email, `matches/${match}/events`), w = await get(email, `read/player_shot_points?playerId=${PILLAY}`), pts = await get(email, `read/shot_points?matchId=${match}`);
+    const keeps = ["boy", "parent", "coach"].includes(who), r = await get(email, `matches/${match}/events`), w = await get(email, `read/player_shot_points?playerId=${PILLAY}`), m = await get(email, `read/player_shot_meets?playerId=${PILLAY}`), pts = await get(email, `read/shot_points?matchId=${match}`);
     ok(`over: the ${who} is ${keeps ? "still sent" : "sent nothing of"} the boy's shots: no place, no contact, no stroke`, his(r.body, PILLAY) === (keeps ? balls : 0), his(r.body, PILLAY));
     ok(`over: ...nor across his innings, nor in the match's points`, (w.body.rows ?? []).some((x) => x.match_id === match) === keeps && (pts.body.rows ?? []).some((x) => x.striker_id === PILLAY) === keeps, `${(w.body.rows ?? []).length} ${(pts.body.rows ?? []).length}`);
+    ok(`over: ...nor how he meets each shot`, keeps ? (m.body.rows ?? []).filter((x) => x.contact && x.shot).reduce((n, x) => n + x.n, 0) === Object.values(P.meets).reduce((n, x) => n + x, 0) : m.status === 200 && !(m.body.rows ?? []).some((x) => x.contact), JSON.stringify([m.status, m.body.rows, P.meets]));
     if (!keeps) ok(`over: ...and the side's chart the ${who} is sent has no ball for no run, no runs and no name`, (r.body.shots?.side ?? []).every((c) => c.sectors.every((s) => Object.keys(s).sort().join() === "sector,shots")), JSON.stringify(r.body.shots));
   }
 
@@ -299,13 +302,7 @@ try {
   group("Across his innings: My profile, his parent's page of him, his coach's");
   {
     const Q = before.of[PILLAY], both = plus(P, Q);
-    const career = (view) => {
-      // This page is not told how the bat met a ball or how he was out: one off the pads with a place is in, one he was caught off is not.
-      const o = wants(both, view);
-      const caught = Object.entries(P.areas).filter(([, a]) => a[4]).map(([k, a]) => [k, a[4]]);
-      if (view === "every") { for (const [k, n] of caught) { o[k][0] -= n; o[k][2] -= n; } if (P.pads) { o.square_leg ??= [0, 0, 0]; o.square_leg[0] += P.pads; o.square_leg[2] += P.pads; } }
-      return Object.fromEntries(Object.entries(o).filter(([, a]) => a[0] > 0));
-    };
+    const career = (view) => wants(both, view);
     const runs = total(both, "runs"), line = Number((await get(WHO.boy, `read/career?playerId=${PILLAY}`)).body.rows?.[0]?.runs);
     const check = async (page, who, self, pic) => {
       await tid(page, "career-areas").first().waitFor({ timeout: 20000 }).catch(() => {});
@@ -315,7 +312,10 @@ try {
       await shot(page, "career-areas", `a1-${pic}-scoring`);
       const e = await every(page, "career-areas");
       ok(`${who}: every ball he hit`, same(e.areas, career("every")) && (self ? /Every ball you hit/ : /Every ball he hit/).test(e.text), JSON.stringify([e.areas, career("every")]));
-      ok(`${who}: ...and what this page is not told is said`, /How the bat met each ball is not sent to this page/.test(e.text) && /out to that had a place/.test(e.text), e.text.slice(-500));
+      const met = await tid(page, "meets-row").evaluateAll((els) => Object.fromEntries(els.map((li) => [li.dataset.shot, Number(li.dataset.n)])));
+      ok(`${who}: how ${self ? "you meet" : "he meets"} each shot, of the match that recorded it, the missed ones with them`, same(met, P.meets) && /missed/.test(await tid(page, "meets-shots").first().innerText().catch(() => "")), JSON.stringify([met, P.meets]));
+      await shot(page, "meets-shots", `a1-${pic}-meets`);
+      await floors(page, "meets-shots", `${who}'s shots`);
       await shot(page, "career-areas", `a1-${pic}-every`);
       await floors(page, "career-areas", who);
       ok(`${who}: the page does not scroll sideways`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));

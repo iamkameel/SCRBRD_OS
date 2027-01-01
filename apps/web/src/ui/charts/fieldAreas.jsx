@@ -129,22 +129,19 @@ export function FieldAreas({ t, title, who, hand = "R", mixed = false, notes = (
 }
 
 /**
- * One boy across every innings he has batted: his wheel's own rows, which hold only balls with a place and do not say how
- * the bat met them or how he was out. Both are said, where they matter.
+ * One boy across every innings he has batted: his wheel's own rows, which hold only balls with a place.
  * @param {{ rows: any[], hand?: string | null, self?: boolean, career?: { runs?: number, ballsFaced?: number } | null }} p
  */
 export function CareerAreas({ rows, hand = "R", self = false, career = null }) {
-  const own = hand === "L" ? "L" : "R", t = areasOf(rows, { handOf: () => own, told: false });
+  const own = hand === "L" ? "L" : "R", t = areasOf(rows, { handOf: () => own });
   if (!t.hit) return null;
-  const faced = career?.ballsFaced ?? null, were = self ? "you were" : "he was";
+  const faced = career?.ballsFaced ?? null;
   return (
     <FieldAreas t={t} who={self ? "you" : "he"} hand={own} title={self ? "Where you hit it" : "Where he hits it"} testid="career-areas"
       notes={(every) => [
         handNote(self ? "you" : "he", !hand),
         runsWords(t.runs, career?.runs, self),
         every ? `${faced && faced > t.hit ? `Of the ${faced} balls ${self ? "you have" : "he has"} faced, ${t.hit} ${t.hit === 1 ? "is" : "are"} here: one` : "A ball"} ${self ? "you" : "he"} missed or left, or that nobody gave a place, is not.` : null,
-        every && t.outs ? `Nor ${t.outs === 1 ? "is the 1 ball" : `are the ${t.outs} balls`} ${were} out to that had a place.` : null,
-        every && t.none ? "How the bat met each ball is not sent to this page, so one off the pads that was given a place is counted as hit." : null,
       ]}/>
   );
 }
@@ -196,25 +193,38 @@ function Mark({ how }) {
 }
 const WAYS = /** @type {const} */ ([["middled", "Middled"], ["edged", "Edged"], ["missed", "Missed"], ["body", "Off the pads or body"]]);
 
+/** More of one shot than this is a bar: a season of marks is a wall of them. */
+const MARKS = 24;
+const STRIPES = /** @type {Record<string, (c: string, ink: string) => any>} */ ({
+  middled: (c) => ({ background: c }),
+  edged: (c) => ({ background: `repeating-linear-gradient(135deg, ${c} 0 2px, transparent 2px 6px)`, boxShadow: `inset 0 0 0 1.2px ${c}` }),
+  missed: (_, ink) => ({ boxShadow: `inset 0 0 0 1.6px ${ink}` }),
+  body: (_, ink) => ({ background: `repeating-linear-gradient(90deg, ${ink} 0 2px, transparent 2px 5px)`, boxShadow: `inset 0 0 0 1.2px ${ink}` }),
+});
+/** One way the bat met it, as a length of a bar: told apart by its fill, not its colour. @param {{ how: string, width: string }} p */
+const Length = ({ how, width }) => <span aria-hidden="true" data-length={how} style={{ display: "block", flexShrink: 0, boxSizing: "border-box", width, minWidth: "4px", height: "14px", borderRadius: "3px", ...STRIPES[how](litColor("bat"), T.content.secondary) }}/>;
+
 /**
  * How he meets each shot: one mark a ball, and the count in words. An innings is a handful of balls of each, so they are
- * shown one by one and never as a share. Nothing at all where no scorer recorded it.
- * @param {{ balls: any[], self?: boolean }} p  one batter's, from a match's log
+ * shown one by one; across his innings, where they are many, as a bar as long as the shot was played. Never a percentage.
+ * Nothing at all where no scorer recorded it.
+ * @param {{ balls: any[], self?: boolean, across?: boolean }} p  one batter's, from a match's log, or counted `across` his innings
  */
-export function MeetsShots({ balls, self = false }) {
-  const m = meetsOf(balls), he = self ? "you" : "he";
+export function MeetsShots({ balls, self = false, across = false }) {
+  const m = meetsOf(balls), he = self ? "you" : "he", most = m.rows[0]?.n ?? 0, bars = most > MARKS;
   if (!m.rows.length) return null;
   const used = WAYS.filter(([k]) => m.rows.some((r) => r[k] > 0));
   return (
-    <ChartFrame data-testid="meets-shots" title={self ? "How you met each shot" : "How he met each shot"}>
+    <ChartFrame data-testid="meets-shots" title={`How ${he} ${!across ? "met" : self ? "meet" : "meets"} each shot`}>
       <p style={{ ...quiet(), margin: 0, display: "flex", flexWrap: "wrap", gap: `${T.space.xs} ${T.space.lg}` }}>
-        {used.map(([k, word]) => <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: T.space.sm }}><Mark how={k}/>{word}</span>)}
+        {used.map(([k, word]) => <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: T.space.sm }}>{bars ? <Length how={k} width="18px"/> : <Mark how={k}/>}{word}</span>)}
       </p>
       <ul style={{ listStyle: "none", margin: `${T.space.sm} 0 0`, padding: 0 }}>
         {m.rows.map((r) => (
           <li key={r.shot} data-testid="meets-row" data-shot={r.shot} data-n={r.n} style={{ borderTop: `1px solid ${T.chart.rule}`, padding: `${T.space.sm} 0`, display: "grid", gap: "6px", fontFamily: T.type.body }}>
             <span style={{ fontSize: "15px", fontWeight: 600, lineHeight: 1.3, color: T.content.primary }}>{r.label}</span>
-            <span style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>{WAYS.flatMap(([k]) => Array.from({ length: r[k] }, (_, i) => <Mark key={`${k}${i}`} how={k}/>))}</span>
+            {bars ? <span style={{ display: "flex", gap: "2px" }}>{WAYS.filter(([k]) => r[k] > 0).map(([k]) => <Length key={k} how={k} width={`${(r[k] / most) * 92}%`}/>)}</span>
+              : <span style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>{WAYS.flatMap(([k]) => Array.from({ length: r[k] }, (_, i) => <Mark key={`${k}${i}`} how={k}/>))}</span>}
             <span style={{ fontSize: "13px", lineHeight: 1.4, color: T.content.secondary, fontVariantNumeric: "tabular-nums" }}>{meetWords(r)}</span>
           </li>
         ))}

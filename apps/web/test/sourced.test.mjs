@@ -31,13 +31,13 @@ const CHARTS = ["Worm", "RateTrack", "WormChart", "ManhattanChart", "RunRateChar
   "ShotWheel", "ShotHeatMap", "ShotSpider", "WagonAnalysisPanel", "SideWheel", "StandsCard", "InningsAreas", "MeetsShots"];
 /** The files, and the least number of charts each draws (so a file whose charts are renamed cannot pass empty). */
 const FILES = {
-  "views/matchcentre/tabs.jsx": 11,
+  "views/matchcentre/tabs.jsx": 12,
   "views/matchcentre/tabs-core.jsx": 1,
   "views/matchcentre/summaryWorm.jsx": 1,   // CRI-2.4: the Summary's worm, a chunk of its own
   "public/PublicMatch.jsx": 1,
   "views/matchcentre/captainTab.jsx": 1,
   "views/cockpit/CoachTab.jsx": 2,
-  "views/ProfilesView.jsx": 4,
+  "views/ProfilesView.jsx": 5,
   "scorer/charts.jsx": 11,
   "scorer/engine.jsx": 1,
   "display/panels.jsx": 1,
