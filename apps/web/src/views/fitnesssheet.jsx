@@ -21,6 +21,10 @@ import { teamLabel } from "@scrbrd/policy/teams";
 import { DBtn, dField, dHead } from "./publicname.jsx";
 
 const say = (bad = false) => ({ ...T.role.body, margin: 0, color: bad ? T.semantic.criticalText : T.content.secondary });
+/** The quiet buttons beside a figure, in one line with the box. */
+const Quiet = ({ testid, onClick, label = undefined, disabled = false, children }) => (
+  <button type="button" className="pressBtn" data-testid={testid} aria-label={label} disabled={disabled} onClick={onClick}
+    style={{ minHeight: "44px", padding: "0 14px", borderRadius: D.pill, background: "transparent", border: `1px solid ${T.line.strong}`, color: T.content.primary, cursor: "pointer", ...T.role.control }}>{children}</button>);
 /** A box whose edge can be found in the sun: the kit's own is a hairline. */
 const boxStyle = () => ({ ...dField(), border: `1px solid ${T.content.tertiary}` });
 const SIDES = /** @type {const} */ ([["left", "Left"], ["right", "Right"]]);
@@ -155,14 +159,13 @@ function Boy({ boy, kind, side, on, onNext }) {
           <button type="submit" className="pressBtn" disabled={busy || !typed.trim()} data-testid={`fitness-save-${boy.id}`} aria-label={`Save for ${boy.name}`}
             style={{ minHeight: "48px", minWidth: "72px", padding: "0 14px", borderRadius: D.pill, ...T.role.control, fontWeight: 700, cursor: typed.trim() ? "pointer" : "default",
               ...(typed.trim() ? { background: D.gradMain, border: `1px solid ${D.actEdge}`, color: D.actInk } : { background: "transparent", border: `1px solid ${T.line.normal}`, color: T.content.secondary }) }}>{busy ? "Saving" : "Save"}</button>
-          {fixing && <DBtn quiet onClick={takeBack} disabled={busy} testid={`fitness-take-${boy.id}`}>Take it back</DBtn>}
-          {fixing && <DBtn quiet onClick={() => { setFixing(false); setTyped(""); setSaid(null); }} disabled={busy} testid={`fitness-leave-${boy.id}`}>Leave it</DBtn>}
+          {fixing && <Quiet onClick={takeBack} disabled={busy} testid={`fitness-take-${boy.id}`}>Take it back</Quiet>}
+          {fixing && <Quiet onClick={() => { setFixing(false); setTyped(""); setSaid(null); }} disabled={busy} testid={`fitness-leave-${boy.id}`}>Leave it</Quiet>}
         </form>
       ) : done ? (
         <span style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
           <b data-testid={`fitness-done-${boy.id}`} style={{ ...T.role.body, fontSize: "18px", fontWeight: 600, fontVariantNumeric: "tabular-nums", color: T.content.primary }}>{figureWords(kind, done.value)}</b>
-          <button type="button" className="pressBtn" data-testid={`fitness-fix-${boy.id}`} aria-label={`Put right, ${boy.name}`} onClick={() => { setTyped(typedAs(kind, done.value)); setFixing(true); setSaid(null); }}
-            style={{ minHeight: "44px", padding: "0 14px", borderRadius: D.pill, background: "transparent", border: `1px solid ${T.line.normal}`, color: T.content.primary, cursor: "pointer", ...T.role.control }}>Put right</button>
+          <Quiet testid={`fitness-fix-${boy.id}`} label={`Put right, ${boy.name}`} onClick={() => { setTyped(typedAs(kind, done.value)); setFixing(true); setSaid(null); }}>Put right</Quiet>
         </span>
       ) : null}
       {!boxed && why && <span data-testid={`fitness-why-${boy.id}`} style={say()}>{why}</span>}

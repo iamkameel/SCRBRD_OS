@@ -221,6 +221,8 @@ try {
     ok(`${label}: one put right says so`, /Put right on/.test(t));
   };
 
+  const looks = async () => (await q("select count(*)::int as n from access_log where resource = 'fitness' and $1::uuid = any(record_ids)", [PILLAY]))[0].n;
+  const first = await looks();
   group("He sees his own");
   for (const [w, scheme] of /** @type {[number, "light" | "dark"][]} */ ([[390, "dark"], [390, "light"], [1366, "dark"], [1366, "light"], [320, "dark"], [195, "light"]])) {
     const c = await open(w, "/app", scheme), p = c.page;
@@ -249,11 +251,10 @@ try {
   }
 
   group("His coach sees the same, and each look is written down");
-  const looks = async () => (await q("select count(*)::int as n from access_log where resource = 'fitness' and $1::uuid = any(record_ids)", [PILLAY]))[0].n;
   {
     const before = await looks();
     const c = await open(390, `/app/players/${PILLAY}`), p = c.page;
-    ok("no look of his own or his parents' is in that record", before === 0, String(before));
+    ok("no look of his own or his parents' is in that record", before === first, `${first} ${before}`);
     await signIn(p, "coach@example.invalid"); await there(p, "boy-fitness-open"); await afterReads(p, 2500);
     ok("nothing is asked for until he opens it", !c.asked.some((u) => /read\/fitness/.test(u)) && await looks() === before);
     await tid(p, "boy-fitness-open").click(); await there(p, "fitness-tests"); await reads(p, "his coach");
@@ -284,8 +285,12 @@ try {
     ok("nobody signed out", open1.status === 401, String(open1.status));
     const c = await open(390, "/app"), p = c.page;
     await signIn(p, "mate@example.invalid"); await toProfile(p); await afterReads(p, 2500);
-    ok("a team-mate's page is his own: none done yet, and who records them", /You haven't done a fitness test yet/.test(await inner(p, "fitness-tests")) && /physio or the fitness coach records/.test(await inner(p, "fitness-who")), await inner(p, "fitness-tests"));
-    await shot(p, "boy-none-390-dark", "fitness-tests"); await c.ctx.close();
+    ok("a team-mate's page says nothing of his", !SAYS.test(await text(p))); await c.ctx.close();
+    // A family whose boy has done none yet: what there is to say, and who writes them down.
+    const n = await open(390, "/app", "light"), np = n.page;
+    await signIn(np, "parent.bekker@example.invalid"); await (await destLocator(np, "family")).click({ timeout: 8000 }); await there(np, `family-open-fitness-${BEKKER}`); await tid(np, `family-open-fitness-${BEKKER}`).click(); await there(np, "fitness-none");
+    ok("a boy who has done none: said, with who records them", /He hasn't done a fitness test yet/.test(await inner(np, "fitness-tests")) && /physio or the fitness coach records these/.test(await inner(np, "fitness-who")), await inner(np, "fitness-tests"));
+    await floors(np, "fitness-tests", "none yet, 390 light"); await shot(np, "parent-none-390-light", "fitness-tests"); await n.ctx.close();
   }
 
   group("The yes is taken back: the staff lose them, and the family doesn't");

@@ -15,6 +15,7 @@ import { useBoyRead } from "../../lib/live.js";
 import { isCovered } from "../../lib/secondStep.js";
 import { Drawing, Glow, Line as Drawn, litColor, useWidth } from "../../ui/charts/kit.jsx";
 import { Covered } from "../../ui/covered.jsx";
+import { Icon } from "../../ui/icons.jsx";
 import { Card, Line, Unread } from "./parts.jsx";
 
 /**
@@ -65,10 +66,10 @@ function Test({ test, first }) {
       </p>
       {before && <p data-testid="fitness-change" style={{ ...T.role.body, color: T.content.primary, margin: 0 }}>{changeWords(last, before)}</p>}
       {last.putRightOn && <p data-testid="fitness-put-right" style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, margin: 0 }}>Put right on {humanDay(last.putRightOn)}</p>}
-      {before && <SmallLine name={name} all={all}/>}
+      {before && <div style={{ maxWidth: "360px" }}><SmallLine name={name} all={all}/></div>}
       {before && (
         <details>
-          <summary style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, cursor: "pointer", minHeight: "44px", display: "flex", alignItems: "center" }}>Every result ({all.length})</summary>
+          <summary style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, cursor: "pointer", minHeight: "44px", display: "flex", alignItems: "center", gap: T.space.xs }}>Every result ({all.length})<Icon name="chevron-down"/></summary>
           <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {[...all].reverse().map((r) => (
               <li key={r.id} style={{ ...T.role.body, color: T.content.primary, display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0 12px", padding: "4px 0", fontVariantNumeric: "tabular-nums" }}>
