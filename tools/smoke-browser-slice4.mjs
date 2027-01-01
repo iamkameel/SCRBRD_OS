@@ -419,7 +419,7 @@ try {
     await waits.waitFor({ timeout: 12000 }).catch(() => {});
     const said = await waits.innerText().catch(() => "");
     ok("her To do says he waits for her yes, and nothing he typed", /Evening Kid is waiting for your yes before he can sign in to his own page/.test(said) && !/Typed/.test(said), said);
-    ok("...a tap of 44px or more", ((await waits.boundingBox())?.height ?? 0) >= 44);
+    ok("...a tap of 44px or more", ((await waits.boundingBox())?.height ?? 0) >= 43.99);
     if (process.env.SHOTS) for (const scheme of ["light", "dark"]) { await s.page.emulateMedia({ colorScheme: scheme }); await waits.scrollIntoViewIfNeeded(); await s.page.waitForTimeout(300); await s.page.screenshot({ path: `${process.env.SHOTS}/todo-signin-${scheme}.png` }); }
     await waits.click({ timeout: 6000 }).catch(() => {});
     await tid(s.page, "own-signin-account").waitFor({ timeout: 12000 }).catch(() => {});

@@ -87,7 +87,7 @@ try {
     ok(`${at}: the board has the last ball, its line and its words`, await tid("last-ball-field").getAttribute("data-placed") === "" && /mid-wicket|mid-on|square leg|long on|cow corner/i.test(await said("last-ball-words")), await said("last-ball-words"));
     ok(`${at}: every shot is whole, none of them under the strip`, await page.evaluate(() => { const top = document.querySelector('[data-testid="pad-shots"]')?.closest(".step-box")?.getBoundingClientRect().top ?? 0; return [...document.querySelectorAll('[data-testid^="shot-"]')].every((b) => b.getBoundingClientRect().top >= top - 1); }));
     const k = await tid("last-ball").boundingBox();
-    ok(`${at}: a key of 44 or more, its words whole, at 12px or more`, k && k.height >= 44 && k.width >= 44 && await tid("last-ball-words").evaluate((e) => parseFloat(getComputedStyle(e).fontSize) >= 12 && e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1), k);
+    ok(`${at}: a key of 44 or more, its words whole, at 12px or more`, k && k.height >= 43.99 && k.width >= 43.99 && await tid("last-ball-words").evaluate((e) => parseFloat(getComputedStyle(e).fontSize) >= 12 && e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1), k);
     await shot("1-board");
 
     // Open and put away, every way.
@@ -101,7 +101,7 @@ try {
     }
     ok(`${at}: under the board, over all the pad, and the score in sight`, await (async () => { await tap("last-ball"); const s = await tid("last-ball-sheet").boundingBox(), b = await tid("pad-board").boundingBox(), t = await tid("pad-tabs").boundingBox(); return s && b && t && s.y >= b.y + b.height && s.y + s.height <= t.y + 1 && s.x >= 0 && s.x + s.width <= w; })());
     await shot("2-open");
-    const small = await tid("last-ball-sheet").evaluate((el) => [...el.querySelectorAll("button")].filter((b) => { const r = b.getBoundingClientRect(); return r.width < 44 || r.height < 44 || r.bottom > innerHeight || r.right > innerWidth; }).map((b) => b.getAttribute("data-testid")));
+    const small = await tid("last-ball-sheet").evaluate((el) => [...el.querySelectorAll("button")].filter((b) => { const r = b.getBoundingClientRect(); return r.width < 43.99 || r.height < 43.99 || r.bottom > innerHeight || r.right > innerWidth; }).map((b) => b.getAttribute("data-testid")));
     const tiny = await tid("last-ball-sheet").evaluate((el) => [...el.querySelectorAll("*")].filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()) && parseFloat(getComputedStyle(e).fontSize) < 12).map((e) => e.textContent));
     ok(`${at}: every key 44 or more, and nothing under 12px`, !small.length && !tiny.length, [small, tiny]);
     ok(`${at}: a run off the bat offers an edge, and no miss or pad`, await tid("met-top_edge").count() === 1 && await tid("met-beat").count() === 0 && await tid("met-body").count() === 0 && await tid("last-ball-save").isDisabled());

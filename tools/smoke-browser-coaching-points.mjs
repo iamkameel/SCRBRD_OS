@@ -243,7 +243,7 @@ try {
   const s5 = await cardsOf(c.page, "S5");
   ok("S5 says what the matchups read says", s5.some((t) => t.includes(STOOD)), s5.join(" / "));
   const make = c.page.locator('[data-testid="signals"] article[data-rule="S5"]', { hasText: STOOD }).locator('[data-testid="signal-point-S5"]');
-  ok("...and offers \"Make a coaching point of this\", a 44px target", await make.count() === 1 && ((await make.boundingBox())?.height ?? 0) >= 44);
+  ok("...and offers \"Make a coaching point of this\", a 44px target", await make.count() === 1 && ((await make.boundingBox())?.height ?? 0) >= 43.99);
   ok("no other card offers one (C-D7)", await c.page.locator('[data-testid^="signal-point-"]:not([data-testid="signal-point-S5"])').count() === 0);
   await make.click({ timeout: 6000 });
   await tid(c.page, "point-form").waitFor({ timeout: 12000 }).catch(() => {});

@@ -188,7 +188,7 @@ try {
   await tid(narrow.page, "demo-who").waitFor({ timeout: 20000 });
   const small = await narrow.page.evaluate(() => ({
     side: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    low: [...document.querySelectorAll('[data-testid="demo-start"] button, [data-testid="demo-start"] a')].filter((e) => e.getBoundingClientRect().height < 44).length }));
+    low: [...document.querySelectorAll('[data-testid="demo-start"] button, [data-testid="demo-start"] a')].filter((e) => e.getBoundingClientRect().height < 43.99).length }));
   ok("at 320: nothing runs off the side, nothing to tap is under 44", small.side <= 0 && small.low === 0, JSON.stringify(small));
   await shot(narrow.page, "demo-ready-320");
   const wide = await open(LAPTOP);

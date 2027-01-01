@@ -193,7 +193,8 @@ export const narrowAudit = (page, { root = null, tap = T.floor.target, floor = T
       if (size < floor) out.small.push(`${size}px ${describe(el)}`);
     }
     // ── tap floor ──
-    if (isTap && (r.width < tap || r.height < tap)) out.tiny.push(`${Math.round(r.width)}x${Math.round(r.height)} ${describe(el)}`);
+    // A page still sliding in can measure a 44px button as 43.999992 (the browser's own arithmetic), so a hundredth is let go.
+    if (isTap && (r.width < tap - 0.01 || r.height < tap - 0.01)) out.tiny.push(`${Math.round(r.width)}x${Math.round(r.height)} ${describe(el)}`);
 
     if (hasText || isTap) { const v = visibleRect(el); if (v) boxes.push({ el, r: v, isTap, fixed: isFixed(el) }); }
   }
