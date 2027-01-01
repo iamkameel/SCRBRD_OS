@@ -1,0 +1,154 @@
+#!/usr/bin/env node
+/**
+ * The newsfeed's arranger (lib/feed.js; docs/design/NEWSFEED.md §6, proofs 1 and 2, and §5.5, §5.6).
+ *
+ *   1. NOTHING IS ADDED: every item names a row that was in the input, and every name in its words is in that row's.
+ *   2. THE NEVER LIST: one notice of every kind that may not be listed, and of every title that is somebody's work,
+ *      and none of their words or counts is in any screen's feed.
+ *   then: one match said once, a result's reason never said, quiet days, a read that failed, New, the year's turn.
+ *
+ * Every date is worked out from `now`, and the whole file runs at three: an ordinary day, just before midnight and
+ * on 1 January.
+ *
+ *   node apps/web/test/feed.test.mjs
+ */
+import { KINDS, FEED_KINDS } from "@scrbrd/policy/notifications";
+import { NOTHING_NEW, NO_SIGNAL, SCREENS, answersLine, changed, comingUp, honours, inTheOpen, league, nextMine, pick, platform, platformQuiet, posted, resultIds, resultLine, results, saidOf, seenStore, sponsors, whole } from "../src/lib/feed.js";
+import { saClock, saDate } from "../src/lib/saTime.js";
+
+let failed = 0, passed = 0;
+const ok = (/** @type {string} */ name, /** @type {any} */ cond, /** @type {unknown} */ detail = "") => {
+  if (cond) passed++; else { failed++; console.log(`  ✗ ${name}${detail !== "" ? `\n      ${typeof detail === "string" ? detail : JSON.stringify(detail)}` : ""}`); }
+};
+const DAY = 864e5, HOUR = 3600e3;
+
+ok("the kinds the feed may show are three, and each is a kind", FEED_KINDS.length === 3 && FEED_KINDS.every((k) => KINDS.includes(k)), FEED_KINDS);
+ok("no kind whose opening is logged, or that asks, or that is about an account, is one", !["injury", "welfare", "safeguarding", "compromise", "availability", "lift", "system"].some((k) => FEED_KINDS.includes(k)));
+
+const A = "school-a", B = "school-b";
+const NAV = ["dashboard", "matches", "news", "training", "competitions", "sponsors", "platform"];
+/** @param {number} now @param {any} [o] */
+const ctx = (now, o = {}) => ({ now, nav: NAV, reader: { schools: new Set([A]), sides: new Set([`${A}|1XI`]) }, names: new Map([[A, "Ashdown"]]), seenAt: null, ...o });
+let seq = 0;
+/** A fixture as asMatch() gives it. @param {number} at @param {any} [o] */
+const fixture = (at, o = {}) => ({ id: `m${++seq}`, schoolId: A, homeTeam: "1XI", homeLabel: "Ashdown 1XI", awaySchoolId: B, awayTeamCode: "1XI", awayLabel: "Birchwood 1XI", awayTeam: "Birchwood 1XI", mySide: "home",
+  status: "upcoming", calledOff: false, startsAt: new Date(at).toISOString(), date: saDate(at), time: saClock(at), result: null, competitionId: null, ...o });
+const won = (/** @type {any} */ o = {}) => ({ result: { home: "Ashdown 1XI", away: "Birchwood 1XI", innings: [], result: { outcome: "win", winnerSide: "home", text: "Ashdown 1XI won by 4 wickets", decision: null, decidedBy: null, ...o } }, lines: null });
+const notice = (/** @type {number} */ at, /** @type {any} */ o) => ({ id: `n${++seq}`, type: "fixture", title: "", body: "", tiered: false, time: new Date(at).toISOString(), read: false, team: "1XI", school: A, subjectKind: null, subjectId: null, subjectPerson: null, retracts: null, ...o });
+const post = (/** @type {number} */ at, /** @type {any} */ o = {}) => ({ id: `p${++seq}`, scope: "school", schoolId: A, teamCode: null, schoolName: "Ashdown", title: "Nets open again", body: "From Monday.", at: new Date(at).toISOString(), draft: false, kind: "post", mine: false, authorName: null, ...o });
+
+/** Everything at once: one of each, and everything that may never be listed. @param {number} now */
+function world(now) {
+  const matches = [fixture(now - 2 * DAY, { status: "complete" }), fixture(now - 20 * DAY, { status: "complete" }), fixture(now + 5 * DAY), fixture(now + 30 * DAY),
+    fixture(now - HOUR, { status: "live", date: saDate(now), startsAt: new Date(now - 60e3).toISOString() }), fixture(now + 3 * DAY, { status: "complete", calledOff: true })];
+  const cards = { [matches[0].id]: won(), [matches[1].id]: won({ winnerSide: "away", text: "Birchwood 1XI won by 12 runs" }) };
+  const training = [{ id: "t1", title: "Nets", team: "1XI", school: A, date: saDate(now + 2 * DAY), time: "15:30", cancelled: false }, { id: "t2", title: "Nets", team: "1XI", school: A, date: saDate(now + 1 * DAY), time: "15:30", cancelled: true }];
+  const secret = "Zachariah";
+  const never = [
+    ...["injury", "welfare", "safeguarding", "availability", "lift", "system", "compromise"].map((type) => notice(now - HOUR, { type, title: `${secret} ${type}`, body: `${secret} is hurt and 3 families have not agreed.`, tiered: type !== "system" })),
+    // Right kind, but somebody's work, or his alone.
+    notice(now - HOUR, { title: `${secret} v Birchwood is decided. Confirm the result.`, body: secret, subjectKind: "match", subjectId: matches[0].id }),
+    notice(now - HOUR, { title: `Second account set aside · ${secret}`, body: secret }), notice(now - HOUR, { title: `Query cleared · ${secret}`, body: secret }), notice(now - HOUR, { title: `Not your match · ${secret}`, body: secret }),
+    notice(now - HOUR, { type: "recognition", title: `Recorded as your decision: ${secret}`, body: secret }), notice(now - HOUR, { type: "recognition", title: `Player of the Match · ${secret}: the scorecard was corrected`, body: secret }),
+    notice(now - HOUR, { type: "recognition", title: `${secret} passes 500 career runs`, body: secret }), notice(now - HOUR, { type: "recognition", title: `Fifty for ${secret}`, body: "52 · sealed by the scorer, 3 Mar" }),
+    notice(now - HOUR, { type: "recognition", title: "A notice was withdrawn", body: `'${secret} passes 500 career runs' was withdrawn after the scorecard was corrected.`, retracts: "x" }),
+    notice(now - HOUR, { type: "fixture", title: "Changed · 1XI v Birchwood 1XI", tiered: true, body: secret }),
+  ];
+  const notices = [...never,
+    notice(now - HOUR, { title: "Changed · 1XI v Birchwood 1XI", body: `The result of ${secret} was corrected. 1XI v Birchwood 1XI has changed: it is now at 10:00.`, subjectKind: "match", subjectId: matches[3].id }),
+    notice(now - 2 * HOUR, { type: "recognition", title: "Fifty for R Pillay", body: "Fifty against Birchwood.", subjectKind: "match", subjectId: matches[0].id }),
+    notice(now - 2 * HOUR, { type: "recognition", title: "Player of the Match · Sat 2 Jan v Birchwood: R Pillay", body: "R Pillay is Player of the Match against Birchwood. Decided by the director of sport." })];
+  const posts = [post(now - DAY), post(now - 2 * DAY, { title: "The plan", kind: "plan" }), post(now - 2 * DAY, { title: "Not sent", draft: true })];
+  const ladder = [["a", A, "1XI", 2], ["b", B, "1XI", 1], ["c", "school-c", "1XI", 3]].map(([id, school, team, rank]) => ({ id, competition: "c1", school, team, name: `${school} 1XI`, rank, played: 4, points: 8, division: null }));
+  const competitions = [{ id: "c1", name: "The Inland League" }];
+  const deals = [{ id: "d1", placement: "fixture_list", running: true, sponsorName: "Oakfield Motors", endsOn: saDate(now + 30 * DAY) }];
+  const log = [{ id: "l1", kind: "feature_flag", key: "analytics", at: new Date(now - 3 * HOUR).toISOString(), school: null, person: null, by: { mine: false, role: "superadmin" }, before: { enabled: false }, after: { enabled: true }, reason: `because ${secret}` },
+    { id: "l2", kind: "standing", at: new Date(now - HOUR).toISOString(), school: { name: secret }, person: { role: "coach" }, by: {}, before: null, after: null }, { id: "l3", kind: "feature_flag", key: "x", at: new Date(now).toISOString(), by: { setup: true }, before: null, after: { enabled: false }, reason: secret }];
+  const requests = [{ id: "r1", schoolName: "Northridge College", state: "added", decidedAt: new Date(now - 4 * HOUR).toISOString(), name: secret }, { id: "r2", schoolName: secret, state: "open", requestedAt: new Date(now).toISOString() }, { id: "r3", schoolName: secret, state: "declined", decidedAt: new Date(now).toISOString() }];
+  const fixtures = [{ id: "o1", status: "complete", home: { label: "Corrie 1XI" }, away: { label: "Dunmore 1XI" }, result: "Corrie 1XI won by 12 runs", startsAt: new Date(now).toISOString() }];
+  return { matches, cards, training, notices, posts, ladder, competitions, deals, log, requests, fixtures, secret };
+}
+/** @param {ReturnType<typeof world>} w @param {any} c @param {number} days */
+const all = (w, c, days) => [...sponsors(w.deals, c), ...results(w.matches, w.cards, c, days), ...comingUp({ matches: w.matches, training: w.training, cards: w.cards }, c, days), ...changed(w.notices, w.matches, c, days), ...honours(w.notices, c, days),
+  ...posted(w.posts, w.notices, c, days), ...league({ ladder: w.ladder, competitions: w.competitions, matches: w.matches }, c), ...platform(w, c, days, (r) => r), ...inTheOpen(w.fixtures, c)];
+
+const midnight = Date.parse(`${saDate(Date.now())}T23:58:00+02:00`);
+const newYear = Date.parse(`${Number(saDate(Date.now())?.slice(0, 4)) + 1}-01-01T00:20:00+02:00`);
+for (const [when, now] of /** @type {[string, number][]} */ ([["now", Date.now()], ["before midnight", midnight], ["1 January", newYear]])) {
+  const w = world(now), c = ctx(now);
+  const rows = /** @type {Record<string, any[]>} */ ({ matches: w.matches, training: w.training, notifications: w.notices, news: w.posts, league: w.ladder, competitions: w.competitions, sponsorships: w.deals, control_log: w.log, school_add_requests: w.requests, public_live: w.fixtures });
+  for (const screen of /** @type {(keyof typeof SCREENS)[]} */ (Object.keys(SCREENS))) {
+    for (const [how, got] of /** @type {[string, any[]][]} */ ([["first screen", pick(screen, all(w, c, 60), 3)], ["wide", pick(screen, all(w, c, 60), 6)], ["whole", whole(screen, all(w, c, 60))]])) {
+      const at = `${when}, ${screen}, ${how}`;
+      if (how !== "whole") ok(`${at}: something, and no more than fits`, got.length > 0 && got.length <= (how === "wide" ? 6 : 3), got.length);
+      ok(`${at}: every item is a row that was sent`, got.every((i) => rows[i.from.read]?.some((r) => r.id === i.from.id)), got.map((i) => i.from));
+      ok(`${at}: only its own lanes, in order`, got.every((i) => SCREENS[screen].order.includes(i.lane)) && got.every((i, n) => !n || SCREENS[screen].order.indexOf(got[n - 1].lane) <= SCREENS[screen].order.indexOf(i.lane)), got.map((i) => i.lane));
+      ok(`${at}: an item once`, new Set(got.map((i) => i.key)).size === got.length);
+      const words = JSON.stringify(got.map((i) => [i.kicker, i.word, i.text, i.under, i.by, i.age]));
+      ok(`${at}: nothing of the never list`, !words.includes(w.secret) && !/hurt|injur|welfare|agreed|concern|families|because/i.test(words), words);
+      // Every name in an item's words is in its own row's words.
+      for (const i of got) {
+        const row = JSON.stringify([rows[i.from.read].find((r) => r.id === i.from.id), i.match ? w.cards[i.match] : null, i.lane === "L" ? w.competitions : null]);
+        for (const name of ["Pillay", "Birchwood", "Northridge", "Corrie", "Dunmore", "Oakfield", "Inland"]) if (i.text.includes(name)) ok(`${at}: ${name} is in the row it came from`, row.includes(name), i.text);
+      }
+      ok(`${at}: every item says who wrote it`, got.every((i) => i.by && (i.lane === "P" || i.by.startsWith("SCRBRD"))));
+      ok(`${at}: a match is said once on a first screen`, how === "whole" || new Set(got.filter((i) => i.match).map((i) => i.match)).size === got.filter((i) => i.match).length);
+    }
+  }
+  const staff = all(w, c, 60);
+  const say = (/** @type {string} */ k) => staff.find((i) => i.key === k);
+  ok(`${when}: a result in the scorecard's words`, say(`R:${w.matches[0].id}`)?.text === "Ashdown 1XI beat Birchwood 1XI by 4 wickets", say(`R:${w.matches[0].id}`));
+  ok(`${when}: the older one is no line of the week`, say(`R:${w.matches[1].id}`)?.when === "old" && say(`R:${w.matches[1].id}`)?.text === "Birchwood 1XI beat Ashdown 1XI by 12 runs");
+  ok(`${when}: playing now, with no score`, say(`U:${w.matches[4].id}`)?.word === "Playing now" && say(`U:${w.matches[4].id}`)?.text === "Ashdown 1XI v Birchwood 1XI");
+  const ch = staff.find((i) => i.lane === "C" && i.word === "Changed");
+  ok(`${when}: what changed, and not why`, ch?.text === "1XI v Birchwood 1XI has changed: it is now at 10:00.", ch);
+  ok(`${when}: a match called off that nobody told him of says so itself`, say(`C:${w.matches[5].id}`)?.word === "Called off");
+  ok(`${when}: a cancelled session is not coming up`, !say("U:t2") && say("U:t1")?.text === "1XI training · 15:30");
+  ok(`${when}: who decided an award is its line`, staff.some((i) => i.lane === "H" && i.by === "SCRBRD · decided by the director of sport"));
+  ok(`${when}: where his side stands`, staff.find((i) => i.lane === "L")?.text === "school-a 1XI are 2nd of 3 in The Inland League", staff.find((i) => i.lane === "L")?.text);
+  ok(`${when}: the boards`, staff.find((i) => i.lane === "S")?.text.startsWith("1 of 4 boards sold · Oakfield Motors ends "));
+  const x = staff.filter((i) => i.lane === "X").map((i) => i.text);
+  ok(`${when}: the platform's lines: who joined and what was switched`, x.length === 2 && x[0] === "Northridge College joined" && /Off → On$/.test(x[1]), x);
+
+  // A quiet day: nothing in a week either way.
+  const old = fixture(now - 13 * DAY, { status: "complete" }), next = fixture(now + 12 * DAY, { mySide: "away", schoolId: B, awaySchoolId: A });
+  const q = { matches: [old, next, fixture(now + 20 * DAY)], cards: { [old.id]: won() } };
+  const quiet = pick("staff", [...results(q.matches, q.cards, c, 60), ...comingUp({ ...q, training: [{ id: "t9", team: "1XI", school: A, date: saDate(now + 11 * DAY), time: "15:30" }], answers: { match: next.id, rows: [..."yyyyyyyyynn"].map((s) => ({ status: s === "y" ? "available" : "unavailable" })).concat([{ status: null }, { status: null }, { status: "needs_reconfirming" }, { status: null }]) }, bus: { match: next.id, at: "07:15" } }, c, 60)], 3);
+  ok(`${when}: a quiet day is last time out, next, and training`, quiet.map((i) => i.word).join() === "Last time out,Next,Training", quiet.map((i) => [i.word, i.text]));
+  ok(`${when}: next says the day, where and how long`, /Ashdown 1XI v Birchwood 1XI · away · in 12 days$/.test(quiet[1]?.text ?? ""), quiet[1]?.text);
+  ok(`${when}: and the answers so far, and the bus`, quiet[1]?.under === "9 yes · 2 no · 4 not yet · Bus 07:15", quiet[1]?.under);
+  ok(`${when}: the cards asked for are last time out's, and no match's to come`, resultIds(q.matches, c, 7).join() === old.id && nextMine(q.matches, c)?.id === next.id);
+
+  ok(`${when}: what the screen already shows is not said again`, !pick("staff", staff, 6, { drawn: new Set([w.matches[0].id, w.matches[4].id]) }).some((i) => "RU".includes(i.lane) && [w.matches[0].id, w.matches[4].id].includes(i.match)));
+  ok(`${when}: the spectator's three headlines are three`, pick("fan", [...staff, ...posted([post(now - DAY), post(now - 40 * DAY)], [], c, 60)], 3).filter((i) => i.lane === "P").length === 3);
+}
+
+const now = Date.now(), c = ctx(now);
+const m = fixture(now - DAY, { status: "complete" });
+ok("a result somebody decided says what, and never why", resultLine(m, won({ decision: { kind: "awarded", reason: "a player was unwell" }, text: "Ashdown 1XI awarded the match (a player was unwell)" }).result) === "Ashdown 1XI were awarded the match against Birchwood 1XI");
+ok("a tie is the scorecard's own word", resultLine(m, won({ outcome: "tie", winnerSide: null, text: "Match tied" }).result) === "Ashdown 1XI v Birchwood 1XI · Match tied");
+ok("a match over whose card says no result sends him to its page", results([m], {}, c, 7)[0].text.endsWith("the result is on the match page"));
+const live = fixture(now - 60e3, { status: "live" });
+ok("decided on the pad and not confirmed: provisional, once", results([live], { [live.id]: won() }, c, 7)[0]?.word === "Provisional" && comingUp({ matches: [live], cards: { [live.id]: won() } }, c, 7).length === 0);
+const put = won(); put.lines = /** @type {any} */ ({ innings: [], correctedAt: now });
+ok("a corrected result says when, and nothing else", results([m], { [m.id]: put }, c, 7)[0].age === `Yesterday · Updated ${saClock(now)}`, results([m], { [m.id]: put }, c, 7)[0].age);
+ok("answers in doubt are not 'not yet'", answersLine([{ status: "doubtful" }, { status: null }]) === "0 yes · 0 no · 1 doubtful · 1 not yet" && answersLine([]) === null);
+ok("a page his menu has not is a sentence and no door", results([m], { [m.id]: won() }, ctx(now, { nav: [] }), 7)[0].door === null);
+ok("one school: no kicker; two: its name", results([m], {}, c, 7)[0].kicker === null && results([m], {}, ctx(now, { names: new Map([[A, "Ashdown"], ["z", "Zeta"]]) }), 7)[0].kicker === "Ashdown");
+const p = post(now - HOUR);
+ok("a post is New until it is read, here or in Notices", posted([p], [], c, 7)[0].fresh && !posted([p], [], ctx(now, { opened: new Set([p.id]) }), 7)[0].fresh && !posted([p], [notice(now, { type: "notice", subjectKind: "news", subjectId: p.id, read: true })], c, 7)[0].fresh);
+ok("a result is New until the feed is opened after it", results([m], {}, c, 7)[0].fresh && !results([m], {}, ctx(now, { seenAt: now }), 7)[0].fresh);
+
+ok("every read answered and nothing there: the one sentence", saidOf({ items: [], reads: [{ what: "the results", state: "empty" }] }).quiet === NOTHING_NEW);
+const lost = saidOf({ items: [], reads: [{ what: "the results", state: "failed" }, { what: "the posts", state: "empty" }] });
+ok("a read that failed is said, and then 'Nothing new' is not", lost.failed === "The results could not be read just now" && lost.quiet === null, lost);
+ok("the lanes that answered are drawn with it", saidOf({ items: posted([p], [], c, 7), reads: [{ what: "the results", state: "failed" }] }).items.length === 1);
+ok("no signal says so", saidOf({ items: [], reads: [{ what: "the results", state: "failed" }], offline: true }).failed === NO_SIGNAL);
+ok("a read that is out keeps the grey rows; one he may not make is no lane", saidOf({ items: [], reads: [{ what: "a", state: "loading" }] }).state === "loading" && saidOf({ items: [], reads: [{ what: "a", state: "forbidden" }, { what: "b", state: "disabled" }] }).quiet === NOTHING_NEW);
+ok("the platform's quiet sentence is of the reads that are his", platformQuiet({ log: [], requests: [] }, now) === "No school joined and nothing was switched yet." && platformQuiet({ log: [], requests: null }, now) === "Nothing was switched yet." && /^No school joined since /.test(platformQuiet({ log: null, requests: [{ state: "added", decidedAt: new Date(now - 90 * DAY).toISOString() }] }, now)));
+const box = /** @type {any} */ ({ v: {}, getItem(/** @type {string} */ k) { return this.v[k] ?? null; }, setItem(/** @type {string} */ k, /** @type {string} */ v) { this.v[k] = v; } });
+seenStore("me", box).mark(now);
+ok("one time is kept on the device, and nothing else", seenStore("me", box).load() === now && seenStore("you", box).load() === null && Object.values(box.v).join() === String(now) && seenStore("me", null).load() === null);
+
+console.log(failed ? `\n${failed} failed, ${passed} passed` : `\n${passed} passed`);
+process.exit(failed ? 1 : 0);
