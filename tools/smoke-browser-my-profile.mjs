@@ -497,7 +497,8 @@ try {
     const whole = (/** @type {any} */ s) => s.full !== "" && s.kind !== "" && s.runs !== "", k0 = await until(his.page, whole), b0 = (await tid(bat.page, "profile-new").waitFor({ timeout: 25000 }).catch(() => {}), await says(bat.page));
     ok("before: a keeper's page says nothing of bowling, a batter's who has never batted has no figures at all", await tid(bat.page, "profile-new").count() === 1 && b0.runs === "" && !/Bowling/.test(k0.tabs + k0.full) && !k0.rows.includes("with-ball") && k0.season.startsWith("0/") && !k0.jump && !k0.out && !/Keeping|Bowling/.test(b0.tabs + b0.full) && !/gloves|with-ball/.test(b0.rows), JSON.stringify([k0, b0]));
     await ball("keeper", null, null, null, { keeper: WHITFIELD }); await ball("ball", "run", 1, CELE);
-    const k1 = await until(his.page, (s) => /Bowling/.test(s.tabs)), b1 = await until(bat.page, (s) => /Keeping/.test(s.tabs));
+    // The season's line is a read of its own, and arrives by itself: each is waited for, and then the whole page is asked about at once.
+    const k1 = await until(his.page, (s) => /Bowling/.test(s.tabs) && s.season.startsWith("1/")), b1 = await until(bat.page, (s) => /Keeping/.test(s.tabs) && s.season.endsWith("/1"));
     ok("his first ball, with the match still on and the page not reloaded: the tab, the board's row, the season, Career in full and the headings together", /,Bowling$/.test(k1.tabs) && /with-ball$/.test(k1.rows) && k1.season.startsWith("1/") && /Batting,Bowling/.test(k1.full) && k1.jump && k1.out, JSON.stringify(k1));
     ok("...what he is for stays first, and his headline as it was", k1.kind === k0.kind && k1.runs === k0.runs && k1.tabs.startsWith(k0.tabs), JSON.stringify([k0, k1]));
     ok("the gloves for an innings: the tab last, the page open on it, and the season's line", /,Keeping$/.test(b1.tabs) && b1.season.endsWith("/1") && b1.kind === "keep", JSON.stringify([b0, b1]));
@@ -505,7 +506,7 @@ try {
     ok("...and the drawing is a keeper, in the frame and on the green", await bat.page.locator('img[src*="calendar"]').count() === 2, await bat.page.locator('img[src*=".webp"]').evaluateAll((x) => x.map((i) => i.getAttribute("src"))));
     ok("...the innings counted, and no catch made of it", (await inner(bat.page, "passport-hands")) === "1" && await tid(bat.page, "profile-caught-behind").count() === 0);
     const last = `walk-day-${seq}`; await ball("void", null, null, null, { target: last });
-    const k2 = await until(his.page, (s) => !/Bowling/.test(s.tabs));
+    const k2 = await until(his.page, (s) => JSON.stringify(s) === JSON.stringify(k0));
     ok("the only ball undone: every one of them gone again", JSON.stringify(k2) === JSON.stringify(k0), JSON.stringify([k0, k2]));
     for (const v of [0, 1, 0, 4, 0, 1]) await ball("ball", "run", v, CELE);
     await until(his.page, (s) => /Bowling/.test(s.tabs));
