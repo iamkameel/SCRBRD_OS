@@ -22,7 +22,8 @@
  *                                                 else, but parentStarts where a pupil there may not
  *                                                 send his own request (db/249); behind a per-address limiter; noindex, no-store,
  *                                                 no-referrer
- *   GET  /api/join/:token/school                  signed in: the same, with schoolId (the form's prefill)
+ *   GET  /api/join/:token/school                  signed in: the same, with schoolId (the form's prefill), and `home` where a
+ *                                                 parent there asks for her child from home (db/266, parent-home-api.mjs)
  *   POST /api/join/:token/follow                  "I just want to follow matches": one follow counted
  *
  * POST /api/requests and POST /api/pupil/claim take an optional `invite`
@@ -277,7 +278,11 @@ export function teamInviteRoutes({ pool, secret, trustProxyHops = 0, now = Date.
       const token = tokenOf(req);
       if (!TOKEN.test(token)) return { state: "ended", words: JOIN_WORDS.ended };
       const { rows: [r] } = await client.query(`select state, school_id, school_name, team_code, ${POSTER_DAY} from team_invite_join($1)`, [token]);
-      if (r?.state === "live") return { state: "live", schoolId: r.school_id, schoolName: r.school_name, teamCode: r.team_code, ...starts(await parentStarts(client, r.school_id)) };
+      if (r?.state === "live") {
+        // db/266: a side's link, not a poster, at a school whose parents ask from home.
+        const home = r.day == null && (await client.query(`select parent_home_on($1) as on`, [r.school_id])).rows[0]?.on === true;
+        return { state: "live", schoolId: r.school_id, schoolName: r.school_name, teamCode: r.team_code, ...starts(await parentStarts(client, r.school_id)), ...(home ? { home: true } : {}) };
+      }
       const state = r?.state === "paused" || r?.state === "early" ? /** @type {"paused" | "early"} */ (r.state) : "ended";
       return { state, words: joinWords(state, r?.day, true) };
     }),

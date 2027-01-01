@@ -268,6 +268,15 @@ export const FEATURES = {
     kind: "feature", label: "Family list links at once",
     reads: [],
   },
+  // db/266: does a side's link ask a parent which child she is here for? OFF by
+  // default, granted one school at a time. On, a second person at the school
+  // lets each parent in, and the family list links nobody by itself
+  // (family_list_links_on()). Owns no read: the routes are
+  // services/api/write/parent-home-api.mjs's.
+  parent_from_home: {
+    kind: "feature", label: "Parents ask from home",
+    reads: [],
+  },
   // db/249: may a pupil under 18 tell his school who he is, and ask for his
   // own sign-in? ON by default. Off, a parent starts it instead: POST
   // /api/pupil/claim refuses and keeps nothing, and his screen shows a code for

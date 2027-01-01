@@ -422,6 +422,8 @@ export const NEVER_PUBLIC = Object.freeze({
   // db/265: that a boy was let choose a new PIN, by whom and when; and the phones added to his sign-in, who added each and who says it is his.
   pupil_pin_reset: "N4",
   pupil_phone_added: "N4",
+  // db/266: a parent asking from home to be let in for a child: who asked, which boy, and what agreed.
+  parent_asking: "N4",
   // db/230: an address put right on an account nobody had signed in to, before and after.
   account_address_change: "N4",
   // db/232: a child's identity number, sealed, with the six digits that may be

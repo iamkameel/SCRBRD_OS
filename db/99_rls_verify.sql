@@ -17306,6 +17306,8 @@ BEGIN
          -- of him each time (first_aider_barred()); a pupil is one only with his own sign-in open, which pupil_first_aider_may() asks (db/254, §233 (pupil)). §219 (barred) and (hours) prove the rest.
          || 'first_aid_sheet(uuid),first_aider_take_off(uuid),'
          || 'guardian_link_mark_end(uuid),guardian_link_mark_set(uuid),guardian_link_officer_say(uuid,boolean),guardian_link_request_note(uuid),guardian_link_second_say(uuid,boolean),guardian_links_second(),guardian_links_unread(uuid),guardian_links_waiting(uuid),guardian_links_week(uuid,date),'
+         -- db/266: the office alone, each through app_can() at the side it asks for. §245 (letter) proves it.
+         || 'home_letters(uuid),home_letters_make(uuid),'
          || 'honour_nomination_id(uuid),'
          -- db/226: hurt_off_end() asks injury_write_refusal(), which asks app_can('medical.write'); its other way, for
          -- a school with nobody medical, is for hurt_off_heads() alone, and a closed account is never one (§206 (end)).
@@ -17333,7 +17335,9 @@ BEGIN
          -- is one restrictive policy's predicate and asks the family's own read, so it only narrows.
          -- §189 (back), (doors) and (words) prove them.
          -- db/264: my_phone_signin() is a word about the caller's own account, before his page opens. §243 (asked) proves it.
-         || 'my_lifts(),my_match_adult(),my_phone_signin(),nominations_to_decide(),note_share_notice_reach(uuid,uuid),note_share_take_back(uuid,text),notification_named_to_me(uuid),page_second_say(uuid,boolean),pages_second(),passport_consent_writer_ok(uuid),'
+         || 'my_lifts(),my_match_adult(),my_phone_signin(),nominations_to_decide(),note_share_notice_reach(uuid,uuid),note_share_take_back(uuid,text),notification_named_to_me(uuid),page_second_say(uuid,boolean),pages_second(),'
+         -- db/266: a pupil's account is refused by name (person_is_pupil()), and what is hers is by her own id. §245 proves it.
+         || 'parent_home_cards(),parent_home_mine(),parent_home_say(uuid,boolean),parent_home_send(text,text,date,text),passport_consent_writer_ok(uuid),'
          -- db/265: phone_choose() and phone_choose_digits() are his own phone's, with nobody signed in on it, by its key and for the ten minutes the
          -- office gave him; pin_seconds() and pin_second_say() ask what pages_second() asks. §244 (choose) and (second) prove them.
          || 'phone_choose(uuid,text,uuid,integer,text),phone_choose_digits(uuid),pin_second_say(uuid,boolean),pin_seconds(),player_born_confirm(uuid),player_born_own_child(uuid),'
@@ -19345,9 +19349,9 @@ BEGIN
   ELSIF p_case = 'door' THEN
     -- (door) db/92's foot check as it now stands: the one grant door has
     -- these callers by name and no other, and the application calls none.
-    -- db/196 made team_invite_confirm() the fifth (INVITE_LINKS Q2).
+    -- db/196 made team_invite_confirm() the fifth (INVITE_LINKS Q2), and db/266 parent_home_say() the sixth.
     PERFORM _assert(_v174_door_callers() = 'decide_role_request(uuid,boolean,text,uuid,text), family_register_claim(uuid,date,bytea,text), '
-                                          || 'pupil_signin_after_yes(uuid,text), register_claim(uuid), team_invite_confirm(uuid,uuid)',
+                                          || 'parent_home_say(uuid,boolean), pupil_signin_after_yes(uuid,text), register_claim(uuid), team_invite_confirm(uuid,uuid)',
       format('§149 (door): the door''s callers are %s', _v174_door_callers()));
     PERFORM _assert(NOT has_function_privilege('scrbrd_app', 'role_request_grant_as(uuid,uuid,text,uuid,text)', 'EXECUTE'),
       '§149 (door): the application may call role_request_grant_as()');
@@ -27575,7 +27579,7 @@ BEGIN
 
   ELSIF p_case = 'body' THEN
     PERFORM _assert(_v174_door_callers() = 'decide_role_request(uuid,boolean,text,uuid,text), family_register_claim(uuid,date,bytea,text), '
-                                          || 'pupil_signin_after_yes(uuid,text), register_claim(uuid), team_invite_confirm(uuid,uuid)',
+                                          || 'parent_home_say(uuid,boolean), pupil_signin_after_yes(uuid,text), register_claim(uuid), team_invite_confirm(uuid,uuid)',
       format('§176 (body): the door''s callers are %s', _v174_door_callers()));
     FOR v IN SELECT unnest(ARRAY['team_invite_make(uuid,text)', 'team_invite_open(text)', 'team_invite_confirm(uuid,uuid)',
                                  'team_invite_decline_since(uuid,timestamptz)', 'team_invite_tag_request(uuid,text)']) LOOP
@@ -77472,7 +77476,7 @@ $m130$;
 
     -- (closed)
     PERFORM _assert(_v212_sql($q$SELECT string_agg(t.tgrelid::regclass::text, ' ' ORDER BY t.tgrelid::regclass::text COLLATE "C") FROM pg_trigger t WHERE t.tgname = 'aa_player_joined' AND t.tgenabled = 'O'$q$)
-      = 'access_request app_user assignment_subject boarder development_note development_note_share development_target disciplinary_record emergency_contact equipment_issue family_register health_monitoring_consent honour hurt_off injury lift_seat load_entry match_availability match_squad passport_consent player_identity_number player_scouting_consent player_skill public_name_consent pupil_claim pupil_signin_consent recognition_nomination role_request team_invite_confirmation team_membership training_attendance',
+      = 'access_request app_user assignment_subject boarder development_note development_note_share development_target disciplinary_record emergency_contact equipment_issue family_register health_monitoring_consent honour hurt_off injury lift_seat load_entry match_availability match_squad parent_asking passport_consent player_identity_number player_scouting_consent player_skill public_name_consent pupil_claim pupil_signin_consent recognition_nomination role_request team_invite team_invite_confirmation team_membership training_attendance',
       '§216 (closed): the guard is not on every table');
     FOR g IN SELECT unnest(ARRAY[
         format('INSERT INTO injury (school_id, player_id, injury_type, date_injured) VALUES (%L, %L, ''knee'', sa_today())', HIL, C),
@@ -79727,7 +79731,7 @@ $m130$;
       ('the child is his by a link, and app_can() is asked beside it', 'fixture_end_reach health_monitoring_consent_set identity_number_holds my_child_fixtures my_child_fixtures_each my_fixture_ends my_fixture_ends_each my_sides player_born_correct_preview side_reach_on'),
       ('only whether any row of hers names a fixture, so that each one is asked of app_can(): it gives nothing', 'app_can_minds_the_fixture'),
       ('the caller is asked by app_can() or its like; the row read is somebody else''s', 'account_disable_refusal account_offboard_preview account_rename account_rename_refusal account_schools app_user_email_seen assignment_suspended auth_office_refusal clearance_of_family clearance_register colours_sides duty_suspend enrol_person guardian_links_second lift_contacts login_code_issue match_award match_award_role_word match_umpire_also official_conflict recognition_review_tell register_upload safeguarding_dso_end safeguarding_family scorebook_import_actors team_invite_make team_poster_make'),
-      ('who it names or tells is asked by person_live_at(), ask_first() or the notice''s own reader', 'pupil_seconds_wait pin_seconds_wait availability_answer_told email_address_failed guardian_link_seconds hurt_off_carers login_code_told match_adult_choices side_adults_owed side_people pending_claim_declined_notice player_join_seconds result_official_notices result_query_cleared_notice'),
+      ('who it names or tells is asked by person_live_at(), ask_first() or the notice''s own reader', 'pupil_seconds_wait pin_seconds_wait availability_answer_told email_address_failed guardian_link_seconds hurt_off_carers login_code_told match_adult_choices ask_parent_home side_adults_owed side_people pending_claim_declined_notice player_join_seconds result_official_notices result_query_cleared_notice'),
       ('what a school has on its books, for the office and the platform', 'audit_log school_official_account school_side_stands school_starts'),
       ('the platform''s own, at no school', 'access_log_platform_reader app_is_platform_wide log_platform_read owner_recovery_issue platform_role_of result_confirm_platform role_request_platform_notice second_step_confirmer second_step_lone_owner second_step_only_owner'),
       ('only whether he is out in the middle or scoring then, which takes a duty from him and gives none', 'match_person_out'),
@@ -79736,6 +79740,7 @@ $m130$;
       ('his sign-in, his switches and his own answers: he may still open the app', 'auth_identity_sign_in my_feature_enabled school_add_request_ask school_answer_subject_is_mine second_step_log stay_limits'),
       ('its grant is refused in words by role_request_grant_as()', 'register_claim'),
       ('one read asks, and the other is of the row itself, a platform role or a parent''s link', 'app_acts_for_platform first_aider_barred guardian_signin_refusal lift_driver_family_left recognition_decider_holds result_umpire_lapse_notices role_assignment_end role_platform_notice role_request_grant_as scouting_consent_set second_step_turn_on'),
+      ('who may read it is asked by parent_home_may(); what is read is what the one asking works as', 'parent_home_cards'),
       ('what he works as now or did this season, stopped or not, so that a second person is asked (db/252)', 'guardian_needs_second works_there_since'),
       ('the stop''s own', 'safeguarding_gaps_told safeguarding_stop_person')
     ) x(why, names);

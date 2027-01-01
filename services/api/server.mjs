@@ -175,6 +175,7 @@ import { followRoutes } from "./write/follow-api.mjs";
 import { pupilClaimRoutes } from "./write/pupil-claim-api.mjs";
 import { parentLinksRoutes } from "./write/parent-links-api.mjs";
 import { teamInviteRoutes, JOIN_HEADERS } from "./write/team-invite-api.mjs";
+import { parentHomeRoutes } from "./write/parent-home-api.mjs";
 // "Allow his own sign-in" (SCRBRD-140 honesty model, Migration B; db/169).
 import { pupilSigninRoutes } from "./write/pupil-signin-api.mjs";
 // Practice Match's live weather hint, from Google (2026-10-02): a hint, never
@@ -686,6 +687,7 @@ const staffRegister = registerRoutes({ pool, secret: SECRET });
 const familyList = familyRegisterRoutes({ pool, secret: SECRET });
 // Parent links the office finishes, and the week's links read by a second person (db/216).
 const parentLinks = parentLinksRoutes({ pool, secret: SECRET });
+const parentHome = parentHomeRoutes({ pool, secret: SECRET });
 const pupilClaims = pupilClaimRoutes({ pool, secret: SECRET });
 // Team invite links (db/196, INVITE_LINKS.md). The join read is signed out,
 // behind its own per-address limiter, and kept nowhere (JOIN_HEADERS).
@@ -833,6 +835,7 @@ NO_STORE_ROUTES.add(invites.list);
 NO_STORE_ROUTES.add(invites.requests);
 NO_STORE_ROUTES.add(invites.pupils);
 NO_STORE_ROUTES.add(invites.join);
+for (const h of [parentHome.ask, parentHome.mine, parentHome.cards, parentHome.letters, parentHome.print]) NO_STORE_ROUTES.add(h);
 NO_STORE_ROUTES.add(familyList.redactDue);
 NO_STORE_ROUTES.add(parentLinks.note);
 NO_STORE_ROUTES.add(parentLinks.links);
@@ -1367,6 +1370,13 @@ const PLAYER_ROUTES = [
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})$/,           "GET",  invites.open],
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/school$/,   "GET",  invites.join],
   [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/follow$/,   "POST", invites.follow],
+  // A parent asking from home (db/266).
+  [/^\/api\/join\/([A-Za-z0-9_-]{1,64})\/child$/,    "POST", parentHome.ask],
+  [/^\/api\/invites\/([^/]+)\/letters$/,            "GET",  parentHome.letters],
+  [/^\/api\/invites\/([^/]+)\/letters$/,            "POST", parentHome.print],
+  [/^\/api\/parent-askings\/mine$/,                "GET",  parentHome.mine],
+  [/^\/api\/parent-askings$/,                      "GET",  parentHome.cards],
+  [/^\/api\/parent-askings\/([^/]+)$/,            "POST", parentHome.say],
   [/^\/api\/players\/([^/]+)\/parent-links-note$/,  "GET",  parentLinks.note],
   [/^\/api\/players\/([^/]+)\/parent-links-mark$/,  "POST", parentLinks.mark],
   [/^\/api\/parent-links-second$/,                "GET",  parentLinks.second],
