@@ -1,6 +1,6 @@
 # The newsfeed — one for everybody, made for each role: the design
 
-Status: design, **decided by Kameel on 28 Dec 2026: "Yes, all as recommended"** (questions 1 to 6 of §8 and P1 to P6 of §10.7). Slices 1 and 2 are built (1 Jan 2027: `lib/feed.js`, `views/feed.jsx`, `tools/smoke-browser-feed.mjs`); 3 and 4 are next; photographs last, after the pilot, counsel and the information officer.
+Status: design, **decided by Kameel on 28 Dec 2026: "Yes, all as recommended"** (questions 1 to 6 of §8 and P1 to P6 of §10.7). Slices 1 to 4 are built (1 Jan 2027: `lib/feed.js`, `views/feed.jsx`, `views/family/news.jsx`, `views/dayfeed.jsx`; the walks `browser-feed`, `browser-feed-family`, `browser-feed-days`); 5 waits for its turn; photographs last, after the pilot, counsel and the information officer.
 Asked for 28 Dec 2026 (Kameel): "When I log in as system admin I don't have a newsfeed." "All users should have a bespoke newsfeed."
 
 All names in this document are invented.
@@ -436,6 +436,18 @@ Six on the feed. Each has a recommendation and what follows from the other answe
 - **A4.** `selfaccess` alone, `enquiry` and `unionselector` get lane O and the quiet sentence. Their thin first screens are older gaps the mapper listed; this design does not close them.
 - **Traced (slice 1), `news` for a platform role with no school:** it returns posts, a league's and a school's, so lane P has rows on Platform.
 - **Traced (slice 1), `useLive` when the signal is lost:** a screen opened without signal keeps nothing of an earlier answer, so there is no "As at" line; the feed says there is no signal and asks again when it is back.
+- **Traced (slice 3), the News page from a family's and a pupil's shell:** it opens, though neither's bar lists it (the page map asks no menu), and both the phone's Back and the header's return to Home. One step back from a match, a fixture or a post opened in the block; News, then Home, from All news. Walked at 390 from signing in.
+- **As built (slice 3):**
+  - On Home the block does not repeat a match the cards above it show (the live one, the last, the next). The next match is there when there is something to say of how he gets there. "Last time out" and "Next" are in All news.
+  - How he gets there is "Bus 07:15", from his side's own trip at his own school, and "Lift confirmed", from the lifts the list above already read. Never who drives, and nothing while a driver has still to agree to a fixture that moved. A pupil is told of the bus alone: he is sent no lift.
+  - A pupil's own training is on its card, so his block does not say it.
+  - A pupil's block has his side's marks as his side was told of them. A parent is sent her own child's alone, so a team-mate's fifty is in his block and not in hers.
+  - A coach who is also a parent has nothing on Today from a school he knows only through his child.
+- **As built (slice 4):**
+  - A finished match is one the school has finished, so the scorer's line says "Confirmed"; a result decided on the pad and not finished says "Provisional".
+  - The rain is "Rain likely Sat, 70 in 100", above 50 in 100. The reading has no hour, so the "from 14:00" above is not said. It is the one read the ground staff's screen did not make; it is made only in a week with a match on his fields.
+  - A driver's line is there from two trips: one trip is on his day already.
+  - With no school, the block is today's matches from the public page. The public page's posts are not drawn there: they can carry a name under the public rule, and this block carries none. A pupil waiting for his school has his own screen, and it has no block.
 - **Not settled:** what "stopped work" is beyond a field that can't be played on (§2.2); whether posts and honour notices carry their match (slice 5 depends on it); whether the `matches` read reaches back a year.
 - **Outside this design, for the lead:** the mapper found that a reader who reaches To resolve loses Today's doors (the report door, the boards door) though he holds what they need. That is why a director of sport has no "Write today's report". It is not the feed's to fix, and lane R makes the gap easier to see.
 
