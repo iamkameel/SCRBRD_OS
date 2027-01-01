@@ -713,9 +713,10 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
     {followedFirst && !fan && followedBlock}
     {signedIn() && (
       <Suspense fallback={null}>
-        {/* The league's and the boards' own doors above say the table and the boards: the News does not say them again. */}
+        {/* The league's and the boards' own doors above say the table and the boards: the News does not say them again. An
+            umpire and nothing else has his matches here and no school's posts, as in Notices below; News keeps them. */}
         <DayNewsRead role={role} onNav={onNav} screen={newsScreen} wide={wide} drawn={drawn} nonce={nonce} onSaid={setFeed}
-          without={[...(led && organises(roles) ? ["L"] : []), ...(doorsHere.includes("boards") ? ["S"] : [])]}
+          without={[...(led && organises(roles) ? ["L"] : []), ...(doorsHere.includes("boards") ? ["S"] : []), ...(umpire ? ["P"] : [])]}
           held={{ matches: MATCHES, matchesRead, training: TRAINING, trainingRead: off.training ? null : trainingRead, notices: NOTIFICATIONS, noticesRead: notificationsRead,
             bus: next && busTime && !off.logistics ? { match: next.id, at: busTime } : null }}/>
       </Suspense>

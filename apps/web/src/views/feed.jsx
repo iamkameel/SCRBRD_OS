@@ -289,7 +289,8 @@ function useLanes({ role, screen, full = false, without = [], nonce, ctx, held }
     ...(plays ? comingItems({ matches: held.matches, training: held.trainingRead ? held.training : [], cards, answers: mine && ok(answers) ? { match: mine.id, rows: answers.rows } : null, bus: held.bus ?? null }, ctx, days) : []),
     ...changedItems(held.notices, held.matches, ctx, days),
     ...honourItems(held.notices, ctx, FULL_DAYS),
-    ...postItems(posts.rows, held.notices, { ...ctx, kickers: screen === "fan" }, FULL_DAYS),
+    // A league's organiser is told what was posted to the league, and no school's own (§2.2).
+    ...postItems(organiser ? posts.rows.filter((n) => n.scope === "competition") : posts.rows, held.notices, { ...ctx, kickers: screen === "fan" }, FULL_DAYS),
     ...(league ? leagueItems({ ladder: ladder.rows, competitions: competitions.rows, matches: held.matches, organiser }, ctx) : []),
     ...openItems(open.rows, ctx),
   ];
