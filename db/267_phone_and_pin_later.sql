@@ -28,8 +28,8 @@
 -- days has to be set up again. How long any phone stays signed in at most
 -- (half a year, db/220) is as it was.
 --
--- One transaction, safe to run twice. Runs as the owner. Nothing here
--- switches anything on.
+-- TO PASTE: after db/266, as the schema owner, as ONE TRANSACTION. Safe to
+-- paste twice. Nothing here switches anything on.
 -- ═══════════════════════════════════════════════════════════════════
 SET lock_timeout = '5s';
 
