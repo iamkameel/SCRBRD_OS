@@ -966,6 +966,10 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-stay",
   // News on the first screen (docs/design/NEWSFEED.md slices 1 and 2): the platform's people and staff, at 390.
   "browser-feed",
+  // News in each child's section and on a pupil's Home (slice 3): two children kept apart, a link that waits or ended.
+  "browser-feed-family",
+  // News under the scorer's, the driver's and the ground staff's day, and with no school (slice 4).
+  "browser-feed-days",
   // A sign-in that ends (lib/standing.js): a refresh is the sign-in page and never the demo; the time runs out over a
   // half-typed form, the same person carries on and anybody else never sees it; ended from another phone, the page
   // goes; no signal ends nothing; the pad scores through all of it; and Demo is Demo only when pressed.
@@ -1061,7 +1065,7 @@ const WEIGHTS = {
   "browser-narrow": 510, "browser-second-step": 490, "browser-boarding": 470, "browser-pupil": 420,
   "browser-opening-back": 410, "browser-display": 490, "browser-tv-graphics": 70, "browser-homes": 390, "browser-matchday-kit": 380, "browser-demo-start": 120,
   "browser-office": 330, "browser-check-book": 290, "browser-lifts": 260, "browser-padfeel": 250,
-  "browser-scorer-missing": 250, "browser-stay": 240, "browser-feed": 190, "browser-push": 230, "browser-queue": 230,
+  "browser-scorer-missing": 250, "browser-stay": 240, "browser-feed": 190, "browser-feed-family": 160, "browser-feed-days": 110, "browser-push": 230, "browser-queue": 230,
   "browser-pad-steps": 220, "browser-keeper-bowls": 200, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220, "browser-pad-opens": 260,
   "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-boys-phone": 450, "browser-boys-later": 300, "browser-parent-home": 300, "browser-own-phone": 40, "browser-own-hand": 70, "browser-hold-back": 90, "browser-dso-stop": 200, "browser-scorebook": 200, "browser-team-page": 200,
   "browser-whole-match": 200, "browser-saturday-more": 190, "browser-first-run": 180, "browser-league": 180,

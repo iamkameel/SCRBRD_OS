@@ -1,5 +1,6 @@
 import { pastRows } from "../lib/queue.js";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { T } from "../design/tokens.js";
 import { api, signedIn } from "../lib/api.js";
 import { profile } from "../lib/session.js";
@@ -33,6 +34,8 @@ import { PageBand } from "../ui/pageBand.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
 import { todayLine } from "../lib/otherPhone.js";
 import { sidesLine } from "../lib/matchCentre.js";
+
+const ScorerNews = lazyAgain(() => import("./dayfeed.jsx").then((m) => ({ default: m.ScorerNews })));
 
 // ══════════════════════════════════════════════════════
 //  THE SCORER'S HOME: the day sheet (GA-I13; R0, ROLE_DASHBOARDS_v1.1 §3D,
@@ -624,6 +627,9 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
             )}
           </BentoCard>
         )}
+
+        {/* NEWSFEED.md slice 4: last, after everything that is his to do. */}
+        {signedIn() && !matchesRead.loading && <Suspense fallback={null}><ScorerNews role={role} onNav={onNav} matches={matchesRead.rows} matchesRead={matchesRead} drawn={new Set([...above, ...week.map((i) => i.match.id)])}/></Suspense>}
       </Bento>
     </div>
   );

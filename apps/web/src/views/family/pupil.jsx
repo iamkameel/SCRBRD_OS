@@ -30,7 +30,7 @@ import { pageName } from "../../lib/backStack.js";
 import { openAgain, useBackCloses } from "../../lib/steps.js";
 import { againWords, useOpenAgain } from "./openAgain.js";
 import { readState } from "../../lib/readState.js";
-import { InjuryLine, LastMatchCard, LiveCard, NewsCard, NextFixtureCard, NoticesCard, SeasonCard, TrainingCard } from "./cards.jsx";
+import { InjuryLine, LastMatchCard, LiveCard, NextFixtureCard, NoticesCard, SeasonCard, TrainingCard } from "./cards.jsx";
 import { ChildMatches, FixtureDetail, MatchFor } from "./matches.jsx";
 import { Health, TheirRecord, useCorrectedOn } from "./childfile.jsx";
 import { correctedWords } from "@scrbrd/policy/date-of-birth";
@@ -52,6 +52,8 @@ import { navOff, useFeatures } from "../../lib/features.js";
 // What he reads about himself, his parent reads too (db/207): one drawing of each.
 import { BowlingLoad, ConductRecord, RatingsLine, SharedNotes, SkillsView } from "./hesees.jsx";
 
+// His News (docs/design/NEWSFEED.md slice 3), after the first screen, where "Posted" was: every post it listed is in it.
+const ChildNews = lazyAgain(() => import("./news.jsx").then((m) => ({ default: m.ChildNews })));
 const FirstAidDoor = lazyAgain(() => import("../firstaid/FirstAid.jsx").then((m) => ({ default: m.FirstAidDoor })));
 
 /** The pupil himself, in the shape the shared cards take: his own player row, asked for by itself. */
@@ -131,8 +133,10 @@ function PupilHomeBody({ me, role, onNav, onOpenScorer, matches, matchesRead, re
   const toMatch = (m) => setOpen({ kind: "match", match: m });
   const toFixture = (m) => setOpen({ kind: "fixture", match: m });
   const captainCard = (place) => <CaptainCard cap={cap} me={me} role={role} matches={matches} now={now} place={place} onOpen={(m, kind) => setOpen({ kind, match: m })}/>;
+  // His next fixture's trip, as the card's own line read it: his News says when the bus goes, and asks nothing.
+  const [trip, setTrip] = useState(/** @type {any} */ (null));
   const nextCard = (weight) => (
-    <NextFixtureCard child={me} matches={matches} role={role} self now={now} onOpen={toFixture} weight={weight} cardAbove={lead.kind === "captain"} onAnswered={onAnswered}
+    <NextFixtureCard child={me} matches={matches} role={role} self now={now} onTrip={setTrip} onOpen={toFixture} weight={weight} cardAbove={lead.kind === "captain"} onAnswered={onAnswered}
       said={readState(matchesRead, { what: "the fixtures" })} onRetry={retry}/>
   );
   const lastCard = (weight) => <LastMatchCard child={me} matches={matches} self now={now} onOpen={toMatch} weight={weight}/>;
@@ -169,7 +173,7 @@ function PupilHomeBody({ me, role, onNav, onOpenScorer, matches, matchesRead, re
       <SeasonCard child={me} role={role} self/>
       <TrainingCard child={me} role={role} now={now}/>
       <NoticesCard child={me} role={role} onOpen={onNav ? () => onNav("notifications") : null}/>
-      <NewsCard child={me} role={role}/>
+      {onNav && <Suspense fallback={null}><ChildNews role={role} onNav={onNav} child={me} self matches={matches} matchesRead={matchesRead} trip={trip} onOpen={(kind, match) => setOpen({ kind, match })} onRetry={retry}/></Suspense>}
       {/* Q7: the DSO card, last. */}
       <DsoCard onRaise={onNav ? () => onNav("safeguarding") : null}/>
     </Page>

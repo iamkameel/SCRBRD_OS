@@ -345,6 +345,7 @@ function asNewsPost(r) {
     // already returns, carried through; nothing new is asked of the server.
     schoolName: r.school_name ?? null,
     competitionName: r.competition_name ?? null,
+    competitionId: r.competition_id ?? null,
   };
 }
 

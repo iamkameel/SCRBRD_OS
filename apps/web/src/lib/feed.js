@@ -1,5 +1,5 @@
 /**
- * THE NEWSFEED'S ARRANGER (docs/design/NEWSFEED.md, slices 1 and 2).
+ * THE NEWSFEED'S ARRANGER (docs/design/NEWSFEED.md, slices 1 to 4).
  *
  * Every first screen draws the same block, "News": what happened and what is
  * coming, in sentences. This module turns rows the reader was ALREADY SENT
@@ -21,9 +21,14 @@
  * on neither list is work for somebody or is his alone, and stays in Notices.
  *
  * THE LANES (§3.2), by letter: R results, U coming up, C changed, H honours,
- * P posted, L the league, S sponsors, X the platform, O in the open.
+ * P posted, L the league, S sponsors, G the ground, T the road, X the
+ * platform, O in the open.
  *
- * @typedef {"R"|"U"|"C"|"H"|"P"|"L"|"S"|"X"|"O"} Lane
+ * A CHILD'S BLOCK (slice 3) is arranged from his share of the rows and nobody
+ * else's: childRows() below narrows what was sent to one child before a word
+ * is written, and everything after it sees only that.
+ *
+ * @typedef {"R"|"U"|"C"|"H"|"P"|"L"|"S"|"G"|"T"|"X"|"O"} Lane
  * @typedef {{ to: string, match?: string, post?: string, part?: string, competition?: string, session?: string, notice?: string }} Door
  * @typedef {object} Item
  * @property {string} key     one of a kind in the feed
@@ -44,7 +49,9 @@
  */
 import { FEED_KINDS } from "@scrbrd/policy/notifications";
 import { boardsOf, leadWords, leagueOf } from "./firstDoors.js";
+import { isOff, onGround } from "./groundsDay.js";
 import { changeWords, schoolWords, whatWords, whoWords } from "./controlLog.js";
+import { atSchool, endOf, isTheirs, noticesFor, termsGated } from "./family.js";
 import { humanDate, humanDay } from "./format.js";
 import { resultSaidOf } from "./matchCard.js";
 import { sidesLine, sidesOf } from "./matchCentre.js";
@@ -62,27 +69,38 @@ export const FULL_DAYS = 60;
  * The order belongs to the first screen, not to a role (§2.1). `first` is the
  * lane whose items are taken before any other's: the spectator's posts, which
  * his Today led with before (FanNews) and whose matches and results have their
- * own blocks above.
- * @type {Readonly<Record<string, { order: Lane[], first?: Lane }>>}
+ * own blocks above. `lead`: how many of them, three where it is not said; a
+ * keeper's two leave room for a match on his fields that changed.
+ * @type {Readonly<Record<string, { order: Lane[], first?: Lane, lead?: number }>>}
  */
 export const SCREENS = Object.freeze({
   platform: { order: ["X", "P", "O"] },
   staff:    { order: ["S", "R", "U", "C", "H", "P", "L"] },
   league:   { order: ["L", "R", "C", "P"] },
   fan:      { order: ["R", "U", "C", "P", "L"], first: "P" },
+  family:   { order: ["U", "R", "C", "H", "P"] },
+  pupil:    { order: ["R", "P", "U", "C", "H"] },
+  scorer:   { order: ["R", "C", "P"] },
+  driver:   { order: ["T", "P"] },
+  grounds:  { order: ["G", "C", "U", "P"], first: "G", lead: 2 },
   open:     { order: ["O"] },
 });
 
 /** Said when nothing at all is true (§5.5). */
 export const NOTHING_NEW = "Nothing new. When there is a match, a result or a post, it will be here.";
+/** The same to somebody with no school yet (§2.4). */
+export const NOTHING_OPEN = "Nothing here yet. When a school adds you, its news will be here.";
 export const NO_SIGNAL = "No signal. The news will be here when you are back.";
 
 const BY = Object.freeze({
   card: "SCRBRD · from the scorecard",
+  sealed: "SCRBRD · sealed by the scorer",
   fixtures: "SCRBRD · from the fixture list",
   table: "SCRBRD · from the table",
   boards: "SCRBRD · from the boards",
   trips: "SCRBRD · from the trips",
+  fields: "SCRBRD · from the fixture list and the forecast",
+  ground: "SCRBRD · from the ground's closures",
   platform: "SCRBRD · from the platform's record",
   open: "SCRBRD · from the public page",
 });
@@ -118,12 +136,18 @@ const dayAhead = (/** @type {unknown} */ at, /** @type {number} */ now) => {
  * @property {string[]} nav            the pages his menu reaches: an item is a door only to one of them
  * @property {Map<string, string>} [names]  his schools, id to name; a kicker is drawn only for two or more
  * @property {number | null} [seenAt]  when he last opened the feed on this device
+ * @property {Child | null} [child]    whose block this is, on a parent's Home or a pupil's own; null on every other screen
+ * @property {string | null} [kicker]  the child's side and school, said on each item where her children are at two schools
+ * @property {boolean} [confirms]      a scorer's: a finished match is one the school has confirmed, and it says so
+ * @property {boolean} [sealed]        a parent's: her own sealed notice of her child's mark is hers to see here
+ * @typedef {{ id: string, school: string, team: string | null, name?: string, knownAs?: string | null, schoolName?: string | null, consent?: string | null, standing?: string | null }} Child
  */
 const sideKey = (/** @type {unknown} */ school, /** @type {unknown} */ team) => `${school}|${String(team ?? "").toUpperCase()}`;
 const mineOf = (/** @type {Ctx} */ c, /** @type {[unknown, unknown][]} */ ends) =>
   (ends.some(([s, t]) => c.reader.sides.has(sideKey(s, t))) ? 0 : ends.some(([s]) => c.reader.schools.has(String(s))) ? 1 : 2);
 const ends = (/** @type {any} */ m) => /** @type {[unknown, unknown][]} */ ([[m.schoolId, m.homeTeam], [m.awaySchoolId, m.awayTeamCode]]);
 const kick = (/** @type {Ctx} */ c, /** @type {(string | null | undefined)[]} */ ids) => {
+  if (c.child) return c.kicker ?? null;
   if (!c.names || c.names.size < 2) return null;
   for (const id of ids) { const n = id ? c.names.get(id) : null; if (n) return n; }
   return null;
@@ -133,6 +157,101 @@ const isFresh = (/** @type {Ctx} */ c, /** @type {number | null} */ at) => at !=
 const inPast = (/** @type {Ctx} */ c, /** @type {unknown} */ at, /** @type {number} */ days) => { const d = daysBetween(at, c.now); return d != null && d >= 0 && d <= days; };
 /** @param {Partial<Item> & Pick<Item, "key" | "lane" | "from" | "text" | "by">} i @returns {Item} */
 const item = (i) => ({ kicker: null, word: null, under: null, age: null, at: null, fresh: false, mine: 2, when: "week", door: null, match: null, ...i });
+
+// ── One child's share (slice 3) ──────────────────────────────────────
+
+/** A mark made in one match, by the titles db/140 writes to one guardian; a figure across matches is not one (§3.4). */
+const FAMILY_MARK = /^.+'s (?:first )?(fifty|hundred|five-for|hat-trick)$/;
+const FAMILY_TAKEN = /^The (?:first )?(fifty|hundred|five-for|hat-trick) noticed for .+ was withdrawn after the scorecard was corrected\.$/;
+
+/**
+ * What of these rows is this child's: his side's matches and training, the notices about him, his side or his school,
+ * and the posts to his side, his school and the leagues his side plays in. `others`: her other children, whose own
+ * honours are theirs and are in their blocks. A narrowing of rows already sent; it can add none.
+ * @param {Child} child  @param {string[]} others  the ids of her other children
+ * @param {{ matches?: any[], training?: any[], notices?: any[], posts?: any[] }} rows
+ */
+export function childRows(child, others, { matches = [], training = [], notices = [], posts = [] }) {
+  const his = matches.filter((m) => isTheirs(m, child)), ids = new Set(his.map((m) => m.id));
+  const leagues = new Set(his.map((m) => m.competitionId).filter(Boolean));
+  const side = (/** @type {any} */ n) => n.school === child.school && n.team === child.team;
+  // A mark's notice names its boy; the side's is the side's to read, and a family's sealed one is about her own child alone.
+  const honours = notices.filter((n) => n.type === "recognition" && side(n) && (n.subjectPerson == null || n.subjectPerson === child.id || (!others.includes(n.subjectPerson) && !isSealed(n))));
+  return {
+    matches: his,
+    training: training.filter((t) => t.school === child.school && t.team === child.team),
+    notices: [...noticesFor(notices.filter((n) => n.type !== "recognition"), child).filter((n) => (n.school != null || n.type === "notice") && (n.subjectKind !== "match" || ids.has(n.subjectId))), ...honours],
+    posts: posts.filter((p) => (p.scope === "team" ? p.schoolId === child.school && p.teamCode === child.team
+      : p.scope === "school" ? p.schoolId === child.school : p.scope === "competition" && leagues.has(p.competitionId))),
+  };
+}
+const isSealed = (/** @type {any} */ n) => SEALED.test(n.body ?? "") || FAMILY_TAKEN.test(n.body ?? "");
+
+/**
+ * The reader of one child's block: the child's own side and school, never what else she holds. His items open what
+ * his own fixtures open and his posts; a page his family has not is a sentence and no door.
+ * @param {Ctx} c  @param {Child} child  @param {{ kicker?: boolean, sealed?: boolean }} [o]
+ * @returns {Ctx}
+ */
+export const childCtx = (c, child, { kicker = false, sealed = false } = {}) => ({ ...c, child, sealed, names: new Map(), nav: ["matches", "news"],
+  reader: { schools: new Set([child.school]), sides: new Set([sideKey(child.school, child.team)]) },
+  kicker: kicker ? [child.team, child.schoolName].filter(Boolean).join(" · ") || null : null });
+
+/**
+ * A coach's own half of the news, where he is also a parent: without what came from a school he knows only through
+ * his child (§2.3: his child's news is on Home, and the two are kept apart). A match stays where an end of it is a
+ * school he works at. Anybody who is a parent and nothing else, or is nobody's parent, has his rows as they were sent.
+ * @param {any[] | null | undefined} assignments  the session's, as shown
+ * @param {{ matches: any[], training: any[], notices: any[], posts?: any[] }} rows
+ */
+export function staffRows(assignments, { matches, training, notices, posts = [] }) {
+  const all = assignments ?? [], staff = all.filter((a) => a?.role !== "guardian"), works = new Set(staff.map((a) => a.school));
+  const apart = new Set(all.filter((a) => a?.role === "guardian" && a.school && !works.has(a.school)).map((a) => a.school));
+  if (!apart.size || !staff.length || staff.some((a) => a.school == null)) return { matches, training, notices, posts };
+  const stays = (/** @type {any} */ s) => !apart.has(s);
+  return { matches: matches.filter((m) => (stays(m.schoolId) && stays(m.awaySchoolId)) || works.has(m.schoolId) || works.has(m.awaySchoolId)),
+    training: training.filter((t) => stays(t.school)), notices: notices.filter((n) => stays(n.school)), posts: posts.filter((p) => stays(p.schoolId)) };
+}
+
+/**
+ * The one line a coach who is also a parent has at the end of his news: whose news is on Home, and nothing of it.
+ * Her children as the family screens show them: a link waiting, ended, or whose terms she has not agreed says nothing.
+ * @param {Child[]} kids  my_children, as read  @param {(name: string, knownAs?: string | null) => string} nameOf
+ * @returns {{ words: string, child: string } | null}
+ */
+export function homeLine(kids, nameOf) {
+  const open = openChildren(kids), names = [...new Set(open.map((k) => nameOf(k.name ?? "", k.knownAs)))];
+  if (!open.length) return null;
+  return { words: names.length > 2 ? "Your children's news is on Home" : `${names.map((n) => `${n}'s`).join(" and ")} news is on Home`, child: open[0].id };
+}
+/** The children a parent has a block for: at a school, and the terms answered on her own link (lib/family.js). @template {Child} K @param {K[] | null | undefined} kids @returns {K[]} */
+export const openChildren = (kids) => atSchool(kids ?? []).filter((k) => !termsGated(k));
+
+/**
+ * The posts a parent reads on News: not one from a school, or to a side, she knows only through a child who has no
+ * block (above). A post the league sent is the league's. It takes rows out, and can add none.
+ * @param {any[]} posts  @param {any[] | null | undefined} assignments  @param {Child[]} kids
+ */
+export function parentPosts(posts, assignments, kids) {
+  const all = assignments ?? [], works = new Set(all.filter((a) => a?.role !== "guardian").map((a) => a.school));
+  const hers = new Set(all.filter((a) => a?.role === "guardian").map((a) => a.school)), open = openChildren(kids);
+  if (works.has(null) || !hers.size) return posts;
+  return posts.filter((p) => !p.schoolId || works.has(p.schoolId) || !hers.has(p.schoolId) || (open.some((k) => k.school === p.schoolId)
+    && (p.scope !== "team" || !kids.some((k) => k.school === p.schoolId && k.team === p.teamCode) || open.some((k) => k.school === p.schoolId && k.team === p.teamCode))));
+}
+
+/**
+ * The lift in two words, from the offers her own fixture's lifts read sent: confirmed, or nothing. Never who drives,
+ * whose car, or who else is in it; and nothing while the driver has still to stand behind a fixture that moved.
+ * @param {any[] | null | undefined} offers  @param {string} childId  @returns {string | null}
+ */
+export function liftWords(offers, childId) {
+  if (!Array.isArray(offers)) return null;
+  const on = offers.filter((o) => !o.awaitingDriver && o.state !== "cancelled" && (o.mySeats ?? []).some((/** @type {any} */ s) => s.playerId === childId && s.status === "confirmed" && !s.needsYes)).map((o) => o.leg);
+  return on.includes("out") ? "Lift confirmed" : on.includes("back") ? "Lift home confirmed" : null;
+}
+/** The bus in two words, from his own trip: when it leaves, and nothing of who drives it. @param {any} trip */
+export const busWords = (trip) => (trip?.state === "scheduled" && saClock(trip.departAt) ? `Bus ${saClock(trip.departAt)}` : null);
 
 // ── R · results ──────────────────────────────────────────────────────
 
@@ -186,7 +305,7 @@ export function resultItems(matches, cards, c, days) {
     const card = cards?.[m.id], line = resultSentence(m, card?.result);
     const put = ms(card?.lines?.correctedAt);
     out.push(item({ key: `R:${m.id}`, lane: "R", from: { read: "matches", id: m.id }, match: m.id, kicker: kick(c, [m.schoolId, m.awaySchoolId]),
-      word: !week && m === last ? "Last time out" : "Result", text: line ?? `${sidesLine(m)} · the result is on the match page`,
+      word: c.confirms && line ? "Confirmed" : !week && m === last ? "Last time out" : "Result", text: line ?? `${sidesLine(m)} · the result is on the match page`,
       age: [dayAge(m.startsAt ?? m.date, c.now), put != null ? `Updated ${daysBetween(put, c.now) === 0 ? saClock(put) : humanDay(put, c.now)}` : null].filter(Boolean).join(" · ") || null,
       at: ms(m.startsAt), fresh: week && isFresh(c, ms(m.startsAt)), mine: mineOf(c, ends(m)), by: BY.card,
       when: week ? "week" : m === last ? "quiet" : "old", door: door(c, { to: "matches", match: m.id }) }));
@@ -227,10 +346,11 @@ const coming = (/** @type {any[]} */ matches, /** @type {Ctx} */ c) => (matches 
   .sort((a, b) => mineOf(c, ends(a)) - mineOf(c, ends(b)) || String(a.startsAt ?? a.date).localeCompare(String(b.startsAt ?? b.date)));
 
 /**
- * @param {{ matches: any[], training?: any[], cards?: Record<string, any>, answers?: { match: string, rows: any[] } | null, bus?: { match: string, at: string } | null }} o
+ * @param {{ matches: any[], training?: any[], cards?: Record<string, any>, answers?: { match: string, rows: any[] } | null, bus?: { match: string, at: string } | null, how?: { match: string, words: string } | null }} o
+ *   how: how her child gets there, in words (slice 3)
  * @param {Ctx} c  @param {number} days  @returns {Item[]}
  */
-export function comingItems({ matches, training = [], cards = {}, answers = null, bus = null }, c, days) {
+export function comingItems({ matches, training = [], cards = {}, answers = null, bus = null, how = null }, c, days) {
   const out = [];
   for (const m of (matches ?? []).filter((x) => x.status === "live" && kindOf(x, c.now) === "live")) {
     if (decidedLive(m, cards?.[m.id]?.result)) continue;
@@ -242,9 +362,9 @@ export function comingItems({ matches, training = [], cards = {}, answers = null
     const d = Number(daysBetween(c.now, m.startsAt ?? m.date));
     const week = d <= WEEK_DAYS;
     if (!week && m !== next && d > days) continue;
-    const where = m.mySide === "home" || m.mySide === "away" ? m.mySide : null;
+    const end = c.child ? endOf(m, c.child) : m.mySide, where = end === "home" || end === "away" ? end : null;
     const quiet = !week && m === next;
-    const under = [answers?.match === m.id ? answersLine(answers?.rows) : null, bus?.match === m.id && bus?.at ? `Bus ${bus.at}` : null].filter(Boolean).join(" · ");
+    const under = [answers?.match === m.id ? answersLine(answers?.rows) : null, bus?.match === m.id && bus?.at ? `Bus ${bus.at}` : null, how?.match === m.id ? how.words : null].filter(Boolean).join(" · ");
     out.push(item({ key: `U:${m.id}`, lane: "U", from: { read: "matches", id: m.id }, match: m.id, kicker: kick(c, [m.schoolId, m.awaySchoolId]),
       word: quiet ? "Next" : dayAhead(m.startsAt ?? m.date, c.now),
       text: [quiet ? humanDay(m.startsAt ?? m.date, c.now) : null, sidesLine(m), where, quiet ? `in ${d} days` : m.time].filter(Boolean).join(" · "),
@@ -262,6 +382,51 @@ export function comingItems({ matches, training = [], cards = {}, answers = null
       mine: mineOf(c, [[s.school, s.team]]), by: BY.fixtures, when: week ? "week" : first ? "quiet" : "old", door: door(c, { to: "training", session: s.id }) }));
   }
   return out;
+}
+
+// ── G · the ground, and T · the road ─────────────────────────────────
+
+/** Above this many in 100 the forecast is "likely". */
+const LIKELY = 50;
+/**
+ * The week on the grounds somebody keeps: how many matches, the rain the forecast gives one of them, and a ground
+ * that can't be played on since before today (today's closure is on the ground itself). Sides, grounds and days alone:
+ * never a boy, never why a ground is closed, and no hour for the rain, which the forecast does not say.
+ * @param {{ matches: any[], grounds: any[], closures?: Record<string, any[]>, weather?: any[] }} o  closures: by ground
+ * @param {Ctx} c  @returns {Item[]}
+ */
+export function groundItems({ matches, grounds, closures = {}, weather = [] }, c) {
+  const week = (matches ?? []).filter((m) => grounds.some((g) => onGround(g, m)) && !isOff(m) && m.status === "upcoming" && Number(ms(m.startsAt)) > c.now && Number(daysBetween(c.now, m.startsAt)) < WEEK_DAYS)
+    .sort((a, b) => Number(ms(a.startsAt)) - Number(ms(b.startsAt)));
+  const wet = week.map((m) => ({ m, in100: (weather ?? []).find((w) => w.matchId === m.id)?.rainChancePct })).filter((x) => x.in100 > LIKELY);
+  const day = (/** @type {any} */ m) => { const d = Number(daysBetween(c.now, m.startsAt)); return d === 0 ? "today" : d === 1 ? "tomorrow" : humanDay(m.startsAt, c.now)?.slice(0, 3); };
+  const out = week.length ? [item({ key: "G:week", lane: "G", from: { read: "matches", id: week[0].id }, text: `${week.length} ${week.length === 1 ? "match" : "matches"} on your fields this week`,
+    under: wet.length ? `Rain likely ${[...new Set(wet.map((x) => `${day(x.m)}, ${Math.max(...wet.filter((y) => day(y.m) === day(x.m)).map((y) => y.in100))} in 100`))].join(" · ")}` : null, by: wet.length ? BY.fields : BY.fixtures, mine: 0 })] : [];
+  for (const g of grounds) {
+    const shut = (closures[g.id] ?? []).filter((x) => Number(ms(x.from)) <= c.now && Number(ms(x.to)) > c.now && Number(daysBetween(x.from, c.now)) > 0).sort((a, b) => Number(ms(a.from)) - Number(ms(b.from)))[0];
+    if (shut) out.push(item({ key: `G:${shut.id}`, lane: "G", from: { read: "ground_closures", id: shut.id }, text: `${g.name} can't be played on since ${humanDay(shut.from, c.now)}`, by: BY.ground, mine: 0 }));
+  }
+  return out;
+}
+
+/** A driver's week, where there is more than the one trip his day already shows: how many, and when the first leaves. His own trips alone, and nobody on them. @param {any[]} trips @param {Ctx} c @returns {Item[]} */
+export function tripItems(trips, c) {
+  const week = (trips ?? []).filter((t) => t.state === "scheduled" && Number(ms(t.departAt)) > c.now && Number(daysBetween(c.now, t.departAt)) < WEEK_DAYS).sort((a, b) => Number(ms(a.departAt)) - Number(ms(b.departAt)));
+  if (week.length < 2) return [];
+  const d = Number(daysBetween(c.now, week[0].departAt)), day = d === 0 ? "today" : d === 1 ? "tomorrow" : humanDay(week[0].departAt, c.now)?.slice(0, 3);
+  return [item({ key: "T:week", lane: "T", from: { read: "trips", id: week[0].id }, text: `${week.length} trips this week · first leaves ${day} ${saClock(week[0].departAt)}`, by: BY.trips, mine: 0 })];
+}
+
+/** A day screen's posts: the newest stands until there is a newer one, read or not (§2.2). @param {Item[]} items @returns {Item[]} */
+export function lastPost(items) {
+  const newest = items.filter((i) => i.lane === "P").sort((a, b) => Number(b.at) - Number(a.at))[0];
+  return items.map((i) => (i === newest && i.when === "old" ? { ...i, when: "quiet" } : i));
+}
+
+/** A scorer's quiet day: nothing older is repeated, and the sentence says since when. @param {Item[]} items @param {number} now @returns {{ items: Item[], quiet: string }} */
+export function sinceLast(items, now) {
+  const at = Math.max(0, ...items.filter((i) => i.lane !== "U").map((i) => i.at ?? 0).filter((t) => t <= now));
+  return { items: items.map((i) => (i.lane === "R" && i.when === "quiet" ? { ...i, when: "old" } : i)), quiet: at ? `Nothing new since ${humanDay(at, now)}.` : NOTHING_NEW };
 }
 
 // ── C · changed, and H · honours: the reader's own notices ───────────
@@ -284,7 +449,7 @@ export const CHANGES = Object.freeze({
 });
 /** The honours a side is told of, by the title the record wrote. A figure across matches is not one (§3.4). */
 export const HONOURS = Object.freeze([/^(Fifty|Hundred|Five-for|Hat-trick) for \S/, /^Player of the Match · (?!.*the scorecard was corrected$)/, /^(School|Friendly) record /]);
-/** A parent's own sealed notice of her child's milestone: hers alone, so Home's (slice 3), never Today's. */
+/** A parent's own sealed notice of her child's milestone: hers alone, so his block's on her Home, never Today's. */
 const SEALED = /sealed by the scorer/;
 const allowed = (/** @type {any} */ n) => FEED_KINDS.includes(n?.type) && !n.tiered && !!n.title;
 
@@ -318,18 +483,29 @@ export function changedItems(notices, matches, c, days) {
   return out;
 }
 
+/** Which mark of which match a notice is of, so one mark is said once to a parent who was told of it twice. */
+const markOf = (/** @type {any} */ n) => {
+  const w = FAMILY_TAKEN.exec(n.body ?? "")?.[1] ?? FAMILY_MARK.exec(n.title ?? "")?.[1] ?? /^'?(Fifty|Hundred|Five-for|Hat-trick) for \S/.exec(n.retracts ? n.body ?? "" : n.title)?.[1];
+  return w && n.subjectId ? `${n.subjectId}|${n.subjectPerson}|${w.toLowerCase()}|${!!n.retracts}` : null;
+};
 /** @param {any[]} notices @param {Ctx} c @param {number} days @returns {Item[]} */
 export function honourItems(notices, c, days) {
   const out = [];
-  for (const n of notices ?? []) {
-    if (!allowed(n) || n.type !== "recognition" || !inPast(c, n.time, days) || SEALED.test(n.body ?? "")) continue;
+  const on = (notices ?? []).filter((n) => allowed(n) && n.type === "recognition" && inPast(c, n.time, days));
+  // Hers alone, and only in her child's own block: the server sent it to one guardian, about one child.
+  const hers = on.filter((n) => c.child && c.sealed && n.subjectPerson === c.child.id && (n.retracts ? FAMILY_TAKEN.test(n.body ?? "") : SEALED.test(n.body ?? "") && FAMILY_MARK.test(n.title)));
+  const told = new Set(hers.map(markOf).filter(Boolean));
+  for (const n of on) {
+    const own = hers.includes(n);
+    if (!own && (isSealed(n) || told.has(markOf(n)))) continue;
     // "'Fifty for …' was withdrawn after the scorecard was corrected.": to the same readers, in the same lane (D18).
     const taken = !!n.retracts, was = taken ? String(n.body ?? "").replace(/^'/, "") : n.title;
-    if (!HONOURS.some((re) => re.test(was))) continue;
+    if (!own && !HONOURS.some((re) => re.test(was))) continue;
     const decided = /Decided by ([^.]+)\./.exec(n.body ?? "")?.[1];
+    const figure = own && !taken ? String(n.body).split(" · ").filter((w) => !SEALED.test(w)).join(" · ") : "";
     out.push(item({ key: `H:${n.id}`, lane: "H", from: { read: "notifications", id: n.id }, match: n.subjectKind === "match" ? n.subjectId : null, kicker: kick(c, [n.school]), word: taken ? "Withdrawn" : null,
-      text: taken ? String(n.body) : n.title, age: ageWords(n.time, c.now), at: ms(n.time), fresh: !n.read, mine: mineOf(c, [[n.school, n.team]]),
-      by: !taken && decided ? `SCRBRD · decided by ${decided}` : BY.card, when: inPast(c, n.time, WEEK_DAYS) ? "week" : "quiet",
+      text: taken ? String(n.body) : n.title, under: figure || null, age: ageWords(n.time, c.now), at: ms(n.time), fresh: !n.read, mine: c.child ? (n.subjectPerson === c.child.id ? 0 : 1) : mineOf(c, [[n.school, n.team]]),
+      by: own && !taken ? BY.sealed : !taken && decided ? `SCRBRD · decided by ${decided}` : BY.card, when: inPast(c, n.time, WEEK_DAYS) ? "week" : "quiet",
       door: n.subjectKind === "match" && n.subjectId ? door(c, { to: "matches", match: n.subjectId, notice: n.id }) : null }));
   }
   return out;
@@ -347,7 +523,7 @@ export function postItems(posts, notices, c, days) {
   const note = new Map((notices ?? []).filter((n) => n.type === "notice" && n.subjectKind === "news").map((n) => [n.subjectId, n]));
   return (posts ?? []).filter((p) => !p.draft && p.kind !== "plan" && p.title && inPast(c, p.at, days)).map((p) => {
     const n = note.get(p.id), fresh = !p.mine && !c.opened?.has(p.id) && !(n && n.read), desk = deskOf(p), week = inPast(c, p.at, WEEK_DAYS);
-    return item({ key: `P:${p.id}`, lane: "P", from: { read: "news", id: p.id }, kicker: c.kickers ? kickerOf(p) || null : kick(c, [p.schoolId]), text: p.title, age: ageWords(p.at, c.now), at: ms(p.at), fresh,
+    return item({ key: `P:${p.id}`, lane: "P", from: { read: "news", id: p.id }, kicker: c.kickers || (c.kicker && p.scope !== "team") ? kickerOf(p) || null : kick(c, [p.schoolId]), text: p.title, age: ageWords(p.at, c.now), at: ms(p.at), fresh,
       mine: p.scope === "team" ? mineOf(c, [[p.schoolId, p.teamCode]]) : 1, by: desk.name ? `${desk.desk} · ${desk.name}` : desk.desk,
       when: week ? "week" : fresh ? "quiet" : "old", door: door(c, { to: "news", post: p.id, ...(n ? { notice: n.id } : {}) }) });
   });
@@ -444,7 +620,7 @@ const byMine = (/** @type {Item} */ a, /** @type {Item} */ b) => a.mine - b.mine
  * @returns {Item[]}
  */
 export function pickItems(screen, items, max, { drawn = new Set(), without = [] } = {}) {
-  const { order, first: lead } = SCREENS[screen];
+  const { order, first: lead, lead: many = 3 } = SCREENS[screen];
   const at = (/** @type {Item} */ i) => order.indexOf(i.lane);
   const here = items.filter((i) => order.includes(i.lane) && !without.includes(i.lane));
   // A result or a coming match the screen already shows is not said again; a change to one is.
@@ -458,7 +634,7 @@ export function pickItems(screen, items, max, { drawn = new Set(), without = [] 
     got.push(i);
     if (i.match) said.add(i.match);
   };
-  if (lead) lanes[order.indexOf(lead)].slice(0, 3).forEach(take);
+  if (lead) lanes[order.indexOf(lead)].slice(0, many).forEach(take);
   for (const l of lanes) take(l[0]);
   // The quiet day's first lines come before a lane's second item: where his side stands beats a third notice.
   open.filter((i) => i.when === "quiet").sort((a, b) => QUIET(a) - QUIET(b) || byMine(a, b)).forEach((i, n, all) => {
