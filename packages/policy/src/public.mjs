@@ -424,6 +424,8 @@ export const NEVER_PUBLIC = Object.freeze({
   pupil_phone_added: "N4",
   // db/266: a parent asking from home to be let in for a child: who asked, which boy, and what agreed.
   parent_asking: "N4",
+  // db/267: a Google account a boy asked to add to his own sign-in, and which parent said yes or no.
+  pupil_google: "N4",
   // db/196, db/266: a side's links, and the letter home printed for one boy, with its code. Never public as a whole.
   team_invite: "N4",
   // db/230: an address put right on an account nobody had signed in to, before and after.

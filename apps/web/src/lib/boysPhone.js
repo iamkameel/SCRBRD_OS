@@ -77,7 +77,7 @@ export function pinWords(a) {
     case "phone_waits": return { says: "Show these two words to your mum or dad. Don't send them to anybody.", type: false, gone: false, words: a.words };
     case "phone_asked": return { says: "Somebody has to say that this phone is yours before it opens your page. Ask your parent, or go to the school office with it.", type: false, gone: false };
     case "phone_removed": return { says: "This phone was removed. Ask your parent to add it again.", type: false, gone: true };
-    case "over": return { says: "This phone was not opened for a long time, so it no longer signs you in. Ask your parent to add it again.", type: false, gone: true };
+    case "over": return { says: "This phone no longer opens your page. That happens when you don't open it for 60 days, and after half a year at most. Ask your parent to add it again, or your school office if you are 18.", type: false, gone: true };
     case "no_answer": return { says: `${NO_SIGNAL} Type it again.`, type: true, gone: false };
     case "rate_limited": return { says: WAIT, type: true, gone: false };
     default: return { says: null, type: true, gone: false };
@@ -108,7 +108,7 @@ export function phoneStateWords(claim) {
 /** How long it is kept while nobody has answered. @param {string} until  the day, in words */
 export const phoneKeepWords = (until) => `If your own page has not opened by ${until}, this sign-in is removed, and you can start again with your parent or at school.`;
 export const PHONE_ACCOUNT = "Phone and PIN, no email";
-export const PHONE_ACCOUNT_HOW = "You open SCRBRD on this phone with your PIN. If you forget it, your parent chooses a new one with you, under Family, or you choose one at the school office.";
+export const PHONE_ACCOUNT_HOW = "You open SCRBRD on this phone with your PIN. If you forget it, your parent chooses a new one with you, under Family, or you choose one at the school office. If you don't open it for 60 days, the phone has to be set up again.";
 export const PHONE_REMOVE_ASK = "Remove this account now? This phone's sign-in and the schools you follow go with it. You can start again with your parent or at school.";
 
 /** @type {Record<string, string>} */

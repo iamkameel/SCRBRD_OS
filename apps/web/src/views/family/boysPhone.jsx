@@ -234,6 +234,7 @@ export function BoysPhone({ child, name, onChanged, onGives, allow }) {
               </li>
             ))}
           </ul>}
+        {s.opened && s.phones.length > 0 && <Line quiet testid="boys-phone-sixty">A phone he doesn't open for 60 days stops, and you add it again here.</Line>}
         {s.phones.length > 0 && !removing && (choosing ? <div role="group" aria-label="New PIN" style={{ display: "grid", gap: T.space.md }}>
           <TwoPins onPin={setPin} disabled={busy} label="Choose his new PIN"/>
           <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>

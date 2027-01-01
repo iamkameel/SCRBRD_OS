@@ -100,7 +100,7 @@ export function accountWords(a, place = "school") {
 const today = () => new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(0, 10);
 
 /** A day as the family reads it: 18 November 2026. @param {string} iso (a time, or a YYYY-MM-DD day) */
-function dayOf(iso) {
+export function dayOf(iso) {
   const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00Z` : iso);
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Johannesburg" });

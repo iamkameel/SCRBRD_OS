@@ -290,7 +290,10 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
       // db/265: of those, the ones that came by the poster. The others she started herself.
       const poster = new Set((await client.query(`select claim_id from phone_poster_requests()`)).rows.map((/** @type {any} */ p) => p.claim_id));
       const { rows: opened } = await client.query(`select claim_id, player_id, player_name, address, opened_on::text, opened_time, until::text from pupil_signins_opened()`);
-      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, typedName: r.typed_name, typedYear: r.typed_year ?? null,
+      // db/267: a Google account he asked to add to the sign-in he has, and its whole address.
+      const { rows: google } = await client.query(`select google_id, player_id, player_name, address, asked_on::text from pupil_google_mine()`);
+      return { ...(google.length ? { google: google.map((/** @type {any} */ g) => ({ id: g.google_id, playerId: g.player_id, playerName: g.player_name, address: g.address, askedOn: g.asked_on })) } : {}),
+        rows: rows.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, typedName: r.typed_name, typedYear: r.typed_year ?? null,
         sentOn: r.sent_on, schoolSaid: r.school_said === true, schoolHow: r.school_how ?? null,
         // Only of an account the school added by hand: which one, whole, and who added it.
         ...(r.address ? { address: r.address, addedBy: r.added_by ?? null } : {}), youSaid: r.you_said === true, ...(pins.has(r.claim_id) ? { phone: true, needsPin: pins.get(r.claim_id), ...(poster.has(r.claim_id) ? { poster: true } : {}) } : {}), tries: r.tries, turnedAwayOn: r.turned_away_on ?? null })),

@@ -253,5 +253,6 @@
   "263_quick_pages.sql",
   "264_phone_and_pin.sql",
   "265_new_pin_and_phone.sql",
-  "266_parent_from_home.sql"
+  "266_parent_from_home.sql",
+  "267_phone_and_pin_later.sql"
 ]

@@ -47,6 +47,7 @@ export const EXCHANGE_WORDS = {
   rate_limited: "Too many sign-ins from here just now. Wait a minute and try again, or use a code from your school office.",
   keys_unavailable: "Google sign-in is not available right now. Use a code from your school office instead; it works the same way.",
   claim_required: "Your school set up an account for this email address. For your safety somebody there checks that it is you before Google can open it: the office, the principal or the director of sport. They have been asked to. Once they have, come back and sign in with Google again. If you work at the school, you can ask the office for a sign-in code instead.",
+  google_waits: "That Google account is not added yet. Open your page with your PIN: under Settings it says what it waits for.",
   not_found: "That sign-in could not be completed. Try again, or use a code from your school office.",
   refused: "That sign-in could not be completed. Try again, or use a code from your school office.",
 };

@@ -25,8 +25,7 @@
  *   POST /api/players/:id/phone/his  { key }          "This is his phone", where the parent who said so has a link that ended
  *   POST /api/players/:id/phone/pin  { pin }          New PIN, once his page has opened
  *   POST /api/players/:id/phone/remove { key }        this phone signs him in no more
- *   GET  /api/family/google                           { rows }: each Google account a child of hers asked to add
- *   POST /api/family/google/:id/yes · /no             her answer to one
+ *   POST /api/family/google/:id/yes · /no             her answer to a Google account he asked to add (GET /api/family/signins lists them)
  *
  * The school office, with him there (db/265):
  *   GET  /api/players/:id/phone/office            { phone }: his phones and what they wait for, or null
@@ -110,7 +109,7 @@ const KEPT = ["words_wrong", "words_used_up", "pin_wrong", "pin_locked"];
 
 /**
  * @param {RouteDeps & { verifier?: import("./firebase-verify.mjs").FirebaseVerifier | null, trustProxyHops?: number, now?: () => number, production?: boolean, claimMs?: number }} deps
- * @returns {{ look: ExactHandler, start: ExactHandler, poster: ExactHandler, state: Handler, code: Handler, yes: Handler, pin: Handler, mine: Handler, remove: Handler, his: Handler, office: Handler, letHimChoose: Handler, officeHis: Handler, officeCode: Handler, googleState: Handler, googleAdd: Handler, googleAsked: Handler, googleYes: Handler, googleNo: Handler }}
+ * @returns {{ look: ExactHandler, start: ExactHandler, poster: ExactHandler, state: Handler, code: Handler, yes: Handler, pin: Handler, mine: Handler, remove: Handler, his: Handler, office: Handler, letHimChoose: Handler, officeHis: Handler, officeCode: Handler, googleState: Handler, googleAdd: Handler, googleYes: Handler, googleNo: Handler }}
  */
 export function phonePinRoutes({ pool, secret, verifier = null, trustProxyHops = 0, now = Date.now, production = process.env.NODE_ENV === "production", claimMs = CLAIM_MS }) {
   const err = (/** @type {string} */ code) => Object.assign(new Error(code), { code, status: PHONE_STATUS[code] ?? 409 });
@@ -156,7 +155,11 @@ export function phonePinRoutes({ pool, secret, verifier = null, trustProxyHops =
   const macOf = async (/** @type {any} */ client, /** @type {string} */ player, /** @type {unknown} */ pin, /** @type {string | null} */ claim = null) => {
     if (typeof pin !== "string" || !isPin(pin)) throw err("pin_required");
     const { rows: [b] } = claim ? await client.query(`select account_id, digits from phone_request_digits($1)`, [claim]) : await client.query(`select account_id, digits from phone_birth_digits($1)`, [player]);
-    if (!b) throw err("not_permitted");
+    if (!b) {
+      // From his birthday it is his alone to choose, and his parent is told so (db/267). Nobody else learns that he has one.
+      const { rows: [at] } = await client.query(`select refusal from phone_signin_state($1)`, [player]);
+      throw err(at?.refusal === "player_is_an_adult" ? at.refusal : "not_permitted");
+    }
     if (pinIsWeak(pin, b.digits)) throw err("pin_weak");
     return pinMac(secret, b.account_id, pin);
   };
@@ -268,8 +271,8 @@ export function phonePinRoutes({ pool, secret, verifier = null, trustProxyHops =
       return verdict(r);
     }),
     googleState: own(async (client) => {
-      const { rows: [g] } = await client.query(`select address, asked_on::text, linked from my_google()`);
-      return { google: g ? { address: g.address, on: g.asked_on, linked: g.linked === true } : null };
+      const { rows: [g] } = await client.query(`select address, asked_on::text, linked, grown from my_google()`);
+      return { google: g?.address ? { address: g.address, on: g.asked_on, linked: g.linked === true } : null, grown: g?.grown === true };
     }),
     googleAdd: own(async (client, body) => {
       const { rows: [b] } = await client.query(`select account_id from my_pin_digits()`);
@@ -281,10 +284,6 @@ export function phonePinRoutes({ pool, secret, verifier = null, trustProxyHops =
       const { rows: [r] } = await client.query(`select * from pupil_google_ask($1, $2, $3, $4)`, [pinMac(secret, b.account_id, body.pin), id.provider, id.uid, id.email]);
       if (KEPT.includes(r?.reason)) return { ok: false, reason: r.reason, tries: r.tries };
       return { ...verdict(r), open: r.is_open === true, address: id.email };
-    }),
-    googleAsked: own(async (client) => {
-      const { rows } = await client.query(`select google_id, player_id, player_name, address, asked_on::text from pupil_google_mine()`);
-      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.google_id, playerId: r.player_id, playerName: r.player_name, address: r.address, askedOn: r.asked_on })) };
     }),
     googleYes: hers(async (client, id) => said(await client.query(`select * from pupil_google_say($1, true)`, [id]))),
     googleNo: hers(async (client, id) => said(await client.query(`select * from pupil_google_say($1, false)`, [id]))),

@@ -24,6 +24,10 @@
 -- until a parent says yes to the whole address. His page, his PIN and his
 -- one record are as they were meanwhile.
 --
+-- SIXTY DAYS. A phone that opens his page with a PIN and is not used for sixty
+-- days has to be set up again. How long any phone stays signed in at most
+-- (half a year, db/220) is as it was.
+--
 -- One transaction, safe to run twice. Runs as the owner. Nothing here
 -- switches anything on.
 -- ═══════════════════════════════════════════════════════════════════
@@ -401,10 +405,13 @@ BEGIN
 END $$;
 
 -- Where it stands, on his own page: what waits, or what opens it.
-CREATE OR REPLACE FUNCTION my_google() RETURNS TABLE (address text, asked_on date, linked boolean)
+-- At eighteen what waited for a parent waits no more: he adds it again, on his own word.
+CREATE OR REPLACE FUNCTION my_google() RETURNS TABLE (address text, asked_on date, linked boolean, grown boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
-  SELECT i.email_at_link, sa_date(i.linked_at), true FROM auth_identity i WHERE i.user_id = app_user_id() AND i.revoked_at IS NULL AND NOT app_pad_scoped()
-  UNION ALL SELECT g.address, sa_date(g.asked_at), false FROM pupil_google g WHERE g.user_id = app_user_id() AND g.settled_at IS NULL AND NOT app_pad_scoped() AND NOT coalesce(adult_by(g.player_id, sa_today()), false)
+  SELECT coalesce(i.email_at_link, g.address), sa_date(coalesce(i.linked_at, g.asked_at)), i.id IS NOT NULL, h.grown
+    FROM (SELECT p.user_id, phone_adult(p.user_id) AS grown FROM pupil_pin p WHERE p.user_id = app_user_id() AND NOT app_pad_scoped()) h
+    LEFT JOIN LATERAL (SELECT x.* FROM auth_identity x WHERE x.user_id = h.user_id AND x.revoked_at IS NULL ORDER BY x.linked_at, x.id LIMIT 1) i ON true
+    LEFT JOIN pupil_google g ON g.user_id = h.user_id AND g.settled_at IS NULL AND NOT h.grown
 $$;
 
 -- Whose yes is asked: each parent linked to him who has agreed the terms, while he is under eighteen and his page is open.
@@ -490,6 +497,11 @@ $b$),
   END IF;
 $a$,
      $b$  PERFORM phone_wrong_told(v_user, v_wrong, v_told);
+$b$),
+    ('stay_limits(uuid,boolean)',
+     $a$         CASE WHEN NOT p_kept OR s.staff THEN interval '12 hours' WHEN s.family THEN interval '30 days'  ELSE interval '14 days' END,
+$a$,
+     $b$         CASE WHEN NOT p_kept OR s.staff THEN interval '12 hours' WHEN phone_account(p_user) THEN interval '60 days' WHEN s.family THEN interval '30 days'  ELSE interval '14 days' END,
 $b$),
     ('auth_identity_sign_in(text,text,text,text)',
      $a$  SELECT * INTO i FROM auth_identity x WHERE x.provider = p_provider AND x.provider_uid = p_uid;

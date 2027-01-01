@@ -377,6 +377,8 @@ try {
                                           "pupil_pin", "phone_code_used", "pupil_pin_reset", "pupil_phone_added",
                                           // db/266, a parent asking from home: its own functions alone.
                                           "parent_asking",
+                                          // db/267, a Google account a boy asked to add to his own sign-in: its own functions alone.
+                                          "pupil_google",
                                           // db/231, the ground staff's log, and what it last wrote on the ground's own record;
                                           "ground_work", "ground_work_put",
                                           // db/234, the strips of a square, and which one a match is on;

@@ -82251,7 +82251,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _assert(got = 'in' AND _v264_go(a->>'key', '6155') = 'in', format('§244 (adult): he chooses it: %s', got));
 
     -- A phone taken off, and one left too long, are not let choose.
-    PERFORM _v216_do(format('UPDATE auth_device_key SET used_at = now() - interval ''31 days'' WHERE id = %L', a->>'key'));
+    PERFORM _v216_do(format('UPDATE auth_device_key SET used_at = now() - interval ''61 days'' WHERE id = %L', a->>'key'));
     PERFORM _assert(_v265_open('office', S) = 'no_phone', '§244 (reset): for a phone left too long');
     -- What is kept says nothing of a PIN.
     PERFORM _assert(_v212_sql(format('SELECT count(*) FROM access_log l WHERE l.school_id = %L AND (regexp_replace(concat_ws('' '', l.resource, l.fields::text, l.device_id), ''[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}'', '''', ''g'') ~ ''615[0-9]|7310'' OR position(%L IN l::text) > 0)', SCH, _v264_mac('6150'))) = '0' AND _v212_sql(format('SELECT count(*) FROM notification l WHERE l.school_id = %L AND (l.title || l.body) ~ ''615[0-9]|7310''', SCH)) = '0'
@@ -82338,11 +82338,11 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _v216_do(format('UPDATE pupil_pin SET wrong = 5, locked_at = now() WHERE user_id = %L', a->>'user'));
     d := _v265_add(S, 'mum');
     PERFORM _assert(_v265_yes('mum', S, d->>'words') = 'pin_required 3' AND _v265_yes('mum', S, d->>'words', '6150') = 'ok' AND _v264_go(d->>'key', '4826') = 'pin_wrong 4' AND _v264_go(d->>'key', '6150') = 'in', '§244 (add): his PIN was locked, and she did not have to choose one, or it is not it');
-    -- Left for a month: the same path, and the old one is not counted.
-    PERFORM _v216_do(format('UPDATE auth_device_key SET used_at = now() - interval ''31 days'' WHERE id = %L', d->>'key'));
+    -- Left for two months (db/267: sixty days): the same path, and the old one is not counted.
+    PERFORM _v216_do(format('UPDATE auth_device_key SET used_at = now() - interval ''61 days'' WHERE id = %L', d->>'key'));
     b := _v265_add(S, 'mum');
-    PERFORM _assert(b->>'no' IS NULL AND _v265_yes('mum', S, b->>'words') = 'ok' AND _v264_go(b->>'key', '6150') = 'in', '§244 (add): after a month unused');
-    PERFORM _as(_v264_id('mum')); PERFORM _assert((SELECT count(*) FROM pupil_phones(S)) = 1, '§244 (add): the one left for a month is still listed');
+    PERFORM _assert(b->>'no' IS NULL AND _v265_yes('mum', S, b->>'words') = 'ok' AND _v264_go(b->>'key', '6150') = 'in', '§244 (add): after two months unused');
+    PERFORM _as(_v264_id('mum')); PERFORM _assert((SELECT count(*) FROM pupil_phones(S)) = 1, '§244 (add): the one left for two months is still listed');
     -- One she never answered: gone in an hour. And one asked for before he turned eighteen, or before her link was paused, is not hers to answer after it.
     c := _v265_add(S, 'mum');
     PERFORM _v216_do(format('UPDATE pupil_phone_added SET until = now() WHERE key_id = %L', c->>'key'));
@@ -82350,7 +82350,8 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     -- He is grown, and his parents' links end with that: his phone stays his. One that is paused is asked about all the same.
     PERFORM _v216_do(format('UPDATE player SET born = (sa_today() - interval ''18 years 1 day'')::date WHERE id = %L', S));
     PERFORM _v216_do(format('UPDATE assignment_subject g SET valid_until = sa_today() FROM role_assignment r WHERE r.id = g.assignment_id AND r.person_id = %L AND g.player_id = %L', _v264_id('mum'), S));
-    PERFORM _assert(_v264_go(b->>'key', '6150') = 'in' AND (_v265_add(S, 'mum')->>'no') = 'not_permitted', '§244 (stops): at eighteen his phone is taken from him');
+    -- His mother chose the PIN he has, so his phone asks for one of his own first (db/267, §246).
+    PERFORM _assert(_v264_go(b->>'key', '6150') = 'pin_own' AND _v267_own(b->>'key', '6150', '6155') = 'in' AND _v264_go(b->>'key', '6155') = 'in' AND (_v265_add(S, 'mum')->>'no') = 'not_permitted', '§244 (stops): at eighteen his phone is taken from him');
     PERFORM _v265_pause(_v212_sql(format('SELECT id FROM role_assignment WHERE person_id = %L AND role = ''guardian''', _v264_id('mum')))::uuid, SCH);
     PERFORM _assert(_v264_go(b->>'key', '6150') = 'phone_asked' AND _v265_open('office', S) = 'phone_asked' AND _v265_his('office', S, b->>'key', true) = 'ok' AND _v265_open('office', S) LIKE 'ok%', '§244 (stops): paused, at eighteen');
 
@@ -82710,6 +82711,7 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   --   (adult)    at eighteen: a parent chooses it no more, the one a parent chose is asked for and then he chooses his own
   --   (office)   a boy of eighteen is given his phone sign-in, or another phone, at the office; nobody under eighteen is
   --   (google)   a Google account he adds opens nothing under eighteen before a parent's yes to its whole address; his PIN goes on, and he is one record
+  --   (sixty)    a phone not opened for sixty days opens his page no more, and his mother adds it again
   --   (alone)    a boy on a phone of his own is asked as before, and on a phone where somebody else is kept signed in, every time
   DECLARE
     SCH uuid := gen_random_uuid(); k text; r record; got text; got2 text; a jsonb; b jsonb; n int; s1 text; s2 text;
@@ -82839,6 +82841,16 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _assert(_v267_signs_in('g-7', 'phone+' || (b->>'user') || '@invalid') = 'refused', '§246 (google): a sign-in by an address of nobody''s');
     PERFORM _as(_v264_id('office')); PERFORM _assert((SELECT x.reason FROM enrol_person('phone+' || (b->>'user') || '@invalid', 'Verify Nobody', 'coach', SCH, 'U14A') x) = 'email_invalid', '§246 (google): the office gives a job to an address of nobody''s');
     PERFORM _assert(NOT has_table_privilege('scrbrd_app', 'pupil_google', 'SELECT') AND NOT has_table_privilege('scrbrd_app', 'pupil_google', 'INSERT'), '§246: the application reads what waits');
+
+    -- (sixty)
+    Z := _v264_boy(SCH, 'Andile', BORN + 120, ARRAY['mum', 'dad']); a := _v267_boy(Z, '4826', 'v267-sixty');
+    PERFORM _v216_do(format('UPDATE auth_device_key SET used_at = now() - interval ''59 days 23 hours'' WHERE id = %L', a->>'key'));
+    PERFORM _assert(_v267_go(a->>'key', '4826') LIKE 'in %', '§246 (sixty): a day short of it');
+    PERFORM _v216_do(format('UPDATE auth_device_key SET used_at = now() - interval ''60 days'' WHERE id = %L', a->>'key')); PERFORM _v216_do(format('DELETE FROM auth_session WHERE user_id = %L', a->>'user'));
+    PERFORM _assert(_v267_go(a->>'key', '4826') = 'stay_over' AND _v267_go(a->>'key') = 'stay_over' AND _v212_sql(format('SELECT ended_why FROM auth_device_key WHERE id = %L', a->>'key')) = 'over' AND _v212_sql(format('SELECT count(*) FROM phone_live(%L)', a->>'user')) = '0', '§246 (sixty): it opens his page after sixty days');
+    PERFORM _v216_do(format('UPDATE auth_device_key SET used_at = now() WHERE id = %L', a->>'key')); PERFORM _assert(_v267_go(a->>'key', '4826') = 'stay_over', '§246 (sixty): a phone whose time was up came back');
+    PERFORM _v216_do('DELETE FROM pupil_claim_wait'); PERFORM _assert(_v265_add(Z, 'mum')->>'key' IS NOT NULL AND _v267_opened(Z), '§246 (sixty): his mother adds it again, and he is the same one');
+    PERFORM _assert(_v212_sql(format('SELECT l.since_opened || '' '' || l.at_most FROM stay_limits(%L, true) l', _v264_id('mum'))) = '30 days 180 days' AND _v212_sql(format('SELECT l.since_opened || '' '' || l.at_most FROM stay_limits(%L, true) l', a->>'user')) = '60 days 180 days', '§246 (sixty): anybody else''s time changed');
 
     -- (adult)
     PERFORM _v216_do('UPDATE pupil_pin SET told_on = NULL');

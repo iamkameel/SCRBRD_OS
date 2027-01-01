@@ -10,15 +10,21 @@
  *   3. AT EIGHTEEN a parent's New PIN is refused, and his phone asks for the PIN he has and then for one of his own. One nobody at
  *      home has signed up is given his phone sign-in at the office, and chooses his PIN on it.
  *
+ *   4. A GOOGLE ACCOUNT added on his page opens nothing, and makes nobody, until his mother says yes to its whole address. His PIN
+ *      goes on working, and he is one record throughout.
+ *
  *   node tools/migrate.mjs --reset --seed
- *   pnpm build && node tools/smoke-browser-boys-later.mjs      BOYS_LATER_SHOTS=<dir> for pictures
+ *   node tools/smoke-browser-boys-later.mjs      BOYS_LATER_SHOTS=<dir> for pictures
  */
 import { chromium } from "playwright-core";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdir, readFile } from "node:fs/promises";
+import { createSign, generateKeyPairSync } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, extname } from "node:path";
 import pg from "pg";
+import { buildWebForWalk, WEB_TEST_ROOT } from "./web-test-build.mjs";
 import { launchOptions } from "./chromium.mjs";
 import { offline } from "./offline-browser.mjs";
 import { ownerUrl, appUrl, port, refuseUnlessLocal } from "./db-url.mjs";
@@ -34,15 +40,29 @@ let pass = 0, fail = 0;
 const ok = (n, c, d = "") => { if (c) pass++; else { fail++; console.log("  ✗", n, d === "" ? "" : `— ${String(d).replace(/\s+/g, " ").slice(0, 500)}`); } };
 const group = (t) => console.log("\n" + t);
 
+// Google's part: a key of the walk's own, and the sign-in it makes (see smoke-browser-signup.mjs).
+const PROJECT = "scrbrd-os-test", dir = await mkdtemp(join(tmpdir(), "scrbrd-later-")), keyFile = join(dir, "keys.json");
+const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+await writeFile(keyFile, JSON.stringify({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "walk-1", alg: "RS256", use: "sig" }] }));
+const idToken = (uid, email) => {
+  const t = Math.floor(Date.now() / 1000), b64 = (x) => Buffer.from(JSON.stringify(x)).toString("base64url");
+  const input = `${b64({ alg: "RS256", kid: "walk-1", typ: "JWT" })}.${b64({ iss: `https://securetoken.google.com/${PROJECT}`, aud: PROJECT, sub: uid, email, email_verified: true, name: "Walk Google",
+    iat: t - 5, exp: t + 3600, auth_time: t - 5, firebase: { sign_in_provider: "google.com" } })}`;
+  const g = createSign("RSA-SHA256"); g.update(input); return `${input}.${g.sign(privateKey).toString("base64url")}`;
+};
+let nextGoogle = null;
+
 let said = "";
 const srv = spawn(process.execPath, ["services/api/server.mjs"], { env: { ...process.env, DATABASE_URL: appUrl(), PORT: String(API_PORT), NODE_ENV: "development", ALLOW_DEV_LOGIN: "1",
-  SESSION_SECRET: "walk-not-a-key", WEB_ORIGIN: WEB, PUBLIC_TRUST_PROXY_HOPS: "0" }, stdio: ["ignore", "pipe", "pipe"] });
+  SESSION_SECRET: "walk-not-a-key", WEB_ORIGIN: WEB, FIREBASE_TEST_KEYS: keyFile, PUBLIC_TRUST_PROXY_HOPS: "0" }, stdio: ["ignore", "pipe", "pipe"] });
 for (const s of [srv.stdout, srv.stderr]) s.on("data", (d) => { said += d; });
+const built = buildWebForWalk();
+ok("the walk's own build is made", built.ok, built.out);
 const web = createServer(async (req, res) => {
   const url = new URL(req.url, "http://x").pathname;
   let body, type;
-  try { const f = join("apps/web/dist", url === "/" ? "index.html" : url); body = await readFile(f); type = TYPES[extname(f)] ?? "application/octet-stream"; }
-  catch { body = await readFile("apps/web/dist/index.html"); type = "text/html"; }
+  try { const f = join(WEB_TEST_ROOT, url === "/" ? "index.html" : url); body = await readFile(f); type = TYPES[extname(f)] ?? "application/octet-stream"; }
+  catch { body = await readFile(join(WEB_TEST_ROOT, "index.html")); type = "text/html"; }
   res.writeHead(200, { "content-type": type }); res.end(body);
 });
 await new Promise((r) => web.listen(WEB_PORT, r));
@@ -86,7 +106,8 @@ async function look(page, region, name) {
 async function phone(path, { desk = false, dark = false } = {}) {
   const ctx = await browser.newContext({ colorScheme: dark ? "dark" : "light", reducedMotion: "reduce", ...(desk ? { viewport: { width: 1366, height: 900 } } : { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }) });
   await offline(ctx);
-  await ctx.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)};`);
+  await ctx.exposeFunction("__walkGoogle", () => ({ idToken: nextGoogle }));
+  await ctx.addInitScript(`window.__SCRBRD_API_BASE__ = ${JSON.stringify(API)}; window.__SCRBRD_TEST_GOOGLE__ = () => window.__walkGoogle();`);
   const page = await ctx.newPage();
   watchReads(page);
   page.on("pageerror", (e) => errors.push(e.message));
@@ -323,11 +344,63 @@ try {
   ok("his phone asks to set up his", (await read(E, "phone-start-title")) === "Set up SCRBRD on this phone for Kabelo?", await text(E));
   ok("and he chooses his PIN on it", await tap(E, "phone-start-go") && await says(E, "pin-title", "Choose a PIN only you know", 20000), await text(E));
   await tid(E, "his-pin").fill("5829"); await tid(E, "his-pin-again").fill("5829");
-  ok("his page opens", await tap(E, "pin-save") && await inside(E) && (await text(E)).includes("Kabelo"), await text(E));
+  ok("his page opens", await tap(E, "pin-save") && await inside(E) && await until(async () => (await text(E)).includes("Kabelo")), await text(E));
   ok("the office sees that it did, and no PIN", await until(async () => /He opens his page on his phone with a PIN\./.test(await read(D, "office-phone-words")), 20000) && !(await D.content()).includes("5829"), await text(D));
   await E.goto("about:blank"); await E.goto(url, { waitUntil: "networkidle" });
   ok("the code works once", await says(E, "phone-start-no", "Your page opens on this phone already.") || await says(E, "phone-start-no", "That code has been used."), await text(E));
   await grown.ctx.close(); await desk.ctx.close();
+
+  group("4. A Google account, added later");
+  {
+    [boys.e] = await q(`insert into player (school_id, team_code, full_name, surname, known_as, squad_no, playing_role, born)
+      values ($1, $2, 'Bongani Laterboy', 'Laterboy', 'Bongani', 175, 'batter', (sa_today() - interval '13 years 50 days')::date) returning id, full_name, known_as as first, surname as last`, [HIL, SIDE]);
+    for (const k of ["mum", "dad"]) await q(`insert into assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at)
+      select r.id, $1, 'parent', 'verified', $2, now(), 'granted', 'popia-2026-01', now() from role_assignment r join app_user u on u.id = r.person_id where u.email = $3`, [boys.e.id, office.id, mail(k)]);
+    await q("delete from pupil_claim_wait");
+    const his = await phone("/app"), G = his.page, address = `bongani.own.account.${RUN}@example.test`;
+    await scan(G, boys.e); await tap(G, "phone-start-go"); await see(G, "pupil-state", 20000);
+    ok("his phone is set up by his mother", (await opened(boys.e, "4826")) === true && await see(G, "pin-input", 40000) && await pinIn(G, "4826").then(() => inside(G)), await text(G));
+    ok("Settings has the button, and says who is asked first", await go(G, "settings") && await see(G, "my-google-add", 20000) && await tap(G, "my-google-add") && await see(G, "my-google-form") && /Your parents are asked first\. It opens nothing until one of them says yes/.test(await read(G, "my-google-form")), await text(G));
+    await look(G, '[data-testid="my-google"]', "s4-add-google");
+    nextGoogle = idToken(`boyslater-${RUN}`, address);
+    const add = async (pin) => { await tid(G, "my-google-pin").fill(pin); return tap(G, "my-google-go"); };
+    ok("not with a wrong PIN", await add("9999") && await says(G, "my-google-said", "That is not your PIN. 4 goes left."), await read(G, "my-google-said"));
+    ok("with his own it waits, and shows the address", await add("4826") && await says(G, "my-google-title", "Waiting for your parent") && (await read(G, "my-google-address")) === address, await text(G));
+    await look(G, '[data-testid="my-google"]', "s4-google-waits");
+    const sent = await q("select u.email, n.body from notification n join app_user u on u.id = n.recipient_id where n.subject_person_id = $1 and n.title = 'Your child asks to add a Google account'", [boys.e.id]);
+    ok("both parents are told, and no notice has his name or the whole address", sent.length === 2 && !sent.some((n) => n.body.includes(address) || /Bongani/.test(n.body)), JSON.stringify(sent));
+
+    const other = await phone("/login"), O = other.page;
+    const google = async () => { if (!(await see(O, "google-button", 3000))) await O.getByRole("button", { name: /Get Started|Log In/ }).first().click({ timeout: 4000 }).catch(() => {}); return tap(O, "google-button"); };
+    ok("signing in with it opens nothing yet, and says so", await google() && await until(async () => (await text(O)).includes("That Google account is not added yet.")) && (await tid(O, "os-main").count()) === 0, await text(O));
+    ok("and it made nobody", (await q("select 1 from app_user where email = $1", [address])).length === 0 && (await q("select 1 from auth_identity where provider_uid = $1", [`boyslater-${RUN}`])).length === 0);
+    await q("update auth_device_key set pin_at = now() - interval '13 hours' where user_id = $1", [boys.e.user ?? (await q("select id from app_user where player_id = $1", [boys.e.id]))[0].id]);
+    await G.goto(`${WEB}/app`, { waitUntil: "networkidle" });
+    ok("his PIN goes on working", await see(G, "pin-input", 20000) && await pinIn(G, "4826").then(() => inside(G)), await text(G));
+
+    const hers = await phone("/app"), M = hers.page;
+    await signIn(M, mail("mum"));
+    if (!(await see(M, "google-ask", 3000))) await go(M, "family");
+    ok("his mother is asked about the whole address", await see(M, "google-ask", 20000) && (await read(M, "google-ask-words")) === `Is ${address} Bongani's own Google account?`, await text(M));
+    await tid(M, "google-ask").scrollIntoViewIfNeeded(); await look(M, '[data-testid="google-ask"]', "s4-google-parent");
+    ok("she says yes", await tap(M, "google-ask-yes") && await says(M, "google-ask-said", "You said yes. Bongani can open his page with that Google account now, and with his PIN as before."), await text(M));
+    await hers.ctx.close();
+    await O.goto(`${WEB}/login`, { waitUntil: "networkidle" });
+    ok("now it opens his page", await google() && await inside(O) && await until(async () => (await text(O)).includes("Bongani")), await text(O));
+    ok("one record of him", (await q("select u.email, (select count(*)::int from auth_identity i where i.user_id = u.id) n from app_user u where u.player_id = $1", [boys.e.id])).map((r) => `${r.email} ${r.n}`).join() === `${address} 1`);
+    await G.goto(`${WEB}/app`, { waitUntil: "networkidle" }); if (await see(G, "pin-input", 3000)) await pinIn(G, "4826");
+    ok("his own phone says that it does", await inside(G) && await go(G, "settings") && await says(G, "my-google-title", "Google opens your page too", 20000) && (await tid(G, "my-google-add").count()) === 0, await text(G));
+    await other.ctx.close(); await his.ctx.close();
+    // Two parents at the same moment, and two accounts asked for at the same moment.
+    const [{ id: him }] = await q("select id from app_user where player_id = $1", [boys.a.id]), { rows: [{ pin_mac: mac }] } = await pool.query("select pin_mac from pupil_pin where user_id = $1", [him]);
+    const as = async (who, sql, p) => { const c = await pool.connect(); try { await c.query("begin"); await c.query("select set_config('app.user_id', $1, true)", [who]); const { rows: [r] } = await c.query(sql, p); await c.query("commit"); return r; } catch (e) { await c.query("rollback"); return { reason: e.code }; } finally { c.release(); } };
+    const two = await Promise.all([1, 2].map((i) => as(him, "select ok, reason from pupil_google_ask($1, 'google.com', $2, $3)", [mac, `twice-${i}-${RUN}`, `twice.${i}.${RUN}@example.test`])));
+    const waits = await q("select id from pupil_google where user_id = $1 and settled_at is null", [him]);
+    ok("two asked for at once: one waits", waits.length === 1 && two.every((r) => r.ok), JSON.stringify(two));
+    const [mumId, dadId] = await Promise.all(["mum", "dad"].map(async (k) => (await q("select id from app_user where email = $1", [mail(k)]))[0].id));
+    const yes = await Promise.all([[mumId, true], [dadId, true], [mumId, false]].map(([who, y]) => as(who, "select ok, reason from pupil_google_say($1, $2)", [waits[0].id, y])));
+    ok("three answers at once are one", yes.filter((r) => r.ok).length === 1 && yes.filter((r) => r.reason === "not_permitted").length === 2, JSON.stringify(yes));
+  }
 
   ok("no PIN was written down by the server", !/4826|7310|6042|5829|8264/.test(said));
   ok("no page errors", errors.length === 0, errors.join(" | "));
@@ -338,7 +411,7 @@ try {
 finally {
   await q("delete from stay_switch").catch(() => {});
   await browser.close().catch(() => {});
-  srv.kill("SIGKILL"); web.close(); await pool.end().catch(() => {});
+  srv.kill("SIGKILL"); web.close(); await pool.end().catch(() => {}); await rm(dir, { recursive: true, force: true }).catch(() => {});
 }
 if (fail) console.log(said.split("\n").filter((l) => /error/i.test(l)).slice(-8).join("\n").slice(-1500));
 console.log(`\n${"─".repeat(52)}\nBOYS LATER WALK: ${pass} passed, ${fail} failed`);

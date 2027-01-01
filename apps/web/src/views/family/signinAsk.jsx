@@ -25,19 +25,21 @@ import { afterYes } from "../../lib/boysPhone.js";
 import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { Action, Card, Line, RetryBtn } from "./parts.jsx";
 
+const GoogleAsk = lazyAgain(() => import("./googleAsk.jsx"));
 const HisPhone = lazyAgain(() => import("./boysPhone.jsx").then((m) => ({ default: m.HisPhone })));
 
 /** @param {{ kids: any[] }} p */
 export function SigninAsk({ kids }) {
   const [rows, setRows] = useState(/** @type {any[] | null} */ (null)), [opened, setOpened] = useState(/** @type {any[]} */ ([]));
   const [typed, setTyped] = useState(/** @type {Record<string, string>} */ ({}));
+  const [asked, setAsked] = useState(/** @type {any[] | null} */ (null));
   const [failed, setFailed] = useState(false), [nonce, setNonce] = useState(0);
   const [busy, setBusy] = useState(false), [sure, setSure] = useState(/** @type {string | null} */ (null));
   const [said, setSaid] = useState(/** @type {{ id: string, ok: boolean, words: string, held?: string | null, again?: boolean } | null} */ (null));
   useEffect(() => {
     if (!signedIn()) return undefined;
     let off = false;
-    const read = () => api("/api/family/signins").then((r) => { if (!off) { setRows(r?.rows ?? []); setOpened(r?.opened ?? []); setFailed(false); } }, () => { if (!off) setFailed(true); });
+    const read = () => api("/api/family/signins").then((r) => { if (!off) { setRows(r?.rows ?? []); setOpened(r?.opened ?? []); if (r?.google) setAsked(r.google); else setAsked((was) => was && []); setFailed(false); } }, () => { if (!off) setFailed(true); });
     read();
     // Her phone was in her pocket while he asked: asked again when she comes back to it.
     const back = () => { if (document.visibilityState === "visible") read(); };
@@ -74,9 +76,12 @@ export function SigninAsk({ kids }) {
   // A yes that opened him, or a "Not him", takes the question away: what it did is still said once.
   const orphan = said?.ok && (said.again || ![...(rows ?? []), ...(sure ? opened : [])].some((r) => r.id === said.id)) ? said : null;
   if (failed && !rows) return <Card label="His own sign-in" testid="signin-ask-failed"><Line quiet>{SIGNIN_ASK.unread}</Line><RetryBtn onRetry={() => setNonce((n) => n + 1)} testid="signin-ask-retry"/></Card>;
-  if (!rows?.length && !opened.length && !orphan && !phone) return null;
+  // db/267: a Google account he added to his own sign-in. It is read with the rest, and drawn by a screen of its own.
+  const google = asked && <Suspense fallback={null}><GoogleAsk rows={asked} nameOf={nameOf} onAnswered={() => setNonce((n) => n + 1)}/></Suspense>;
+  if (!rows?.length && !opened.length && !orphan && !phone) return google || null;
   return (
     <>
+      {google}
       {orphan && <Card label="His own sign-in" testid="signin-ask-done"><div role="status"><Line testid="signin-ask-said">{orphan.words}</Line></div></Card>}
       {(rows ?? []).map((r) => {
         // Both have said yes and it is still here: his page has not opened, and the school is next.

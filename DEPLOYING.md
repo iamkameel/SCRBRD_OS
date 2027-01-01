@@ -6701,6 +6701,29 @@ It adds one closed table (`parent_asking`), two columns to `team_invite` and no 
    the sign-up it opens today. While it is on at a school, the school's list links nobody there by itself.
 <!-- ── end db/266 ── -->
 
+<!-- ── db/267: a boy with no email, later ── -->
+#### A boy with no email, later (db/267)
+
+`db/267_phone_and_pin_later.sql`. Not pasted yet. What a boy with a phone and a PIN does after his first day:
+
+- **Two boys on one phone**: it asks "Who are you?" by first name, and then for that boy's PIN, every time. Opening one signs the other
+  out of that phone, and nothing of his stays on it.
+- **His own PIN**: he changes it under Settings, the old one first. A wrong one counts in the same five. His parents are told that he
+  did, and not what it is.
+- **At eighteen** a parent chooses his PIN no more, and his phone asks him for one of his own. The school office, with him there, sets up
+  a phone for a boy of eighteen, and no parent is asked.
+- **A Google account of his own**, added under Settings with his PIN. Under eighteen it opens nothing until a parent has said yes to the
+  whole address. His PIN goes on working.
+- **Sixty days**: a phone he doesn't open for that long has to be set up again. It was thirty. Half a year at most is as it was.
+
+It adds one closed table (`pupil_google`) and no capability. Its proof is db/99 §246 and `tools/smoke-browser-boys-later.mjs`.
+**If db/81, db/220, db/264 or db/265 is pasted again after it, paste this one again.** In this order:
+
+1. **Paste it after db/266, as the schema owner, as one transaction.** It can be pasted twice. The app that is live goes on working.
+2. **The API**, whose `services/api/expected-migrations.json` lists 267. Not before the paste: it reads what this adds.
+3. **The web app**, straight after.
+<!-- ── end db/267 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

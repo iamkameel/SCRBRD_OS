@@ -825,7 +825,7 @@ const follows = followRoutes({ pool, secret: SECRET, today: publicSite.followedT
 NO_STORE_ROUTES.add(follows.list);
 NO_STORE_ROUTES.add(follows.today);
 NO_STORE_ROUTES.add(pupilClaims.state);
-for (const h of [boysPhone.state, boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.remove, boysPhone.his, boysPhone.office, boysPhone.letHimChoose, boysPhone.officeHis, boysPhone.mine, boysPhone.officeCode, boysPhone.googleState, boysPhone.googleAdd, boysPhone.googleAsked]) NO_STORE_ROUTES.add(h);
+for (const h of [boysPhone.state, boysPhone.code, boysPhone.yes, boysPhone.pin, boysPhone.remove, boysPhone.his, boysPhone.office, boysPhone.letHimChoose, boysPhone.officeHis, boysPhone.mine, boysPhone.officeCode, boysPhone.googleState, boysPhone.googleAdd]) NO_STORE_ROUTES.add(h);
 NO_STORE_ROUTES.add(pupilClaims.list);
 NO_STORE_ROUTES.add(pupilClaims.asked);
 NO_STORE_ROUTES.add(pupilClaims.coachPhones);
@@ -1327,7 +1327,6 @@ const PLAYER_ROUTES = [
   [/^\/api\/auth\/phone\/mine$/,                     "POST", boysPhone.mine],
   [/^\/api\/auth\/phone\/google$/,                   "GET",  boysPhone.googleState],
   [/^\/api\/auth\/phone\/google$/,                   "POST", boysPhone.googleAdd],
-  [/^\/api\/family\/google$/,                       "GET",  boysPhone.googleAsked],
   [/^\/api\/family\/google\/([^/]+)\/yes$/,         "POST", boysPhone.googleYes],
   [/^\/api\/family\/google\/([^/]+)\/no$/,          "POST", boysPhone.googleNo],
   [/^\/api\/players\/([^/]+)\/phone$/,               "GET",  boysPhone.state],
@@ -2158,8 +2157,8 @@ const NOT_PLATFORM_LOGGED = new Set([
   pupilClaims.state, pupilClaims.asked, pupilClaims.seconds,
   // Her own child's phones and where his sign-in stands (db/264): a parent's link and no key of the platform's answers it.
   boysPhone.state,
-  // The Google account a boy added to his own sign-in: himself about himself, and his parents by their link (db/267).
-  boysPhone.googleState, boysPhone.googleAsked,
+  // The Google account a boy added to his own sign-in: himself about himself (db/267).
+  boysPhone.googleState,
   // The check book's state (db/183): may I, is one open; no child.
   checkBook.state,
   // Am I this match's captain of the day (db/194): the caller about himself,
