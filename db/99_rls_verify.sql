@@ -30374,6 +30374,10 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'own_hand_as:ebbd5ed84be675481a0569519acd4772 own_hand_signin:735eb202bdd0b38501120cc6a8ccb633'),
     ('internal', 'A stop on an adult''s work (db/251): who may lift one, whether the school still has somebody who can give or end a role, and the weekly question to whoever may lift one that stands. The owner''s own: the officer''s doors ask safeguarding_authority() first.',
      'ask_stop_stands:12e0bae5843b0f79d258034177cec510 school_has_keeper:4df23338acb3bd000e00ddeb59e5b86d stop_lifters:2d4b757fc4531ecdf99b6401ca408467'),
+    ('internal', 'Is a boy out today (db/268): yes or no, asked by the sheet and by the door that records a fitness test, and by no reader.',
+     'fitness_out:689dbb0f3850be793c4739205feb0ccc'),
+    ('named', 'The two doors a fitness test is recorded and put right by (db/268): each asks fitness_write_refusal() first, which asks app_can() for fitness.test.write over the boy.',
+     'fitness_test_correct:b06f573bf93af43d6a566d01095a990c fitness_test_record:0a915d9b84bf77bae51f8de287eda9e7'),
     ('trigger', 'A role, a link, a duty or a trip that would give new work to somebody stopped (db/251): it refuses the write or lets it by, and reads whose the assignment is.',
      'safeguarding_stop_refuses:e7ad80671f098523ca5f4c34a8b0a286'),
     ('internal', 'Whether this parent may bring in his phone (db/264): a word saying why not, or nothing. Asked by the functions a parent and his phone call, and by no reader.',
@@ -77643,7 +77647,7 @@ $m130$;
 
     -- (closed)
     PERFORM _assert(_v212_sql($q$SELECT string_agg(t.tgrelid::regclass::text, ' ' ORDER BY t.tgrelid::regclass::text COLLATE "C") FROM pg_trigger t WHERE t.tgname = 'aa_player_joined' AND t.tgenabled = 'O'$q$)
-      = 'access_request app_user assignment_subject boarder development_note development_note_share development_target disciplinary_record emergency_contact equipment_issue family_register health_monitoring_consent honour hurt_off injury lift_seat load_entry match_availability match_squad parent_asking passport_consent player_identity_number player_scouting_consent player_skill public_name_consent pupil_claim pupil_signin_consent recognition_nomination role_request team_invite team_invite_confirmation team_membership training_attendance',
+      = 'access_request app_user assignment_subject boarder capacity_test development_note development_note_share development_target disciplinary_record emergency_contact equipment_issue family_register health_monitoring_consent honour hurt_off injury lift_seat load_entry match_availability match_squad parent_asking passport_consent player_identity_number player_scouting_consent player_skill public_name_consent pupil_claim pupil_signin_consent recognition_nomination role_request team_invite team_invite_confirmation team_membership training_attendance',
       '§216 (closed): the guard is not on every table');
     FOR g IN SELECT unnest(ARRAY[
         format('INSERT INTO injury (school_id, player_id, injury_type, date_injured) VALUES (%L, %L, ''knee'', sa_today())', HIL, C),
