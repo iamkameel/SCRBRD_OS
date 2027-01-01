@@ -5611,6 +5611,8 @@ databases (`DEPLOYING.md`, commit de392d9b6). db/256 is unused. SCRBRD-119 and S
 
 - #614 (commit 48a697cda): the safeguarding officer's stop (db/251); match charts in one look, with partnerships and the fall of wickets; how a boy bats and what he bowls put right on his profile; on the pad a wide says what it scores; the third set of small details (`docs/redesign/LITTLE_DETAILS.md`).
 - #615 (commit 6b6198b99): My profile for every role; the pad opening 30 minutes before a match; umpires and pupil first-aiders; sign-up day; a boy setting his own hand. Migrations db/252 to db/255 and db/257 to db/261.
+- #616 (commit 14b58e8c9): the pages open quicker; a Back button; "Pick the side for me" and a batting order that drags by finger; our own loading screen; after a match, one boy's shots go back to him, his family and his side's staff. Migrations db/262 and db/263.
+- #617 (commit 9cd66a2fc): a boy with no email signs in with his phone and a PIN; a parent signing up from home, off until it is switched on; a boy's own page asks for his own row alone. Migrations db/264 to db/267.
 
 ## Built 31 Dec 2026, next release
 

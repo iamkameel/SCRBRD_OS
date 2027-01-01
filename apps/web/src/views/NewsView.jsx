@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
+import { useMedia } from "../ui/useMedia.js";
 import { D, T, textOn, themed } from "../design/tokens.js";
 import { Badge, Btn, Card, EmptyState, Input, Modal, Select } from "../ui/primitives.jsx";
 import { Icon } from "../ui/icons.jsx";
 import { PageBand } from "../ui/pageBand.jsx";
 import { NewsCover } from "../ui/NewsCover.jsx";
 import { useLive } from "../lib/live.js";
-import { api } from "../lib/api.js";
+import { api, signedIn } from "../lib/api.js";
 import { profile, schoolsWhere } from "../lib/session.js";
 import { BAND_LABEL, bandOf, deskOf, kickerOf, longWhenSa, bodyParagraphs, readStore, standfirst, whenSa } from "../lib/newsFeed.js";
 import { FILTER_EMPTY, filtersOf, readerOf, underFilter } from "../lib/newsFilters.js";
@@ -13,6 +15,14 @@ import { holdsCapability } from "../rbac/index.js";
 import { backTo, useCameFrom } from "../lib/backStack.js";
 import { followAddress, stepNow, stepOut, stepTo } from "../lib/steps.js";
 import { clearReport, peekReport } from "../lib/firstDoors.js";
+import { shownPersonaOf } from "../lib/features.js";
+import { shownAssignments, shownRoles } from "../lib/showAs.js";
+import { parentPosts } from "../lib/feed.js";
+
+// SCRBRD's own items beside the posts (docs/design/NEWSFEED.md slice 2), from reads each makes for itself.
+const ScrbrdNews = lazyAgain(() => import("./feed.jsx").then((m) => ({ default: m.ScrbrdNews })));
+// A parent's, child by child, and a pupil's own (slice 3).
+const FamilyNews = lazyAgain(() => import("./family/news.jsx").then((m) => ({ default: m.FamilyNews })));
 
 /**
  * THE NEWSFEED.
@@ -76,9 +86,17 @@ const readingFromHash = () => {
 
 const scrollBox = () => (typeof document === "undefined" ? null : document.getElementById("os-content"));
 
-function NewsView({ role }) {
+function NewsView({ role, onNav = null }) {
+  const wide = useMedia("(min-width: 1200px)");
   const [nonce, setNonce] = useState(0);
-  const { rows, loading, error: readError, status } = useLive("news", role, nonce);
+  const sent = useLive("news", role, nonce);
+  // Which app he is in, and whether he is a parent in it: a parent reads here the posts of the schools and sides her
+  // children's blocks are about (lib/feed.js parentPosts). It takes posts out; the policy sent them, and adds none.
+  const persona = signedIn() ? shownPersonaOf(role) : null, parent = signedIn() && shownRoles().includes("guardian");
+  const kids = useLive(parent ? "my_children" : null, role, nonce), waits = persona === "family" ? kids : null;
+  const rows = useMemo(() => (!parent ? sent.rows : waits && (waits.loading || waits.error) ? [] : parentPosts(sent.rows, shownAssignments(), kids.rows)),
+    [sent.rows, parent, waits?.loading, waits?.error, kids.rows]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const loading = sent.loading || !!waits?.loading, readError = sent.error ?? waits?.error ?? null, status = sent.error ? sent.status : waits?.status ?? null;
   // Sent here to write a match's report (Today, lib/firstDoors.js): the form opens on that match, for the whole school.
   const [report] = useState(peekReport);
   useEffect(() => { clearReport(); }, []);
@@ -196,6 +214,11 @@ function NewsView({ role }) {
     );
   }
 
+  const scrbrd = signedIn() && onNav ? <Suspense fallback={null}>
+    <div style={{display:"grid",gridTemplateColumns:"minmax(0, 1fr)",gap:"16px",alignContent:"start"}}>
+      {!persona && <ScrbrdNews role={role} onNav={onNav} wide={wide}/>}
+      {(parent || persona === "pupil") && <FamilyNews role={role} onNav={onNav} wide={wide} self={persona === "pupil"}/>}
+    </div></Suspense> : null;
   return (
     <div>
       <Masthead schools={schools} unread={unreadCount} onMarkAll={()=>setOpened(store.mark(rows.filter(isNew).map(n=>n.id)))}
@@ -234,6 +257,9 @@ function NewsView({ role }) {
         </Card>
       )}
 
+      <div className={scrbrd && wide ? "os-two" : undefined}>
+      {scrbrd && !wide && <div style={{marginBottom:"16px"}}>{scrbrd}</div>}
+      <div style={{minWidth:0}}>
       {/* All, My school, My team: what is on screen. A filter this reader can never fill is not drawn. */}
       {rows.length>0 && filters.length>1 && (
         <div role="group" aria-label="Show posts for" className="os-news-chips" data-testid="news-filters" style={{marginBottom:"16px"}}>
@@ -291,6 +317,10 @@ function NewsView({ role }) {
             </div>
           </section>
         ))}
+      </div>
+
+      </div>
+      {scrbrd && wide && scrbrd}
       </div>
 
       {composing && (

@@ -3,9 +3,10 @@ import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { D, textOn } from "../design/tokens.js";
 import { ROLES } from "../design/roles.js";
 import { SectionHeader } from "../ui/primitives.jsx";
-import { api, signedIn } from "../lib/api.js";
+import { api, readShared, signedIn } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
 import { useNav } from "../lib/features.js";
+import { useMedia } from "../ui/useMedia.js";
 import { whoIsAsked } from "../lib/secondStep.js";
 import { saClock } from "../lib/saTime.js";
 import { STATUS_LABEL, UPGRADES } from "../data/roadmap.js";
@@ -52,6 +53,9 @@ const emptyWords = "Nobody is waiting for a school to be added.";
 const StaySwitch = lazyAgain(() => import("./staySwitch.jsx").then((m) => ({ default: m.StaySwitch })));
 const SealNumbers = lazyAgain(() => import("./sealnumbers.jsx").then((m) => ({ default: m.SealNumbers })));
 const OwnerStep = lazyAgain(() => import("./ownerstep.jsx").then((m) => ({ default: m.OwnerStep })));
+
+// News (docs/design/NEWSFEED.md slice 1), after the first screen: what happened on the platform, under what needs somebody.
+const PlatformNews = lazyAgain(() => import("./feed.jsx").then((m) => ({ default: m.PlatformNews })));
 
 const SUB = () => ({ fontFamily: D.body, fontSize: "12px", color: D.textMuted, lineHeight: 1.5 });
 const TONE = () => ({ good: textOn(D.emerald), bad: textOn(D.rose), quiet: D.textSecondary });
@@ -274,7 +278,8 @@ function ControlLog() {
   useEffect(() => {
     let off = false;
     setLog((l) => ({ ...l, loading: true, error: null }));
-    api(logPath(), { timeoutMs: 6000 })
+    // Shared with News, which says the same rows in a sentence (lib/api.js readShared): one request for the two.
+    readShared(logPath(), { timeoutMs: 6000, fresh: nonce > 0 })
       .then((r) => { if (!off) setLog({ rows: r?.rows ?? [], next: r?.next ?? null, loading: false, error: null }); })
       .catch((e) => { if (!off) setLog({ rows: [], next: null, loading: false, error: e?.code || "unreachable" }); });
     return () => { off = true; };
@@ -365,8 +370,11 @@ function Dls({ onNav }) {
  */
 export function PlatformHome({ role, onNav }) {
   const reach = useNav(role);
+  const wide = useMedia("(min-width: 1200px)");
   const parts = platformSections(reach);
   if (!parts.length) return null;
+  const now = parts.filter((s) => !s.later), later = parts.filter((s) => s.later);
+  const news = signedIn() ? <Suspense fallback={null}><PlatformNews role={role} onNav={onNav} parts={now.map((s) => s.key)} wide={wide}/></Suspense> : null;
   const body = (s) => {
     if (s.later) return <Quiet key={s.key} k={s.key} title={s.title} line={s.later}/>;
     switch (s.key) {
@@ -394,11 +402,18 @@ export function PlatformHome({ role, onNav }) {
   return (
     <div className="os-page" data-testid="platform-home">
       <SectionHeader title="Platform" sub="What SCRBRD holds and no school does, the most urgent first." color={D.indigo}/>
-      <div style={{ display: "grid", gap: "10px" }}>
-        {parts.map((s) => (s.key === "health"
-          // The owner's switches, and his numbers to seal, directly after it: what he comes here to turn on or off.
-          ? <Fragment key={s.key}>{body(s)}{signedIn() && whoIsAsked().asked && <Suspense fallback={null}><StaySwitch/><OwnerStep/><SealNumbers/></Suspense>}</Fragment>
-          : body(s)))}
+      {/* News is under every section that holds something and over the grey lines (§5.1); on a wide screen it has the
+          right third, from the top, and the sections keep the left. */}
+      <div style={wide && news ? { display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(0, 1fr)", gap: "16px", alignItems: "start" } : undefined}>
+        <div style={{ display: "grid", gap: "10px", minWidth: 0 }}>
+          {now.map((s) => (s.key === "health"
+            // The owner's switches, and his numbers to seal, directly after it: what he comes here to turn on or off.
+            ? <Fragment key={s.key}>{body(s)}{signedIn() && whoIsAsked().asked && <Suspense fallback={null}><StaySwitch/><OwnerStep/><SealNumbers/></Suspense>}</Fragment>
+            : body(s)))}
+          {!wide && news}
+          {later.map(body)}
+        </div>
+        {wide && news}
       </div>
       {reach.includes("pitchdeck") && (
         <div style={{ marginTop: "16px" }} data-testid="platform-deck">

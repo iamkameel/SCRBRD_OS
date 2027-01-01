@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { T } from "../../design/tokens.js";
 import { didNotBat, dismissalKey, extrasOf, fowLines, keepersOfSide, oversOf, runCounts, teamOf } from "../../lib/matchCentre.js";
 import { Icon } from "../../ui/iconCore.jsx";
@@ -9,6 +9,7 @@ import { scrollerOf } from "../../lib/toBall.js";
 import { useHeadOnScreen } from "../../ui/headOnScreen.js";
 import { BAT_COLUMNS, BOWL_COLUMNS, KEEP, PHONE_TABLE_QUERY, foldColumns, gridOf } from "../../lib/wideTable.js";
 import { useMedia } from "../../ui/useMedia.js";
+import { ErrorBoundary } from "../../ui/ErrorBoundary.jsx";
 
 /**
  * THE SCORECARD (DESIGN_DIRECTION §10 item 7, the prototype's p7–p9): an
@@ -29,6 +30,9 @@ import { useMedia } from "../../ui/useMedia.js";
  * So the public bundle can use this tab without pulling the role model, the
  * profile screens or the scorer's charts into its entry.
  */
+
+// The innings in its parts (inningsParts.jsx): a chart, so a chunk of its own, and none in the public page's Low data.
+const InningsParts = lazy(() => import("./inningsParts.jsx"));
 
 // Each figure column's width; the name takes the rest.
 const BAT_W = { "R": "36px", "B": "32px", "4s": "30px", "6s": "28px", "SR": "62px" };
@@ -269,7 +273,7 @@ function BatterRow({ b, inn, open, onToggle, full = true, commentaryLine, onBall
  * wickets. `idx` is its place in the match's list of innings (the log's
  * innings number): the scorecard of a match innings, or of a super over's.
  */
-function InningsBody({ match, innings, idx, commentary, events, opens, profileOf, passportOf, Wheel, Fall = null, focus, focusLabel, toBall = null, restore = null, figureTap = null }) {
+function InningsBody({ match, innings, idx, commentary, events, opens, profileOf, passportOf, Wheel, Fall = null, focus, focusLabel, toBall = null, restore = null, figureTap = null, lowData = false }) {
   // CRI-1.5: back from the Commentary, the row the reader had open is open again.
   const [openId, setOpenId] = useState(() => (restore?.innings === idx ? restore.openId ?? null : null));
   // Slice 24b: on a phone the name and the figures that matter stay in a batter's row; the rest open in it, for every
@@ -423,6 +427,10 @@ function InningsBody({ match, innings, idx, commentary, events, opens, profileOf
           </ol>
         </div>
       )}
+
+      {!lowData && !isSuperOver(inn) && (
+        <ErrorBoundary name="innings parts" fallback={null}><Suspense fallback={null}><InningsParts match={match} inn={inn}/></Suspense></ErrorBoundary>
+      )}
     </div>
   );
 }
@@ -485,7 +493,7 @@ function SuperOverBlock({ pair, ...rest }) {
  * of balls is a player page in all but name (PUBLIC_DATA A4, L7).
  */
 export function ScorecardTab({ match, innings, commentary, events, inningsSel, setInningsSel, opens = false, profileOf = () => null, passportOf = () => null, Wheel = null, Fall = null, focus = null, focusLabel = null,
-                               toBall = null, restore = null, onRestored = null, figureTap = null }) {
+                               toBall = null, restore = null, onRestored = null, figureTap = null, lowData = false }) {
   const at = useRef(/** @type {HTMLElement | null} */ (null));
   // Once, as the tab is drawn again: the page back where the reader left it.
   useLayoutEffect(() => {
@@ -500,7 +508,7 @@ export function ScorecardTab({ match, innings, commentary, events, inningsSel, s
   const sel = innings[inningsSel] && !isSuperOver(innings[inningsSel]) ? inningsSel : Math.max(0, innings.findIndex((x) => x && !isSuperOver(x)));
   const inn = innings[sel];
   if (!inn) return <Quiet testid="mc-scorecard-empty">Nothing has been scored yet.</Quiet>;
-  const body = { match, innings, commentary, events, opens, profileOf, passportOf, Wheel, Fall, focus, focusLabel, toBall, restore, figureTap };
+  const body = { match, innings, commentary, events, opens, profileOf, passportOf, Wheel, Fall, focus, focusLabel, toBall, restore, figureTap, lowData };
   return (
     <section ref={at} data-testid="mc-scorecard" aria-label="Scorecard">
       <InningsToggle match={match} innings={innings} inningsSel={sel} setInningsSel={setInningsSel}/>

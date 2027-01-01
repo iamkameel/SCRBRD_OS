@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { T } from "../../design/tokens.js";
-import { Card } from "../primitives.jsx";
+import { Card } from "../card.jsx";
 
 /**
  * THE CHART KIT: one look for every chart (Kameel, 28 Dec 2026).
@@ -160,11 +160,12 @@ export function BarRows({ items, max, kind, lit, onLight, rowProps = () => ({}),
 export function Columns({ items, max, kind, lit, onLight, rowProps = () => ({}), height = 110, ...rest }) {
   return (
     <div style={{ overflowX: "auto", maxWidth: "100%" }}>
-      <ol {...rest} style={{ ...list, display: "grid", gridTemplateColumns: `repeat(${items.length}, minmax(56px, 104px))`, gap: T.space.sm }}>
+      {/* One row wherever they fit at 56px each; on a narrower screen the last goes underneath, never off the side. */}
+      <ol {...rest} style={{ ...list, display: "flex", flexWrap: "wrap", gap: T.space.sm }}>
         {items.map((it) => {
           const on = it.key === lit, [a, b] = on ? pair(kind) : [T.chart.quietA, T.chart.quietB];
           return (
-            <li key={it.key} {...rowProps(it)}>
+            <li key={it.key} {...rowProps(it)} style={{ flex: "1 1 56px", minWidth: 0, maxWidth: "104px" }}>
               <button type="button" className="pressBtn" aria-pressed={on} onClick={() => onLight(it.key)}
                 style={{ ...press(), ...smallStyle(), textAlign: "center", fontVariantNumeric: "tabular-nums", color: on ? T.content.primary : T.content.secondary, fontWeight: on ? 600 : 500 }}>
                 <span style={{ display: "flex", flexDirection: "column", justifyContent: "flex-end", height: `${height + 22}px`, borderBottom: `1px solid ${T.chart.rule}` }}>

@@ -6633,7 +6633,7 @@ In this order:
 <!-- ── db/264: a boy with no email signs in with his phone and a PIN ── -->
 #### A boy with no email signs in with his phone and a PIN (db/264)
 
-`db/264_phone_and_pin.sql`. Not pasted yet. A parent who is already linked to her son, and has agreed to the terms, gives him his own
+`db/264_phone_and_pin.sql` (#617). Pasted on the demo, then production, 1 Jan 2027, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. A parent who is already linked to her son, and has agreed to the terms, gives him his own
 sign-in from Family. His phone's camera opens her code; she types the two words his phone shows and a PIN they choose together; the
 school answers on its Pupil claims list as it does today. His page opens when both have said yes, and he types his PIN when he opens it.
 
@@ -6654,7 +6654,7 @@ In this order:
 <!-- ── db/265: a new PIN at the office, another phone, and the side's poster with no email ── -->
 #### A new PIN at the office, another phone, and the side's poster with no email (db/265)
 
-`db/265_new_pin_and_phone.sql`. Not pasted yet. What db/264 left for later:
+`db/265_new_pin_and_phone.sql` (#617). Pasted on the demo, then production, 1 Jan 2027, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. What db/264 left for later:
 
 - **At the school office**, with him there and the box ticked, "Let him choose a new PIN": he chooses it on his own phone within ten
   minutes, the office never sees it, and every parent who has agreed is told who did it and when. With no parent on SCRBRD to tell, it
@@ -6677,7 +6677,7 @@ It adds two closed tables (`pupil_pin_reset`, `pupil_phone_added`) and no capabi
 <!-- ── db/266: a parent asks from home ── -->
 #### A parent asks from home (db/266)
 
-`db/266_parent_from_home.sql`. Not pasted yet. A parent who signs up through her son's side link is asked one thing, which child she is
+`db/266_parent_from_home.sql` (#617). Pasted on the demo, then production, 1 Jan 2027, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. A parent who signs up through her son's side link is asked one thing, which child she is
 here for, and somebody at the school answers on Today. It ships switched off.
 
 - **She gives** his name, his date of birth and, if she has one, the code on his letter. The app answers the same, and as fast, whatever
@@ -6704,7 +6704,7 @@ It adds one closed table (`parent_asking`), two columns to `team_invite` and no 
 <!-- ── db/267: a boy with no email, later ── -->
 #### A boy with no email, later (db/267)
 
-`db/267_phone_and_pin_later.sql`. Not pasted yet. What a boy with a phone and a PIN does after his first day:
+`db/267_phone_and_pin_later.sql` (#617). Pasted on the demo, then production, 1 Jan 2027, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. What a boy with a phone and a PIN does after his first day:
 
 - **Two boys on one phone**: it asks "Who are you?" by first name, and then for that boy's PIN, every time. Opening one signs the other
   out of that phone, and nothing of his stays on it.

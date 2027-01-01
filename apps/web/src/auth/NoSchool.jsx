@@ -37,6 +37,8 @@ const PupilThanks = lazy(() => import("./ParentCode.jsx").then((m) => ({ default
 // so the no-school home (and its signed-out screen) loads no faster or slower for anybody else.
 const WaitingTerms = lazy(() => import("../views/terms.jsx").then((m) => ({ default: m.WaitingTerms })));
 const FirstAidDoor = lazy(() => import("../views/firstaid/FirstAid.jsx").then((m) => ({ default: m.FirstAidDoor })));
+// NEWSFEED.md slice 4: what the public page tells anybody, under his requests.
+const OpenNews = lazy(() => import("../views/dayfeed.jsx").then((m) => ({ default: m.OpenNews })));
 const ScoringBlock = lazy(() => import("../views/ScoringBlock.jsx").then((m) => ({ default: m.ScoringBlock })));
 
 // ══════════════════════════════════════════════════════
@@ -806,6 +808,8 @@ export function NoSchool({ name, onSignOut, onRemoved = onSignOut, onSignInAgain
               </div>
             ))}
         </div>
+
+        {!followed.loading && <Suspense fallback={null}><OpenNews already={new Set((followed.data?.fixtures ?? []).map((/** @type {any} */ f) => f.id))}/></Suspense>}
 
         <HelpLine/>
 

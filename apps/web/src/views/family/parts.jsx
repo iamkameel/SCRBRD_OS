@@ -553,14 +553,19 @@ const hhmm = (at) => (at ? new Date(at).toLocaleTimeString("en-ZA", { hour: "2-d
 const BUS_STATE = { scheduled: null, under_way: "on its way", arrived: "arrived", cancelled: "cancelled" };
 
 /** The trip to this fixture, if one is arranged — and nothing at all if not (§2.1: a card a read cannot fill is not drawn). */
-export function useTrip(match, role) {
-  const { rows, disabled } = useLive("trips", role, 0, { matchId: match.id });
+export function useTrip(match, role, school = null) {
+  const { rows: sent, disabled } = useLive("trips", role, 0, { matchId: match.id });
+  // Where both schools are her children's, each side's bus is sent: this one is his school's.
+  const rows = school ? sent.filter((t) => t.school == null || t.school === school) : sent;
   if (disabled) return null;
   return rows.find((t) => t.matchId === match.id && t.state !== "cancelled") ?? rows.find((t) => t.matchId === match.id) ?? null;
 }
 
-export function BusLine({ match, role }) {
-  const trip = useTrip(match, role);
+/** `onTrip`: the trip this line read, for the News under it, so it is asked for once. */
+export function BusLine({ match, role, school = null, onTrip = undefined }) {
+  const trip = useTrip(match, role, school);
+  const key = trip ? `${trip.matchId}|${trip.state}|${trip.departAt}` : "";
+  useEffect(() => { onTrip?.(trip); }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!trip) return null;
   return (
     <Line testid="bus-line">
@@ -571,8 +576,8 @@ export function BusLine({ match, role }) {
   );
 }
 
-export function BusCard({ match, role }) {
-  const trip = useTrip(match, role);
+export function BusCard({ match, role, school = null }) {
+  const trip = useTrip(match, role, school);
   if (!trip) return null;
   const st = BUS_STATE[trip.state];
   return (

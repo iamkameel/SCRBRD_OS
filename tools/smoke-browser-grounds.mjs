@@ -405,7 +405,9 @@ try {
   await tap("gk-ready"); await settle();
   ok("he opens the ground again", (await shuts()).length === 0);
 
-  ok("in all of that the screen made its nine reads and no other", reads.length > 0 && reads.every((x) => HIS.includes(x)), [...new Set(reads)].join(", "));
+  // The News under his day (NEWSFEED.md slice 4) asks for two things his day does not: the posts, and the forecast for the week's matches.
+  const NEWS = ["/api/read/news", "/api/read/weather"];
+  ok("in all of that the screen made its nine reads, the News its two, and no other", reads.length > 0 && reads.every((x) => HIS.includes(x) || NEWS.includes(x)), [...new Set(reads)].join(", "));
   const HIS_NAME = (await dbq(`select u.name from ground_word w join app_user u on u.id = w.said_by where w.ground_id = $1 limit 1`, [GROUND_ID]))[0].name;
   const people = (await dbq(`select full_name as n from player union select name from app_user`)).map((x) => x.n).filter((n) => n && n.length > 4);
   const named = payloads.flatMap((x) => people.filter((n) => x.text.includes(n) && !(["/api/read/ground_words", "/api/ground-work"].includes(x.path) && n === HIS_NAME)).map((n) => `${x.path}: ${n}`));

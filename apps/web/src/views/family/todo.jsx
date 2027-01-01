@@ -115,7 +115,7 @@ export function useTodo({ child, matches, matchesRead, now, self = false, day = 
     lifts: liftsOff ? OFF : lifts, requests: liftsOff ? OFF : requests,
     day: self || !day ? OFF : day, consents, publicName, ownSignIn, contacts });
   const record = self ? null : recordOf({ child, publicName, consents, now });
-  return { t, record };
+  return { t, record, lifts: liftsOff ? null : lifts };
 }
 
 /**
@@ -127,8 +127,8 @@ export function useTodo({ child, matches, matchesRead, now, self = false, day = 
  */
 export function useTodoList(p) {
   const [again, setAgain] = useState(0);
-  const { t, record } = useTodo({ ...p, again });
-  return { t, record, retry: () => setAgain((n) => n + 1) };
+  const { t, record, lifts } = useTodo({ ...p, again });
+  return { t, record, lifts, retry: () => setAgain((n) => n + 1) };
 }
 
 /** A row's two lines: who answers it, by when, and where it came from. */

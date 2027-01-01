@@ -1104,8 +1104,8 @@ export default function SCRBRD_OS() {
   // The DSO card goes last on every Today (Q7; review S3): the day sheet draws its own, and the driver's, the
   // groundskeeper's and the scorer's Todays carry it under theirs. The same card for everyone at the school.
   const dsoLast = <div className="os-page" data-testid="today-dso-last" style={{ marginTop: "16px" }}><Suspense fallback={null}><DsoCard onRaise={() => setPage("safeguarding")}/></Suspense></div>;
-  const dashboardView = isDriverLanding ? <><DriverDayView role={role}/>{dsoLast}</>
-    : isGroundskeeperLanding ? <><GroundskeeperDayView role={role} onOpenGround={(id)=>openThing("grounds", id)}/>{dsoLast}</>
+  const dashboardView = isDriverLanding ? <><DriverDayView role={role} onNav={setPage}/>{dsoLast}</>
+    : isGroundskeeperLanding ? <><GroundskeeperDayView role={role} onNav={setPage} onOpenGround={(id)=>openThing("grounds", id)}/>{dsoLast}</>
     : isScorerLanding ? <><ScorerHomeView role={role} onNav={setPage} onOpenScorer={openScorer} onOpenPad={openPad}/>{dsoLast}</>
     : <DashboardView role={drawn} onNav={setPage} onOpenScorer={openScorer} onOpenPlayer={(id)=>openFound("players", id)}/>;
   const VIEW_MAP = {
@@ -1136,7 +1136,7 @@ export default function SCRBRD_OS() {
     officials:    <OfficialsView     role={role} onNav={setPage}/>,
     sponsors:     <SponsorsView      role={role}/>,
     modules:      <ModulesView       role={role}/>,
-    news:         <NewsView          role={role}/>,
+    news:         <NewsView          role={role} onNav={setPage}/>,
     notifications:<NotificationsView key={noticeKey} role={role} onNav={setPage}/>,
     safeguarding: <SafeguardingView  role={role}/>,
     // The person's own Settings, under their name in the header (§1.6): Me, and their own record's passport. Slice 24d:

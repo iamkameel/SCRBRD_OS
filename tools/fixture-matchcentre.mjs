@@ -252,3 +252,43 @@ export async function buildLongFixture(q, players) {
   await writeEvents(q, long, events);
   return { long, events };
 }
+
+/** When each session of DAY begins, and how many balls are in it: ten o'clock, after lunch, after tea. */
+export const DAY_SESSIONS = Object.freeze([{ from: "10:00", balls: 90 }, { from: "12:15", balls: 96 }, { from: "14:20", balls: 54 }]);
+
+/**
+ * DAY (session by session): Hilton College 1XI v Westville Boys' High 1XI, a
+ * declaration match three days ago, over. Hilton bat through lunch and tea, 40
+ * seconds a ball, and declare; Westville's 12 overs are all in one session.
+ * Every name is typed, so it needs no player of anybody's.
+ * @param {(text: string, params?: any[]) => Promise<any[]>} q
+ * @returns {Promise<{day: string, events: any[]}>}
+ */
+export async function buildDayFixture(q) {
+  const on = new Date(Date.now() + 2 * 3600e3 - 3 * 86400e3).toISOString().slice(0, 10);   // South Africa's date
+  const at = (/** @type {string} */ hm) => Date.parse(`${on}T${hm}:00+02:00`);
+  const day = (await q(
+    `insert into match (school_id, team_code, away_school_id, away_team_code, opponent, starts_at, sport, format, overs, status)
+     values ($1, '1XI', $2, '1XI', 'Westville Boys'' High 1XI', $3, 'cricket', 'One-Day Declaration', null, 'complete') returning id`,
+    [HIL, WES, new Date(at("10:00"))]))[0].id;
+  const squad = (/** @type {string[]} */ names) => names.map((name) => ({ id: name, name }));
+  const H = "1XI", W = "Westville Boys' High 1XI";
+  const over = ["1", "0", "4", "0", "2", "0"], slow = ["0", "1", "0", "0", "1", "0"], out = ["0", "1", "W:bowled", "0", "4", "0"], quick = ["4", "1", "6", "1", "2", "0"];
+  /** 40 overs: a wicket in overs 4, 12, 18, 23, 27, 30 and 37; slow after lunch, quick after tea. */
+  const first = scoreInnings({ innings: 0, idp: "mc-day",
+    start: { battingTeam: H, bowlingTeam: W, teamKey: H, bowlingTeamKey: W, squad: squad(HIL_XI), bowlingSquad: squad(WES_XI), overs: 90 },
+    openers: [HIL_XI[0], HIL_XI[1]], order: HIL_XI.slice(2), attack: WES_XI.slice(7),
+    tokens: Array.from({ length: 40 }, (_, i) => ([4, 12, 18, 23, 27, 30, 37].includes(i + 1) ? out : i < 15 ? over : i < 31 ? slow : quick)).flat() });
+  const second = scoreInnings({ innings: 1, idp: "mc-day",
+    start: { battingTeam: W, bowlingTeam: H, teamKey: W, bowlingTeamKey: H, squad: squad(WES_XI), bowlingSquad: squad(HIL_XI), overs: 90, target: deriveInnings(first).runs + 1 },
+    openers: [WES_XI[0], WES_XI[1]], order: WES_XI.slice(2), attack: HIL_XI.slice(7),
+    tokens: Array.from({ length: 12 }, (_, i) => (i === 7 ? out : slow)).flat() });
+  // Each event at the time of its ball; what is said between balls, at the time of the one it comes before.
+  const times = DAY_SESSIONS.flatMap((s) => Array.from({ length: s.balls }, (_, i) => at(s.from) + i * 40e3));
+  const timed = (/** @type {any[]} */ log, /** @type {number[]} */ ts) => { let k = 0; return log.map((e) => ({ ...e, clientTs: ts[Math.min(e.kind === KIND.BALL ? k++ : k, ts.length - 1)] })); };
+  const a = timed(first, times), b = timed(second, Array.from({ length: 72 }, (_, i) => at("15:10") + i * 40e3));
+  a.push({ ...sealInnings(deriveInnings(a), "declared"), innings: 0, id: "mc-day-0-seal", clientTs: at("15:00") });
+  b.push({ ...sealInnings(deriveInnings(b), "abandoned"), innings: 1, id: "mc-day-1-seal", clientTs: at("16:00") });
+  await writeEvents(q, day, [...a, ...b]);
+  return { day, events: [...a, ...b] };
+}

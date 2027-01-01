@@ -5,6 +5,7 @@ import { useNav } from "../lib/features.js";
 import { askRows } from "../lib/asks.js";
 import { fixFor, requestFix } from "../lib/fixNote.js";
 import { readLive } from "../lib/live.js";
+import { SayWaiting } from "../lib/sayWaiting.js";
 import { BentoCard } from "../ui/surfaces.jsx";
 
 // Two records of one boy, for whoever is the second person (db/243): fetched when it is opened.
@@ -23,9 +24,9 @@ const SHOWN = 6;
  * the server works it out now (lib/asks.js). Nothing asked draws nothing. A row
  * opens to what to do and the boys it is about; a boy opens his profile, where
  * it is done. A join of two records is answered under its own row. No number is here, and nothing medical.
- * @param {{ role: string, onNav: (page: string) => void, onOpenPlayer?: ((id: string) => void) | null }} p
+ * @param {{ role: string, onNav: (page: string) => void, onOpenPlayer?: ((id: string) => void) | null, onHolds?: ((waiting: boolean | undefined) => void) | null }} p
  */
-export function AsksMine({ role, onNav, onOpenPlayer = null }) {
+export function AsksMine({ role, onNav, onOpenPlayer = null, onHolds = null }) {
   const [asks, setAsks] = useState(/** @type {any[] | null | undefined} */ (undefined));
   const [open, setOpen] = useState(/** @type {string | null} */ (null));
   const [all, setAll] = useState(false);
@@ -35,11 +36,12 @@ export function AsksMine({ role, onNav, onOpenPlayer = null }) {
   const box = { width: "100%", minHeight: `${T.floor.target}px`, padding: `${T.space.sm} ${T.space.md}`, margin: 0, textAlign: /** @type {const} */ ("left"), cursor: "pointer",
     background: "transparent", color: "inherit", font: "inherit", border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md };
   // A read that failed says so: an empty card would say nothing is asked.
-  if (asks === null) return <BentoCard level="a" title="SCRBRD is asking you" data-testid="asks-mine" data-state="unread"><p style={line}>Couldn&apos;t load what is asked of you. It is on Notices too.</p></BentoCard>;
+  if (asks === null) return <BentoCard level="a" title="SCRBRD is asking you" data-testid="asks-mine" data-state="unread"><SayWaiting waiting to={onHolds}/><p style={line}>Couldn&apos;t load what is asked of you. It is on Notices too.</p></BentoCard>;
   const rows = askRows(asks ?? []);
-  if (!rows.length) return null;
+  if (!rows.length) return <SayWaiting waiting={asks === undefined ? undefined : false} to={onHolds}/>;
   return (
     <BentoCard level="a" title="SCRBRD is asking you" data-testid="asks-mine">
+      <SayWaiting waiting to={onHolds}/>
       <ul style={{ margin: 0, padding: 0, display: "grid", gap: T.space.xs }}>
         {rows.map((r) => {
           const on = open === r.key;

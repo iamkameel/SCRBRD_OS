@@ -223,7 +223,8 @@ try {
     await tap(o.page, "staff-to-import", 1500);
     ok("...the link at the top of the page lands on Import, with focus", await o.page.evaluate(() => {
       const el = document.querySelector('[data-testid="import-panel"]'), r = el?.getBoundingClientRect();
-      return !!el && document.activeElement === el && r.top >= 0 && r.top < innerHeight;
+      // The page scrolls by whole pixels and the panel's top is at a fraction of one, so it can rest a part of a pixel over.
+      return !!el && document.activeElement === el && r.top > -1 && r.top < innerHeight;
     }));
     await tap(o.page, "home-staff-section-management", 2500);
     ok("Access is Management, with Settings' Roles as its reference", await pageNow(o.page) === "management" && await tid(o.page, "part-roles").count() === 1 && await tid(o.page, "roles-tab").count() === 1);

@@ -163,6 +163,8 @@ const SUITES = [
   // Who bats first on a live fixture: the recorded toss, never a default (SCRBRD-067).
   ["toss",     "packages/scoring/test/toss.test.mjs"],
   ["phases",   "packages/scoring/test/phases.test.mjs"],
+  // A declared innings by session, from the time on each ball; null where those times cannot be true.
+  ["sessions", "packages/scoring/test/sessions.test.mjs"],
   // The commentary every viewer shares (SCRBRD-098): lines from the fold,
   // names only from the caller, a void has none, the same log the same words.
   ["commentary", "packages/scoring/test/commentary.test.mjs"],
@@ -542,6 +544,8 @@ const SUITES = [
   // The stands, the fall of wickets and a boy's five highest scores (28 Dec 2026):
   // shares add to the stand, the stands to the total, over invented hard innings.
   ["stands",   "apps/web/test/stands.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  // The opening, middle and last overs, or the sessions: which a match has, and the words where there are none.
+  ["innings-parts", "apps/web/test/innings-parts.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["board",    "apps/web/test/board.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // No emoji in the client outside a reasoned allow-list, every icon name
   // resolves, and the glyphs sit on Lucide's grid (DESIGN_DIRECTION §3.4).
@@ -620,6 +624,7 @@ const SUITES = [
   // PLATFORM_CONTROLS §7, slice 5: the platform's home. §7's order, each section under its destination's capability,
   // the not-yet sections as one honest grey line, the landing rule, /app/platform, the deck lazy and last, the floors.
   ["platform-home", "apps/web/test/platform-home.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["feed", "apps/web/test/feed.test.mjs"],
   ["live-adapt", "apps/web/test/live-adapt.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["icons",    "apps/web/test/icons.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The public home page's sections (SCRBRD-142 phase 1): signed out, the
