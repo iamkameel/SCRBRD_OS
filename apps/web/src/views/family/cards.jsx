@@ -35,7 +35,7 @@ import { familyMilestoneLine, familyName, honourWords, isFirst, isSealed, isWith
  * side; `onAnswered` is told when an answer given here has been taken, so the
  * Home keeps its lead for the visit (the row does not move).
  */
-export function NextFixtureCard({ child, matches, role, self = false, onOpen, onMatches, now, said = null, onRetry, weight = "lead", cardAbove = false, onAnswered = null }) {
+export function NextFixtureCard({ child, matches, role, self = false, onOpen, onMatches, now, said = null, onRetry, weight = "lead", cardAbove = false, onAnswered = null, onTrip = undefined }) {
   const next = fixturesOf(matches, child, now).upcoming[0] ?? null;
   const name = child.knownAs || child.name;
   if (!next) {
@@ -62,7 +62,7 @@ export function NextFixtureCard({ child, matches, role, self = false, onOpen, on
       {/* The match card (slice 1): his side first, both named in full, and where it stands. What the card does not
           say follows it: the bus, the weather, his answer and the side. */}
       {!cardAbove && <MatchCard size="card" match={next} ownEnd={endOf(next, child)} now={now} testid="next-fixture-title" statusTestid="next-fixture-status"/>}
-      <BusLine match={next} role={role}/>
+      <BusLine match={next} role={role} school={child.school} onTrip={onTrip}/>
       <WeatherLine match={next} role={role}/>
       <div style={{ border: `1px solid ${T.line.normal}`, borderRadius: T.radius.md, padding: T.space.md, display: "grid", gap: T.space.sm }}>
         <AvailabilityBlock match={next} child={child} role={role} self={self} onSent={onAnswered}/>
@@ -227,28 +227,6 @@ export function NoticesCard({ child, role, onOpen }) {
         ))}
       </ul>
       {onOpen && <div><Action onClick={onOpen} testid="notices-open">All notices</Action></div>}
-    </Card>
-  );
-}
-
-/**
- * What the coach and the school posted (S1, §1.2 job 6): the newest three
- * posts the reader's news read returns, his side's and his school's. A post
- * not yet sent is its author's alone and is not drawn.
- */
-export function NewsCard({ child, role }) {
-  const { rows } = useLive("news", role);
-  // A plan is not "posted" here: it is THE PLAN on its fixture (views/family/plan.jsx), and one notice in Notices.
-  const posts = rows.filter((p) => !p.draft && p.kind !== "plan" && (p.scope !== "team" || p.audience === child.team)).slice(0, 3);
-  if (!posts.length) return null;
-  return (
-    <Card label="Posted" testid="news-card" weight="quiet">
-      {posts.map((p) => (
-        <div key={p.id} style={{ display: "grid", gap: "2px" }}>
-          <span style={{ ...T.role.body, fontWeight: 600, color: T.content.primary }}>{p.title}</span>
-          <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>{[p.audience, humanDay(p.at)].filter(Boolean).join(" · ")}</span>
-        </div>
-      ))}
     </Card>
   );
 }

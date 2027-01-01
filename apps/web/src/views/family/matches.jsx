@@ -249,7 +249,7 @@ export function FixtureDetail({ match, child, role, self = false, onBack, backLa
       </header>
       {/* A postponed fixture has no day yet: no bus, no lift and no answer
           is asked for (db/133). They come back with its new date. */}
-      {!postponed && <BusCard match={match} role={role}/>}
+      {!postponed && <BusCard match={match} role={role} school={child.school}/>}
       {!postponed && <FixtureLifts match={match} child={child}/>}
       {!postponed && (
         <Card testid="fixture-availability">

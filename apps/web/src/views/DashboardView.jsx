@@ -58,7 +58,7 @@ const ParentHome = lazyAgain(() => import("../auth/ParentHome.jsx").then((m) => 
 // The News (docs/design/NEWSFEED.md slice 2), after the first screen: what reads it, and the block it is drawn as.
 const DayNewsRead = lazyAgain(() => import("./feed.jsx").then((m) => ({ default: m.DayNewsRead })));
 const NewsBlock = lazyAgain(() => import("./feed.jsx").then((m) => ({ default: m.NewsBlock })));
-const NEWS_READING = Object.freeze({ said: { state: /** @type {const} */ ("loading"), items: [], failed: null, quiet: null }, onOpen: () => {}, onAll: null });
+const NEWS_READING = Object.freeze({ said: { state: /** @type {const} */ ("loading"), items: [], failed: null, quiet: null }, onOpen: () => {}, onAll: null, home: null });
 /** A match this close makes it a working day, and the News stands under the work (§5.1). */
 const SOON_MS = 48 * 3600e3;
 const DownFor = lazyAgain(() => import("./downFor.jsx").then((m) => ({ default: m.DownFor })));
@@ -723,7 +723,7 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
     )}
     <DaySheet role={role} live={matchesAreLive || signedIn()} liveMatch={liveMatch} board={board} boardState={liveScore}
       liveInnings={liveInnings} liveResult={signedIn() ? liveScore.result : null} liveConditions={signedIn() ? liveScore.conditions : null} nowLine={nowLine} nowAction={nowAction} nowAlso={nowAlso} openMatch={openMatch} liveAt={liveScore.at}
-      newsAt={newsAt} news={signedIn() ? <Suspense fallback={null}><NewsBlock said={feed.said} onOpen={feed.onOpen} onAll={feed.onAll} onRetry={retry}/></Suspense> : null}
+      newsAt={newsAt} news={signedIn() ? <Suspense fallback={null}><NewsBlock said={feed.said} onOpen={feed.onOpen} onAll={feed.onAll} home={feed.home} onRetry={retry}/></Suspense> : null}
       lead={<>
         {signedIn() && cameByLink() && <Suspense fallback={null}><ParentHome member/></Suspense>}
         {fan && followedFirst && followedBlock ? <div data-testid="today-followed"><FollowedSchools followed={followed} lead/></div> : null}

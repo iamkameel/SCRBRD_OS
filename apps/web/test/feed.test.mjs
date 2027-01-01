@@ -13,7 +13,7 @@
  *   node apps/web/test/feed.test.mjs
  */
 import { KINDS, FEED_KINDS } from "@scrbrd/policy/notifications";
-import { answersFor, answersLine, boardItems, changedItems, comingItems, feedSays, honourItems, leagueItems, nextMine, NO_SIGNAL, NOTHING_NEW, openItems, pickItems, platformItems, platformQuiet, postItems, resultIds, resultItems, resultSentence, SCREENS, seenStore, wholeFeed } from "../src/lib/feed.js";
+import { answersFor, answersLine, boardItems, busWords, changedItems, childCtx, childRows, comingItems, feedSays, honourItems, leagueItems, liftWords, nextMine, NO_SIGNAL, NOTHING_NEW, openItems, pickItems, platformItems, platformQuiet, postItems, resultIds, resultItems, resultSentence, SCREENS, seenStore, staffRows, wholeFeed } from "../src/lib/feed.js";
 import { saClock, saDate } from "../src/lib/saTime.js";
 
 let failed = 0, passed = 0;
@@ -121,6 +121,72 @@ for (const [when, now] of /** @type {[string, number][]} */ ([["now", Date.now()
 
   ok(`${when}: what the screen already shows is not said again`, !pickItems("staff", staff, 6, { drawn: new Set([w.matches[0].id, w.matches[4].id]) }).some((i) => "RU".includes(i.lane) && [w.matches[0].id, w.matches[4].id].includes(i.match)));
   ok(`${when}: the spectator's three headlines are three`, pickItems("fan", [...staff, ...postItems([post(now - DAY), post(now - 40 * DAY)], [], c, 60)], 3).filter((i) => i.lane === "P").length === 3);
+}
+
+// ── One child's block (slice 3): how it could go wrong, each with its test ──────────────────────────────────────────
+/** His block, exactly as the screen arranges it: his share of the rows, his own reader, his lanes. @param {any} w @param {any} child @param {any} [o] */
+const block = (w, child, { others = [], sealed = true, self = false, kicker = true, at = Date.now(), max = 6, how = null, drawn = new Set(), whole = false } = {}) => {
+  const rows = childRows(child, others, w), k = childCtx(ctx(at), child, { kicker, sealed }), screen = self ? "pupil" : "family";
+  const items = [...resultItems(rows.matches, w.cards ?? {}, k, 60), ...comingItems({ matches: rows.matches, training: rows.training, cards: w.cards ?? {}, how }, k, 60), ...changedItems(rows.notices, rows.matches, k, 60), ...honourItems(rows.notices, k, 60), ...postItems(rows.posts, rows.notices, k, 60)];
+  return whole ? wholeFeed(screen, items) : pickItems(screen, items, max, { drawn });
+};
+const saying = (/** @type {any[]} */ xs) => JSON.stringify(xs.map((i) => [i.kicker, i.word, i.text, i.under, i.by]));
+for (const [when, now] of /** @type {[string, number][]} */ ([["now", Date.now()], ["before midnight", midnight], ["1 January", newYear]])) {
+  const rohan = { id: "kid-r", school: A, schoolName: "Ashdown", team: "1XI", name: "Rohan Pillay", consent: "granted" }, kea = { id: "kid-k", school: B, schoolName: "Birchwood", team: "1XI", name: "Kea Dlamini", consent: "granted" };
+  const both = fixture(now - 2 * DAY, { status: "complete" }), onlyA = fixture(now + 3 * DAY, { awaySchoolId: "c", awayLabel: "Corrie 1XI", competitionId: "lg-a" }), onlyB = fixture(now + 2 * DAY, { schoolId: B, homeLabel: "Birchwood 1XI", awaySchoolId: "d", awayLabel: "Dunmore 1XI" }),
+    second = fixture(now + DAY, { homeTeam: "2XI", homeLabel: "Ashdown 2XI", awaySchoolId: "e", awayTeamCode: "2XI", awayLabel: "Eastleigh 2XI" });
+  const rec = (/** @type {any} */ o) => notice(now - HOUR, { type: "recognition", subjectKind: "match", subjectId: both.id, ...o });
+  const sealedR = rec({ title: "Rohan's first fifty", body: `63 v Birchwood 1XI · sealed by the scorer, 3 Mar`, subjectPerson: rohan.id }), sealedK = rec({ title: "K Dlamini's five-for", body: "5 wickets v Ashdown 1XI · sealed by the scorer, 3 Mar", school: B, subjectPerson: kea.id });
+  const w = { matches: [both, onlyA, onlyB, second], cards: { [both.id]: won() },
+    training: [{ id: "ta", team: "1XI", school: A, date: saDate(now + 2 * DAY), time: "15:30" }, { id: "tb", team: "1XI", school: B, date: saDate(now + 2 * DAY), time: "16:45" }, { id: "tc", team: "2XI", school: A, date: saDate(now + 2 * DAY), time: "14:15" }],
+    notices: [sealedR, sealedK, rec({ title: "Fifty for R Pillay", body: "Fifty (63) against Birchwood.", subjectPerson: rohan.id }), rec({ title: "Five-for for K Dlamini", body: "Five-for.", school: B, subjectPerson: kea.id }), rec({ title: "Hundred for S Mokoena", body: "Hundred.", subjectPerson: "mate" }), rec({ title: "Hundred for T Second", body: "Hundred.", team: "2XI", subjectPerson: "other-side" }),
+      notice(now - HOUR, { title: "Changed · 1XI v Dunmore 1XI", body: "1XI v Dunmore 1XI has changed: it is now at 11:00.", school: B, subjectKind: "match", subjectId: onlyB.id })],
+    posts: [post(now - DAY, { title: "Ashdown nets" }), post(now - DAY, { title: "Birchwood tour", schoolId: B, schoolName: "Birchwood" }), post(now - DAY, { title: "Second side only", scope: "team", teamCode: "2XI" }), post(now - DAY, { title: "Ashdown league note", scope: "competition", schoolId: null, competitionId: "lg-a", competitionName: "The Inland League" }), post(now - DAY, { title: "Somebody's league", scope: "competition", schoolId: null, competitionId: "lg-z" })] };
+  const r = block(w, rohan, { others: [kea.id], at: now, whole: true }), k = block(w, kea, { others: [rohan.id], at: now, whole: true });
+  const rp = childRows(rohan, [kea.id], w).posts.map((p) => p.title), kp = childRows(kea, [rohan.id], w).posts.map((p) => p.title);
+  // 1 · one child's news in another's block.
+  ok(`${when}: two children: no item draws on both, but the match their schools played each other`, r.filter((i) => k.some((j) => j.key === i.key)).map((i) => i.key).join() === `R:${both.id}`, [r.map((i) => i.key), k.map((i) => i.key)]);
+  ok(`${when}: each block says its own school and side, and no other`, r.length > 3 && r.every((i) => i.kicker === "1XI · Ashdown") && k.length > 3 && k.every((i) => i.kicker === "1XI · Birchwood"), [saying(r), saying(k)]);
+  ok(`${when}: the other boy's name, match, training and change are not in his`, !/Dlamini|Dunmore|16:45/.test(saying(r)) && !/Pillay|Rohan|Corrie|15:30/.test(saying(k)), [saying(r), saying(k)]);
+  ok(`${when}: each is at his own end of it`, r.find((i) => i.key === `U:${onlyA.id}`)?.text.includes("home") && block({ matches: [fixture(now + DAY)] }, kea, { at: now })[0].text.includes("away"));
+  ok(`${when}: the posts to his side, his school and his league, and no others`, rp.join() === "Ashdown nets,Ashdown league note" && kp.join() === "Birchwood tour", [rp, kp]);
+  ok(`${when}: one school: nothing says which`, block(w, rohan, { kicker: false, at: now }).every((i) => i.kicker === null || i.lane === "P"));
+  const twin = { ...kea, id: "kid-t", school: A, schoolName: "Ashdown" };
+  ok(`${when}: brothers on one side: each one's honour is in his own block`, !saying(block({ ...w, notices: [rec({ title: "Fifty for K Dlamini", body: "Fifty.", subjectPerson: twin.id })] }, rohan, { others: [twin.id], at: now, whole: true })).includes("Dlamini"));
+  // 3 · the sealed notice: hers alone, once, and never where it is not hers to read.
+  const h = r.filter((i) => i.lane === "H");
+  ok(`${when}: her sealed notice, once, his own first, then his side's`, h.map((i) => i.text).join("|") === "Rohan's first fifty|Hundred for S Mokoena" && h[0].under === "63 v Birchwood 1XI" && h[0].by === "SCRBRD · sealed by the scorer", h);
+  ok(`${when}: a parent who was not sent it has the side's own line`, block({ ...w, notices: w.notices.filter((n) => n !== sealedR) }, rohan, { at: now, whole: true }).some((i) => i.text === "Fifty for R Pillay"));
+  ok(`${when}: on his own Home, and on a coach's, a sealed notice is no line`, !saying(block(w, rohan, { self: true, sealed: false, at: now, whole: true })).includes("sealed") && !saying(honourItems(w.notices, ctx(now), 60)).includes("sealed"));
+  const gone = rec({ title: "A notice was withdrawn", body: "The first fifty noticed for Rohan was withdrawn after the scorecard was corrected.", retracts: sealedR.id, subjectPerson: rohan.id });
+  ok(`${when}: taken back, it says so to her and to nobody else`, block({ ...w, notices: [gone] }, rohan, { at: now, whole: true }).some((i) => i.word === "Withdrawn" && i.text === gone.body) && !honourItems([gone], ctx(now), 60).length && !honourItems([gone], childCtx(ctx(now), rohan, {}), 60).length);
+  // 4 · one of every kind a parent or a boy is really sent, and none of it a line.
+  const secret = "Zachariah";
+  const real = [...KINDS.filter((t) => !FEED_KINDS.includes(t)).map((type) => notice(now - HOUR, { type, title: `${secret} ${type}`, body: secret, subjectPerson: rohan.id })), ...KINDS.map((type) => notice(now - HOUR, { type, title: `Lift confirmed · ${secret}`, body: `${secret} drives.`, subjectPerson: rohan.id })),
+    ...[`Is ${secret} available on Saturday?`, `${secret} was marked absent`, `Your lift · ${secret}`, `A concern about ${secret}`, `${secret} is hurt`, `Confirm you agree · ${secret}`, `Your name was corrected · ${secret}`].flatMap((title) => FEED_KINDS.map((type) => notice(now - HOUR, { type, title, body: secret, subjectPerson: rohan.id }))),
+    ...["500 career runs", "50 caps", "100 career wickets"].map((x) => rec({ title: `${secret}'s ${x}`, body: "v Birchwood · sealed by the scorer, 3 Mar", subjectPerson: rohan.id })), rec({ title: "A notice was withdrawn", body: `The mark of 500 career runs noticed for ${secret} was withdrawn after the scorecard was corrected.`, retracts: "x", subjectPerson: rohan.id }),
+    rec({ title: "A notice was withdrawn", body: `'${secret} is hurt' was withdrawn.`, retracts: "y", subjectPerson: rohan.id })];
+  for (const self of [false, true]) ok(`${when}: nothing sent to ${self ? "a boy" : "his parent"} alone is a line`, block({ notices: real }, rohan, { self, sealed: !self, at: now, whole: true }).length === 0, saying(block({ notices: real }, rohan, { self, sealed: !self, at: now, whole: true })));
+  // 5 · how he gets there.
+  const offers = [{ leg: "out", driverName: secret, vehicle: secret, state: "open", mySeats: [{ playerId: rohan.id, status: "confirmed", name: "Rohan" }, { playerId: "x", status: "confirmed", name: secret }] }];
+  const trip = { matchId: onlyA.id, state: "scheduled", departAt: `${saDate(now + 3 * DAY)}T07:15:00+02:00`, driverName: secret, driverPhone: "083", pickup: secret };
+  ok(`${when}: the lift in two words, for his own confirmed seat alone`, liftWords(offers, rohan.id) === "Lift confirmed" && liftWords(offers, kea.id) === null && liftWords([{ ...offers[0], awaitingDriver: true }], rohan.id) === null && liftWords([{ ...offers[0], mySeats: [{ playerId: rohan.id, status: "requested" }] }], rohan.id) === null && liftWords([{ ...offers[0], leg: "back" }], rohan.id) === "Lift home confirmed" && liftWords("off", rohan.id) === null && liftWords([{ ...offers[0], mySeats: [{ playerId: rohan.id, status: "confirmed", needsYes: true }] }], rohan.id) === null);
+  ok(`${when}: the bus is a time and nobody's name`, busWords(trip) === "Bus 07:15" && busWords({ ...trip, state: "cancelled" }) === null && busWords(null) === null);
+  const there = block(w, rohan, { at: now, how: { match: onlyA.id, words: [busWords(trip), liftWords(offers, rohan.id)].join(" · ") } }).find((i) => i.match === onlyA.id);
+  ok(`${when}: and it is under his next match`, there?.under === "Bus 07:15 · Lift confirmed" && !JSON.stringify(there).includes(secret), there);
+  // 6 · names: his own and his side's as sent; no other side's; no opponent's child.
+  ok(`${when}: another side's honour at his school is not his news`, !saying(r).includes("T Second"));
+  // 7 · over his shoulder: his own page has every line hers has but the sealed notice, and she has every line of his.
+  const mine = block(w, rohan, { self: true, sealed: false, at: now, whole: true }), keys = (/** @type {any[]} */ xs) => new Set(xs.map((i) => i.key));
+  const sideLine = w.notices.find((n) => n.title === "Fifty for R Pillay")?.id;
+  ok(`${when}: nothing of his she cannot see, and nothing of hers he cannot, but her own notice`, [...keys(r)].filter((x) => !keys(mine).has(x)).join() === `H:${sealedR.id}` && [...keys(mine)].filter((x) => !keys(r).has(x)).join() === `H:${sideLine}`, [[...keys(r)], [...keys(mine)]]);
+  // 9 · a shot or an area is in no line.
+  ok(`${when}: no line says a shot or an area`, !/shot|drive|pull|cover|mid-?wicket|wagon|zone|area/i.test(saying([...r, ...k, ...mine])));
+  // 2 · a school she knows only as a parent is not on a coach's Today; one he works at is.
+  const as = [{ role: "coach", school: A, team: "1XI" }, { role: "guardian", school: A }, { role: "guardian", school: B }];
+  const cut = staffRows(as, w);
+  ok(`${when}: a coach's own news holds nothing of the school only his child is at`, cut.matches.map((m) => m.id).join() === [both, onlyA, second].map((m) => m.id).join() && !JSON.stringify([cut.training, cut.notices, cut.posts]).includes(B), cut);
+  ok(`${when}: a parent alone, or the platform, has nothing taken out`, [[{ role: "guardian", school: B }], [{ role: "superadmin", school: null }, { role: "guardian", school: B }], [{ role: "coach", school: A }]].every((x) => staffRows(x, w).matches.length === w.matches.length));
 }
 
 const now = Date.now(), c = ctx(now);

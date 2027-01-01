@@ -53,6 +53,8 @@ import { TermsGate } from "./terms.jsx";
 import { SigninAsk } from "./signinAsk.jsx";
 import { EmailAsk } from "../emailHere.jsx";
 
+// Each child's News (docs/design/NEWSFEED.md slice 3), after the first screen.
+const ChildNews = lazyAgain(() => import("./news.jsx").then((m) => ({ default: m.ChildNews })));
 const CareerPage = lazyAgain(() => import("../me/career.jsx").then((m) => ({ default: m.CareerPage })));
 
 /**
@@ -247,7 +249,8 @@ export function FamilyHome({ role, onNav, onOpenScorer }) {
           </section>
         )
         : <FamilyHomeBody key={c.id} role={role} onNav={onNav} child={c} matches={matches} matchesRead={matchesRead} matchesSaid={matchesSaid}
-            retry={retry} nav={nav} setOpen={(o) => setOpen({ ...o, child: c })} onCount={countFor} justAgreed={agreed.includes(c.id)} style={apart(i)}/>
+            retry={retry} nav={nav} setOpen={(o) => setOpen({ ...o, child: c })} onCount={countFor} justAgreed={agreed.includes(c.id)} style={apart(i)}
+            kids={kids.filter((k) => !termsGated(k))}/>
       ))}
       {/* Q7: the DSO card, last on her Home, outside every section: it is the school's, not a child's. */}
       <DsoCard onRaise={raise}/>
@@ -263,7 +266,7 @@ const apart = (/** @type {number} */ i) => (i > 0 ? { borderTop: `1px solid ${T.
  * One lead, chosen by his match day (redesign slice 8; lib/homeLead.js), then what is asked of her, then the quiet rest.
  * Every card is handed him and narrows what it reads to him, so nothing in his section names the other child.
  */
-function FamilyHomeBody({ onNav, role, child, matches, matchesRead, matchesSaid, retry, nav, setOpen, onCount, justAgreed = false, style = null }) {
+function FamilyHomeBody({ onNav, role, child, matches, matchesRead, matchesSaid, retry, nav, setOpen, onCount, justAgreed = false, style = null, kids }) {
   const now = Date.now();
   // The day's lift cards, read once and shared by the list (R7) and the day cards (GA-I20 A1, D8).
   const { day, reload: reloadDay } = useLiftDay(child, matches, now);
@@ -282,8 +285,10 @@ function FamilyHomeBody({ onNav, role, child, matches, matchesRead, matchesSaid,
   const onAnswered = () => { setAnsweredHere(next?.id ?? null); todo.retry(); };
   const toMatch = (m) => setOpen({ kind: "match", match: m });
   const toFixture = (m) => setOpen({ kind: "fixture", match: m });
+  // His next fixture's trip, as the card's own line read it: the News under it says when the bus goes, and asks nothing.
+  const [trip, setTrip] = useState(/** @type {any} */ (null));
   const nextCard = (weight) => (
-    <NextFixtureCard child={child} matches={matches} role={role} now={now} said={matchesSaid} onRetry={retry} weight={weight} onAnswered={onAnswered}
+    <NextFixtureCard child={child} matches={matches} role={role} now={now} onTrip={setTrip} said={matchesSaid} onRetry={retry} weight={weight} onAnswered={onAnswered}
       onOpen={toFixture} onMatches={nav.includes("fixtures") ? () => onNav?.("fixtures") : null}/>
   );
   const lastCard = (weight) => <LastMatchCard child={child} matches={matches} now={now} onOpen={toMatch} weight={weight}/>;
@@ -340,6 +345,12 @@ function FamilyHomeBody({ onNav, role, child, matches, matchesRead, matchesSaid,
       {/* RECOGNITION R5 (D23): her child's own bests; no board, nobody else's child. */}
       <PersonalBests role={role} playerId={child.id} who={`${name}'s`} testid="family-bests" quietWhenNone weight="quiet"/>
       <NoticesCard child={child} role={role} onOpen={nav.includes("notices") ? () => onNav?.("notices") : null}/>
+      {signedIn() && onNav && (
+        <Suspense fallback={null}>
+          <ChildNews role={role} onNav={onNav} child={child} kids={kids} matches={matches} matchesRead={matchesRead} trip={trip} lifts={todo.lifts}
+            onOpen={(kind, match) => setOpen({ kind, match })} onRetry={retry}/>
+        </Suspense>
+      )}
     </section>
   );
 }

@@ -12,12 +12,14 @@ import { readStore } from "../lib/newsFeed.js";
 import { readerOf } from "../lib/newsFilters.js";
 import { profile } from "../lib/session.js";
 import { shownAssignments, shownRoles } from "../lib/showAs.js";
+import { homeDoorTo } from "../lib/family.js";
+import { callName } from "../lib/myWork.js";
 import { requestResult } from "../lib/cockpitNav.js";
 import { requestCompetition } from "../lib/competitionNav.js";
 import { holdJump, requestFix } from "../lib/fixNote.js";
 import { open as openNotice } from "../lib/notifications.js";
 import { schoolNames } from "../lib/noticeList.js";
-import { answersFor, boardItems, changedItems, comingItems, feedSays, FULL_DAYS, honourItems, leagueItems, openItems, pickItems, platformItems, platformQuiet, postItems, resultIds, resultItems, SCREENS, seenStore, WEEK_DAYS, wholeFeed } from "../lib/feed.js";
+import { answersFor, boardItems, changedItems, childRows, comingItems, feedSays, FULL_DAYS, homeLine, honourItems, leagueItems, openItems, pickItems, platformItems, platformQuiet, postItems, resultIds, resultItems, SCREENS, seenStore, staffRows, WEEK_DAYS, wholeFeed } from "../lib/feed.js";
 import { useMatchCards } from "../lib/matchCards.js";
 import { useNotifications } from "../lib/notifications.js";
 import { holdsAsHeld } from "../lib/held.js";
@@ -113,16 +115,25 @@ export function FeedList({ said, onOpen, onRetry }) {
 /**
  * The block itself, titled News, with "All news" where his menu has News.
  * Today draws it as its other cards are drawn; the platform's home as its sections are (`part`).
- * @param {{ said: ReturnType<typeof feedSays>, onOpen: (i: import("../lib/feed.js").Item) => void, onRetry: () => void, onAll?: (() => void) | null, part?: boolean  }} p
+ * @param {{ said: ReturnType<typeof feedSays>, onOpen: (i: import("../lib/feed.js").Item) => void, onRetry: () => void, onAll?: (() => void) | null, part?: boolean, home?: { words: string, onOpen: () => void } | null, frame?: ((body: any) => any) | null }} p
+ *   home: the one line a parent who also works at a school has under it (§2.3); frame: a family's own card (views/family/news.jsx)
  */
-export function NewsBlock({ said, onOpen, onRetry, onAll = null, part = false }) {
+export function NewsBlock({ said, onOpen, onRetry, onAll = null, part = false, home = null, frame = null }) {
   const id = useId();
   const body = (
     <>
       <FeedList said={said} onOpen={onOpen} onRetry={onRetry}/>
       {onAll && <button type="button" className="pressBtn" data-testid="day-news-all" onClick={onAll} style={{ ...pill(), marginTop: T.space.sm }}>All news <span aria-hidden="true">›</span></button>}
+      {home && (
+        <button type="button" className="os-state" data-testid="day-news-home" onClick={home.onOpen}
+          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: T.space.md, width: "100%", minHeight: `${T.floor.target}px`, boxSizing: "border-box", margin: `${T.space.sm} 0 0`, padding: `${T.space.sm} 0 0`, border: 0, borderTop: `1px solid ${T.line.normal}`,
+            background: "transparent", color: T.content.primary, cursor: "pointer", textAlign: "left", ...T.role.body, fontWeight: 600 }}>
+          <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{home.words}</span><span aria-hidden="true" style={{ color: T.content.secondary }}>›</span>
+        </button>
+      )}
     </>
   );
+  if (frame) return frame(<div data-testid="day-news" data-feed={said.state} style={{ minWidth: 0 }}>{body}</div>);
   if (!part) return <BentoCard level="a" title="News" data-testid="day-news" data-feed={said.state}>{body}</BentoCard>;
   return (
     <section aria-labelledby={id} data-testid="day-news" data-feed={said.state}
@@ -150,15 +161,19 @@ function jumpTo(testid) {
  * Notices too (one state, NOTIFICATIONS.md D17); anything opened is the feed
  * opened, for "New".
  * @param {string} role  @param {(page: string, section?: string | null, to?: string | null) => void} onNav
+ * @param {((id: string) => void) | null} [onMatch]  how a family's own screens open a match; the Match Centre without it
  */
-export function useFeedReader(role, onNav) {
+export function useFeedReader(role, onNav, onMatch = null) {
   const nav = useNav(role);
   const viewer = profile()?.user?.id || role || "anon";
   const seen = useMemo(() => seenStore(viewer), [viewer]);
   const [seenAt] = useState(() => seen.load());
   const [opened] = useState(() => readStore(viewer).load());
-  const reader = readerOf(signedIn() ? shownAssignments() : []);
-  const ctx = { now: Date.now(), nav, reader, names: schoolNames(), seenAt, opened };
+  // A coach who is also a parent: here he is the coach. His child's side and school are his on Home (§2.3).
+  const as = signedIn() ? shownAssignments() : [], works = as.filter((/** @type {any} */ a) => a.role !== "guardian"), who = works.length ? works : as;
+  const reader = readerOf(who);
+  const names = new Map([...schoolNames()].filter(([id]) => who.some((/** @type {any} */ a) => a.school == null || a.school === id)));
+  const ctx = { now: Date.now(), nav, reader, names, seenAt, opened };
   const onOpen = (/** @type {import("../lib/feed.js").Item} */ i) => {
     const d = i.door;
     if (!d) return;
@@ -166,6 +181,7 @@ export function useFeedReader(role, onNav) {
     if (d.notice) void openNotice(role, d.notice);
     if (d.part) { jumpTo(`platform-part-${d.part}`); return; }
     if (d.post) { onNav("news", null, `#read-${d.post}`); return; }
+    if (d.match && onMatch) { onMatch(d.match); return; }
     if (d.match) requestResult(d.match);
     if (d.competition) requestCompetition(d.competition);
     if (d.session) requestFix({ page: "training", find: [`[data-testid="training-session-${d.session}"]`] });
@@ -246,14 +262,20 @@ export function PlatformNews({ role, onNav, parts, wide }) {
  * @property {any[]} training @property {Read | null} trainingRead  null where his screen shows no training
  * @property {any[]} notices  @property {Read} noticesRead
  * @property {{ match: string, at: string } | null} [bus]
+ * @property {{ match: string, words: string } | null} [how]  how her child gets there, in words, from the reads her Home made
+ * @property {string[]} [others]     her other children, whose news is in their own blocks
+ * @property {Set<string>} [drawn]   matches a family's Home says by themselves: their words are not asked for again
  */
 /**
  * Every item of his lanes, from what the screen holds and the few reads it does not: the results' words
  * (lib/matchCards.js, the screen's own), the next match's answers where he reads answers, the posts, and the table
  * or the boards where his menu has their page. Each is asked only for a lane this screen draws.
- * @param {{ role: string, screen: keyof typeof SCREENS, full?: boolean, without?: import("../lib/feed.js").Lane[], nonce: number, ctx: ReturnType<typeof useFeedReader>["ctx"], held: Held }} p
+ * @param {{ role: string, screen: keyof typeof SCREENS, full?: boolean, without?: import("../lib/feed.js").Lane[], nonce: number, ctx: import("../lib/feed.js").Ctx & { opened?: Set<string> }, held: Held }} p
  */
-function useLanes({ role, screen, full = false, without = [], nonce, ctx, held }) {
+export function useLanes({ role, screen, full = false, without = [], nonce, ctx, held: sent }) {
+  // One child's block has his share of the rows; a coach's own has what is not only his child's school's. Nobody's is added to.
+  const mineOnly = (/** @type {{ matches: any[], training: any[], notices: any[], posts?: any[] }} */ r) => (ctx.child ? childRows(ctx.child, sent.others ?? [], r) : staffRows(shownAssignments(), r));
+  const held = { ...sent, ...mineOnly({ matches: sent.matches, training: sent.training, notices: sent.notices }) };
   // A first screen says the week's results and his last; the full feed has sixty days of them, and asks for their words.
   const days = full ? FULL_DAYS : WEEK_DAYS;
   const roles = shownRoles(), mayRead = (/** @type {string} */ c) => holdsAsHeld(role, c, roles);
@@ -261,11 +283,11 @@ function useLanes({ role, screen, full = false, without = [], nonce, ctx, held }
   const plays = mayRead("fixture.read") && has("R"), posted = has("P") && ctx.nav.includes("news");
   const league = has("L") && ctx.nav.includes("competitions"), boards = has("S") && ctx.nav.includes("sponsors");
   const organiser = onlyOrganises(roles);
-  const ids = plays ? resultIds(held.matches, ctx, days) : [];
+  const ids = plays ? resultIds(held.matches, ctx, days).filter((id) => !held.drawn?.has(id)) : [];
   const cards = useMatchCards(ids, { nonce });
-  const mine = plays && has("U") && mayRead("availability.read") ? answersFor(held.matches, ctx) : null;
+  const mine = plays && has("U") && !ctx.child && mayRead("availability.read") ? answersFor(held.matches, ctx) : null;
   const answers = useLive(mine ? "availability" : null, role, nonce, mine ? { matchId: mine.id } : null);
-  const posts = useLive(posted ? "news" : null, role, nonce);
+  const posts = useLive(posted ? "news" : null, role, nonce), hisPosts = posted ? mineOnly({ matches: sent.matches, training: [], notices: [], posts: posts.rows }).posts ?? [] : [];
   const ladder = useLive(league ? "league" : null, role, nonce), competitions = useLive(league ? "competitions" : null, role, nonce);
   const deals = useLive(boards ? "sponsorships" : null, role, nonce);
   const open = useOpenFixtures(has("O"), nonce);
@@ -286,11 +308,11 @@ function useLanes({ role, screen, full = false, without = [], nonce, ctx, held }
   const items = [
     ...(boards && ok(deals) ? boardItems(deals.rows, ctx) : []),
     ...(plays ? resultItems(held.matches.filter((m) => cards[m.id] !== null), cards, ctx, days) : []),
-    ...(plays ? comingItems({ matches: held.matches, training: held.trainingRead ? held.training : [], cards, answers: mine && ok(answers) ? { match: mine.id, rows: answers.rows } : null, bus: held.bus ?? null }, ctx, days) : []),
+    ...(plays ? comingItems({ matches: held.matches, training: held.trainingRead ? held.training : [], cards, answers: mine && ok(answers) ? { match: mine.id, rows: answers.rows } : null, bus: held.bus ?? null, how: held.how ?? null }, ctx, days) : []),
     ...changedItems(held.notices, held.matches, ctx, days),
     ...honourItems(held.notices, ctx, FULL_DAYS),
     // A league's organiser is told what was posted to the league, and no school's own (§2.2).
-    ...postItems(organiser ? posts.rows.filter((n) => n.scope === "competition") : posts.rows, held.notices, { ...ctx, kickers: screen === "fan" }, FULL_DAYS),
+    ...postItems(organiser ? hisPosts.filter((n) => n.scope === "competition") : hisPosts, held.notices, { ...ctx, kickers: screen === "fan" }, FULL_DAYS),
     ...(league ? leagueItems({ ladder: ladder.rows, competitions: competitions.rows, matches: held.matches, organiser }, ctx) : []),
     ...openItems(open.rows, ctx),
   ];
@@ -303,15 +325,17 @@ function useLanes({ role, screen, full = false, without = [], nonce, ctx, held }
  * So the block may stand under the day's work while that is being read, and
  * lead once it is found to hold nothing, without anything being asked twice.
  * @param {{ role: string, onNav: (page: string, section?: string | null, to?: string | null) => void, screen: keyof typeof SCREENS, wide: boolean, drawn: Set<string>, without: import("../lib/feed.js").Lane[], nonce: number, held: Held,
- *   onSaid: (v: { said: ReturnType<typeof feedSays>, onOpen: (i: import("../lib/feed.js").Item) => void, onAll: (() => void) | null }) => void }} p
+ *   onSaid: (v: { said: ReturnType<typeof feedSays>, onOpen: (i: import("../lib/feed.js").Item) => void, onAll: (() => void) | null, home: { words: string, onOpen: () => void } | null }) => void }} p
  */
 export function DayNewsRead({ role, onNav, screen, wide, drawn, without, nonce, held, onSaid }) {
   const { ctx, nav, onOpen, seen } = useFeedReader(role, onNav);
   const { items, reads } = useLanes({ role, screen, without, nonce, ctx, held });
   const said = feedSays({ items: pickItems(screen, items, wide ? 6 : 3, { drawn, without }), reads, offline: signalNow().lost });
   const all = nav.includes("news");
-  const key = JSON.stringify([said, all]);
-  useEffect(() => { onSaid({ said, onOpen, onAll: all ? () => { seen.mark(Date.now()); onNav("news"); } : null }); }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const kids = useLive(nav.includes("children") && shownRoles().includes("guardian") ? "my_children" : null, role, nonce);
+  const home = homeLine(kids.rows, callName);
+  const key = JSON.stringify([said, all, home]);
+  useEffect(() => { onSaid({ said, onOpen, onAll: all ? () => { seen.mark(Date.now()); onNav("news"); } : null, home: home && { words: home.words, onOpen: () => { homeDoorTo(home.child); onNav("children"); } } }); }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
 
@@ -324,7 +348,6 @@ const FEW = 3;
  */
 export function ScrbrdNews({ role, onNav, wide }) {
   const [nonce, setNonce] = useState(0);
-  const [all, setAll] = useState(false);
   const { ctx, nav, onOpen, seen } = useFeedReader(role, onNav);
   const roles = shownRoles(), organiser = onlyOrganises(roles);
   const matches = useLive("matches", role, nonce), training = useLive(organiser ? null : "training", role, nonce);
@@ -338,17 +361,26 @@ export function ScrbrdNews({ role, onNav, wide }) {
   const items = [...wholeFeed("platform", platformItems({ log: logs ? log.rows : null, requests: asks ? requests.rows : null }, ctx, FULL_DAYS, roleLabel)), ...wholeFeed(screen, lanes.items)];
   const said = feedSays({ items, reads: [...lanes.reads, ...(logs ? [{ what: "the control log", state: readState(log, { what: "the control log" }).state }] : []),
     ...(asks ? [{ what: "the schools that joined", state: readState(requests, { what: "the school requests" }).state }] : [])], offline: signalNow().lost });
+  return <WholeFeed said={said} onOpen={onOpen} onRetry={() => setNonce((n) => n + 1)} seen={seen} wide={wide} matches={nav.includes("matches")}/>;
+}
+
+/**
+ * Sixty days of it in a card: the few, "Show more", and where the older matches are. Nothing to say draws nothing.
+ * @param {{ said: ReturnType<typeof feedSays>, onOpen: (i: import("../lib/feed.js").Item) => void, onRetry: () => void, seen: ReturnType<typeof seenStore>, wide: boolean, matches: boolean, title?: string, child?: string | null }} p
+ */
+export function WholeFeed({ said, onOpen, onRetry, seen, wide, matches, title = "From SCRBRD", child = null }) {
+  const [all, setAll] = useState(false);
   // The full feed is open: what is New is New this once.
   useEffect(() => { if (said.state === "ready") seen.mark(Date.now()); }, [said.state, seen]);
   if (said.state === "ready" && !said.items.length && !said.failed) return null;
   const few = wide ? FEW * 2 : FEW, more = said.items.length - few;
   return (
-    <section aria-label="From SCRBRD" data-testid="news-scrbrd" data-feed={said.state}
+    <section aria-label={title} data-testid={child ? "news-child" : "news-scrbrd"} data-child={child ?? undefined} data-feed={said.state}
       style={{ background: T.surface.raised, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.lg, padding: "14px 16px", minWidth: 0, boxSizing: "border-box" }}>
-      <h3 style={{ fontFamily: T.type.head, fontSize: "14px", fontWeight: 700, color: T.content.primary, margin: 0 }}>From SCRBRD</h3>
-      <FeedList said={all ? said : { ...said, items: said.items.slice(0, few) }} onOpen={onOpen} onRetry={() => setNonce((n) => n + 1)}/>
+      <h3 style={{ fontFamily: T.type.head, fontSize: "14px", fontWeight: 700, color: T.content.primary, margin: 0, overflowWrap: "anywhere" }}>{title}</h3>
+      <FeedList said={all ? said : { ...said, items: said.items.slice(0, few) }} onOpen={onOpen} onRetry={onRetry}/>
       {more > 0 && !all && <button type="button" className="pressBtn" data-testid="news-scrbrd-more" onClick={() => setAll(true)} style={{ ...pill(), marginTop: T.space.sm }}>Show {more} more</button>}
-      {all && <p data-testid="news-scrbrd-end" style={{ ...quiet(), marginTop: T.space.sm }}>That is the last sixty days.{nav.includes("matches") ? " Older matches are on Matches." : ""}</p>}
+      {all && <p data-testid="news-scrbrd-end" style={{ ...quiet(), marginTop: T.space.sm }}>That is the last sixty days.{matches ? " Older matches are on Matches." : ""}</p>}
     </section>
   );
 }
