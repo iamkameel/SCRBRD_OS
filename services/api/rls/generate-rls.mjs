@@ -1145,6 +1145,9 @@ export const TABLES_ADDED_SINCE_09 = Object.freeze({
   injury_review:                 "111_injury_review.sql",
   // ── OFFICIAL_RESULT S1: a result confirmed, pinned to its revision ──
   match_result_confirmation:     "114_official_result.sql",
+  // ── SCRBRD-110 phase 4: fitness tests ──
+  capacity_test_kind:            "268_fitness_tests.sql",
+  capacity_test:                 "268_fitness_tests.sql",
 });
 const tableIn09 = (/** @type {string} */ t) => !(t in TABLES_ADDED_SINCE_09);
 

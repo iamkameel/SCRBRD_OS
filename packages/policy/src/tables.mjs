@@ -342,6 +342,34 @@ export const TABLES = {
     },
     masked: {},
   },
+  // ── SCRBRD-110 phase 4 (db/268): fitness tests ──────────────────────
+  capacity_test_kind: {
+    // The ten tests a school may record: a closed list, like load_unit. It is
+    // added to by a migration alone (db/268 takes every write from the
+    // application), and holds nothing about a boy's size or shape.
+    read:  "platform.feature.manage",
+    write: "platform.feature.manage",
+    anchors: {},
+    visibleWhen: "app_enrolled()",
+    masked: {},
+  },
+  capacity_test: {
+    // One result: a boy, a test, a side of the body and a day. Read by the
+    // staff who hold wellness.read over him while a health yes stands, and by
+    // the boy and his parent always; fitness_reads() is that whole question,
+    // and db/268 asks it again in a RESTRICTIVE policy, so the capability alone
+    // opens nothing. Never read in a support session. Written by two doors
+    // alone: a correction ends the old row and adds a new one.
+    read:  "wellness.read",
+    write: "fitness.test.write",
+    anchors: {
+      school: "school_id",
+      team:   "(SELECT p.team_code FROM player p WHERE p.id = capacity_test.player_id)",
+      person: "player_id",
+    },
+    visibleWhen: "fitness_reads(capacity_test.player_id)",
+    masked: {},
+  },
   // ── SCRBRD-120, phase 1 (db/63): the scorebook importer ─────────────
   // Added after db/09 shipped: emitted into db/63 (TABLES_ADDED_SINCE_09).
   // All three are keyed on the fixture's school, team and match, stamped from
