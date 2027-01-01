@@ -56,7 +56,7 @@ function Field({ areas, every, hand, mixed, lit, onLight, id, color, said }) {
           const [from, to] = hand === "L" ? [-a.to, -a.from] : [a.from, a.to];
           const n = every ? a.balls : a.scored, inner = reach(a, a.scored), outer = reach(a, n), on = lit === a.key;
           const mid = ((from + to) / 2) * (Math.PI / 180), x = cx + (R + 9) * Math.sin(mid), y = cy - (R + 9) * Math.cos(mid);
-          const end = Math.sin(mid) > 0.2 ? "start" : Math.sin(mid) < -0.2 ? "end" : "middle", up = Math.cos(mid) > 0.9 ? -16 : Math.cos(mid) < -0.9 ? 11 : -3;
+          const end = Math.sin(mid) > 0.2 ? "start" : Math.sin(mid) < -0.2 ? "end" : "middle", up = Math.cos(mid) > 0.5 ? -17 : Math.cos(mid) < -0.9 ? 11 : -3;
           return (
             <g key={a.key} data-area={a.key} data-scored={a.scored} data-none={every ? a.none : undefined} data-lit={on || undefined} onClick={n ? () => onLight(a.key) : undefined} style={n ? { cursor: "pointer" } : undefined}>
               <path d={patch(cx, cy, from, to, 0, R)} fill={on ? T.light.chosen : "transparent"} stroke={T.field.hairline} strokeWidth="1"/>
@@ -116,7 +116,7 @@ export function FieldAreas({ t, title, who, hand = "R", mixed = false, notes = (
             const box = { fontFamily: T.type.body, lineHeight: 1.4, textAlign: /** @type {const} */ ("left"), padding: `${T.space.sm} ${T.space.sm}`, width: "100%", minHeight: `${T.floor.target}px`, boxSizing: /** @type {const} */ ("border-box"), borderRadius: T.radius.sm };
             return (
               <li key={a.key} data-area={a.key} data-balls={every ? a.balls : a.scored} data-runs={a.runs ?? undefined} data-none={every ? a.none : undefined} style={{ borderTop: `1px solid ${T.chart.rule}` }}>
-                {placed >= FEW ? <button type="button" aria-pressed={on} onClick={() => light(a.key)} className="pressBtn os-state" style={{ ...box, height: "100%", cursor: "pointer", border: 0, background: on ? T.light.chosen : "transparent" }}>{inside}</button>
+                {placed >= FEW ? <button type="button" aria-pressed={on} onClick={() => light(a.key)} className="pressBtn os-state" style={{ ...box, height: "100%", display: "flex", flexDirection: "column", justifyContent: "flex-start", cursor: "pointer", border: 0, background: on ? T.light.chosen : "transparent" }}>{inside}</button>
                   : <div style={box}>{inside}</div>}
               </li>
             );
