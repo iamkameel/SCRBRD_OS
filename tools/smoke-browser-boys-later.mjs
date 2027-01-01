@@ -255,6 +255,14 @@ try {
   await P.goto(`${WEB}/app`, { waitUntil: "networkidle" });
   ok("the phone asks who he is, and his page is shut", await see(P, "who-boy", 20000) && await iAm(P, boys.a) && await see(P, "pin-input") && (await tid(P, "os-main").count()) === 0, await text(P));
   ok("he is somebody else: back to the names", await tap(P, "pin-not-me") && await see(P, "who-boy"), await text(P));
+  {
+    // Both open it at the same moment: one page is open on it afterwards, and not two.
+    const keys = await q("select k.id, p.pin_mac, k.device_id from auth_device_key k join pupil_pin p on p.user_id = k.user_id where k.user_id = any($1) and k.ended_at is null", [[boys.a.user, boys.b.user]]);
+    const open = async (key, i) => { const h = String(i).repeat(64); await pool.query("select stay_challenge_start($1, $2)", [key.id, h]); return (await q("select ok, reason from phone_renew($1, $2, null, 1800, $3)", [key.id, h, key.pin_mac]))[0]; };
+    const both = await Promise.all(keys.map((k, i) => open(k, i + 1)));
+    const [{ n }] = await q("select count(distinct user_id)::int n from auth_session where device_id = $1 and user_id = any($2) and revoked_at is null and expires_at > now()", [keys[0]?.device_id, [boys.a.user, boys.b.user]]);
+    ok("both at the same moment: one page is open on it, not two", keys.length === 2 && keys[0].device_id === keys[1].device_id && both.filter((x) => x.ok).length >= 1 && n === 1, JSON.stringify([both, n]));
+  }
 
   group("1c. A parent on the same phone, and one of them taken off");
   ok("somebody with an email address signs in there", await tap(P, "who-other") && await P.waitForSelector("#login-email", { timeout: 8000 }).then(() => true, () => false), await text(P));
@@ -338,7 +346,16 @@ try {
   await tid(D, "office-new-phone-here").check();
   ok("a code for his phone", await tap(D, "office-new-phone-go") && await see(D, "office-new-phone-qr"), await text(D));
   await look(D, '[data-testid="office-phone"]', "s4-office-code");
-  const url = await tid(D, "office-new-phone-qr").getAttribute("data-url");
+  let url = await tid(D, "office-new-phone-qr").getAttribute("data-url");
+  {
+    // Two phones open one code at the same moment: one is his. It was not set up with a real key, so the office starts again.
+    const c = url.split("#")[1], jwk = { kty: "EC", crv: "P-256", ...(({ x, y }) => ({ x, y }))(generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey.export({ format: "jwk" })) };
+    const two = await Promise.all([1, 2].map((i) => post(null, "/api/auth/phone/start", { code: c, deviceId: `walk-race-${i}-${RUN}`, stay: { jwk } })));
+    ok("one code on two phones at the same moment is one phone", two.filter((r) => r.status === 200).length === 1 && two.filter((r) => r.error === "code_used").length === 1, JSON.stringify(two));
+  }
+  await D.reload({ waitUntil: "networkidle" }); if (!(await see(D, "os-main", 8000))) await signIn(D, "registrar@example.invalid");
+  await sheet(boys.d); await tid(D, "office-new-phone-here").check(); await tap(D, "office-new-phone-go"); await see(D, "office-new-phone-qr");
+  url = await tid(D, "office-new-phone-qr").getAttribute("data-url");
   const grown = await phone("/app"), E = grown.page;
   await E.goto("about:blank"); await E.goto(url, { waitUntil: "networkidle" });
   ok("his phone asks to set up his", (await read(E, "phone-start-title")) === "Set up SCRBRD on this phone for Kabelo?", await text(E));
