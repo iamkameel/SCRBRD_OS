@@ -57,6 +57,10 @@ const shot = async (page, name, sel = null) => {
   if (!SHOTS) return;
   if (sel) { await page.locator(sel).first().evaluate((e) => e.scrollIntoView({ block: "end" })).catch(() => {}); await page.waitForTimeout(300); }
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+  if (!name.endsWith("-light")) return;
+  await page.emulateMedia({ colorScheme: "dark" }); await page.waitForTimeout(400);
+  await page.screenshot({ path: join(SHOTS, `${name.slice(0, -5)}dark.png`) });
+  await page.emulateMedia({ colorScheme: "light" }); await page.waitForTimeout(200);
 };
 const errors = [];
 const phone = async ({ dark = false, desk = false, still = false } = {}) => {

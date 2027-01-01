@@ -403,8 +403,8 @@ export function GroundskeeperDayView({ role, onNav, onOpenGround = null }) {
         </section>
       )}
 
-      {signedIn() && !loading && <Suspense fallback={null}><GroundsNews role={role} onNav={onNav} matches={MATCHES} matchesRead={{ rows: MATCHES, loading, error }}
-        grounds={GROUNDS.filter((g) => mayKeep(g.school))} closures={Object.fromEntries(GROUNDS.filter((g) => closureRead.byGround[g.id]).map((g) => [g.id, closuresOf(g).filter((c) => !c.unsent)]))} closuresReady={closureRead.ready} drawn={shownHere}/></Suspense>}
+      {signedIn() && !loading && <Suspense fallback={null}><div style={{ marginTop: "28px" }}><GroundsNews role={role} onNav={onNav} matches={MATCHES} matchesRead={{ rows: MATCHES, loading, error }}
+        grounds={GROUNDS.filter((g) => mayKeep(g.school))} closures={Object.fromEntries(GROUNDS.filter((g) => closureRead.byGround[g.id]).map((g) => [g.id, closuresOf(g).filter((c) => !c.unsent)]))} closuresReady={closureRead.ready} drawn={shownHere}/></div></Suspense>}
     </div>
   );
 }
