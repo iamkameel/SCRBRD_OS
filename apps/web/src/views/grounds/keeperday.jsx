@@ -23,7 +23,8 @@
  * again" here or "Remove" on the ground's page (Fixture slots); the ground's record and a pitch report, by saving
  * again, here or, for the report, on the desk form (FieldsView).
  */
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { lazyAgain } from "../../lib/lazyAgain.jsx";
 import { D, T, textOn } from "../../design/tokens.js";
 import { signedIn } from "../../lib/api.js";
 import { schoolsWhere } from "../../lib/session.js";
@@ -46,6 +47,8 @@ import { StatusWord, closureWords, fixtureLine, useGroundClosures } from "./grou
 import { BIG_TARGET, BigButton, Note, Picture, PictureButton, PictureRow, Stepper, sayStyle } from "./big.jsx";
 
 const opt = (/** @type {any} */ value, /** @type {string} */ word, /** @type {string} */ picture) => ({ value, word, picture });
+// NEWSFEED.md slice 4: the news, in a chunk of its own, after his day.
+const GroundsNews = lazyAgain(() => import("../dayfeed.jsx").then((m) => ({ default: m.GroundsNews })));
 const SPEED = [opt("slow", "Slow", "slow"), opt("medium", "Medium", "medium")];
 const PITCH_ROWS = [
   { key: "surface", label: "Surface", options: [opt("hard", "Hard", "hard"), opt("firm", "Firm", "firm"), opt("soft", "Soft", "soft"), opt("damp", "Damp", "droplet")] },
@@ -136,8 +139,8 @@ function WeekStrip({ days, day, load, onPick }) {
   );
 }
 
-/** @param {{ role: string, onOpenGround?: ((id: string) => void) | null }} p */
-export function GroundskeeperDayView({ role, onOpenGround = null }) {
+/** @param {{ role: string, onNav: (page: string, section?: string | null, to?: string | null) => void, onOpenGround?: ((id: string) => void) | null }} p */
+export function GroundskeeperDayView({ role, onNav, onOpenGround = null }) {
   const [nonce, setNonce] = useState(0);
   const { rows: MATCHES, live, loading, error } = useLive("matches", role, nonce);
   const { rows: GROUNDS } = useLive("grounds", role, nonce);
@@ -230,6 +233,9 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
     <Where entry={kept[kind][id]} sent={kind === "closure" ? null : gone[kind][id]} name={name}
       onRetry={() => { unrefuse(who, kind, id); send(); }} onDrop={() => dropKept(who, kind, id)}/>
   );
+
+  // What his day already says: today's own fixtures, and the next one on each ground that is opened out.
+  const shownHere = new Set([...MATCHES.filter((m) => saDate(m.startsAt) === day), ...[...busyGrounds.map((x) => x.g), ...quiet.filter((g) => g.id === wideId)].map((g) => nextAfter(g, MATCHES, day))].filter(Boolean).map((m) => m.id));
 
   const groundOf = (/** @type {any} */ m) => GROUNDS.find((g) => onGround(g, m)) ?? null;
   const fixtureCard = (/** @type {any} */ m) => (
@@ -396,6 +402,9 @@ export function GroundskeeperDayView({ role, onOpenGround = null }) {
           })}
         </section>
       )}
+
+      {signedIn() && !loading && <Suspense fallback={null}><GroundsNews role={role} onNav={onNav} matches={MATCHES} matchesRead={{ rows: MATCHES, loading, error }}
+        grounds={GROUNDS.filter((g) => mayKeep(g.school))} closures={Object.fromEntries(GROUNDS.filter((g) => closureRead.byGround[g.id]).map((g) => [g.id, closuresOf(g).filter((c) => !c.unsent)]))} closuresReady={closureRead.ready} drawn={shownHere}/></Suspense>}
     </div>
   );
 }

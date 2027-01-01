@@ -219,9 +219,9 @@ export function useOpenFixtures(on, nonce) {
   useEffect(() => {
     if (!asks) return undefined;
     let off = false;
-    const say = (/** @type {any[]} */ rows, /** @type {number | null} */ status = null) => { if (!off) setS({ rows, loading: false, error: status ? "error" : null, status }); };
+    const say = (/** @type {any[]} */ rows, /** @type {number | null} */ status = null) => { if (!off) setS({ rows, loading: false, error: status == null ? null : status ? "error" : "unreachable", status: status || null }); };
     fetch(`${apiBase()}/api/public/live`, { credentials: "omit", headers: { accept: "application/json" }, signal: AbortSignal.timeout(6000) })
-      .then(async (r) => say(r.ok ? (await r.json())?.fixtures ?? [] : [], r.ok || r.status === 404 ? null : r.status), () => say([]));
+      .then(async (r) => say(r.ok ? (await r.json())?.fixtures ?? [] : [], r.ok || r.status === 404 ? null : r.status), () => say([], 0));
     return () => { off = true; };
   }, [asks, nonce]);
   return s;
@@ -280,12 +280,12 @@ export function useLanes({ role, screen, full = false, without = [], nonce, ctx,
   const days = full ? FULL_DAYS : WEEK_DAYS;
   const roles = shownRoles(), mayRead = (/** @type {string} */ c) => holdsAsHeld(role, c, roles);
   const has = (/** @type {import("../lib/feed.js").Lane} */ l) => SCREENS[screen].order.includes(l) && !without.includes(l);
-  const plays = mayRead("fixture.read") && has("R"), posted = has("P") && ctx.nav.includes("news");
+  const plays = mayRead("fixture.read") && (has("R") || has("U")), posted = has("P") && ctx.nav.includes("news");
   const league = has("L") && ctx.nav.includes("competitions"), boards = has("S") && ctx.nav.includes("sponsors");
   const organiser = onlyOrganises(roles);
-  const ids = plays ? resultIds(held.matches, ctx, days).filter((id) => !held.drawn?.has(id)) : [];
+  const ids = plays && has("R") ? resultIds(held.matches, ctx, days).filter((id) => !held.drawn?.has(id)) : [];
   const cards = useMatchCards(ids, { nonce });
-  const mine = plays && has("U") && !ctx.child && mayRead("availability.read") ? answersFor(held.matches, ctx) : null;
+  const mine = plays && has("U") && has("R") && !ctx.child && mayRead("availability.read") ? answersFor(held.matches, ctx) : null;
   const answers = useLive(mine ? "availability" : null, role, nonce, mine ? { matchId: mine.id } : null);
   const posts = useLive(posted ? "news" : null, role, nonce), hisPosts = posted ? mineOnly({ matches: sent.matches, training: [], notices: [], posts: posts.rows }).posts ?? [] : [];
   const ladder = useLive(league ? "league" : null, role, nonce), competitions = useLive(league ? "competitions" : null, role, nonce);
@@ -295,7 +295,7 @@ export function useLanes({ role, screen, full = false, without = [], nonce, ctx,
   const at = (/** @type {string} */ what, /** @type {Read} */ r) => ({ what, state: readState(/** @type {any} */ (r), { what }).state });
   const said = ids.filter((id) => cards[id] === null).length;
   const reads = [
-    ...(plays ? [at("the results", held.matchesRead), { what: "the results", state: ids.some((id) => cards[id] === undefined) ? "loading" : said ? "failed" : "ok" }] : []),
+    ...(plays && !has("R") ? [at("the matches", held.matchesRead)] : plays ? [at("the results", held.matchesRead), { what: "the results", state: ids.some((id) => cards[id] === undefined) ? "loading" : said ? "failed" : "ok" }] : []),
     ...(plays && has("U") && held.trainingRead ? [at("the training sessions", held.trainingRead)] : []),
     ...(mine ? [at("the answers so far", answers)] : []),
     ...(has("C") || has("H") ? [at("what changed", held.noticesRead)] : []),
@@ -319,6 +319,13 @@ export function useLanes({ role, screen, full = false, without = [], nonce, ctx,
   return { items, reads };
 }
 
+/** Whose news is on Home, where the person at work here is a parent too (§2.3): the words, and the way there; else null. @param {string} role @param {string[]} nav @param {number} nonce */
+export function useHomeLine(role, nav, nonce) {
+  const kids = useLive(nav.includes("children") && shownRoles().includes("guardian") ? "my_children" : null, role, nonce);
+  const line = homeLine(kids.rows, callName);
+  return line && { words: line.words, open: (/** @type {(page: string) => void} */ onNav) => { homeDoorTo(line.child); onNav("children"); } };
+}
+
 /**
  * Today's News, READ and not drawn (slice 2): it says what the block holds to
  * Today, which draws it in the place the day leaves (views/DashboardView.jsx).
@@ -332,10 +339,9 @@ export function DayNewsRead({ role, onNav, screen, wide, drawn, without, nonce, 
   const { items, reads } = useLanes({ role, screen, without, nonce, ctx, held });
   const said = feedSays({ items: pickItems(screen, items, wide ? 6 : 3, { drawn, without }), reads, offline: signalNow().lost });
   const all = nav.includes("news");
-  const kids = useLive(nav.includes("children") && shownRoles().includes("guardian") ? "my_children" : null, role, nonce);
-  const home = homeLine(kids.rows, callName);
+  const home = useHomeLine(role, nav, nonce);
   const key = JSON.stringify([said, all, home]);
-  useEffect(() => { onSaid({ said, onOpen, onAll: all ? () => { seen.mark(Date.now()); onNav("news"); } : null, home: home && { words: home.words, onOpen: () => { homeDoorTo(home.child); onNav("children"); } } }); }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onSaid({ said, onOpen, onAll: all ? () => { seen.mark(Date.now()); onNav("news"); } : null, home: home && { words: home.words, onOpen: () => home.open(onNav) } }); }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
 

@@ -13,7 +13,7 @@
  *   node apps/web/test/feed.test.mjs
  */
 import { KINDS, FEED_KINDS } from "@scrbrd/policy/notifications";
-import { answersFor, answersLine, boardItems, busWords, changedItems, childCtx, childRows, comingItems, feedSays, homeLine, honourItems, leagueItems, liftWords, nextMine, NO_SIGNAL, NOTHING_NEW, openChildren, openItems, parentPosts, pickItems, platformItems, platformQuiet, postItems, resultIds, resultItems, resultSentence, SCREENS, seenStore, staffRows, wholeFeed } from "../src/lib/feed.js";
+import { answersFor, answersLine, boardItems, busWords, changedItems, childCtx, childRows, comingItems, feedSays, groundItems, homeLine, honourItems, lastPost, leagueItems, liftWords, nextMine, NO_SIGNAL, NOTHING_NEW, openChildren, openItems, parentPosts, pickItems, platformItems, platformQuiet, postItems, resultIds, resultItems, resultSentence, SCREENS, seenStore, staffRows, wholeFeed, sinceLast, tripItems } from "../src/lib/feed.js";
 import { saClock, saDate } from "../src/lib/saTime.js";
 
 let failed = 0, passed = 0;
@@ -251,6 +251,42 @@ ok("one time is kept on the device, and nothing else", seenStore("me", box).load
   ok("one brother's terms are not agreed: his side's post is not hers, the school's is", reads([his], [kid({ school: B, team: "1XI" }), { ...both[1], consent: "pending" }]) === [a.id, b.id, l.id].join());
   ok("she works at that school: her own posts stand", reads([mine, his, { role: "coach", school: B, team: "1XI" }], [both[0]]) === all.map((p) => p.id).join());
   ok("nobody's parent: the page is as it was", reads([{ role: "coach", school: A, team: "1XI" }], []) === all.map((p) => p.id).join());
+}
+
+// ── The days and the door (slice 4): the ground, the road, the scorer, nobody's school ──
+for (const now of [Date.parse("2027-03-10T10:00:00+02:00"), Date.parse("2027-03-10T23:58:00+02:00"), Date.parse("2028-01-01T00:20:00+02:00")]) {
+  const c = ctx(now), g = { id: "g1", name: "Field 1", school: A }, g2 = { id: "g2", name: "Field 2", school: A }, on = (/** @type {number} */ d, /** @type {any} */ o = {}) => fixture(now + d * DAY, { groundId: "g1", ...o });
+  const near = on(1), wet = on(3), ms4 = [near, wet, on(4, { groundId: "g2" }), on(2, { calledOff: true }), on(2, { groundId: "elsewhere" }), on(9), on(-1)];
+  const sky = [{ matchId: wet.id, rainChancePct: 70, forecast: "R Pillay hurt" }, { matchId: near.id, rainChancePct: 50 }, { matchId: "other", rainChancePct: 99 }];
+  const day = new Date(now + 3 * DAY).toLocaleDateString("en-GB", { weekday: "short", timeZone: "Africa/Johannesburg" });
+  const week = groundItems({ matches: ms4, grounds: [g, g2], weather: sky }, c);
+  ok("the week on his fields, and the rain the forecast gives: not a match elsewhere, off, past or next week's", week.length === 1 && week[0].text === "3 matches on your fields this week" && week[0].under === `Rain likely ${day}, 70 in 100`, week);
+  ok("no forecast of rain: no word of it, and the line is the fixture list's", groundItems({ matches: [near], grounds: [g] }, c)[0].under === null && groundItems({ matches: [near], grounds: [g] }, c)[0].text === "1 match on your fields this week" && /fixture list$/.test(groundItems({ matches: [near], grounds: [g] }, c)[0].by));
+  ok("one day's two wet matches are one day", groundItems({ matches: [wet, on(3)], grounds: [g], weather: [{ matchId: wet.id, rainChancePct: 60 }] }, c)[0].under === `Rain likely ${day}, 60 in 100`);
+  const shut = (/** @type {number} */ from, /** @type {number} */ to) => ({ g2: [{ id: "c1", from: new Date(now + from * DAY).toISOString(), to: new Date(now + to * DAY).toISOString(), reason: "K Dlamini was hurt here" }] });
+  const closed = groundItems({ matches: [], grounds: [g, g2], closures: shut(-2, 2) }, c);
+  ok("a ground closed since before today: its name and the day, and never why", closed.length === 1 && /^Field 2 can't be played on since \w{3} \d+ \w{3}( \d{4})?$/.test(closed[0].text) && !/hurt|Dlamini/.test(JSON.stringify(closed)), closed);
+  ok("one closed today, over, or to come is not that", [shut(0, 1), shut(-3, -1), shut(1, 2)].every((x) => groundItems({ matches: [], grounds: [g, g2], closures: x }, c).length === 0));
+  ok("a ground he does not keep says nothing", groundItems({ matches: ms4, grounds: [], closures: shut(-2, 2), weather: sky }, c).length === 0);
+
+  const trip = (/** @type {number} */ d, /** @type {any} */ o = {}) => ({ id: `t${++seq}`, state: "scheduled", departAt: new Date(now + d * DAY).toISOString(), driverName: "D Ndlovu", notes: "R Pillay sits at the front", pickup: "The gate", ...o });
+  const his = tripItems([trip(3), trip(5), trip(4), trip(-1), trip(9), trip(2, { state: "cancelled" }), trip(0.0001, { state: "out" })], c);
+  ok("a driver's week: how many, and when the first leaves, and nobody on it", his.length === 1 && his[0].text === `3 trips this week · first leaves ${day} ${saClock(now + 3 * DAY)}` && !/Pillay|Ndlovu|gate/.test(JSON.stringify(his)), his);
+  ok("one trip is on his day already, and none is none", tripItems([trip(3)], c).length === 0 && tripItems([], c).length === 0);
+
+  const old = postItems([post(now - 40 * DAY)], [], ctx(now, { opened: new Set([`p${seq}`]) }), 60);
+  ok("the school's last post stands on a quiet day, read or not", old[0].when === "old" && pickItems("driver", old, 3).length === 0 && pickItems("driver", lastPost(old), 3).length === 1 && pickItems("grounds", lastPost(old), 3).length === 1);
+  const two = postItems([post(now - 40 * DAY), post(now - 30 * DAY)], [], c, 60).map((i) => ({ ...i, when: /** @type {const} */ ("old") }));
+  ok("the last one alone", pickItems("driver", lastPost(two), 3).map((i) => i.key).join() === two[1].key);
+
+  const s = ctx(now, { confirms: true }), m = fixture(now - 2 * DAY, { status: "complete" }), far = fixture(now - 20 * DAY, { status: "complete" });
+  ok("a scorer is told it is confirmed, and only where the result says so", resultItems([m], { [m.id]: won() }, s, 7)[0].word === "Confirmed" && resultItems([m], {}, s, 7)[0].word === "Result");
+  const quietDay = sinceLast(resultItems([far], { [far.id]: won() }, s, 7), now);
+  ok("a scorer's quiet day says since when, and repeats nothing", pickItems("scorer", quietDay.items, 3).length === 0 && /^Nothing new since \w{3} \d+ \w{3}( \d{4})?\.$/.test(quietDay.quiet) && sinceLast([], now).quiet === NOTHING_NEW, quietDay);
+  ok("with nobody's school: the public page's matches, and nobody in them", openItems([{ id: "o1", status: "complete", startsAt: new Date(now).toISOString(), home: { label: "Ashdown 1XI" }, away: { label: "Birchwood 1XI" }, result: "Ashdown 1XI won by 12 runs", striker: "R Pillay" }], c).every((i) => i.text === "Ashdown 1XI v Birchwood 1XI · Ashdown 1XI won by 12 runs" && !/Pillay/.test(JSON.stringify(i))));
+  // Every kind of notice, on every day screen: none of their words.
+  const sent = KINDS.flatMap((k) => ["R Pillay is out", "Your lift · R Pillay", "Called in", "Fifty for R Pillay"].map((title) => notice(now - HOUR, { type: k, title, body: "R Pillay is hurt", subjectKind: "match", subjectId: near.id })));
+  for (const screen of /** @type {const} */ (["scorer", "driver", "grounds", "open"])) ok(`${screen}: no notice of any kind about a boy is a line`, pickItems(screen, [...changedItems(sent, [near], c, 60), ...honourItems(sent, c, 60), ...groundItems({ matches: [near], grounds: [g] }, c), ...tripItems([trip(1), trip(2)], c)], 9).every((i) => !/Pillay|hurt|lift/i.test(JSON.stringify([i.text, i.under, i.by]))));
 }
 
 console.log(failed ? `\n${failed} failed, ${passed} passed` : `\n${passed} passed`);

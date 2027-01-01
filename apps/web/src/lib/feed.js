@@ -21,13 +21,14 @@
  * on neither list is work for somebody or is his alone, and stays in Notices.
  *
  * THE LANES (§3.2), by letter: R results, U coming up, C changed, H honours,
- * P posted, L the league, S sponsors, X the platform, O in the open.
+ * P posted, L the league, S sponsors, G the ground, T the road, X the
+ * platform, O in the open.
  *
  * A CHILD'S BLOCK (slice 3) is arranged from his share of the rows and nobody
  * else's: childRows() below narrows what was sent to one child before a word
  * is written, and everything after it sees only that.
  *
- * @typedef {"R"|"U"|"C"|"H"|"P"|"L"|"S"|"X"|"O"} Lane
+ * @typedef {"R"|"U"|"C"|"H"|"P"|"L"|"S"|"G"|"T"|"X"|"O"} Lane
  * @typedef {{ to: string, match?: string, post?: string, part?: string, competition?: string, session?: string, notice?: string }} Door
  * @typedef {object} Item
  * @property {string} key     one of a kind in the feed
@@ -48,6 +49,7 @@
  */
 import { FEED_KINDS } from "@scrbrd/policy/notifications";
 import { boardsOf, leadWords, leagueOf } from "./firstDoors.js";
+import { isOff, onGround } from "./groundsDay.js";
 import { changeWords, schoolWords, whatWords, whoWords } from "./controlLog.js";
 import { atSchool, endOf, isTheirs, noticesFor, termsGated } from "./family.js";
 import { humanDate, humanDay } from "./format.js";
@@ -77,11 +79,16 @@ export const SCREENS = Object.freeze({
   fan:      { order: ["R", "U", "C", "P", "L"], first: "P" },
   family:   { order: ["U", "R", "C", "H", "P"] },
   pupil:    { order: ["R", "P", "U", "C", "H"] },
+  scorer:   { order: ["R", "C", "P"] },
+  driver:   { order: ["T", "P"] },
+  grounds:  { order: ["G", "C", "U", "P"] },
   open:     { order: ["O"] },
 });
 
 /** Said when nothing at all is true (§5.5). */
 export const NOTHING_NEW = "Nothing new. When there is a match, a result or a post, it will be here.";
+/** The same to somebody with no school yet (§2.4). */
+export const NOTHING_OPEN = "Nothing here yet. When a school adds you, its news will be here.";
 export const NO_SIGNAL = "No signal. The news will be here when you are back.";
 
 const BY = Object.freeze({
@@ -91,6 +98,8 @@ const BY = Object.freeze({
   table: "SCRBRD · from the table",
   boards: "SCRBRD · from the boards",
   trips: "SCRBRD · from the trips",
+  fields: "SCRBRD · from the fixture list and the forecast",
+  ground: "SCRBRD · from the ground's closures",
   platform: "SCRBRD · from the platform's record",
   open: "SCRBRD · from the public page",
 });
@@ -128,6 +137,7 @@ const dayAhead = (/** @type {unknown} */ at, /** @type {number} */ now) => {
  * @property {number | null} [seenAt]  when he last opened the feed on this device
  * @property {Child | null} [child]    whose block this is, on a parent's Home or a pupil's own; null on every other screen
  * @property {string | null} [kicker]  the child's side and school, said on each item where her children are at two schools
+ * @property {boolean} [confirms]      a scorer's: a finished match is one the school has confirmed, and it says so
  * @property {boolean} [sealed]        a parent's: her own sealed notice of her child's mark is hers to see here
  * @typedef {{ id: string, school: string, team: string | null, name?: string, knownAs?: string | null, schoolName?: string | null, consent?: string | null, standing?: string | null }} Child
  */
@@ -294,7 +304,7 @@ export function resultItems(matches, cards, c, days) {
     const card = cards?.[m.id], line = resultSentence(m, card?.result);
     const put = ms(card?.lines?.correctedAt);
     out.push(item({ key: `R:${m.id}`, lane: "R", from: { read: "matches", id: m.id }, match: m.id, kicker: kick(c, [m.schoolId, m.awaySchoolId]),
-      word: !week && m === last ? "Last time out" : "Result", text: line ?? `${sidesLine(m)} · the result is on the match page`,
+      word: c.confirms && line ? "Confirmed" : !week && m === last ? "Last time out" : "Result", text: line ?? `${sidesLine(m)} · the result is on the match page`,
       age: [dayAge(m.startsAt ?? m.date, c.now), put != null ? `Updated ${daysBetween(put, c.now) === 0 ? saClock(put) : humanDay(put, c.now)}` : null].filter(Boolean).join(" · ") || null,
       at: ms(m.startsAt), fresh: week && isFresh(c, ms(m.startsAt)), mine: mineOf(c, ends(m)), by: BY.card,
       when: week ? "week" : m === last ? "quiet" : "old", door: door(c, { to: "matches", match: m.id }) }));
@@ -371,6 +381,51 @@ export function comingItems({ matches, training = [], cards = {}, answers = null
       mine: mineOf(c, [[s.school, s.team]]), by: BY.fixtures, when: week ? "week" : first ? "quiet" : "old", door: door(c, { to: "training", session: s.id }) }));
   }
   return out;
+}
+
+// ── G · the ground, and T · the road ─────────────────────────────────
+
+/** Above this many in 100 the forecast is "likely". */
+const LIKELY = 50;
+/**
+ * The week on the grounds somebody keeps: how many matches, the rain the forecast gives one of them, and a ground
+ * that can't be played on since before today (today's closure is on the ground itself). Sides, grounds and days alone:
+ * never a boy, never why a ground is closed, and no hour for the rain, which the forecast does not say.
+ * @param {{ matches: any[], grounds: any[], closures?: Record<string, any[]>, weather?: any[] }} o  closures: by ground
+ * @param {Ctx} c  @returns {Item[]}
+ */
+export function groundItems({ matches, grounds, closures = {}, weather = [] }, c) {
+  const week = (matches ?? []).filter((m) => grounds.some((g) => onGround(g, m)) && !isOff(m) && m.status === "upcoming" && Number(ms(m.startsAt)) > c.now && Number(daysBetween(c.now, m.startsAt)) < WEEK_DAYS)
+    .sort((a, b) => Number(ms(a.startsAt)) - Number(ms(b.startsAt)));
+  const wet = week.map((m) => ({ m, in100: (weather ?? []).find((w) => w.matchId === m.id)?.rainChancePct })).filter((x) => x.in100 > LIKELY);
+  const day = (/** @type {any} */ m) => { const d = Number(daysBetween(c.now, m.startsAt)); return d === 0 ? "today" : d === 1 ? "tomorrow" : humanDay(m.startsAt, c.now)?.slice(0, 3); };
+  const out = week.length ? [item({ key: "G:week", lane: "G", from: { read: "matches", id: week[0].id }, text: `${week.length} ${week.length === 1 ? "match" : "matches"} on your fields this week`,
+    under: wet.length ? `Rain likely ${[...new Set(wet.map((x) => `${day(x.m)}, ${Math.max(...wet.filter((y) => day(y.m) === day(x.m)).map((y) => y.in100))} in 100`))].join(" · ")}` : null, by: wet.length ? BY.fields : BY.fixtures, mine: 0 })] : [];
+  for (const g of grounds) {
+    const shut = (closures[g.id] ?? []).filter((x) => Number(ms(x.from)) <= c.now && Number(ms(x.to)) > c.now && Number(daysBetween(x.from, c.now)) > 0).sort((a, b) => Number(ms(a.from)) - Number(ms(b.from)))[0];
+    if (shut) out.push(item({ key: `G:${shut.id}`, lane: "G", from: { read: "ground_closures", id: shut.id }, text: `${g.name} can't be played on since ${humanDay(shut.from, c.now)}`, by: BY.ground, mine: 0 }));
+  }
+  return out;
+}
+
+/** A driver's week, where there is more than the one trip his day already shows: how many, and when the first leaves. His own trips alone, and nobody on them. @param {any[]} trips @param {Ctx} c @returns {Item[]} */
+export function tripItems(trips, c) {
+  const week = (trips ?? []).filter((t) => t.state === "scheduled" && Number(ms(t.departAt)) > c.now && Number(daysBetween(c.now, t.departAt)) < WEEK_DAYS).sort((a, b) => Number(ms(a.departAt)) - Number(ms(b.departAt)));
+  if (week.length < 2) return [];
+  const d = Number(daysBetween(c.now, week[0].departAt)), day = d === 0 ? "today" : d === 1 ? "tomorrow" : humanDay(week[0].departAt, c.now)?.slice(0, 3);
+  return [item({ key: "T:week", lane: "T", from: { read: "trips", id: week[0].id }, text: `${week.length} trips this week · first leaves ${day} ${saClock(week[0].departAt)}`, by: BY.trips, mine: 0 })];
+}
+
+/** A day screen's posts: the newest stands until there is a newer one, read or not (§2.2). @param {Item[]} items @returns {Item[]} */
+export function lastPost(items) {
+  const newest = items.filter((i) => i.lane === "P").sort((a, b) => Number(b.at) - Number(a.at))[0];
+  return items.map((i) => (i === newest && i.when === "old" ? { ...i, when: "quiet" } : i));
+}
+
+/** A scorer's quiet day: nothing older is repeated, and the sentence says since when. @param {Item[]} items @param {number} now @returns {{ items: Item[], quiet: string }} */
+export function sinceLast(items, now) {
+  const at = Math.max(0, ...items.filter((i) => i.lane !== "U").map((i) => i.at ?? 0).filter((t) => t <= now));
+  return { items: items.map((i) => (i.lane === "R" && i.when === "quiet" ? { ...i, when: "old" } : i)), quiet: at ? `Nothing new since ${humanDay(at, now)}.` : NOTHING_NEW };
 }
 
 // ── C · changed, and H · honours: the reader's own notices ───────────
