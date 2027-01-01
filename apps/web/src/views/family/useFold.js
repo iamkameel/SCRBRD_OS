@@ -14,6 +14,7 @@ import { deriveMatch, fromRow } from "@scrbrd/scoring";
 import { api, getToken, signedIn } from "../../lib/api.js";
 import { liveRefreshMs } from "../matchcentre/live.js";
 import { correctedInnings, correctionsOf } from "../../lib/corrections.js";
+import { cardOf } from "../../lib/matchCards.js";
 
 /** matchId → { innings, result } for a match already finished. Signed-out has none. */
 const done = new Map();
@@ -107,3 +108,46 @@ export function useFold(match) {
 
   return state;
 }
+
+/** A list's row asks for its match once it is this near the screen, so it is there by the time it is scrolled to. */
+const NEAR = "400px 0px";
+
+/**
+ * A finished match's row: both totals, the result and his line, from the
+ * match's card (GET /api/match-cards: the same log under the same row
+ * security, folded by the server, and no ball sent), asked when the row comes
+ * near the screen. A season's list read every match's whole log as it opened,
+ * and the match she tapped waited behind them all. Kept for the session beside
+ * the folds, under a name of its own: a card has no ball in it, so it never
+ * stands in for a fold.
+ * @param {string} id
+ * @returns {{ fold: { innings: any[], result: any, movedAt?: (number | null)[] }, near: (el: HTMLElement | null) => void }}
+ */
+export function useRowFold(id) {
+  const key = `row:${id}`, who = signedIn() ? getToken() : null;
+  const [el, near] = useState(/** @type {HTMLElement | null} */ (null));
+  const [seen, setSeen] = useState(() => typeof IntersectionObserver === "undefined");
+  const [got, setGot] = useState(/** @type {{ key: string, who: string | null, fold: any } | null} */ (null));
+  const held = foldCache().get(key) ?? (got?.key === key && got.who === who ? got.fold : null);
+  useEffect(() => {
+    if (!el || seen) return undefined;
+    const io = new IntersectionObserver((all) => { if (all.some((e) => e.isIntersecting)) setSeen(true); }, { rootMargin: NEAR });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [el, seen]);
+  useEffect(() => {
+    if (!seen || !who || foldCache().has(key)) return undefined;
+    let off = false;
+    cardOf(id, { lines: true }).then((c) => {
+      // The answer is the session's that asked (loadFold's rule): another's is neither kept nor drawn.
+      if (getToken() !== who || !c?.lines) return;
+      const all = c.lines.innings ?? [], moved = c.lines.movedAt ?? [], at = all.flatMap((inn, i) => (inn ? [i] : []));
+      const fold = { innings: at.map((i) => all[i]), result: c.lines.result ?? null, movedAt: at.map((i) => moved[i] ?? null) };
+      foldCache().set(key, fold);
+      if (!off) setGot({ key, who, fold });
+    }, () => {});
+    return () => { off = true; };
+  }, [id, key, seen, who]);
+  return { fold: held ?? NOTHING, near };
+}
+const NOTHING = Object.freeze({ innings: [], result: null });

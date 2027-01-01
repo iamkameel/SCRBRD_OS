@@ -4174,7 +4174,13 @@ try {
       ok("her Home: his last match in her voice, 'He made 12 off 15, bowled', no other name, and provisional said once, by the card, not the line", last === "He made 12 off 15, bowled", last);
       const season = await said(G.page, "season-line");
       ok("...his season in her voice, 'He has made … · average', with what it rests on or the floor's words", SEASON.test(season), season);
+      /** @type {string[]} */
+      const logs = [], cards = [];
+      G.page.on("request", (r) => { const u = new URL(r.url()), id = /^\/api\/matches\/([^/]+)\/events$/.exec(u.pathname)?.[1]; if (id) logs.push(id); if (u.pathname === "/api/match-cards") cards.push(...(u.searchParams.get("ids") ?? "").split(",")); });
       ok("her Matches open", await nav(G.page, /^Matches$/));
+      await G.page.locator(`[data-testid="played-line-${M}"]`).first().waitFor({ timeout: 15000 }).catch(() => {});
+      const over = new Set((await owner.query(`select id from match where status = 'complete'`)).rows.map((r) => r.id));
+      ok("...a finished match in the list is read as its card, each once, and no match's whole log with it", cards.includes(M) && new Set(cards).size === cards.length && logs.every((id) => !over.has(id)), { logs, cards });
       ok("...the played row in her voice", (await said(G.page, `played-line-${M}`)) === "He made 12 off 15, bowled", await said(G.page, `played-line-${M}`));
       ok("no scoping refusals or console errors for the guardian", G.refusals.length === 0 && G.errors.length === 0, [...G.refusals, ...G.errors].join(" | "));
       await G.ctx.close();

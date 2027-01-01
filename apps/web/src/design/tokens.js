@@ -424,14 +424,15 @@ FLOODLIT.key = { stroke: "#ff9142", big: "#2fd3c6", def: "#9fb0c6", met: "#c08a6
  * EVERY CHART'S LOOK (Kameel, 28 Dec 2026: "One look for every chart"), and
  * the only place it is held: ui/charts/kit.jsx draws from here. A pair is one
  * hue building from A to B, towards now or towards the value, never a rainbow:
- * bat, bowl and field are cricket's three, main is the ink. `peak` marks a landmark or a best on what is not gold. `quiet` and `other` are all
+ * bat, bowl and field are cricket's three, main is the ink. `area` is batting's on the field: amber by day too, where its
+ * edge is what stands out from the grass (Kameel, 1 Jan 2027: the brown was ugly). `peak` marks a landmark or a best on what is not gold. `quiet` and `other` are all
  * that is not lit. A target is `target`, always. `cell` is the grid's four
  * steps, quieter to stronger and never red, each with the ink that reads on it.
  */
-DAYLIGHT.chart = { batA: "#e39a3c", batB: "#8f4600", bowlA: "#7ea4f2", bowlB: "#1f4fc5", fieldA: "#e58abb", fieldB: "#a8146e", peak: "#b9f227", peakInk: "#0b0f0a", mainA: "#93a097", mainB: "#0f1a13",
+DAYLIGHT.chart = { batA: "#f5ad3a", batB: "#d27300", areaA: "#ffc24d", areaB: "#e08a00", areaEdge: "#b45a00", areaLine: "#b45a00", bowlA: "#7ea4f2", bowlB: "#1f4fc5", fieldA: "#e58abb", fieldB: "#a8146e", peak: "#b9f227", peakInk: "#0b0f0a", mainA: "#93a097", mainB: "#0f1a13",
   quietA: "#e6eae2", quietB: "#c9d0c5", other: "#8b978f", track: "#d3d8cf", rule: "#dde1d8", target: "#8fc31a",
   cell1: "#e4efd2", cell2: "#c0dc93", cell3: "#8fbf52", cell4: "#3f7420", ink1: "#0f1712", ink2: "#0f1712", ink3: "#0b0f0a", ink4: "#ffffff", sheen: "rgba(255,255,255,.28)" };
-FLOODLIT.chart = { batA: "#b4561a", batB: "#ffd166", bowlA: "#2a55c9", bowlB: "#8ab8ff", fieldA: "#a3246f", fieldB: "#ff8cc6", peak: "#b9f227", peakInk: "#0b0f0a", mainA: "#4a5566", mainB: "#ffffff",
+FLOODLIT.chart = { batA: "#b4561a", batB: "#ffd166", areaA: "#ffd166", areaB: "#ffd166", areaEdge: "#11151d", areaLine: "#ffd166", bowlA: "#2a55c9", bowlB: "#8ab8ff", fieldA: "#a3246f", fieldB: "#ff8cc6", peak: "#b9f227", peakInk: "#0b0f0a", mainA: "#4a5566", mainB: "#ffffff",
   quietA: "#1a212c", quietB: "#38445a", other: "#6f7b8c", track: "#2b3442", rule: "#232a36", target: "#b9f227",
   cell1: "#1d2a1b", cell2: "#2f5226", cell3: "#4d8a33", cell4: "#9ed63a", ink1: "#f4f6f3", ink2: "#f4f6f3", ink3: "#0b0f0a", ink4: "#0b0f0a", sheen: "rgba(255,255,255,.16)" };
 

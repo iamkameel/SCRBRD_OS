@@ -339,7 +339,7 @@ function ProfilesView({ role, profileTarget, onClearTarget, addressed = null, on
                     Postgres already scoped by RLS for `career` above, not a
                     second gate drawn here. */}
                 <DismissalMethodCard
-                  title="DISMISSALS BY METHOD" testId="dismissal-breakdown-batting" color={D.rose}
+                  title="DISMISSALS BY METHOD" testId="dismissal-breakdown-batting" color={T.chart.batB}
                   live={DISMISSAL_BREAKDOWN} onRetry={retry} playerId={p.id} side="batting"
                   emptyMessage="No dismissals yet."/>
                 {p.wkts>0&&(

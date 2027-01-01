@@ -388,7 +388,7 @@ export function CareerPage({ boy: row, role, self = false, captain = null, head 
     honoursPart,
     ["out", "How out", `How ${self ? "you get" : "he gets"} out${withBall ? `, and how ${self ? "you get" : "he gets"} wickets` : ""}`, (
       <Suspense fallback={<Shape what="how out" tall={120}/>}>
-        <DismissalMethodCard title={self ? "How you're out" : "How he's out"} testId="passport-how-out" color={T.sport.batting} live={breakdown} playerId={boy.id} side="batting" emptyMessage={self ? "You have not been out yet." : "He has not been out yet."}/>
+        <DismissalMethodCard title={self ? "How you're out" : "How he's out"} testId="passport-how-out" color={T.chart.batB} live={breakdown} playerId={boy.id} side="batting" emptyMessage={self ? "You have not been out yet." : "He has not been out yet."}/>
         {withBall && <DismissalMethodCard title={self ? "How you take wickets" : "How he takes wickets"} testId="passport-how-wickets" color={T.sport.bowling} live={breakdown} playerId={boy.id} side="bowling" emptyMessage="No wickets yet."/>}
       </Suspense>)],
     ["wheel", "Wheel", "Wagon wheel", !placed && answered(shots)

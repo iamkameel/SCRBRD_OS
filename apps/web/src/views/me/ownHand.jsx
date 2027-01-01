@@ -68,7 +68,7 @@ const drawing = (/** @type {What} */ what, /** @type {string} */ to) => (what ==
 
 /** One question's keys: big, two to a row. The one that stands is ringed in lime. @param {{ what: What, hand: Hand, self: boolean, busy: string | null, onSay: (what: What, to: string) => void }} p */
 function Keys({ what, hand, self, busy, onSay }) {
-  const colour = what === "bat" ? T.sport.batting : T.sport.bowling;
+  const colour = what === "bat" ? T.chart.batB : T.sport.bowling;
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: T.space.md }}>
       {KEYS[what].map((k) => {

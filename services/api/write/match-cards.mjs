@@ -84,15 +84,26 @@ export function cardInnings(inn) {
  * @param {any[]} events  fromRow()'s  @param {Map<number, number>} recovered  seq → server time
  */
 export function correctedAtOf(events, recovered) {
+  const at = movedAtOf(events, recovered).filter((t) => t != null);
+  return at.length ? Math.max(.../** @type {number[]} */ (at)) : null;
+}
+
+/**
+ * The same, innings by innings in the fold's order (corrections.js correctedInnings()): a family's line from an innings
+ * says "corrected 18:42" beside that innings alone.
+ * @param {any[]} events  @param {Map<number, number>} recovered  @returns {(number | null)[]}
+ */
+export function movedAtOf(events, recovered) {
   const counted = new Set();
   for (const e of events) if (e && e.kind !== "void" && e.id != null) counted.add(e.id);
-  /** @type {number | null} */
-  let at = null;
-  const take = (/** @type {number | null | undefined} */ t) => { if (t != null && (at == null || t > at)) at = t; };
+  const numbers = [...new Set(events.map((e) => e?.innings ?? 0))].sort((a, b) => a - b);
+  /** @type {(number | null)[]} */
+  const at = numbers.map(() => null);
+  const take = (/** @type {any} */ e, /** @type {number | null | undefined} */ t) => { const i = numbers.indexOf(e.innings ?? 0), was = at[i]; if (t != null && (was == null || t > was)) at[i] = t; };
   for (const e of events) {
     if (!e) continue;
-    if (e.kind === "void") { if (e.amendment != null && counted.has(e.target)) take(e.clientTs ?? null); }
-    else if (recovered.has(e.seq)) take(recovered.get(e.seq) ?? null);
+    if (e.kind === "void") { if (e.amendment != null && counted.has(e.target)) take(e, e.clientTs); }
+    else if (recovered.has(e.seq)) take(e, recovered.get(e.seq));
   }
   return at;
 }
@@ -117,11 +128,12 @@ async function linesOf(client, id) {
   const fold = await matchFoldContext(client, id);
   const events = rows.map(fromRow);
   // Folded as the server folds it and as every screen folds the events route's answer (SCRBRD-113).
-  const { innings } = deriveMatch(events, /** @type {any} */ (fold));
+  const { innings, result } = deriveMatch(events, /** @type {any} */ (fold));
   /** @type {Map<number, number>} */
   const recovered = new Map(rows.filter((/** @type {any} */ r) => r.recovered)
     .map((/** @type {any} */ r) => [r.seq, r.server_ts instanceof Date ? r.server_ts.getTime() : Date.parse(r.server_ts)]));
-  return { innings: (innings ?? []).map(cardInnings), correctedAt: correctedAtOf(events, recovered) };
+  return { innings: (innings ?? []).map(cardInnings), result: result ?? null,
+    correctedAt: correctedAtOf(events, recovered), movedAt: movedAtOf(events, recovered) };
 }
 
 /**
@@ -191,7 +203,8 @@ export function matchCardsRoutes({ pool, secret }) {
   return {
     // GET /api/match-cards?ids=…[&lines=1]
     //   → { cards: [{ matchId, result: <GET /matches/:id/result's answer> | null,
-    //                 lines?: { innings, correctedAt } | null }] }, in the order asked.
+    //                 lines?: { innings, result, correctedAt, movedAt } | null }] }, in the order asked.
+    //   lines.result is the log's own (deriveMatch), lines.movedAt when each innings was last corrected, or null.
     cards: async (req, res) => {
       const asked = idsOf(req.query?.ids);
       if (asked.error) return res.status(400).json({ error: asked.error });

@@ -7,8 +7,9 @@
  * beside the bus time; a played row opens the Match Centre in family mode
  * (G13): his rows lit, the Analytics tab offering only him.
  *
- * §5 G7: his line on a played row is folded from that match's own log, one
- * read per match, kept for the page's life (useFold.js).
+ * §5 G7: his line on a played row is folded from that match's own log, by the
+ * server (the match's card), asked as the row comes near the screen and kept
+ * for the session (useFold.js useRowFold).
  */
 import { humanWhen } from "../../lib/format.js";
 import { PageBand } from "../../ui/pageBand.jsx";
@@ -26,7 +27,7 @@ import { Icon } from "../../ui/icons.jsx";
 import { MatchCard } from "../../ui/matchCard.jsx";
 import { openWords } from "../../lib/matchCard.js";
 import { AvailabilityBlock, Back, BusCard, Card, Line, StateChip, TeamSheetLine, Title, WeatherLine, setForOf, whenOf } from "./parts.jsx";
-import { useFold } from "./useFold.js";
+import { useFold, useRowFold } from "./useFold.js";
 import { CaptainSection, useFixtureCaptaincy } from "./captain.jsx";
 import { FixturePlan } from "./plan.jsx";
 import { backTo, pageName, useCameFrom } from "../../lib/backStack.js";
@@ -104,12 +105,17 @@ function LiveRow({ m, child, onOpen, self, last = false }) {
 }
 
 /**
- * A played row: the result and HIS line, folded from that match's log.
+ * A played row: the result and HIS line, from that match's log: its card where the match is complete, and the log itself
+ * where it is over by the calendar and was never closed, which has no card.
  * No "provisional" on the line yet (Kameel, 9 Dec: "Later, in the list read"): a later change adds the result's
  * official state to the matches / match-cards read, and the row then passes it to matchLine({ provisional }).
  */
-function PlayedRow({ m, child, onOpen, self, last = false }) {
-  const fold = useFold(m);
+function PlayedRow(p) {
+  return p.m.status === "complete" ? <CardedRow {...p}/> : <LoggedRow {...p}/>;
+}
+const CardedRow = (p) => { const { fold, near } = useRowFold(p.m.id); return <div ref={near}><PlayedLine {...p} fold={fold}/></div>; };
+const LoggedRow = (p) => <PlayedLine {...p} fold={useFold(p.m)}/>;
+function PlayedLine({ m, child, onOpen, self, last = false, fold }) {
   const line = matchLine(fold.innings, child.id, { voice: self ? "self" : "family", movedAt: fold.movedAt, clock: clockWords });
   return <Row m={m} child={child} last={last} testid={`played-row-${m.id}`} onOpen={onOpen} fold={fold} resultSaid={resultText(m, fold.result, { innings: fold.innings })}
     line={line} lineTestid={`played-line-${m.id}`}/>;

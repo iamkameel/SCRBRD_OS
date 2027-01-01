@@ -23,7 +23,7 @@ export function SideWheel({ sectors, label = "" }) {
         <circle cx={C} cy={C} r={R} fill={T.surface.raised} stroke={T.line.normal}/>
         {Array.from({ length: 12 }, (_, seg) => {
           const s = by.get(seg);
-          return <path key={seg} d={wedge(seg)} fill={T.sport.batting} fillOpacity={s ? 0.15 + 0.85 * (of(s) / most) : 0} stroke={T.line.subtle}/>;
+          return <path key={seg} d={wedge(seg)} fill={T.chart.areaB} fillOpacity={s ? 0.15 + 0.85 * (of(s) / most) : 0} stroke={T.line.subtle}/>;
         })}
       </svg>
       <figcaption style={{ ...T.role.body, fontSize: "13px", color: T.content.secondary }}>

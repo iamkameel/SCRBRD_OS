@@ -93,7 +93,7 @@ function CareerLine({ kind, line, words, against, open }) {
   const y = (/** @type {number} */ t) => base - (t / Math.max(1, most)) * (base - top);
   const pts = line.map((p) => ({ x: x(p.i), y: y(p.total) })), end = pts[pts.length - 1];
   const flags = flagsOf(line, kind).map((f) => ({ ...f, x: x(f.i), w: Math.round(f.words.length * 6.5 + 16) }));
-  const placed = placeFlags(flags, pts), lit = litColor(kind), [peak, peakInk] = kind === "bowl" ? [T.chart.peak, T.chart.peakInk] : [lit, T.surface.raised], on = at == null ? null : line[at] ?? null, seasons = seasonsAlong(line);
+  const placed = placeFlags(flags, pts), lit = litColor(kind), [peak, peakInk] = kind === "bowl" ? [T.chart.peak, T.chart.peakInk] : [lit, T.chart.peakInk], on = at == null ? null : line[at] ?? null, seasons = seasonsAlong(line);
   return (
     <section style={face()} data-testid="story-line" aria-label={words.line}>
       <h3 style={title()}>{words.line}</h3>

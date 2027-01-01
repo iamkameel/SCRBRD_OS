@@ -24,9 +24,9 @@
  * What a card holds, per match:
  *   result  GET /api/matches/:id/result's answer, or null where that route
  *           would have refused (the card then says the result could not be read)
- *   lines   { innings, correctedAt }: deriveMatch()'s innings, each with its
+ *   lines   { innings, result, correctedAt, movedAt }: deriveMatch()'s result and innings, each with its
  *           plain fields and its batting and bowling lines, and the time a
- *           correction last moved the log; null where the log could not be read.
+ *           correction last moved the log, and each innings of it; null where the log could not be read.
  *           For a FINISHED match's card: the live match keeps its own read of
  *           its log (DashboardView useLiveScore, lib/liveFolds.js), whose
  *           in-play sentence reads the ball-by-ball this leaves out
@@ -40,7 +40,7 @@ export const MAX_IDS = 40;
  * screen's first three (a side's card), then six at a time. The first is drawn while the rest are read. */
 export const FIRST_PART = 3, NEXT_PART = 6;
 
-/** @typedef {{result: any, lines: {innings: any[], correctedAt: number | null} | null}} Card */
+/** @typedef {{result: any, lines: {innings: any[], result?: any, correctedAt: number | null, movedAt?: (number | null)[]} | null}} Card */
 /** @typedef {{at: number | null, lines: boolean, promise: Promise<Card>}} Kept */
 
 /** Each asker its own copy, as lib/api.js readShared gives: a screen that changes a card changes nobody else's. @param {Card} c */
