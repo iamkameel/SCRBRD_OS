@@ -46,6 +46,8 @@
  *   POST /api/pupil-claims/:id/not-him    db/169 (S10): "This account is not him", for a claim the office
  *                                         recognised (and a yes may have opened): its pupil roles end, its
  *                                         links go, the boy's yeses are closed, the claim is declined
+ *   GET  /api/schools/:id/sides/:team/phones   db/265: the boys of his own side whose parent has set up a phone, to their coach alone
+ *   POST /api/pupil-claims/:id/coach { words }            db/265: the coach's yes to one of those. Her code said which boy it is
  *   POST /api/pupil-claims/:id/coach { playerId, words }  db/252: the coach of the side whose poster he came through: three tries
  *                                         at the two words, then one go at who he is. Whatever does not match is
  *                                         `office_answers`, one answer for every reason
@@ -95,6 +97,9 @@ export const PUPIL_CLAIM_STATUS = Object.freeze({
   words_required: 422,
   terms_not_agreed: 409,
   no_date_of_birth: 409,
+  // db/264: her yes to a boy with no email also chooses his PIN (POST /api/players/:id/phone/yes).
+  pin_required: 422,
+  phone_account: 409,
 });
 
 /** What a go at his two words may answer: kept by the database, so it goes back as an answer. A throw would roll it back. */
@@ -146,6 +151,8 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
       if (e.code === "22P02" || e.code === "22007" || e.code === "22008") return res.status(400).json({ error: "bad_request" });
       if (e.status && typeof e.code === "string") return res.status(e.status).json({ error: e.code });
       if (e.code === "42501") return res.status(403).json({ error: "not_permitted" });
+      // db/264: a parent started it for one boy, from her own link to him, and it is only ever about him.
+      if (e.code === "23514" && e.constraint === "phone_other_boy") return res.status(409).json({ error: "phone_other_boy" });
       console.error("pupil claim →", safeErr(e));
       res.status(500).json({ error: "error" });
     }
@@ -198,8 +205,9 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
         claim = { state: "closed", schoolId: String(o.school_id), schoolName: String(o.school_name ?? ""), name: null, year: null,
                   saidOn: "", sentOn: "", keepUntil: null, safeguarding: true };
       }
-      const { rows: [w] } = claim ? await client.query(`select my_pupil_words() as words`) : { rows: [] };
-      return { claim: claim && { ...claim, words: w?.words ?? null }, ownSignIn };
+      const { rows: [w] } = claim ? await client.query(`select my_pupil_words() as words, my_phone_signin() as phone`) : { rows: [] };
+      // db/264: his phone and a PIN, with no email: whom he shows his two words to next.
+      return { claim: claim && { ...claim, words: w?.words ?? null, ...(w?.phone ? { phone: w.phone } : {}) }, ownSignIn };
     }),
 
     claim: evenly(handle(async (client, req) => {
@@ -228,7 +236,10 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
       const school = schoolOf(req.query?.schoolId);
       const { rows } = await client.query(`select id, account_id, account_name, address, typed_name, typed_year, first_claim_at, last_claim_at, state,
                                                  keep_until::text, player_id, player_name, known_by_name, known_at, decided_at from pupil_claims($1)`, [school]);
-      return { rows: rows.map(officeClaim) };
+      // db/264: a request a parent started for a boy with no email, and which boy and which parent that is.
+      const { rows: phones } = await client.query(`select claim_id, player_id, player_name, team_code, parent_name from phone_claims($1)`, [school]);
+      const of = new Map(phones.map((/** @type {any} */ p) => [p.claim_id, { playerId: p.player_id, playerName: p.player_name, team: p.team_code ?? null, parent: p.parent_name ?? null }]));
+      return { rows: rows.map((/** @type {any} */ r) => ({ ...officeClaim(r), ...(of.has(r.id) ? { phone: of.get(r.id) } : {}) })) };
     }),
 
     recognise: handle(async (client, req) => {
@@ -256,19 +267,36 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
 
     coach: evenly(handle(async (client, req) => {
       const id = idOf(req);
-      const player = String(req.body?.playerId ?? "");
+      if (req.body?.playerId == null) {
+        const { rows: [r] } = await client.query(`select * from phone_claim_coach_confirm($1, $2)`, [id, wordsOf(req.body?.words)]);
+        return went(r);
+      }
+      const player = String(req.body.playerId);
       if (!UUID.test(player)) throw err("player_required", 422);
       const { rows } = await client.query(`select * from pupil_claim_coach_confirm($1, $2, $3)`, [id, player, wordsOf(req.body?.words)]);
       return went(rows[0]);
     })),
 
+    coachPhones: handle(async (client, req) => {
+      const { rows } = await client.query(`select claim_id, player_name, sent_at, tries from phone_claims_for_coach($1, $2)`, [schoolOf(req.params?.id), String(req.params?.sub ?? "").slice(0, 12)]);
+      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.claim_id, name: r.player_name, sentAt: r.sent_at, tries: r.tries })) };
+    }),
+
     asked: handle(async (client) => {
       const { rows } = await client.query(`select claim_id, player_id, player_name, typed_name, typed_year, sent_on::text, school_said, school_how, you_said, tries, turned_away_on::text, address, added_by from pupil_signins_mine()`);
+      // db/264: his phone and a PIN, with no email. needsPin: her yes has to choose it.
+      const { rows: phones } = await client.query(`select claim_id, needs_pin from phone_requests()`);
+      const pins = new Map(phones.map((/** @type {any} */ p) => [p.claim_id, p.needs_pin === true]));
+      // db/265: of those, the ones that came by the poster. The others she started herself.
+      const poster = new Set((await client.query(`select claim_id from phone_poster_requests()`)).rows.map((/** @type {any} */ p) => p.claim_id));
       const { rows: opened } = await client.query(`select claim_id, player_id, player_name, address, opened_on::text, opened_time, until::text from pupil_signins_opened()`);
-      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, typedName: r.typed_name, typedYear: r.typed_year ?? null,
+      // db/267: a Google account he asked to add to the sign-in he has, and its whole address.
+      const { rows: google } = await client.query(`select google_id, player_id, player_name, address, asked_on::text from pupil_google_mine()`);
+      return { ...(google.length ? { google: google.map((/** @type {any} */ g) => ({ id: g.google_id, playerId: g.player_id, playerName: g.player_name, address: g.address, askedOn: g.asked_on })) } : {}),
+        rows: rows.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, typedName: r.typed_name, typedYear: r.typed_year ?? null,
         sentOn: r.sent_on, schoolSaid: r.school_said === true, schoolHow: r.school_how ?? null,
         // Only of an account the school added by hand: which one, whole, and who added it.
-        ...(r.address ? { address: r.address, addedBy: r.added_by ?? null } : {}), youSaid: r.you_said === true, tries: r.tries, turnedAwayOn: r.turned_away_on ?? null })),
+        ...(r.address ? { address: r.address, addedBy: r.added_by ?? null } : {}), youSaid: r.you_said === true, ...(pins.has(r.claim_id) ? { phone: true, needsPin: pins.get(r.claim_id), ...(poster.has(r.claim_id) ? { poster: true } : {}) } : {}), tries: r.tries, turnedAwayOn: r.turned_away_on ?? null })),
         opened: opened.map((/** @type {any} */ r) => ({ id: r.claim_id, playerId: r.player_id, playerName: r.player_name, address: r.address, openedOn: r.opened_on, openedTime: r.opened_time, until: r.until })) };
     }),
 
@@ -285,13 +313,16 @@ export function pupilClaimRoutes({ pool, secret, claimMs = CLAIM_MS }) {
 
     seconds: handle(async (client) => {
       const { rows } = await client.query(`select request, school_id, player_name, team_code, address, first_name, in_person, signed_by, signed_on::text, asked_on::text from pages_second()`);
-      return { rows: rows.map((/** @type {any} */ r) => ({ id: r.request, schoolId: r.school_id, player: r.player_name, team: r.team_code, address: r.address, firstBy: r.first_name,
-        inPerson: r.in_person === true, signedBy: r.signed_by ?? null, signedOn: r.signed_on ?? null, askedOn: r.asked_on })) };
+      // db/265: a new PIN chosen at the office by a boy with no parent on SCRBRD to be told of it.
+      const { rows: pins } = await client.query(`select id, school_id, player_name, team_code, first_name, asked_on::text, asked_time from pin_seconds()`);
+      return { rows: [...rows.map((/** @type {any} */ r) => ({ id: r.request, schoolId: r.school_id, player: r.player_name, team: r.team_code, address: r.address, firstBy: r.first_name,
+        inPerson: r.in_person === true, signedBy: r.signed_by ?? null, signedOn: r.signed_on ?? null, askedOn: r.asked_on })),
+      ...pins.map((/** @type {any} */ r) => ({ id: r.id, schoolId: r.school_id, player: r.player_name, team: r.team_code, firstBy: r.first_name, askedOn: r.asked_on, askedTime: r.asked_time, pin: true }))] };
     }),
 
     secondSay: handle(async (client, req) => {
       if (typeof req.body?.yes !== "boolean") throw err("bad_request", 400);
-      const { rows } = await client.query(`select * from page_second_say($1, $2)`, [idOf(req), req.body.yes]);
+      const { rows } = await client.query(req.body.pin === true ? `select * from pin_second_say($1, $2)` : `select * from page_second_say($1, $2)`, [idOf(req), req.body.yes]);
       return verdict(rows[0]);
     }),
 

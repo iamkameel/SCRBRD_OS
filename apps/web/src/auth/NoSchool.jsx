@@ -27,6 +27,8 @@ import { linkWords } from "../lib/linkWords.js";
 import { dropForParent, dropToken, forParent, keepForParent, keptFor, keptToken, schoolIn } from "../lib/invites.js";
 // His parent's code, and his thanks: fetched when a boy has asked, or may not.
 const ParentCode = lazy(() => import("./ParentCode.jsx").then((m) => ({ default: m.ParentCode })));
+// A parent asking from home (db/266): its own chunk.
+const ParentHome = lazy(() => import("./ParentHome.jsx").then((m) => ({ default: m.ParentHome })));
 const PupilThanks = lazy(() => import("./ParentCode.jsx").then((m) => ({ default: m.PupilThanks })));
 
 // "Start a match", what this phone holds, and the last match's plain record
@@ -532,7 +534,7 @@ function AnsweredNotices({ match = false, onDoor }) {
   );
 }
 
-export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOpenPad = null, joinFirst = 0, kindFirst = null }) {
+export function NoSchool({ name, onSignOut, onRemoved = onSignOut, onSignInAgain = null, onJoined, onOpenPad = null, joinFirst = 0, kindFirst = null }) {
   const [nudge, setNudge] = useState(0);
   const asked = useLive("role_requests", "spectator", nudge);
   const rows = asked.rows;
@@ -564,7 +566,7 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
     let off = false;
     api(`/api/join/${t}/school`).then((r) => {
       if (off) return;
-      if (r?.state === "live") setInvite({ token: t, schoolId: r.schoolId, schoolName: r.schoolName, teamCode: r.teamCode, as: keptFor(), parentStarts: r.parentStarts === true });
+      if (r?.state === "live") setInvite({ token: t, schoolId: r.schoolId, schoolName: r.schoolName, teamCode: r.teamCode, as: keptFor(), parentStarts: r.parentStarts === true, home: r.home === true && keptFor() !== "pupil" });
       else if (keptFor() === "parent" && schoolFirst) {
         // Signed in already, by a boy's code whose link has been stopped: the school's own form, as a parent.
         dropToken(); setWho("parent"); setInvite(null);
@@ -572,6 +574,9 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
     }).catch(() => { /* the ordinary form: the link only ever filled it in */ });
     return () => { off = true; };
   }, []);
+  // db/266: she asks for her child from home; or says that she is no parent, and has the ordinary form. `asksHome`: how many she has asked for.
+  const [notParent, setNotParent] = useState(false), [asksHome, setAsksHome] = useState(0);
+  const home = invite?.home === true && !notParent;
   const me = profile()?.user;
   const live = signedIn();
   const followed = useFollowed();
@@ -659,7 +664,7 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
     if (door === "open") { await onJoined?.(); return; }
     if (door === "find") { setAskJoin((n) => n + 1); return; }
     if (door === "ask") { setAskSchool(""); return; }
-    const h = document.getElementById("no-school-requests-h");
+    const h = document.getElementById("parent-home-h") ?? document.getElementById("no-school-requests-h");
     h?.scrollIntoView({ behavior: globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
     h?.focus({ preventScroll: true });
   };
@@ -669,7 +674,7 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
   const note = askSchool !== null && <AskSchool key={askSchool} startName={askSchool} onSent={() => setNudge((n) => n + 1)} onClose={() => setAskSchool(null)}/>;
 
   // One question for somebody with nothing yet. A team link's arrival has said already.
-  const question = !invite?.token && !reading && (who || !sentSome) && <WhoAreYou who={who} sent={sentSome} onChoose={choose}/>;
+  const question = !invite?.token && !asksHome && !reading && (who || !sentSome) && <WhoAreYou who={who} sent={sentSome} onChoose={choose}/>;
 
   // A withdraw that did not happen is said in words, above the list, because a
   // request that was answered first leaves the pending row (and its words) behind.
@@ -720,12 +725,12 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
   }
   if (pupil) {
     const out = () => { dropForParent(); onSignOut(); };
-    return <PupilBasic name={name} claim={pupil} to={forParent(pupil.schoolId)} onSignOut={out} onRemoved={out} onOpen={openHis} onBusy={onBusy} onOpenPad={onOpenPad}/>;
+    return <PupilBasic name={name} claim={pupil} to={forParent(pupil.schoolId)} onSignOut={out} onRemoved={() => { dropForParent(); onRemoved(); }} onOpen={openHis} onBusy={onBusy} onOpenPad={onOpenPad}/>;
   }
 
   // Held up for him, or for her (a side's poster, a boy's own code): the form he came for is the first thing here.
   const first = !!invite?.as || !!schoolFirst;
-  const join = <>
+  const join = home ? null : <>
     {invite?.ended && <div role="status" data-testid="join-invite-ended" style={{ ...card(), ...text(14, T.content.primary) }}>{invite.ended}</div>}
     {schools === null ? <div style={text(14)}>Loading the schools…</div>
       : <JoinSchool key={`${invite?.token ?? "ordinary"}:${joinKindFor(who) ?? ""}`} invite={invite?.token ? invite : null} schools={schools} onSent={() => setNudge((n) => n + 1)} onJoined={onJoined} kindFirst={joinKindFor(who)} onAskSchool={(typed) => setAskSchool(typed)}
@@ -747,6 +752,8 @@ export function NoSchool({ name, onSignOut, onSignInAgain = null, onJoined, onOp
         {listed ? <div data-testid="no-school-umpire" style={{ ...text(14), marginBottom: "20px" }}>You see its matches and their scores, and umpire or score the ones it puts you on. Open the school to start.</div>
           : <div style={{ ...text(14), marginBottom: "20px" }}>Your account holds nothing of a school's until a school says yes.{onOpenPad ? " You can score a match on this phone meanwhile." : " Until then, this page is all you can see."}</div>}
 
+        {/* First on the page: she came for this, and for the answer to it. */}
+        <Suspense fallback={null}><ParentHome invite={home ? invite : null} onOther={() => { setNotParent(true); setInvite((/** @type {any} */ i) => ({ ...i, as: null })); setAskJoin((n) => n + 1); }} onJoined={onJoined} onRows={setAsksHome}/></Suspense>
         {first && join}
 
         {/* For somebody who runs a school's cricket: his answer and the note lead. */}

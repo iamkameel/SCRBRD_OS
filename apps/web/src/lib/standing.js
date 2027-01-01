@@ -37,8 +37,12 @@ export const leftDemo = () => { if (inDemo()) { used = null; try { localStorage.
 // ── The phone's own key (lib/deviceKey.js) ──
 /** Is one kept on this phone? Asked before that module is fetched, so it says no more than that. */
 const KEPT = "scrbrd:stay";
-export const keyKept = () => { try { return localStorage.getItem(KEPT) === "1"; } catch { return false; } };
-export const noteKey = () => { try { localStorage.setItem(KEPT, "1"); } catch { /* it asks for a sign-in after a refresh */ } };
+const kept = () => { try { return localStorage.getItem(KEPT); } catch { return null; } };
+export const keyKept = () => !!kept();
+/** Is it a phone that opens with a PIN (db/264), its owner having no email? */
+export const pinPhone = () => kept() === "pin";
+/** @param {"1" | "pin"} how */
+export const noteKey = (how) => { try { localStorage.setItem(KEPT, how); } catch { /* it asks for a sign-in after a refresh */ } };
 /** Gone from this phone, signal or none, and with nothing to fetch first. */
 export function forgetKey() {
   try { localStorage.removeItem(KEPT); } catch { /* nothing kept */ }

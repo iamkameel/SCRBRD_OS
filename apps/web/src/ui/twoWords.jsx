@@ -37,16 +37,16 @@ export function TwoWords({ value, onChange, onEnter, label = "What does his phon
   );
 }
 
-/** His own page's. @param {{ words: string }} p */
-export function ShowWords({ words }) {
+/** His own page's. `alone`: what to do with them is said beside it (db/264). @param {{ words: string, alone?: boolean }} p */
+export function ShowWords({ words, alone = false }) {
   const two = words.split(" ").map(capital);
   return (
     <div data-testid="pupil-words" style={{ margin: "14px 0 4px", padding: "18px 16px", borderRadius: "16px", background: T.light.action, color: T.light.actionInk, display: "grid", gap: "6px" }}>
-      <div style={{ fontFamily: "'DM Sans',sans-serif", fontSize: "15px", lineHeight: 1.4, fontWeight: 600 }}>Show this to your mum or dad and to your coach</div>
+      {!alone && <div style={{ fontFamily: "'DM Sans',sans-serif", fontSize: "15px", lineHeight: 1.4, fontWeight: 600 }}>Show this to your mum or dad and to your coach</div>}
       <div data-testid="pupil-words-two" style={{ fontFamily: "'Syne',sans-serif", fontSize: "clamp(32px, 11vw, 48px)", fontWeight: 800, lineHeight: 1.12, overflowWrap: "anywhere" }}>
         <span style={{ display: "block" }}>{two[0]}</span> <span style={{ display: "block" }}>{two[1]}</span>
       </div>
-      <div style={{ fontFamily: "'DM Sans',sans-serif", fontSize: "14px", lineHeight: 1.45 }}>They type these two words to say yes to you. Not with them? Ring them and read the words out. Never send them in a message, and nobody else needs them.</div>
+      {!alone && <div style={{ fontFamily: "'DM Sans',sans-serif", fontSize: "14px", lineHeight: 1.45 }}>They type these two words to say yes to you. Not with them? Ring them and read the words out. Never send them in a message, and nobody else needs them.</div>}
     </div>
   );
 }

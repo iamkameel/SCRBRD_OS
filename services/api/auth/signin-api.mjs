@@ -339,6 +339,8 @@ export function signInRoutes({ pool, secret, verifier, trustProxyHops = 0, now =
       case "signed_in": case "new_account": case "linked":
         return { ...await signInToken(pool, secret, { userId: r.user_id, deviceId, stay: body?.stay, agent: req.headers?.["user-agent"] }), outcome: r.outcome };
       case "claim_required": throw err("claim_required", 409);
+      // A pupil with a phone and a PIN asked to add this one, and it is not added yet (db/267).
+      case "yes_waits": throw err("google_waits", 409);
       case "revoked": throw err("identity_revoked", 401);
       case "account_inactive": throw err("account_inactive", 403);
       default: throw err("refused", 400);

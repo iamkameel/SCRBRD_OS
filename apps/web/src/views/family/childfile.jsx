@@ -11,7 +11,7 @@
  */
 import { identityLine } from "@scrbrd/policy/identity-number";
 import { numberFrom } from "../../lib/identityNumber.js";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { roleGrants } from "@scrbrd/policy/roles";
 import { T } from "../../design/tokens.js";
 import { PERSONA_NAV, ROLE_IDENTITY } from "../../design/roles.js";
@@ -40,6 +40,10 @@ import { ADDED_WAITS, OWN_SIGNIN_REFUSALS, accountWords, heldWords, ownSigninWor
 import { correctedWords } from "@scrbrd/policy/date-of-birth";
 import { HurtSteps } from "../firstaid/HurtSteps.jsx";
 import { HurtPast } from "../firstaid/HurtPast.jsx";
+import { lazyAgain } from "../../lib/lazyAgain.jsx";
+
+/** db/264: his phone and a PIN, with no email. Fetched when his panel is opened. */
+const BoysPhone = lazyAgain(() => import("./boysPhone.jsx").then((m) => ({ default: m.BoysPhone })));
 
 /** Roles that never belong in "who else can see this": the break-glass keys and the platform. */
 const NOT_A_PERSON_AT_SCHOOL = new Set(["superadmin", "platformadmin"]);
@@ -505,6 +509,8 @@ export function OwnSignIn({ child, name, w }) {
   const [nonce, setNonce] = useState(0);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
+  const phones = signedIn() && !!state && !state.adult;
+  const [gives, setGives] = useState(/** @type {boolean | null} */ (null));   // "Give Sipho his own sign-in" shows, which asks the same thing
   useEffect(() => {
     let off = false;
     api(`/api/players/${child.id}/own-signin`)
@@ -519,10 +525,12 @@ export function OwnSignIn({ child, name, w }) {
       // S5: her yes is recorded, but his recognised account could not be opened by it: say why.
       setSaid(heldWords(r?.held, name) ?? "");
       setNonce((n) => n + 1);
+      return true;
     }
-    catch (e) { setSaid(OWN_SIGNIN_REFUSALS[/** @type {any} */ (e)?.code] ?? OWN_SIGNIN_REFUSALS.fallback); }
-    setBusy(false);
+    catch (e) { setSaid(OWN_SIGNIN_REFUSALS[/** @type {any} */ (e)?.code] ?? OWN_SIGNIN_REFUSALS.fallback); return false; }
+    finally { setBusy(false); }
   };
+  const mayAllow = state?.canAllow && !account && !(state.yours && state.held);
   return (
     <div data-testid={`own-signin-${child.id}`} style={{ display: "grid", gap: T.space.sm, padding: `0 ${T.space.xs}` }}>
       {state === undefined ? <Line quiet>Reading…</Line> : state === null ? <Unread what="his own sign-in"/> : (
@@ -536,8 +544,9 @@ export function OwnSignIn({ child, name, w }) {
           {state.canAllow && accountWords(account, w.place) && (
             <Line testid="own-signin-account">{accountWords(account, w.place)}</Line>
           )}
+          {phones && <Suspense fallback={<Line quiet>Reading…</Line>}><BoysPhone child={child} name={name} onChanged={() => setNonce((n) => n + 1)} onGives={setGives} allow={mayAllow ? () => answer(true) : null}/></Suspense>}
           <div style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap" }}>
-            {state.canAllow && !account && !(state.yours && state.held) && <Action primary disabled={busy} onClick={() => answer(true)} testid="own-signin-allow">Allow his own sign-in</Action>}
+            {mayAllow && (!phones || gives === false) && <Action disabled={busy} onClick={() => answer(true)} testid="own-signin-allow">Allow his own sign-in</Action>}
             {state.canStop && <Action disabled={busy} onClick={() => answer(false)} testid="own-signin-stop">Stop his own sign-in</Action>}
           </div>
         </>

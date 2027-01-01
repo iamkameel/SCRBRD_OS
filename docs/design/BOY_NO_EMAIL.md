@@ -1,6 +1,6 @@
 # A boy with no email, and a boy signed up from home
 
-Design only, for Kameel. Fable, 31 Dec 2026. Nothing here is built. Opus builds from it. The five questions in section 6 are with Kameel.
+Design only, for Kameel. Fable, 31 Dec 2026. Nothing here is built. Opus builds from it. The five questions in section 6 are answered.
 Read: SIGN_UP_DAY.md, SCRBRD-140 (sections 0, 3, 5, 6, 7, 10), db/252, db/169, signin-api.mjs and stay.mjs. Not read, so assumed: db/220 (the kept phone's key), db/215 (a listed parent's first sign-in), db/260 (the birth-date check), `family_register_*` bodies. Each assumption is marked (A1 to A5) and listed at the end.
 
 ## 0 · In plain words
@@ -235,6 +235,8 @@ Listed before anything is built, as for every change that touches a child's data
 Slice 1 is one migration (Opus, reviewed before it ships, as db/252 was), two routes and two screens. Slices 1 to 3 are wanted before the first match.
 
 ## 6 · Questions for Kameel
+
+**Decided (Kameel, 31 Dec 2026):** "Yes to all five". Each stands as recommended below.
 
 Each can be answered "yes".
 

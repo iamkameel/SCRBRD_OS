@@ -57,6 +57,8 @@ export function heldWords(held, name) {
   if (held === "player_has_an_account") return `The yes is recorded, but another account is already ${name}'s. Ask the school office.`;
   // db/252: no yes to the account that waits: she gives the two words on his phone.
   if (held === "his_words") return `Your yes is kept. An account is waiting in ${name}'s name: say yes to it with the two words on his phone, on the card at the top of Family.`;
+  // db/264: his phone and a PIN: her yes to the phone is what chooses it.
+  if (held === "no_pin") return `The yes is recorded, but no PIN has been chosen for ${name}'s phone yet. The parent who set it up says yes to it under Family, with the two words on his phone.`;
   // db/252: two accounts say they are him; a person looks.
   if (held === "two_ask") return `The yes is recorded. Another account is waiting in ${name}'s name too, so somebody at the school office sorts them out first. SCRBRD reminds it every day.`;
   // db/252: one person at the school did both halves; and an account the school added by hand, with no yes to it yet.
@@ -98,7 +100,7 @@ export function accountWords(a, place = "school") {
 const today = () => new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(0, 10);
 
 /** A day as the family reads it: 18 November 2026. @param {string} iso (a time, or a YYYY-MM-DD day) */
-function dayOf(iso) {
+export function dayOf(iso) {
   const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00Z` : iso);
   if (Number.isNaN(d.getTime())) return "";
   return d.toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Johannesburg" });
@@ -107,11 +109,16 @@ function dayOf(iso) {
 /**
  * db/252: an account signed in at the school with her child's name, and she is asked whether it is him. What he typed,
  * the school and the day; never how it was matched.
- * @param {{ typedName: string | null, typedYear?: string | null, sentOn?: string | null, turnedAwayOn?: string | null, schoolHow?: string | null, address?: string | null, addedBy?: string | null }} r @param {string} name @param {string} school
+ * @param {{ phone?: boolean, poster?: boolean, typedName: string | null, typedYear?: string | null, sentOn?: string | null, turnedAwayOn?: string | null, schoolHow?: string | null, address?: string | null, addedBy?: string | null }} r @param {string} name @param {string} school
  */
 export function signinAsked(r, name, school) {
   const when = r.sentOn ? ` on ${dayOf(r.sentOn)}` : "";
   const twice = r.turnedAwayOn ? `You or the school turned an account away on ${dayOf(r.turnedAwayOn)}, so look twice. ` : "";
+  // db/264: she started it herself, from her own page, on the phone beside her.
+  if (r.phone && r.poster) return { title: `A phone was set up as ${r.typedName} at ${school}${when}. Is this him?`,
+    line: `${twice}He has no email address, so he opens his page with that phone and ${r.needsPin === false ? "the PIN he has already" : "a PIN you choose with him"}. ${r.schoolHow ? "The school has said yes. His page opens when you do." : "His page opens once you and the school have both said yes."}` };
+  if (r.phone) return { title: "What two words does his phone show?",
+    line: `${twice}You set up a phone for ${name}${when}. ${r.schoolHow ? "The school has said yes. His page opens when you do." : "His page opens once you and the school have both said yes."}` };
   // The school added it by hand: her yes is to that address, and there are no words.
   if (r.schoolHow === "added") return { title: `Is ${r.address} ${name}'s own account?`,
     line: `${twice}${r.addedBy ?? "The school office"} at ${school} added it as his${when}. Look at his phone, or ask him, and check the whole address. His page opens when you say yes.` };

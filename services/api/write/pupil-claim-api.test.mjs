@@ -107,7 +107,7 @@ group("F. The two words: a go is kept, and is in no address (db/252)");
 {
   const CLAIM = "00000000-0000-4000-8000-0000000002c1", BOY = "00000000-0000-4000-8000-0000000002b1", auth = { authorization: BEARER };
   const go = async (/** @type {any} */ row, /** @type {any} */ body = { playerId: BOY, words: "river tiger" }) => {
-    const pool = fakePool({ says: { pupil_claim_coach_confirm: [row] } });
+    const pool = fakePool({ says: { phone_claim_coach_confirm: [row], pupil_claim_coach_confirm: [row] } });
     return { pool, r: await call(pupilClaimRoutes({ pool: /** @type {any} */ (pool), secret: SECRET, claimMs: 0 }).coach, body, auth, { id: CLAIM }) };
   };
   const yes = await go({ ok: true, reason: null }), no = await go({ ok: false, reason: "office_answers" }), side = await go({ ok: false, reason: "not_on_side" });
@@ -128,27 +128,35 @@ group("F. The two words: a go is kept, and is in no address (db/252)");
   const here = fakePool({ says: { pupil_claim_recognise: [{ ok: true, reason: null }] } });
   await call(pupilClaimRoutes({ pool: /** @type {any} */ (here), secret: SECRET, claimMs: 0 }).recognise, { playerId: BOY, inPerson: "yes" }, auth, { id: CLAIM });
   ok("\"He is here with me\" is said plainly or not at all", here.asked.some((a) => a.sql.includes("pupil_claim_recognise(") && a.params[3] === false));
-  const none = await go({ ok: true, reason: null }, {});
-  ok("with no boy chosen nothing is asked", none.r.status === 422 && !none.pool.asked.some((a) => a.sql.includes("coach_confirm(")), none.r);
+  const named = await go({ ok: true, reason: null }, { words: "river tiger" });
+  ok("with no boy chosen it is a phone a parent set up, and never the poster's list", !named.pool.asked.some((a) => a.sql.includes("pupil_claim_coach_confirm(")) && named.pool.asked.some((a) => a.sql.includes("phone_claim_coach_confirm(") && JSON.stringify(a.params) === JSON.stringify([CLAIM, "river tiger"])), named.r);
   const t0 = performance.now();
   await call(pupilClaimRoutes({ pool: /** @type {any} */ (fakePool({ says: { pupil_claim_coach_confirm: [{ ok: false, reason: "office_answers" }] } })), secret: SECRET, claimMs: 200 }).coach, { playerId: BOY }, auth, { id: CLAIM });
   ok("...and no answer comes sooner than another", performance.now() - t0 >= 195);
 
-  const fam = pupilClaimRoutes({ pool: /** @type {any} */ (fakePool({ says: { pupil_signins_mine: [{ claim_id: CLAIM, player_id: BOY, player_name: "Test Pupil", typed_name: "test pupil", typed_year: null, sent_on: "2027-02-04", school_said: false, you_said: true, tries: 3, turned_away_on: null, match_id: BOY, email: "x@example.invalid", code_words: "river tiger" }], pupil_signins_opened: [{ claim_id: CLAIM, player_id: BOY, player_name: "Test Pupil", address: "x...@example.invalid", opened_on: "2027-02-04", opened_time: "19:42", until: "2027-03-06" }] } })), secret: SECRET, claimMs: 0 });
+  const fam = pupilClaimRoutes({ pool: /** @type {any} */ (fakePool({ says: { phone_requests: [], phone_poster_requests: [], pupil_google_mine: [], pupil_signins_mine: [{ claim_id: CLAIM, player_id: BOY, player_name: "Test Pupil", typed_name: "test pupil", typed_year: null, sent_on: "2027-02-04", school_said: false, you_said: true, tries: 3, turned_away_on: null, match_id: BOY, email: "x@example.invalid", code_words: "river tiger" }], pupil_signins_opened: [{ claim_id: CLAIM, player_id: BOY, player_name: "Test Pupil", address: "x...@example.invalid", opened_on: "2027-02-04", opened_time: "19:42", until: "2027-03-06" }] } })), secret: SECRET, claimMs: 0 });
   const mine = await call(fam.asked, {}, auth);
   ok("what she is asked: his name, what was typed, the day, and who has said yes; no address, no match, and not his two words", !JSON.stringify(mine).includes("river") && JSON.stringify(Object.keys(mine.body?.rows?.[0] ?? {}).sort()) === '["id","playerId","playerName","schoolHow","schoolSaid","sentOn","tries","turnedAwayOn","typedName","typedYear","youSaid"]', mine);
+  const his = await call(pupilClaimRoutes({ pool: /** @type {any} */ (fakePool({ says: { phone_requests: [{ claim_id: CLAIM, needs_pin: true }], phone_poster_requests: [], pupil_google_mine: [], pupil_signins_mine: [{ claim_id: CLAIM, player_id: BOY, player_name: "Test Pupil", typed_name: "Test Pupil", typed_year: null, sent_on: "2027-02-04", school_said: true, school_how: "office", you_said: false, tries: 3, turned_away_on: null, address: null, added_by: null }], pupil_signins_opened: [] } })), secret: SECRET, claimMs: 0 }).asked, {}, auth);
+  ok("a phone she set up says so, that it needs a PIN, and no address (db/264)", his.body?.rows?.[0]?.phone === true && his.body.rows[0].needsPin === true && !("address" in his.body.rows[0]) && !("phone" in (mine.body?.rows?.[0] ?? {})), his);
   ok("a page that has opened: which account, masked, when, and until when", JSON.stringify(mine.body?.opened) === JSON.stringify([{ id: CLAIM, playerId: BOY, playerName: "Test Pupil", address: "x...@example.invalid", openedOn: "2027-02-04", openedTime: "19:42", until: "2027-03-06" }]), mine.body?.opened);
   const not = await call(pupilClaimRoutes({ pool: /** @type {any} */ (fakePool({ says: { pupil_claim_family_not_him: [{ ok: false, reason: "not_permitted" }] } })), secret: SECRET, claimMs: 0 }).familyNotHim, {}, auth, { id: CLAIM });
   ok("a request that is not hers to answer, or is not there, is one refusal", not.status === 403 && not.body?.error === "not_permitted", not);
   const again = await call(pupilClaimRoutes({ pool: /** @type {any} */ (fakePool({ says: { pupil_claim_family_not_him: [{ ok: true, reason: "office_asked" }] } })), secret: SECRET, claimMs: 0 }).familyNotHim, {}, auth, { id: CLAIM });
   ok("said again inside 90 days, she is told that the office looks", JSON.stringify(again.body) === '{"ok":true,"asked":true}', again);
-  const added = await call(pupilClaimRoutes({ pool: /** @type {any} */ (fakePool({ says: { pupil_signins_mine: [{ claim_id: CLAIM, player_id: BOY, player_name: "Test Pupil", typed_name: null, typed_year: null, sent_on: "2027-02-04", school_said: true, school_how: "added", you_said: false, tries: null, turned_away_on: null, address: "test.boy@example.invalid", added_by: "T Office" }], pupil_signins_opened: [] } })), secret: SECRET, claimMs: 0 }).asked, {}, auth);
+  const added = await call(pupilClaimRoutes({ pool: /** @type {any} */ (fakePool({ says: { phone_requests: [], phone_poster_requests: [], pupil_google_mine: [{ google_id: CLAIM, player_id: BOY, player_name: "Test Pupil", address: "test.boy@example.invalid", asked_on: "2027-02-05" }], pupil_signins_mine: [{ claim_id: CLAIM, player_id: BOY, player_name: "Test Pupil", typed_name: null, typed_year: null, sent_on: "2027-02-04", school_said: true, school_how: "added", you_said: false, tries: null, turned_away_on: null, address: "test.boy@example.invalid", added_by: "T Office" }], pupil_signins_opened: [] } })), secret: SECRET, claimMs: 0 }).asked, {}, auth);
+  ok("a Google account he asked to add: its whole address and the day, and nothing said where there is none (db/267)",
+     JSON.stringify(added.body?.google) === JSON.stringify([{ id: CLAIM, playerId: BOY, playerName: "Test Pupil", address: "test.boy@example.invalid", askedOn: "2027-02-05" }]) && !("google" in (mine.body ?? {})), added.body?.google);
   ok("an account the school added by hand: its whole address and who added it", added.body?.rows?.[0]?.address === "test.boy@example.invalid" && added.body.rows[0].addedBy === "T Office" && added.body.rows[0].schoolHow === "added", added);
-  const two = fakePool({ says: { pages_second: [{ request: CLAIM, school_id: HIL, player_name: "T Pupil", team_code: "U14A", address: "tes...@example.invalid", first_name: "T Office", in_person: true, signed_by: "T Mother", signed_on: "2027-02-01", asked_on: "2027-02-04", user_id: BOY }], page_second_say: [{ ok: false, reason: "not_permitted" }] } });
+  const two = fakePool({ says: { pages_second: [{ request: CLAIM, school_id: HIL, player_name: "T Pupil", team_code: "U14A", address: "tes...@example.invalid", first_name: "T Office", in_person: true, signed_by: "T Mother", signed_on: "2027-02-01", asked_on: "2027-02-04", user_id: BOY }], page_second_say: [{ ok: false, reason: "not_permitted" }],
+    pin_seconds: [{ id: BOY, school_id: HIL, player_name: "T Other", team_code: "U14A", first_name: "T Office", asked_on: "2027-02-04", asked_time: "14:10", pin_mac: "x" }], pin_second_say: [{ ok: true, reason: null }] } });
   const second = pupilClaimRoutes({ pool: /** @type {any} */ (two), secret: SECRET, claimMs: 0 });
   const waits = await call(second.seconds, {}, auth);
-  ok("the second person reads the boy, the masked address and who did the first half", JSON.stringify(waits.body?.rows) === JSON.stringify([{ id: CLAIM, schoolId: HIL, player: "T Pupil", team: "U14A", address: "tes...@example.invalid", firstBy: "T Office", inPerson: true, signedBy: "T Mother", signedOn: "2027-02-01", askedOn: "2027-02-04" }]), waits);
+  ok("the second person reads the boy, the masked address and who did the first half", JSON.stringify(waits.body?.rows) === JSON.stringify([{ id: CLAIM, schoolId: HIL, player: "T Pupil", team: "U14A", address: "tes...@example.invalid", firstBy: "T Office", inPerson: true, signedBy: "T Mother", signedOn: "2027-02-01", askedOn: "2027-02-04" },
+    { id: BOY, schoolId: HIL, player: "T Other", team: "U14A", firstBy: "T Office", askedOn: "2027-02-04", askedTime: "14:10", pin: true }]), waits);
   const mute = await call(second.secondSay, { yes: "yes" }, auth, { id: CLAIM }), refused = await call(second.secondSay, { yes: true }, auth, { id: CLAIM });
+  const pinned = await call(second.secondSay, { yes: true, pin: true }, auth, { id: BOY });
+  ok("...and a new PIN is confirmed by its own door", pinned.status === 200 && two.asked.at(-2)?.sql.includes("pin_second_say("), pinned);
   ok("...a yes is said plainly, by who may", mute.status === 400 && refused.status === 403, { mute, refused });
 }
 

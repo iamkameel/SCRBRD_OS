@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { lazyAgain } from "../lib/lazyAgain.jsx";
 import { D, T } from "../design/tokens.js";
 import { api } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
@@ -11,6 +12,9 @@ import { SECOND_PERSON } from "../lib/decideWords.js";
 import { PosterDay } from "./posterDay.jsx";
 import { BoysToConfirm } from "./boysToConfirm.jsx";
 import { STATE_WORDS, countsLine, mayConfirmAt, endsLine, inviteUrl, inviteWords, linkFor, shareMessage, sinceOf, whatsappUrl } from "../lib/invites.js";
+
+// The letters for the boys' school bags (db/266): a chunk of its own, for the office alone.
+const HomeLetters = lazyAgain(() => import("./homeLetters.jsx").then((m) => ({ default: m.HomeLetters })));
 
 // ══════════════════════════════════════════════════════
 //  INVITE PARENTS  (docs/design/INVITE_LINKS.md §7, §10)
@@ -56,9 +60,9 @@ const linkBtn = () => ({ display: "inline-flex", alignItems: "center", justifyCo
 /**
  * The parents waiting on a coach's link, and the coach's one tap (D5): a boy
  * now on his side. Declines are not offered to him: they are the office's.
- * @param {{ link: any, players: { id: string, name: string, team?: string, school?: string }[], school: string, team: string, onChanged: () => void }} p
+ * @param {{ link: any, players: { id: string, name: string, team?: string, school?: string }[], school: string, team: string, home: boolean, onChanged: () => void }} p
  */
-function Waiting({ link, players, school, team, onChanged }) {
+function Waiting({ link, players, school, team, home, onChanged }) {
   const [rows, setRows] = useState(/** @type {any[] | null} */ (null));
   const [pick, setPick] = useState(/** @type {Record<string, string>} */ ({}));
   const [said, setSaid] = useState(/** @type {Record<string, {ok: boolean, text: string}>} */ ({}));
@@ -88,7 +92,7 @@ function Waiting({ link, players, school, team, onChanged }) {
     <div data-testid="invite-waiting" style={{ display: "grid", gap: T.space.sm }}>
       <h3 style={{ margin: 0, ...T.role.title.md, color: T.content.primary }}>Parents waiting on your link</h3>
       {said._read && <p role="alert" style={{ ...smallSt(), color: T.semantic.criticalText }}>{said._read.text}</p>}
-      {rows.length === 0 && !said._read && <p data-testid="invite-waiting-none" style={smallSt()}>Nobody is waiting. A parent the school listed is linked at once.</p>}
+      {rows.length === 0 && !said._read && <p data-testid="invite-waiting-none" style={smallSt()}>Nobody is waiting. {home ? "The office answers the parents who ask from home." : "A parent the school listed is linked at once."}</p>}
       {gone.map(([id, x]) => <p key={id} role="status" data-testid={`invite-confirmed-${id}`} style={{ ...smallSt(), color: D.textPrimary }}>{x.text}</p>)}
       {rows.map((r) => (
         <div key={r.id} data-testid={`invite-request-${r.id}`} style={{ display: "flex", gap: T.space.sm, flexWrap: "wrap", alignItems: "center", padding: `${T.space.sm} 0`, borderTop: `1px solid ${D.border}` }}>
@@ -112,9 +116,9 @@ function Waiting({ link, players, school, team, onChanged }) {
 
 /**
  * One side's link: made, shown, shared, counted, stopped or renewed.
- * @param {{ schoolId: string, schoolName: string, team: string, row: any, rowsRead: boolean, mayConfirm: boolean, isOffice: boolean, players: any[], onChanged: () => void }} p
+ * @param {{ schoolId: string, schoolName: string, team: string, row: any, rowsRead: boolean, home: boolean, mayConfirm: boolean, isOffice: boolean, players: any[], onChanged: () => void }} p
  */
-function SideLink({ schoolId, schoolName, team, row, rowsRead, mayConfirm, isOffice, players, onChanged }) {
+function SideLink({ schoolId, schoolName, team, row, rowsRead, home, mayConfirm, isOffice, players, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");        // a refusal, in the route's words
   const [copied, setCopied] = useState(false);
@@ -202,7 +206,7 @@ function SideLink({ schoolId, schoolName, team, row, rowsRead, mayConfirm, isOff
                 <input type="date" value={day} onChange={(e) => setSince(e.target.value)} data-testid="invite-decline-since"
                   style={{ minHeight: "44px", boxSizing: "border-box", padding: "8px 12px", background: D.surf2, border: `1px solid ${D.border}`, borderRadius: D.sm, color: D.textPrimary, fontFamily: D.body, fontSize: "14px" }}/>
               </label>
-              <p style={smallSt()}>Every parent's request and pupil's claim through the link since that day is declined. One notice, with no name in it, goes to the safeguarding officers.</p>
+              <p style={smallSt()}>Every parent's request and pupil's claim through the link since that day is declined. One notice, with no name in it, goes to the safeguarding officers.{home ? " Parents who asked from home are answered one at a time, on Today." : ""}</p>
               <div style={{ display: "flex", gap: T.space.sm }}>
                 <Btn size="sm" variant="danger" data-testid="invite-decline-yes" disabled={busy || !sinceOf(day)}
                   onClick={() => act(`/api/invites/${row.id}/decline`, { method: "POST", body: { since: sinceOf(day) } }, (r) => setDone(`Declined ${r?.requests ?? 0} requests and ${r?.claims ?? 0} pupil claims.`))}>Decline them</Btn>
@@ -211,7 +215,8 @@ function SideLink({ schoolId, schoolName, team, row, rowsRead, mayConfirm, isOff
             </div>
           )}
           {done && <p role="status" data-testid="invite-done" style={{ ...lineSt(), color: D.textPrimary }}>{done}</p>}
-          {mayConfirm && row.state === "live" && <Waiting link={row} players={players} school={schoolId} team={team} onChanged={onChanged}/>}
+          {home && isOffice && row.state === "live" && url && <Suspense fallback={null}><HomeLetters key={row.id} inviteId={row.id} url={url} schoolName={schoolName} team={team}/></Suspense>}
+          {mayConfirm && row.state === "live" && <Waiting link={row} home={home} players={players} school={schoolId} team={team} onChanged={onChanged}/>}
         </div>
       )}
       {said && <p role="alert" data-testid="invite-problem" style={{ ...smallSt(), color: T.semantic.criticalText, marginTop: T.space.sm }}>{said}</p>}
@@ -226,14 +231,14 @@ function SideLink({ schoolId, schoolName, team, row, rowsRead, mayConfirm, isOff
  */
 export function InvitePanel({ schoolId, schoolName = "your school", teams, team = null, role, players = [] }) {
   const [rows, setRows] = useState(/** @type {any[] | null} */ (null));
-  const [failed, setFailed] = useState(""), [parentStarts, setParentStarts] = useState(false), [posters, setPosters] = useState(/** @type {any[]} */ ([]));
+  const [failed, setFailed] = useState(""), [parentStarts, setParentStarts] = useState(false), [home, setHome] = useState(false), [posters, setPosters] = useState(/** @type {any[]} */ ([]));
   const [nonce, setNonce] = useState(0);
   const sides = useMemo(() => [...new Set((teams ?? []).filter(Boolean))], [teams]);
   const [chosen, setChosen] = useState(team && sides.includes(team) ? team : sides[0] ?? null);
   useEffect(() => { if (!chosen || !sides.includes(chosen)) setChosen(team && sides.includes(team) ? team : sides[0] ?? null); }, [sides, team, chosen]);
   useEffect(() => {
     let off = false;
-    api(`/api/schools/${schoolId}/invites`).then((r) => { if (!off) { setRows(r?.rows ?? []); setPosters(r?.posters ?? []); setParentStarts(r?.parentStarts === true); setFailed(""); } })
+    api(`/api/schools/${schoolId}/invites`).then((r) => { if (!off) { setRows(r?.rows ?? []); setPosters(r?.posters ?? []); setParentStarts(r?.parentStarts === true); setHome(r?.home === true); setFailed(""); } })
       .catch((e) => { if (!off) { setRows([]); setFailed(inviteWords(e)); } });
     return () => { off = true; };
   }, [schoolId, nonce]);
@@ -247,7 +252,7 @@ export function InvitePanel({ schoolId, schoolName = "your school", teams, team 
     <div data-testid="invite-panel" style={{ display: "grid", gap: T.space.md }}>
       {sides.length > 1 && <Select label="Side" value={chosen ?? ""} onChange={setChosen} options={sides} data-testid="invite-side"/>}
       {failed && <p role="alert" data-testid="invite-read-failed" style={{ ...smallSt(), color: T.semantic.criticalText }}>{failed}</p>}
-      {chosen && <SideLink key={chosen} schoolId={schoolId} schoolName={schoolName} team={chosen} row={link} rowsRead={rows !== null}
+      {chosen && <SideLink key={chosen} schoolId={schoolId} schoolName={schoolName} team={chosen} home={home} row={link} rowsRead={rows !== null}
         mayConfirm={mayConfirm} isOffice={isOffice} players={players} onChanged={() => setNonce((n) => n + 1)}/>}
       {chosen && rows !== null && !failed && <PosterDay key={`${chosen}-poster`} schoolId={schoolId} schoolName={schoolName} team={chosen} posters={mine}
         isOffice={isOffice} parentStarts={parentStarts} onChanged={() => setNonce((n) => n + 1)}/>}
