@@ -2177,9 +2177,16 @@ export const READ_QUERIES = {
                   -- came from the server rather than the mock", and a column
                   -- called live would land in that same field and quietly
                   -- become the flag.
-                  (sa_today() between sm.starts_on and sm.ends_on) as is_running
+                  -- One ended early (db/269) runs no more, whatever was agreed.
+                  (sa_today() between sm.starts_on and sm.ends_on and e.sponsorship_id is null) as is_running,
+                  sa_today() > sm.ends_on as is_over,
+                  e.ended_on, e.ended_by_name, e.reason as ended_reason,
+                  -- Whether to offer the button: sponsorship_end() decides.
+                  (app_can('sponsorship.manage', sm.school_id, '*', '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000')
+                    and app_support_access_id() is null and e.sponsorship_id is null and sa_today() <= sm.ends_on) as may_end
              from sponsorship_masked sm
              join sponsor sp on sp.id = sm.sponsor_id
+             left join sponsorship_endings() e on e.sponsorship_id = sm.id
             where ($1::uuid is null or sm.match_id = $1 or sm.match_id is null)
             order by sm.starts_on desc`,
     params: q => [q?.matchId || null],
@@ -2694,8 +2701,9 @@ export const READ_QUERIES = {
    * record already given stays and counts again if the school switches the
    * module back on (§9.1, Decided 2).
    *
-   * `module_on` is the one addition (§9.1, Decided 2): whether
-   * workload_monitoring is on for THAT CHILD'S school, read with the two
+   * `module_on` is the one addition (§9.1, Decided 2): whether something this
+   * yes is for (workload_monitoring, or since db/268 fitness_tests, which takes
+   * no result without one) is on for THAT CHILD'S school, read with the two
    * PUBLIC-granted functions the schema already has for exactly this shape —
    * player_school() (a caller may know a child's school without being able to
    * read the child) and feature_enabled(). It decides nothing here; the
@@ -2705,8 +2713,48 @@ export const READ_QUERIES = {
    */
   consents: {
     text: `select 'health' as kind, c.*,
-                  feature_enabled('workload_monitoring', player_school(c.player_id), null) as module_on
+                  (feature_enabled('workload_monitoring', player_school(c.player_id), null)
+                   or feature_enabled('fitness_tests', player_school(c.player_id), null)) as module_on
              from my_health_consents() c`,
+  },
+
+  /*
+   * A BOY'S FITNESS TESTS (db/268): every result that stands, in the order the
+   * tests are listed and then by day, with what his page says around them on
+   * every row (fitness_here()). A boy with none is one row with no test in it, so
+   * the page can say who records them; a reader who is nobody to him, or a school
+   * where the switch is off, is no row at all. His records come from fitness_ids()
+   * and capacity_test's own row rules decide each one. `mine`: his own, or his
+   * parent's, which is not logged; every other read is, and names him.
+   */
+  fitness: {
+    text: `select h.player_id, h.school_id, h.mine, h.yes, h.adult, h.may_record, h.recorder_here,
+                  t.id, k.code as kind, k.label, k.unit, k.lower_is_on, t.side, t.tested_on::text as tested_on, t.value::float8 as value,
+                  case when t.corrects is not null then sa_date(t.recorded_at)::text end as put_right_on
+             from fitness_here($1::uuid) h
+             left join capacity_test t on t.player_id in (select f from fitness_ids($1::uuid) f) and t.ended_at is null
+             left join capacity_test_kind k on k.code = t.kind_code
+            order by k.sort, t.side, t.tested_on, t.recorded_at`,
+    params: (q) => [uuidParam(q, "playerId", true)],
+    logsReads: () => [],
+    noStore: true,
+  },
+  /* The tests there are, to whoever's schools have them on (db/268). Nothing about anybody. */
+  fitness_kinds: {
+    text: `select k.code, k.label, k.unit, k.per_side, k.lower_is_on, k.lowest::float8 as lowest, k.highest::float8 as highest, k.step::float8 as step, k.most_shuttles
+             from capacity_test_kind k where my_feature_enabled('fitness_tests') order by k.sort`,
+  },
+  /*
+   * ONE SIDE ON ONE DAY, for the physio or the fitness coach to fill in
+   * (fitness_sheet(), db/268): each boy by name, whether a yes stands, whether he
+   * is out and nothing of why, and what is down for this test today. Nobody else
+   * gets a row. Logged, naming every boy on it.
+   */
+  fitness_sheet: {
+    text: `select player_id, school_id, full_name, yes, adult, is_out, done from fitness_sheet($1::uuid, $2::text, $3::text, coalesce($4::date, sa_today()))`,
+    params: (q) => [uuidParam(q, "schoolId", true), req(q, "teamCode"), req(q, "test"), /^\d{4}-\d{2}-\d{2}$/.test(q?.on ?? "") ? q.on : null],
+    logsReads: () => [],
+    noStore: true,
   },
 
   /*
@@ -5030,6 +5078,8 @@ export const RESTRICTED_FIELDS = Object.freeze(/** @type {Record<string, string[
   injury_worklist: ["reason", "due_on"],
   // db/226: when a named boy came off hurt.
   hurt_off: ["off_at"], hurt_off_past: ["off_at"],
+  // db/268: a boy's fitness results; and on the sheet, who has a yes, who is out, and what is down.
+  fitness: ["value"], fitness_sheet: ["yes", "is_out", "done"],
   emergency_contacts: ["phone", "phone_alt", "email"],
   trip_contacts:      ["phone", "phone_alt", "email"],
   // db/251: a driver's own number, to whoever runs transport, while his bus is on the road.
@@ -5102,6 +5152,7 @@ const pick = (/** @type {any} */ row, /** @type {string} */ path) =>
 /** @type {Record<string, string>} */
 const SUBJECT_ID = { players: "id", injuries: "player_id", skills: "player_id",
                      injury_reviews: "player_id", injury_worklist: "player_id", hurt_off: "player_id", hurt_off_past: "player_id",
+                     fitness: "player_id", fitness_sheet: "player_id",
                      emergency_contacts: "player_id", trip_contacts: "player_id",
                      // Not logged on an ordinary read (no contact comes back);
                      // named here so a platform-wide or support read of it,

@@ -452,7 +452,10 @@ function asSponsorship(r) {
            endsOn:   r.ends_on   ? String(r.ends_on).slice(0, 10)   : null,
            contractValueZar: r.contract_value_zar == null ? null : Number(r.contract_value_zar),
            schoolSharePct:   r.school_share_pct   == null ? null : Number(r.school_share_pct),
-           agreedAt: r.agreed_at, running: r.is_running === true, live: true };
+           agreedAt: r.agreed_at, running: r.is_running === true, over: r.is_over === true,
+           // Ended before its last day, or called off before its first (db/269); null while it stands.
+           ended: r.ended_on ? { on: String(r.ended_on).slice(0, 10), by: r.ended_by_name, reason: r.ended_reason } : null,
+           mayEnd: r.may_end === true, live: true };
 }
 
 /**
@@ -822,7 +825,7 @@ function asConsent(r) {
            givenOn: d(r.given_on), endedOn: d(r.ended_on), version: r.version,
            canSayYes: r.can_say_yes, canSayNo: r.can_say_no, parentSaidYes: r.parent_said_yes,
            askAt18: r.ask_at_18, retentionDue: d(r.retention_due),
-           // Whether workload_monitoring is on for THIS CHILD'S school
+           // Whether workload_monitoring or fitness_tests is on for THIS CHILD'S school
            // (SCRBRD-110 §9.1, Decided 2). Screens hide the toggle, the
            // one-time card and the eighteen card when this is false;
            // `!== false` below treats an older/missing value as on, never off.
@@ -1607,6 +1610,10 @@ const ADAPT = {
   load_weeks: asLoadWeek,
   load_entries: asLoadEntry,
   consents: asConsent,
+  // Fitness tests (db/268): as the server sends them. lib/fitness.js maps them, and stays out of the entry chunk.
+  fitness: (r) => ({ ...r, playerId: r.player_id }),
+  fitness_kinds: (r) => r,
+  fitness_sheet: (r) => r,
   bowling_spells: asSpell,
   bowler_day: asBowlerDay,
   bowling_breaches: asBreach,

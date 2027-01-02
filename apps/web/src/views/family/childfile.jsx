@@ -29,6 +29,7 @@ import { GUARDIAN_TERMS_VERSION, agreedWords } from "../../lib/guardianLink.js";
 import { AgreeTerms } from "./terms.jsx";
 import { NOT_YET, lookWords } from "../../lib/hurt.js";
 import { HealthConsentPrompt, HealthConsentSection } from "../healthconsent.jsx";
+import { FitnessTests, useFitness } from "./fitness.jsx";
 import { Action, Card, Line, OpenRow, Unread } from "./parts.jsx";
 import { PastMatches } from "./matches.jsx";
 import { BowlingLoad, ChildSkills, ConductRecord } from "./hesees.jsx";
@@ -96,6 +97,8 @@ export function ChildFileCard({ child, role, w, todo = null, onAgreed, onCareer 
   // before that the server sends nothing, and "nothing" would read as "none".
   const { features } = useFeatures();
   const hers = !signedIn() || familyOf().has(child.id);
+  // db/268: his fitness tests are always hers to see. No row, no door: his school has them off.
+  const fitness = useFitness(role, child.id, hers);
   return (
     <Card label={child.name} testid={`family-child-${child.id}`}>
       <Line quiet>{[child.schoolName, child.team, child.verification === "verified" ? "link verified" : null].filter(Boolean).join(" · ")}</Line>
@@ -156,6 +159,13 @@ export function ChildFileCard({ child, role, w, todo = null, onAgreed, onCareer 
           </OpenRow>
         )}
         {hers && panel === "bowling" && <BowlingLoad child={child} role={role}/>}
+        {fitness.shown && (
+          <OpenRow onClick={() => toggle("fitness")} testid={`family-open-fitness-${child.id}`}>
+            <span style={{ ...T.role.body, fontWeight: 600 }}>Fitness tests</span>
+            <span style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary }}>Each test {name} has done, and the day</span>
+          </OpenRow>
+        )}
+        {fitness.shown && panel === "fitness" && <FitnessTests fitness={fitness} family/>}
         {/* On request, as his own is (STEP4 §9 Q6): never on Home, never counted in a to-do. */}
         {hers && (
           <OpenRow onClick={() => toggle("conduct")} testid={`family-open-conduct-${child.id}`}>

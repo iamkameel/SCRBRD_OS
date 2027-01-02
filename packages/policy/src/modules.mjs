@@ -238,6 +238,16 @@ export const FEATURES = {
     kind: "feature", label: "Workload monitoring",
     reads: ["load", "load_weeks", "load_entries"],
   },
+  // SCRBRD-110 phase 4 (db/268): a boy's fitness tests. A FEATURE, off until
+  // the platform grants it per school. Owns no read on purpose: a parent may
+  // have boys at two schools, and the module gate asks all of a reader's schools
+  // at once. The database asks it for the boy's own school instead
+  // (fitness_as(), fitness_write_refusal(), the table's trigger), in every door
+  // and every row, so a school where it is off gives no row to anybody.
+  fitness_tests: {
+    kind: "feature", label: "Fitness tests",
+    reads: [],
+  },
   // SCRBRD-120 phase 4 (db/66, D8): the scorebook reader — photos of a
   // book's pages sent to a vision model to pre-fill the card. A FEATURE inside
   // the scorebook_import module, off, and on for a school only through the

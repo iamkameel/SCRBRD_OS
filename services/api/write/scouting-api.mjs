@@ -469,8 +469,14 @@ export function broadcastRoutes({ pool, secret }) {
  * against the school on the row, so naming somebody else's school produces a
  * refusal rather than a sponsor on their scoreboard.
  */
-/** @param {RouteDeps} deps @returns {Record<string, Handler>} */
-export function sponsorRoutes({ pool, secret }) {
+/** What sponsorship_end() (db/269) refuses with, as a status; the reason's own faults are a box to put right: 422. @type {Record<string, number>} */
+const END_STATUS = { not_signed_in: 401, not_permitted: 403, not_under_support: 403, already_over: 409 };
+
+/**
+ * `onChange` is told of a placement that came down, so that no public answer made before it is served again.
+ * @param {RouteDeps & { onChange?: (note: { k: string, id?: string }) => void }} deps @returns {Record<string, Handler>}
+ */
+export function sponsorRoutes({ pool, secret, onChange }) {
   const err = (/** @type {string} */ code, status = 400) => Object.assign(new Error(code), { status });
   /** @param {(req: ApiRequest) => Promise<unknown>} fn @returns {Handler} */
   const handle = (fn) => async (req, res) => {
@@ -494,7 +500,7 @@ export function sponsorRoutes({ pool, secret }) {
       }
       if (e.code === "23503") return res.status(404).json({ error: "no_such_row", detail: e.message });
       const status = e.code === "42501" ? 403 : (e.status || 500);
-      res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error") });
+      res.status(status).json({ error: e.code === "42501" ? "not_permitted" : (e.message || "error"), ...(e.word ? { word: e.word } : {}) });
     }
   };
 
@@ -593,6 +599,23 @@ export function sponsorRoutes({ pool, secret }) {
         if (!r.rowCount) throw err("not_permitted", 403);
         return r.rows[0];
       });
+    }),
+
+    // POST /sponsorships/:id/end { reason }
+    //
+    // Down now, by one person, before its last day (or called off before its
+    // first). Who may, and what the reason must be, is sponsorship_end()'s
+    // answer (db/269). Sent twice it is done once, and the answer says so.
+    end: handle(async (req) => {
+      const id = String(req.params?.id ?? "").toLowerCase();
+      if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) throw err("not_permitted", 403);
+      const reason = typeof req.body?.reason === "string" ? req.body.reason : null;
+      const r = await runAsPrincipal(pool, secret, req.headers?.authorization, async (client) =>
+        (await client.query("select ok, reason, already, word, match_id from sponsorship_end($1, $2)", [id, reason])).rows[0]);
+      if (!r?.ok) throw Object.assign(err(r?.reason ?? "error", r?.reason ? END_STATUS[r.reason] ?? 422 : 500), { word: r?.word });
+      // Committed. One fixture's pages, or every page where it was the school's in general.
+      onChange?.(r.match_id ? { k: "match", id: r.match_id } : { k: "sponsorship" });
+      return { ok: true, already: r.already === true };
     }),
   };
 }

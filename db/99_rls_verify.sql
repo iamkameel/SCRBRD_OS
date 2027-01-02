@@ -79,11 +79,12 @@ END $$ LANGUAGE plpgsql;
 /**
  * A body as it stood before db/251: the question about a stop taken out, however that body asks it (a condition, app_can()'s own
  * words, or a line that answers before it writes). What a section pins or compares is the rest; §230 (whole) holds the question.
+ * And without db/269's own, whether a sponsor's placement was ended early, which §248 (gone) holds.
  */
 CREATE OR REPLACE FUNCTION _v251_undo(t text) RETURNS text AS $$
   SELECT regexp_replace(regexp_replace(regexp_replace(t,
     ' AND \((\w+)\.role IN \(''guardian'', ''selfaccess'', ''player'', ''superadmin''\) OR coalesce\(\1\.school_id, p_school\) IS NULL OR coalesce\(\1\.school_id, p_school\) <> ALL \(ARRAY\(SELECT z\.school_id FROM safeguarding_suspension z WHERE z\.person_id = app_user_id\(\) AND z\.lifted_at IS NULL\)\)\)', '', 'g'),
-    ' AND NOT (safeguarding_stops|assignment_stopped|i_am_stopped_at|stopped_at_match)\([^()]*\)', '', 'g'),
+    ' AND NOT (safeguarding_stops|assignment_stopped|i_am_stopped_at|stopped_at_match|sponsorship_has_ended)\([^()]*\)', '', 'g'),
     E'\\n[ ]*IF (safeguarding_stops|stopped_at_match)\\([^\\n]* THEN RETURN[^\\n]*END IF;', '', 'g')
 $$ LANGUAGE sql IMMUTABLE;
 
@@ -17305,6 +17306,9 @@ BEGIN
          -- db/239: his screen and leaving it are his own line's, by account. Opened, first_aider_at() asks person_is_pupil()
          -- of him each time (first_aider_barred()); a pupil is one only with his own sign-in open, which pupil_first_aider_may() asks (db/254, §233 (pupil)). §219 (barred) and (hours) prove the rest.
          || 'first_aid_sheet(uuid),first_aider_take_off(uuid),'
+         -- db/268: the two doors a fitness test is recorded and put right by. Each asks fitness_write_refusal() first, which asks app_can('fitness.test.write')
+         -- over the boy, and the gate closes that; app_user_id() is read there only to stamp who did it. §247 (writes) proves it.
+         || 'fitness_test_correct(uuid,numeric),fitness_test_record(uuid,text,text,numeric,date),'
          || 'guardian_link_mark_end(uuid),guardian_link_mark_set(uuid),guardian_link_officer_say(uuid,boolean),guardian_link_request_note(uuid),guardian_link_second_say(uuid,boolean),guardian_links_second(),guardian_links_unread(uuid),guardian_links_waiting(uuid),guardian_links_week(uuid,date),'
          -- db/266: the office alone, each through app_can() at the side it asks for. §245 (letter) proves it.
          || 'home_letters(uuid),home_letters_make(uuid),'
@@ -30374,6 +30378,12 @@ CREATE OR REPLACE FUNCTION _v211_list() RETURNS TABLE (rule text, why text, memb
      'own_hand_as:ebbd5ed84be675481a0569519acd4772 own_hand_signin:735eb202bdd0b38501120cc6a8ccb633'),
     ('internal', 'A stop on an adult''s work (db/251): who may lift one, whether the school still has somebody who can give or end a role, and the weekly question to whoever may lift one that stands. The owner''s own: the officer''s doors ask safeguarding_authority() first.',
      'ask_stop_stands:12e0bae5843b0f79d258034177cec510 school_has_keeper:4df23338acb3bd000e00ddeb59e5b86d stop_lifters:2d4b757fc4531ecdf99b6401ca408467'),
+    ('internal', 'Is a boy out today (db/268): yes or no, asked by the sheet and by the door that records a fitness test, and by no reader.',
+     'fitness_out:689dbb0f3850be793c4739205feb0ccc'),
+    ('named', 'Why a fitness test may not be recorded (db/268): app_can_held() only to say, once app_can() has refused, that it was the step.',
+     'fitness_write_refusal:1b0ffc242a7a298663d96ac3762ade08'),
+    ('named', 'The two doors a fitness test is recorded and put right by (db/268): each asks fitness_write_refusal() first, which asks app_can() for fitness.test.write over the boy.',
+     'fitness_test_correct:b06f573bf93af43d6a566d01095a990c fitness_test_record:0a915d9b84bf77bae51f8de287eda9e7'),
     ('trigger', 'A role, a link, a duty or a trip that would give new work to somebody stopped (db/251): it refuses the write or lets it by, and reads whose the assignment is.',
      'safeguarding_stop_refuses:e7ad80671f098523ca5f4c34a8b0a286'),
     ('internal', 'Whether this parent may bring in his phone (db/264): a word saying why not, or nothing. Asked by the functions a parent and his phone call, and by no reader.',
@@ -33221,6 +33231,103 @@ BEGIN
   END LOOP;
 END $$ LANGUAGE plpgsql;
 -- └── db/267 (section 246) helpers ─────────────────────────────────────────
+
+-- ┌── db/268 (section 247) helpers ─────────────────────────────────────────
+/** One result recorded by somebody: 'ok' and the figure that stands, or the word it is refused with. */
+CREATE OR REPLACE FUNCTION _v268_put(p_tag text, p_boy uuid, p_kind text, p_side text, p_value numeric, p_on date DEFAULT NULL) RETURNS text AS $$
+DECLARE r record;
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  SELECT * INTO r FROM fitness_test_record(p_boy, p_kind, p_side, p_value, p_on);
+  RETURN CASE WHEN r.ok THEN 'ok ' || r.value ELSE r.reason END;
+END $$ LANGUAGE plpgsql;
+/** One put right, or with no figure taken back. */
+CREATE OR REPLACE FUNCTION _v268_fix(p_tag text, p_test uuid, p_value numeric) RETURNS text AS $$
+DECLARE r record;
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  SELECT * INTO r FROM fitness_test_correct(p_test, p_value);
+  RETURN CASE WHEN r.ok THEN 'ok ' || coalesce(r.value::text, 'gone') ELSE r.reason END;
+END $$ LANGUAGE plpgsql;
+/** What somebody reads of a boy, by every way there is: the rows themselves (and how many stand), the ids, and his page. Not a definer. */
+CREATE OR REPLACE FUNCTION _v268_sees(p_tag text, p_boy uuid) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  SELECT (SELECT count(*) FROM capacity_test t WHERE t.player_id = p_boy) || '/' || (SELECT count(*) FROM capacity_test t WHERE t.player_id = p_boy AND t.ended_at IS NULL)
+      || ' ' || (SELECT count(*) FROM fitness_ids(p_boy))
+      || ' ' || coalesce((SELECT concat_ws(',', CASE WHEN h.mine THEN 'mine' END, CASE WHEN h.yes THEN 'yes' ELSE 'no' END, CASE WHEN h.may_record THEN 'records' END, CASE WHEN h.recorder_here THEN 'somebody' END) FROM fitness_here(p_boy) h), '-') INTO v;
+  RETURN v;
+END $$ LANGUAGE plpgsql;
+/** The sheet somebody is given: each boy, whether there is a yes, whether he is out, and what is down. */
+CREATE OR REPLACE FUNCTION _v268_sheet(p_tag text, p_school uuid, p_team text, p_kind text, p_on date DEFAULT NULL) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  SELECT string_agg(split_part(s.full_name, ' ', 2) || CASE WHEN s.yes THEN '' ELSE ':no' END || CASE WHEN s.is_out THEN ':out' ELSE '' END
+         || coalesce(':' || (SELECT string_agg(coalesce(d->>'side' || '=', '') || (d->>'value'), '+') FROM jsonb_array_elements(s.done) d), ''), ' ' ORDER BY s.nth) INTO v
+    FROM (SELECT q.*, row_number() OVER () AS nth FROM fitness_sheet(p_school, p_team, p_kind, coalesce(p_on, sa_today())) q) s;
+  RETURN coalesce(v, 'nothing');
+END $$ LANGUAGE plpgsql;
+/** Everything a result must not move, in one word. */
+CREATE OR REPLACE FUNCTION _v268_rest() RETURNS text AS $$
+DECLARE t text; v text := ''; one text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['player', 'match_squad', 'match_availability', 'match_availability_history', 'injury', 'injury_review', 'hurt_off', 'player_skill', 'development_note', 'development_target', 'honour', 'cap_baseline', 'career_kept', 'career_match',
+    'load_entry', 'bowling_breach', 'notification', 'notification_delivery', 'notification_push_job', 'notification_email_job', 'email_outbox', 'ask_item', 'ask_notice'] LOOP
+    EXECUTE format('SELECT count(*) || md5(coalesce(string_agg(md5(x::text), '''' ORDER BY md5(x::text)), '''')) FROM %I x', t) INTO one;
+    v := v || one;
+  END LOOP;
+  RETURN md5(v);
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+/** A row put in by hand, as the owner: 'ok', or the rule that stops it. */
+CREATE OR REPLACE FUNCTION _v268_row(p_boy uuid, p_kind text, p_side text, p_value numeric, p_on date, p_by uuid) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  INSERT INTO capacity_test (player_id, kind_code, side, value, tested_on, recorded_by) VALUES (p_boy, p_kind, p_side, p_value, p_on, p_by);
+  RETURN 'ok';
+EXCEPTION WHEN check_violation OR unique_violation THEN GET STACKED DIAGNOSTICS v = CONSTRAINT_NAME; RETURN v;
+END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+-- └── db/268 (section 247) helpers ─────────────────────────────────────────
+
+-- ┌── db/269 (section 248) helpers ─────────────────────────────────────────
+/** A placement made by somebody, as the API makes one: its id, or what stopped it. */
+CREATE OR REPLACE FUNCTION _v269_place(p_tag text, p_sponsor text, p_surface text, p_from int, p_to int, p_only boolean DEFAULT false, p_waiver text DEFAULT NULL, p_match uuid DEFAULT NULL) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  INSERT INTO sponsorship (school_id, sponsor_id, placement, match_id, starts_on, ends_on, contract_value_zar, school_share_pct, agreed_by, exclusive, exclusive_scope, waiver_note)
+  SELECT s.school_id, s.id, p_surface, p_match, sa_today() + p_from, sa_today() + p_to, 4321, 60, app_user_id(), p_only, CASE WHEN p_only THEN 'school' END, p_waiver FROM sponsor s WHERE s.name = p_sponsor RETURNING id INTO v;
+  RETURN coalesce(v, 'nothing');
+EXCEPTION WHEN check_violation THEN RETURN CASE WHEN SQLERRM LIKE 'a waiver%' THEN 'not his to waive' WHEN SQLERRM LIKE 'category exclusivity%' THEN 'spoken for' ELSE SQLERRM END;
+          WHEN insufficient_privilege THEN RETURN 'refused';
+END $$ LANGUAGE plpgsql;
+/** One ended by somebody: 'ended', 'already', or the word it is refused with. */
+CREATE OR REPLACE FUNCTION _v269_end(p_tag text, p_id text, p_reason text DEFAULT 'The school has asked for it to stop.') RETURNS text AS $$
+DECLARE r record;
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  SELECT * INTO r FROM sponsorship_end(p_id::uuid, p_reason);
+  RETURN CASE WHEN r.ok AND r.already THEN 'already' WHEN r.ok THEN 'ended' ELSE r.reason || coalesce(' ' || r.word, '') END;
+END $$ LANGUAGE plpgsql;
+/** Whose board is on a fixture's overlay, as anybody sees it. */
+CREATE OR REPLACE FUNCTION _v269_board(p_match uuid) RETURNS text AS $$
+DECLARE v text; n int;
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  SELECT count(*), max(coalesce(b.sponsor_name, 'nobody') || CASE WHEN b.sponsor_name IS NULL AND num_nonnulls(b.sponsor_logo, b.sponsor_bg) > 0 THEN ' with a gap' ELSE '' END) INTO n, v FROM broadcast_state(p_match) b;
+  RETURN CASE WHEN n = 1 THEN v ELSE n || ' rows' END;
+END $$ LANGUAGE plpgsql;
+/** What somebody reads of one placement: whether he has it, the money, and how it ended. */
+CREATE OR REPLACE FUNCTION _v269_reads(p_tag text, p_id text) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  SELECT concat_ws(' ', (SELECT 'row ' || coalesce(m.contract_value_zar::int::text, 'masked') FROM sponsorship_masked m WHERE m.id = p_id::uuid),
+                        (SELECT 'ended by ' || e.ended_by_name || ', ' || (e.ended_on = sa_today())::text || ', ' || e.reason FROM sponsorship_endings() e WHERE e.sponsorship_id = p_id::uuid)) INTO v;
+  RETURN coalesce(nullif(v, ''), 'nothing');
+END $$ LANGUAGE plpgsql;
+-- └── db/269 (section 248) helpers ─────────────────────────────────────────
 
 -- From here on we are the unprivileged application role, so every read below
 -- is subject to RLS exactly as it would be through the API.
@@ -45188,7 +45295,8 @@ $v49$;
      WHERE schemaname = 'public' AND coalesce(qual, '') ~ 'app_user_id\(\) IS NOT NULL';
     PERFORM _assert(detail IS NULL, format('§60 (d14): a policy still opens on any signed-in account: %s', detail));
     SELECT count(*) INTO k FROM pg_policies WHERE schemaname = 'public' AND qual ~ 'app_enrolled\(\)';
-    PERFORM _assert(k = 13, format('§60 (d14): %s policies read app_enrolled(), expected thirteen (sixteen less db/107''s three)', k));
+    -- db/268 added one: the closed list of fitness tests, reference like `drill` and about nobody.
+    PERFORM _assert(k = 14, format('§60 (d14): %s policies read app_enrolled(), expected fourteen (sixteen less db/107''s three, and db/268''s list of fitness tests)', k));
 
     -- ── (grant) the office answers; the next statement sees it ──
     SELECT d.ok, d.reason INTO v_ok, v_reason FROM decide_role_request(v_req, true, 'Known to the sportsmaster.', NULL, NULL) d;
@@ -72607,7 +72715,7 @@ $m130$;
     SELECT string_agg(x, ' ' ORDER BY x) INTO got FROM (
       SELECT p.proname AS x FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname !~ '^_' AND p.prosrc ~ 'app_can_held'
       UNION ALL SELECT p.tablename || '.' || p.policyname FROM pg_policies p WHERE coalesce(p.qual, '') || coalesce(p.with_check, '') ~ 'app_can_held') q;
-    PERFORM _assert(got = 'app_can app_can_but_player app_can_but_scorer app_can_list assignment_suspended audit_log ground_screen_names injury_write_refusal official_conflict safeguarding_authority_held safeguarding_upward_held second_step_hides_notice', format('§187 (held): asked without the step, and by no line here: %s', got));
+    PERFORM _assert(got = 'app_can app_can_but_player app_can_but_scorer app_can_list assignment_suspended audit_log fitness_write_refusal ground_screen_names injury_write_refusal official_conflict safeguarding_authority_held safeguarding_upward_held second_step_hides_notice', format('§187 (held): asked without the step, and by no line here: %s', got));
 
     PERFORM _v209_concern();
     -- One person of every role, at Hilton or at no school. (A union's selector
@@ -77585,7 +77693,7 @@ $m130$;
 
     -- (closed)
     PERFORM _assert(_v212_sql($q$SELECT string_agg(t.tgrelid::regclass::text, ' ' ORDER BY t.tgrelid::regclass::text COLLATE "C") FROM pg_trigger t WHERE t.tgname = 'aa_player_joined' AND t.tgenabled = 'O'$q$)
-      = 'access_request app_user assignment_subject boarder development_note development_note_share development_target disciplinary_record emergency_contact equipment_issue family_register health_monitoring_consent honour hurt_off injury lift_seat load_entry match_availability match_squad parent_asking passport_consent player_identity_number player_scouting_consent player_skill public_name_consent pupil_claim pupil_signin_consent recognition_nomination role_request team_invite team_invite_confirmation team_membership training_attendance',
+      = 'access_request app_user assignment_subject boarder capacity_test development_note development_note_share development_target disciplinary_record emergency_contact equipment_issue family_register health_monitoring_consent honour hurt_off injury lift_seat load_entry match_availability match_squad parent_asking passport_consent player_identity_number player_scouting_consent player_skill public_name_consent pupil_claim pupil_signin_consent recognition_nomination role_request team_invite team_invite_confirmation team_membership training_attendance',
       '§216 (closed): the guard is not on every table');
     FOR g IN SELECT unnest(ARRAY[
         format('INSERT INTO injury (school_id, player_id, injury_type, date_injured) VALUES (%L, %L, ''knee'', sa_today())', HIL, C),
@@ -82911,6 +83019,342 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/267 (section 246) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§247 A boy''s fitness tests (db/268)');
+  --   (list)     ten tests and no others, none of them a boy's size or shape; no row has room for a remark
+  --   (off)      while the switch is off no door opens, no row is read and no page is told anything, for anybody
+  --   (writes)   the physio and the fitness coach record; the coach, the director, the boy and his parent do not, nor does anybody else
+  --   (reads)    the boy, his parent, his own side's coaches, the physio, the fitness coach and the director read; nobody else does
+  --   (moved)    a boy who changes sides is read by his new coach and not his old one; one who left, by his family alone
+  --   (yes)      no yes, no row; a yes taken back and his staff lose every way in, while his family keep it
+  --   (figure)   a figure no boy has, the wrong side of the body, the wrong step, tomorrow, or too long ago
+  --   (twice)    the same figure sent again is one row; a different one is put right, not written over
+  --   (right)    a correction keeps both, with who and when; a row is never changed or written by the application
+  --   (sheet)    by name; who has no yes, who is out, and no reason for either; nothing to anybody who doesn't record
+  --   (joined)   two records that are one boy: staff read both, a later no on either stands, and nothing new goes on the closed one
+  --   (step)     where the school asks for it, the physio's second sign-in step comes before anything she reads or writes
+  --   (rest)     a result moves no row of selection, availability, injury, rating, form or notice, and nothing of those reads it
+  --   (rights)   the application may call six functions and select from two tables
+  -- ┌── db/268 (section 247) ─────────────────────────────────────────
+  DECLARE
+    sch uuid; far uuid; a uuid; b uuid; c uuid; d uuid; e uuid; gone uuid; twin uuid; other uuid; r record; t text; was text; t1 uuid; t2 uuid; n int; today date := sa_today(); m uuid;
+  BEGIN
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V268 Home', 'v212-ft'), (gen_random_uuid(), 'V268 Away', 'v212-fta')$q$);
+    sch := _v212_school('ft'); far := _v212_school('fta');
+    PERFORM _v212_do(format('UPDATE school SET born_confirm_only = false WHERE id = %L', sch));
+    -- Adam has everything; Ben no yes; Carl is out; Dan is in another side; Evan is an adult; Gone has left; Twin is Adam's other record.
+    PERFORM _v212_do(format($q$INSERT INTO player (school_id, team_code, full_name, playing_role, born, created_at)
+      SELECT %L, z.team, 'V268 ' || z.n, 'allrounder', sa_today() - z.age, now() - interval '3 years'
+        FROM (VALUES ('Carl', '1XI', 5600), ('Ben', '1XI', 5600), ('Adam', '1XI', 5600), ('Dan', '2XI', 5600), ('Evan', '1XI', 7000), ('Gone', '1XI', 5600), ('Twin', '2XI', 5600), ('Mate', '1XI', 7000)) z(n, team, age)$q$, sch));
+    FOR r IN SELECT * FROM (VALUES ('Adam'), ('Ben'), ('Carl'), ('Dan'), ('Evan'), ('Gone'), ('Twin'), ('Mate')) z(n) LOOP
+      t := _v212_sql(format('SELECT id FROM player WHERE full_name = ''V268 %s''', r.n));
+      CASE r.n WHEN 'Adam' THEN a := t; WHEN 'Ben' THEN b := t; WHEN 'Carl' THEN c := t; WHEN 'Dan' THEN d := t; WHEN 'Evan' THEN e := t; WHEN 'Gone' THEN gone := t; WHEN 'Twin' THEN twin := t; ELSE other := t; END CASE;
+    END LOOP;
+    PERFORM _v235_staff(x.tag, x.role, sch, x.team) FROM (VALUES ('ftdoc', 'medical', NULL), ('ftfit', 'fitness', NULL), ('ftcoach', 'coach', '1XI'), ('ftasst', 'assistantcoach', '1XI'), ('ftcoach2', 'coach', '2XI'), ('ftdir', 'directorofsport', NULL),
+      ('ftoff', 'schooladmin', NULL), ('ftprin', 'principal', NULL), ('ftdso', 'dso', NULL), ('ftman', 'teammanager', '1XI'), ('ftsport', 'sportsadmin', NULL), ('ftanal', 'analyst', '1XI'), ('ftscore', 'scorer', NULL), ('ftspec', 'spectator', NULL), ('ftmedia', 'media', NULL)) x(tag, role, team);
+    PERFORM _v235_staff('ftfar', 'medical', far, NULL), _v235_staff('ftfardir', 'directorofsport', far, NULL);
+    FOR r IN SELECT * FROM (VALUES ('ftboy', a), ('ftmate', other), ('ftevan', e)) z(tag, boy) LOOP
+      PERFORM _v235_staff(r.tag, 'player', sch, '1XI'), _v235_staff(r.tag, 'selfaccess', sch, NULL);
+      PERFORM _v212_do(format('UPDATE app_user SET player_id = %L WHERE id = %L', r.boy, _v212_id(r.tag)));
+      PERFORM _v212_do(format('INSERT INTO pupil_signin_consent (player_id, answer, how, given_by_name, school_id) SELECT %1$L, ''yes'', ''enrolled'', ''db/99 fixture'', %2$L WHERE NOT EXISTS (SELECT 1 FROM pupil_signin_consent c WHERE c.player_id = %1$L)', r.boy, sch));
+    END LOOP;
+    PERFORM _v235_staff(x, 'guardian', sch, NULL) FROM unnest(ARRAY['ftmum', 'ftmumb', 'ftmumc', 'ftmumd', 'ftmumg', 'ftmumt', 'ftplat', 'ftsupp']) x;
+    FOR r IN SELECT * FROM (VALUES ('ftboy', a, 'self'), ('ftmate', other, 'self'), ('ftevan', e, 'self'), ('ftmum', a, 'parent'), ('ftmumb', b, 'parent'), ('ftmumc', c, 'parent'), ('ftmumd', d, 'parent'), ('ftmumg', gone, 'parent'), ('ftmumt', twin, 'parent')) z(tag, boy, rel) LOOP
+      PERFORM _v212_do(format('INSERT INTO assignment_subject (assignment_id, player_id, relationship, verification_state, verified_by, verified_at, consent_state, consent_version, consent_at, valid_from)
+        SELECT q.id, %L, %L, ''verified'', %L, now(), ''granted'', ''popia-2026-01'', now(), sa_today() - 30 FROM role_assignment q WHERE q.person_id = %L AND q.role = %L', r.boy, r.rel, _v212_id('ftoff'), _v212_id(r.tag), CASE r.rel WHEN 'self' THEN 'selfaccess' ELSE 'guardian' END));
+    END LOOP;
+    -- Everybody's yes but Ben's: a parent's, and Evan's own.
+    PERFORM _v212_do(format('INSERT INTO health_monitoring_consent (player_id, given_by, giver_assignment_id, giver_link_id, version, given_on, recorded_by, recorded_at)
+      SELECT g.player_id, CASE g.relationship WHEN ''self'' THEN ''self'' ELSE ''guardian'' END, g.assignment_id, g.id, ''health-monitoring-2026-09'', sa_today() - 20, q.person_id, now() - interval ''20 days''
+        FROM assignment_subject g JOIN role_assignment q ON q.id = g.assignment_id WHERE g.player_id IN (%L, %L, %L, %L, %L) AND g.relationship <> ''self'' OR g.player_id = %L', a, c, d, gone, twin, e));
+    PERFORM _v212_do(format('INSERT INTO injury (school_id, player_id, injury_type, date_injured, recorded_by, next_review_on) VALUES (%L, %L, ''V268 knee'', sa_today() - 3, %L, sa_today() + 3)', sch, c, _v212_id('ftdoc')));
+
+    -- (list)
+    PERFORM _as(_v212_id('ftfit'));
+    SELECT string_agg(k.code, ' ' ORDER BY k.sort) INTO t FROM capacity_test_kind k;
+    PERFORM _assert(t = 'sprint_10m sprint_20m run_three beep yoyo run_2km long_jump vertical_jump hop grip', '§247 (list): the tests are ' || t);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM capacity_test_kind k WHERE k.code || ' ' || k.label ~* 'weigh|height|tall|skin|fold|fat|bmi|mass|waist|hip|girth|calor|size|shape|body')
+      AND (SELECT string_agg(k.code, ' ' ORDER BY k.sort) FROM capacity_test_kind k WHERE k.per_side) = 'hop grip' AND (SELECT string_agg(k.code, ' ' ORDER BY k.sort) FROM capacity_test_kind k WHERE k.unit = 'kg') = 'grip'
+      AND obj_description('capacity_test_kind'::regclass) ~ 'nothing about his size or shape', '§247 (list): one of them is about his size or his shape');
+    PERFORM _assert((SELECT string_agg(x.column_name, ' ' ORDER BY x.column_name) FROM information_schema.columns x WHERE x.table_name = 'capacity_test') = 'corrects ended_at ended_by id kind_code player_id recorded_at recorded_by school_id side tested_on value',
+      '§247 (list): a result has room for something else');
+
+    -- (off)
+    -- §221 turns every switch on for everybody, where this run has been through it: put back as it ships.
+    PERFORM _assert((SELECT (NOT f.enabled OR f.reason LIKE 'V241: on for everybody%') AND f.kind = 'feature' FROM feature_flag f WHERE f.key = 'fitness_tests'), '§247 (off): it ships on');
+    PERFORM _v212_do('UPDATE feature_flag SET enabled = false, reason = ''V268: as it ships'' WHERE key = ''fitness_tests'' AND enabled');
+    PERFORM _assert(_v268_put('ftfit', a, 'sprint_10m', NULL, 2.10) = 'switched_off' AND _v268_row(a, 'sprint_10m', NULL, 2.10, today, _v212_id('ftfit')) = 'capacity_test_switched_off', '§247 (off): a result goes in');
+    FOR r IN SELECT x FROM unnest(ARRAY['ftfit', 'ftdoc', 'ftcoach', 'ftdir', 'ftboy', 'ftmum']) x LOOP
+      PERFORM _assert(_v268_sees(r.x, a) = '0/0 0 -', format('§247 (off): %s is told %s', r.x, _v268_sees(r.x, a)));
+    END LOOP;
+    PERFORM _assert(_v268_sheet('ftfit', sch, '1XI', 'grip') = 'nothing', '§247 (off): there is a sheet');
+    PERFORM _v212_do(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (''fitness_tests'', %L, true, ''verify 268: on''), (''fitness_tests'', %L, true, ''verify 268: on'')', sch, far));
+
+    -- (writes)
+    was := _v268_rest();
+    PERFORM _assert(_v268_put('ftfit', a, 'sprint_10m', NULL, 2.10, today - 90) = 'ok 2.10' AND _v268_put('ftdoc', a, 'sprint_10m', NULL, 2.02) = 'ok 2.02' AND _v268_put('ftdoc', a, 'hop', 'left', 150) = 'ok 150' AND _v268_put('ftfit', a, 'hop', 'right', 148) = 'ok 148'
+      AND _v268_put('ftfit', e, 'beep', NULL, 9.04) = 'ok 9.04' AND _v268_put('ftfit', d, 'run_2km', NULL, 521) = 'ok 521' AND _v268_put('ftfit', gone, 'grip', 'left', 31.5) = 'ok 31.5' AND _v268_put('ftfit', twin, 'grip', 'right', 30) = 'ok 30', '§247 (writes): the physio and the fitness coach can''t record');
+    FOR r IN SELECT x FROM unnest(ARRAY['ftcoach', 'ftasst', 'ftcoach2', 'ftdir', 'ftoff', 'ftprin', 'ftdso', 'ftman', 'ftsport', 'ftanal', 'ftscore', 'ftspec', 'ftmedia', 'ftfar', 'ftfardir', 'ftboy', 'ftmate', 'ftmum', 'ftmumb']) x LOOP
+      PERFORM _assert(_v268_put(r.x, a, 'grip', 'left', 30) = 'not_permitted' AND _v268_put(r.x, b, 'grip', 'left', 30) = 'not_permitted' AND _v268_put(r.x, c, 'grip', 'left', 30) = 'not_permitted', format('§247 (writes): %s is answered %s, %s, %s', r.x, _v268_put(r.x, a, 'grip', 'left', 30), _v268_put(r.x, b, 'grip', 'left', 30), _v268_put(r.x, c, 'grip', 'left', 30)));
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert((SELECT x.reason FROM fitness_test_record(a, 'grip', 'left', 30, NULL) x) = 'not_signed_in' AND _v268_put('ftfit', '00000000-0000-0000-0000-0000000000ff', 'grip', 'left', 30) = 'not_permitted', '§247 (writes): nobody signed in, or a boy who isn''t there');
+    -- (rest)
+    PERFORM _assert(_v268_rest() = was, '§247 (rest): a result moved something else');
+    PERFORM _assert((SELECT string_agg(p.proname, ' ' ORDER BY p.proname) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosrc ~ 'capacity_test\M' AND p.proname !~ '^_v') = 'fitness_sheet fitness_test_correct fitness_test_record'
+      AND NOT EXISTS (SELECT 1 FROM pg_depend x JOIN pg_rewrite w ON w.oid = x.objid WHERE x.refobjid = 'capacity_test'::regclass AND w.ev_class <> 'capacity_test'::regclass), '§247 (rest): something else reads the results');
+
+    -- (reads): rows/those that stand, ids, and what his page says
+    FOR r IN SELECT * FROM (VALUES ('ftboy', '4/4 1 mine,yes,somebody'), ('ftmum', '4/4 1 mine,yes,somebody'), ('ftcoach', '4/4 1 yes,somebody'), ('ftasst', '4/4 1 yes,somebody'), ('ftdir', '4/4 1 yes,somebody'), ('ftdoc', '4/4 1 yes,records,somebody'), ('ftfit', '4/4 1 yes,records,somebody'),
+      ('ftcoach2', '0/0 0 -'), ('ftoff', '0/0 0 -'), ('ftprin', '0/0 0 -'), ('ftdso', '0/0 0 -'), ('ftman', '0/0 0 -'), ('ftsport', '0/0 0 -'), ('ftanal', '0/0 0 -'), ('ftscore', '0/0 0 -'), ('ftspec', '0/0 0 -'), ('ftmedia', '0/0 0 -'), ('ftfar', '0/0 0 -'), ('ftfardir', '0/0 0 -'),
+      ('ftmate', '0/0 0 -'), ('ftevan', '0/0 0 -'), ('ftmumb', '0/0 0 -'), ('ftmumd', '0/0 0 -')) z(tag, sees) LOOP
+      PERFORM _assert(_v268_sees(r.tag, a) = r.sees, format('§247 (reads): %s sees %s', r.tag, _v268_sees(r.tag, a)));
+    END LOOP;
+    PERFORM _assert(_v268_sees('ftevan', e) = '1/1 1 mine,yes,somebody' AND _v268_sees('ftcoach', e) = '1/1 1 yes,somebody', '§247 (reads): a boy who is an adult, on his own yes');
+    -- The captain of his side, by his honour, is a team-mate.
+    PERFORM _v212_do(format('INSERT INTO honour (player_id, school_id, team_code, kind, name, season_id, awarded_on, awarded_by, decided_by) SELECT %L, %L, ''1XI'', ''captain'', ''Captain'', s.id, sa_today(), %L, %L FROM season_for(sa_today(), ''school'') s', other, sch, _v212_id('ftoff'), _v212_id('ftdir')));
+    PERFORM _assert(_v268_sees('ftmate', a) = '0/0 0 -' AND _v268_put('ftmate', a, 'grip', 'left', 30) = 'not_permitted' AND _v268_sheet('ftmate', sch, '1XI', 'grip') = 'nothing', '§247 (reads): the captain reads a team-mate''s');
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM capacity_test) AND NOT fitness_reads(a), '§247 (reads): nobody signed in reads');
+    -- Never under a pad's credential, a support hour or a platform role; a parent is a parent still.
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, opponent, starts_at, format, overs, status) VALUES (%L, ''1XI'', ''V268 Day'', now(), ''T20'', 20, ''live'')', sch)); m := _v212_sql('SELECT id FROM match WHERE opponent = ''V268 Day''');
+    FOR r IN SELECT x FROM unnest(ARRAY['ftboy', 'ftmum', 'ftfit', 'ftcoach']) x LOOP
+      PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id', m::text, true);
+      PERFORM _assert(_v268_sees(r.x, a) = '0/0 0 -' AND _v268_put(r.x, a, 'grip', 'left', 30) = 'not_permitted' AND _v268_sheet(r.x, sch, '1XI', 'hop') = 'nothing', format('§247 (reads): %s, on a pad''s credential', r.x));
+      PERFORM set_config('app.scope', '', true); PERFORM set_config('app.match_id', '', true);
+    END LOOP;
+    PERFORM _v212_role('ftplat', 'superadmin', NULL);
+    PERFORM _v212_role('ftplat2', 'platformadmin', NULL);
+    PERFORM _v212_role('ftowner', 'superadmin', NULL);
+    PERFORM _v212_do(format('WITH q AS (INSERT INTO role_assignment (person_id, role, school_id, active, valid_from, expires_at) VALUES (%1$L, ''medical'', %2$L, true, sa_today(), now() + interval ''1 hour'') RETURNING id)
+      INSERT INTO support_access (actor_id, school_id, role, reason, assignment_id, expires_at) SELECT %1$L, %2$L, ''medical'', ''V268 a support hour'', q.id, now() + interval ''1 hour'' FROM q', _v212_id('ftsupp'), sch));
+    FOR r IN SELECT x FROM unnest(ARRAY['ftplat', 'ftplat2', 'ftowner', 'ftsupp']) x LOOP
+      PERFORM _assert(_v268_sees(r.x, a) = '0/0 0 -' AND _v268_put(r.x, a, 'grip', 'left', 30) = CASE r.x WHEN 'ftsupp' THEN 'not_under_support' ELSE 'not_permitted' END AND _v268_sheet(r.x, sch, '1XI', 'hop') = 'nothing', format('§247 (reads): %s sees %s', r.x, _v268_sees(r.x, a)));
+    END LOOP;
+
+    -- (moved)
+    PERFORM _assert(_v268_sees('ftcoach2', d) = '1/1 1 yes,somebody' AND _v268_sees('ftcoach', d) = '0/0 0 -', '§247 (moved): a boy of another side');
+    PERFORM _v212_do(format('UPDATE player SET team_code = ''1XI'' WHERE id = %L', d));
+    PERFORM _assert(_v268_sees('ftcoach2', d) = '0/0 0 -' AND _v268_sees('ftcoach', d) = '1/1 1 yes,somebody' AND _v268_sees('ftmumd', d) = '1/1 1 mine,yes,somebody', '§247 (moved): a boy who changed sides');
+    -- Picked for the other side on a day, he is still his own side's.
+    PERFORM _v212_do(format('INSERT INTO match (school_id, team_code, opponent, starts_at, format, overs, status) VALUES (%L, ''2XI'', ''V268 Second'', now(), ''T20'', 20, ''scheduled'')', sch));
+    PERFORM _v212_do(format('INSERT INTO match_squad (match_id, player_id, side, selected_by) SELECT x.id, %L, ''home'', %L FROM match x WHERE x.opponent = ''V268 Second''', d, _v212_id('ftcoach2')));
+    PERFORM _assert(_v268_sees('ftcoach2', d) = '0/0 0 -', '§247 (moved): a coach who picked him for a day reads his');
+    PERFORM _v212_do(format('INSERT INTO player_departure (player_id, school_id, left_on, kind, recorded_by) VALUES (%L, %L, sa_today() - 1, ''finished'', %L)', gone, sch, _v212_id('ftoff')));
+    PERFORM _assert(_v268_sees('ftmumg', gone) LIKE '1/1 1 mine%' AND _v268_sees('ftfit', gone) = '0/0 0 -' AND _v268_sees('ftdir', gone) = '0/0 0 -' AND _v268_put('ftfit', gone, 'grip', 'left', 30) = 'not_permitted' AND _v268_sheet('ftfit', sch, '1XI', 'grip') !~ 'Gone', '§247 (moved): a boy who left: '
+      || _v268_sees('ftmumg', gone) || ', ' || _v268_sees('ftfit', gone));
+
+    -- (yes)
+    PERFORM _assert(_v268_put('ftfit', b, 'grip', 'left', 30) = 'no_yes' AND _v268_row(b, 'grip', 'left', 30, today, _v212_id('ftfit')) = 'capacity_test_no_yes' AND _v268_sees('ftfit', b) = '0/0 0 no,records,somebody' AND _v268_sees('ftmumb', b) = '0/0 1 mine,no,somebody', '§247 (yes): a boy whose parent has not said yes: '
+      || _v268_sees('ftfit', b) || ', ' || _v268_sees('ftmumb', b));
+    t1 := _v212_sql(format('SELECT id FROM capacity_test WHERE player_id = %L AND kind_code = ''sprint_10m'' AND tested_on = %L', a, today))::uuid;
+    PERFORM _v212_do(format('UPDATE health_monitoring_consent SET ended_on = sa_today(), end_reason = ''withdrawn'', ended_by = recorded_by, ended_at = now() WHERE player_id = %L', a));
+    FOR r IN SELECT * FROM (VALUES ('ftboy', '4/4 1 mine,no,somebody'), ('ftmum', '4/4 1 mine,no,somebody'), ('ftfit', '0/0 0 no,records,somebody'), ('ftdoc', '0/0 0 no,records,somebody'), ('ftcoach', '0/0 0 no,somebody'), ('ftdir', '0/0 0 no,somebody')) z(tag, sees) LOOP
+      PERFORM _assert(_v268_sees(r.tag, a) = r.sees, format('§247 (yes): taken back, and %s sees %s', r.tag, _v268_sees(r.tag, a)));
+    END LOOP;
+    PERFORM _assert(_v268_put('ftfit', a, 'grip', 'left', 30) = 'no_yes' AND _v268_fix('ftfit', t1, 2.05) = 'no_yes' AND _v268_sheet('ftfit', sch, '1XI', 'sprint_10m') ~ '^Adam:no Ben:no ', '§247 (yes): taken back, and a figure goes in, or comes out on the sheet: ' || _v268_sheet('ftfit', sch, '1XI', 'sprint_10m'));
+    PERFORM _v212_do(format('INSERT INTO health_monitoring_consent (player_id, given_by, giver_assignment_id, giver_link_id, version, given_on, recorded_by, recorded_at) SELECT player_id, given_by, giver_assignment_id, giver_link_id, ''v268'', sa_today(), recorded_by, clock_timestamp() FROM health_monitoring_consent WHERE player_id = %L', a));
+    PERFORM _assert(_v268_sees('ftcoach', a) = '4/4 1 yes,somebody', '§247 (yes): given again, and his coach sees ' || _v268_sees('ftcoach', a));
+
+    -- (figure): each limit, on both sides of it
+    FOR r IN SELECT * FROM (VALUES
+      ('sprint_10m', NULL, 1.39, today, 'out_of_range'), ('sprint_10m', NULL, 5.01, today, 'out_of_range'), ('sprint_10m', NULL, 1.855, today, 'out_of_range'), ('sprint_20m', NULL, 2.39, today, 'out_of_range'), ('sprint_20m', NULL, 8.01, today, 'out_of_range'),
+      ('run_three', NULL, 7.49, today, 'out_of_range'), ('beep', NULL, 21.17, today, 'out_of_range'), ('beep', NULL, 12.17, today, 'out_of_range'), ('beep', NULL, 12.5, today, 'out_of_range'), ('yoyo', NULL, 16.09, today, 'out_of_range'), ('run_2km', NULL, 8.41, today, 'out_of_range'), ('run_2km', NULL, 500.5, today, 'out_of_range'),
+      ('long_jump', NULL, 2.1, today, 'out_of_range'), ('vertical_jump', NULL, 111, today, 'out_of_range'), ('hop', 'left', 301, today, 'out_of_range'), ('grip', 'left', 91, today, 'out_of_range'), ('grip', 'left', NULL, today, 'out_of_range'), ('grip', 'left', 'NaN', today, 'out_of_range'), ('grip', 'left', 'Infinity', today, 'out_of_range'), ('grip', 'left', -30, today, 'out_of_range'),
+      ('grip', NULL, 30, today, 'wrong_side'), ('hop', 'both', 100, today, 'wrong_side'), ('beep', 'left', 8, today, 'wrong_side'), ('weight', NULL, 60, today, 'no_such_test'), (NULL, NULL, 60, today, 'no_such_test'),
+      ('beep', NULL, 8, today + 1, 'not_yet'), ('beep', NULL, 8, today - 367, 'too_long_ago'), ('beep', NULL, 8, today - 366, 'ok 8'), ('beep', NULL, 12.10, today, 'ok 12.10'), ('yoyo', NULL, 16.08, today, 'ok 16.08')) z(kind, side, val, day, says) LOOP
+      t := _v268_put('ftfit', a, r.kind, r.side, r.val, r.day);
+      PERFORM _assert(t = r.says, format('§247 (figure): %s %s %s on %s is answered %s', r.kind, r.side, r.val, r.day, t));
+      PERFORM _assert(r.says LIKE 'ok%' OR r.kind IS NULL OR r.val IS NULL OR _v268_row(a, r.kind, r.side, r.val, r.day, _v212_id('ftfit')) LIKE 'capacity_test_%', format('§247 (figure): the table takes %s %s %s on %s', r.kind, r.side, r.val, r.day));
+    END LOOP;
+
+    -- (twice)
+    n := _v212_sql(format('SELECT count(*) FROM capacity_test WHERE player_id = %L', a))::int;
+    PERFORM _assert(_v268_put('ftfit', a, 'sprint_10m', NULL, 2.02) = 'ok 2.02' AND _v268_put('ftdoc', a, 'sprint_10m', NULL, 2.020) = 'ok 2.02' AND _v268_put('ftfit', a, 'sprint_10m', NULL, 2.05) = 'already_down'
+      AND _v212_sql(format('SELECT count(*) FROM capacity_test WHERE player_id = %L', a))::int = n AND _v268_row(a, 'sprint_10m', NULL, 2.05, today, _v212_id('ftfit')) = 'capacity_test_one', '§247 (twice): sent again, it is another row, or it writes over');
+
+    -- (right)
+    FOR r IN SELECT x FROM unnest(ARRAY['ftcoach', 'ftdir', 'ftoff', 'ftboy', 'ftmum', 'ftfar', 'ftplat']) x LOOP
+      PERFORM _assert(_v268_fix(r.x, t1, 2.05) = 'not_permitted' AND _v268_fix(r.x, t1, NULL) = 'not_permitted', format('§247 (right): %s puts one right', r.x));
+    END LOOP;
+    PERFORM _assert(_v268_fix('ftfit', '00000000-0000-0000-0000-0000000000ff', 2.05) = 'not_permitted' AND _v268_fix('ftfit', t1, 20.5) = 'out_of_range' AND _v268_fix('ftfit', t1, 2.02) = 'ok 2.02', '§247 (right): an id nobody has, a slip, or the figure that stands');
+    PERFORM _assert(_v268_fix('ftfit', t1, 2.05) = 'ok 2.05' AND _v268_fix('ftfit', t1, 2.05) = 'ok 2.05' AND _v268_fix('ftfit', t1, 2.07) = 'already_changed', '§247 (right): put right once, and again');
+    PERFORM _assert(_v212_sql(format('SELECT string_agg(concat_ws('' '', x.value, x.recorded_by = %2$L, x.ended_by = %3$L, x.ended_at IS NOT NULL, x.corrects = %4$L), '', '' ORDER BY x.recorded_at) FROM capacity_test x WHERE x.player_id = %1$L AND x.kind_code = ''sprint_10m'' AND x.tested_on = sa_today()', a, _v212_id('ftdoc'), _v212_id('ftfit'), t1))
+      = '2.02 t t t, 2.05 f f t', '§247 (right): what is kept of it');
+    PERFORM _assert(_v268_fix('ftfit', t1, NULL) = 'already_changed', '§247 (right): an old one taken back');
+    -- It was another boy's: taken back, kept, and the day is free for his own.
+    t2 := _v212_sql(format('SELECT id FROM capacity_test WHERE player_id = %L AND kind_code = ''hop'' AND side = ''right''', a))::uuid;
+    PERFORM _assert(_v268_fix('ftdoc', t2, NULL) = 'ok gone' AND _v268_fix('ftdoc', t2, NULL) = 'ok gone' AND _v212_sql(format('SELECT ended_by = %L FROM capacity_test WHERE id = %L', _v212_id('ftdoc'), t2)) = 'true' AND _v268_put('ftfit', a, 'hop', 'right', 151) = 'ok 151', '§247 (right): taken back');
+    FOREACH t IN ARRAY ARRAY['UPDATE capacity_test SET value = 1.90', 'DELETE FROM capacity_test', 'TRUNCATE capacity_test', 'INSERT INTO capacity_test (player_id, kind_code, tested_on, value, recorded_by) SELECT player_id, kind_code, tested_on - 1, value, recorded_by FROM capacity_test LIMIT 1',
+      'INSERT INTO capacity_test_kind SELECT * FROM capacity_test_kind', 'UPDATE capacity_test_kind SET highest = 900'] LOOP
+      BEGIN
+        PERFORM _as(_v212_id('ftfit')); EXECUTE t; was := 'done';
+      EXCEPTION WHEN insufficient_privilege THEN was := 'refused'; END;
+      PERFORM _assert(was = 'refused', format('§247 (right): %s', t));
+    END LOOP;
+    FOREACH t IN ARRAY ARRAY['value = 1.90', 'tested_on = tested_on - 1', 'ended_at = NULL, ended_by = NULL', 'ended_at = now()', format('player_id = %L', d)] LOOP
+      BEGIN
+        PERFORM _v212_do(format('UPDATE capacity_test SET %s WHERE id = %L', t, t1)); was := 'done';
+      EXCEPTION WHEN check_violation THEN was := 'refused'; END;
+      PERFORM _assert(was = 'refused', format('§247 (right): even by hand, %s', t));
+    END LOOP;
+
+    -- (sheet)
+    PERFORM _assert(_v268_sheet('ftfit', sch, '1XI', 'hop') = 'Adam:left=150+right=151 Ben:no Carl:out Dan Evan Mate:no' AND _v268_sheet('ftdoc', sch, '1XI', 'hop') = _v268_sheet('ftfit', sch, '1XI', 'hop') AND _v268_sheet('ftfit', sch, '1XI', 'hop', today - 1) = 'Adam Ben:no Carl:out Dan Evan Mate:no',
+      '§247 (sheet): it says ' || _v268_sheet('ftfit', sch, '1XI', 'hop'));
+    PERFORM _assert(_v268_put('ftfit', c, 'hop', 'left', 120) = 'he_is_out', '§247 (sheet): a boy who is out has a figure put down');
+    PERFORM _v212_do(format('UPDATE injury SET phase = ''cleared'', restricted = false WHERE player_id = %L', c));
+    PERFORM _assert(_v268_put('ftfit', c, 'hop', 'left', 120) = 'ok 120', '§247 (sheet): fit again, he is still out');
+    PERFORM _v212_do(format('INSERT INTO hurt_off (id, school_id, player_id, match_id, team_code, off_at, recorded_by) VALUES (gen_random_uuid(), %L, %L, %L, ''1XI'', now(), %L)', sch, c, m, _v212_id('ftdoc')));
+    PERFORM _assert(_v268_sheet('ftfit', sch, '1XI', 'hop') ~ 'Carl:out:left=120' AND _v268_put('ftfit', c, 'hop', 'right', 120) = 'he_is_out', '§247 (sheet): hurt and off the field');
+    FOR r IN SELECT x FROM unnest(ARRAY['ftcoach', 'ftasst', 'ftdir', 'ftoff', 'ftprin', 'ftdso', 'ftman', 'ftboy', 'ftmum', 'ftfar']) x LOOP
+      PERFORM _assert(_v268_sheet(r.x, sch, '1XI', 'hop') = 'nothing', format('§247 (sheet): %s has one', r.x));
+    END LOOP;
+
+    -- (joined)
+    PERFORM _assert(_v268_sees('ftcoach', twin) = '0/0 0 -' AND _v268_sees('ftmumt', twin) = '1/1 1 mine,yes,somebody', '§247 (joined): before');
+    PERFORM _v212_do(format('INSERT INTO player_join (school_id, kept_id, joined_id, state, asked_by, kept_form, kept_form_name, kept_form_on, joined_form_name, joined_form_on, decided_by, joined_at)
+      VALUES (%L, %L, %L, ''joined'', %L, ''admission'', ''V268 form'', sa_today(), ''V268 other'', sa_today(), %L, now())', sch, a, twin, _v212_id('ftdir'), _v212_id('ftprin')));
+    PERFORM _assert(_v268_sees('ftcoach', twin) LIKE '1/1 2 yes%' AND _v268_sees('ftcoach', a) LIKE '% 2 yes,somebody' AND _v268_sees('ftcoach2', twin) = '0/0 0 -', '§247 (joined): his staff read both as one boy: ' || _v268_sees('ftcoach', twin) || ', ' || _v268_sees('ftcoach2', twin));
+    PERFORM _assert(_v268_sees('ftmum', twin) = '0/0 0 -' AND _v268_sees('ftmumt', twin) LIKE '1/1 2 mine%' AND _v268_sees('ftmumt', a) = '0/0 0 -', '§247 (joined): a parent reads the record she is linked to: ' || _v268_sees('ftmumt', twin));
+    PERFORM _assert(_v268_put('ftfit', twin, 'grip', 'left', 30) = 'record_joined' AND _v268_row(twin, 'grip', 'left', 30, today, _v212_id('ftfit')) = 'player_joined' AND _v268_sheet('ftfit', sch, '2XI', 'grip') = 'nothing', '§247 (joined): the closed record takes another');
+    PERFORM _v212_do(format('UPDATE health_monitoring_consent SET ended_on = sa_today(), end_reason = ''withdrawn'', ended_by = recorded_by, ended_at = clock_timestamp() WHERE player_id = %L', twin));
+    PERFORM _assert(_v268_sees('ftcoach', a) LIKE '0/0 0 no%' AND _v268_put('ftfit', a, 'grip', 'left', 30) = 'no_yes' AND _v268_sees('ftmum', a) LIKE '% mine,no,somebody', '§247 (joined): a later no on the other record');
+    PERFORM _v212_do(format('UPDATE health_monitoring_consent SET recorded_at = clock_timestamp() WHERE player_id = %L AND ended_on IS NULL', a));
+    PERFORM _assert(_v268_sees('ftcoach', a) LIKE '% 2 yes,somebody', '§247 (joined): a yes after it');
+
+    -- (step): where the school asks for a second sign-in step, the physio reads and writes nothing until she has passed it
+    PERFORM _v212_do(format('INSERT INTO second_step_switch (school_id) VALUES (%L)', sch));
+    PERFORM _assert(_v268_sees('ftdoc', e) = '0/0 0 -' AND _v268_put('ftdoc', e, 'beep', NULL, 9.05) = 'second_step_needed' AND _v268_sheet('ftdoc', sch, '1XI', 'beep') = 'nothing' AND _v268_sees('ftdir', e) = '0/0 0 -' AND _v268_put('ftdir', e, 'beep', NULL, 9.05) = 'not_permitted'
+      AND _v268_sees('ftfit', e) LIKE '1/1%' AND _v268_sees('ftevan', e) LIKE '1/1%', '§247 (step): without it the physio sees ' || _v268_sees('ftdoc', e) || ' and is answered ' || _v268_put('ftdoc', e, 'beep', NULL, 9.05));
+    PERFORM _v212_do(format('DELETE FROM second_step_switch WHERE school_id = %L', sch));
+
+    -- (off) again: switched off, nobody is told anything, and nothing is lost
+    PERFORM _v212_do(format('UPDATE feature_grant SET granted = false, note = ''verify 268: off'' WHERE key = ''fitness_tests'' AND school_id = %L', sch));
+    PERFORM _assert(_v268_sees('ftboy', a) = '0/0 0 -' AND _v268_sees('ftmum', a) = '0/0 0 -' AND _v268_sees('ftfit', a) = '0/0 0 -' AND _v268_fix('ftfit', t1, 2.07) = 'switched_off', '§247 (off): switched off again');
+
+    -- (rights)
+    SELECT string_agg(p.proname, ' ' ORDER BY p.proname) INTO t FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^(fitness_|capacity_test)' AND has_function_privilege('scrbrd_app', p.oid, 'EXECUTE');
+    PERFORM _assert(t = 'fitness_here fitness_ids fitness_reads fitness_sheet fitness_test_correct fitness_test_record', '§247 (rights): the application may call ' || t);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM pg_proc p, pg_roles g WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^(fitness_|capacity_test)' AND g.rolname IN ('anon', 'authenticated') AND has_function_privilege(g.oid, p.oid, 'EXECUTE')), '§247 (rights): anon may call one');
+    PERFORM _assert((SELECT bool_and(q.relrowsecurity) FROM pg_class q WHERE q.oid IN ('capacity_test'::regclass, 'capacity_test_kind'::regclass)) AND NOT has_table_privilege('scrbrd_app', 'capacity_test', 'INSERT, UPDATE, DELETE, TRUNCATE'), '§247 (rights): the tables');
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/268 (section 247) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§248 A sponsor''s placement, ended early (db/269)');
+  --   (who)     the principal, the office, the sponsorship lead and the platform's owner, who place today, each end one; the director,
+  --             the bursar, a coach, a parent, the platform's administrator, another school's principal and lead, a support session and nobody signed in do not
+  --   (reason)  under ten characters, over five hundred, or naming a boy of this school or of one it plays: refused, and nothing ends
+  --   (gone)    the overlay shows it, and on the next look doesn't; nothing is left in its place
+  --   (next)    where another placement stands beside it, that one shows, as it would have
+  --   (twice)   asked again it changes nothing, whoever asks and whatever he writes
+  --   (before)  one that has not begun is called off; one whose last day has passed is over, and is left alone
+  --   (free)    an exclusive deal blocks another of its kind until it is ended, and not after; one that stands still does; a waiver is asked for and signed as before
+  --   (agreed)  the dates, the terms and every other placement are as they were
+  --   (reads)   whoever reads the placements reads when, who and why; the money stays masked; nobody else is told
+  --   (rights)  no application writes or reads the table itself, and nobody undoes one
+  -- ┌── db/269 (section 248) ─────────────────────────────────────────
+  DECLARE
+    sch uuid; far uuid; m uuid; r record; t text; a text; b text; c text; q text; was text;
+  BEGIN
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V269 Home', 'v212-sp'), (gen_random_uuid(), 'V269 Away', 'v212-spa')$q$);
+    sch := _v212_school('sp'); far := _v212_school('spa');
+    PERFORM _v235_staff(x.tag, x.role, sch, x.team) FROM (VALUES ('spprin', 'principal', NULL), ('spoff', 'schooladmin', NULL), ('splead', 'sponsorship', NULL), ('spdir', 'directorofsport', NULL), ('spfin', 'finance', NULL), ('spcoach', 'coach', '1XI'),
+      ('spmum', 'guardian', NULL), ('spsupp', 'spectator', NULL)) x(tag, role, team);
+    PERFORM _v235_staff('spfarprin', 'principal', far, NULL), _v235_staff('spfarlead', 'sponsorship', far, NULL), _v212_role('spowner', 'superadmin', NULL), _v212_role('spplat', 'platformadmin', NULL);
+    PERFORM _v212_do(format($q$INSERT INTO player (school_id, team_code, full_name, playing_role, born, created_at) VALUES (%L, '1XI', 'Vusi Quillfeather', 'allrounder', sa_today() - 5600, now() - interval '3 years'),
+      (%L, '1XI', 'Themba Ravensdown', 'allrounder', sa_today() - 5600, now() - interval '3 years')$q$, sch, far));
+    PERFORM _v212_do(format($q$INSERT INTO match (school_id, away_school_id, away_team_code, team_code, opponent, starts_at, format, overs, status) VALUES (%L, %L, '1XI', '1XI', 'V269 Away', now(), 'T20', 20, 'live')$q$, sch, far));
+    m := _v212_sql(format('SELECT id FROM match WHERE school_id = %L', sch));
+    PERFORM _v212_do(format('INSERT INTO match_broadcast (match_id, school_id, published) VALUES (%L, %L, true)', m, sch));
+    -- What the overlay needs on, whatever the sections before left.
+    PERFORM _v212_do('UPDATE feature_flag SET locked = false WHERE key IN (''broadcast'', ''sponsors'') AND locked');
+    PERFORM _v212_do(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (''broadcast'', %1$L, true, ''verify 269: on''), (''sponsors'', %1$L, true, ''verify 269: on'')', sch));
+    PERFORM _as(_v212_id('splead'));
+    INSERT INTO sponsor (school_id, name, category, logo_text, logo_bg) VALUES (sch, 'V269 Kestrel', 'banking', 'KESTREL', '#1f4e79'), (sch, 'V269 Heron', 'banking', 'HERON', '#204060'), (sch, 'V269 Plover', 'retail', 'PLOVER', '#305070');
+
+    -- (who)
+    a := _v269_place('splead', 'V269 Kestrel', 'broadcast_overlay', -3, 40);
+    c := _v269_place('splead', 'V269 Plover', 'ground_board', -3, 40);
+    q := format('SELECT md5(string_agg(s::text, '''' ORDER BY s.id)) FROM sponsorship s WHERE s.id = %L OR s.school_id <> %L', c, sch); was := _v212_sql(q);
+    PERFORM _v212_do(format('WITH q AS (INSERT INTO role_assignment (person_id, role, school_id, active, valid_from, expires_at) VALUES (%1$L, ''schooladmin'', %2$L, true, sa_today(), now() + interval ''1 hour'') RETURNING id)
+      INSERT INTO support_access (actor_id, school_id, role, reason, assignment_id, expires_at) SELECT %1$L, %2$L, ''schooladmin'', ''V269 a support hour'', q.id, now() + interval ''1 hour'' FROM q', _v212_id('spsupp'), sch));
+    FOR r IN SELECT x FROM unnest(ARRAY['spdir', 'spfin', 'spcoach', 'spmum', 'spfarprin', 'spfarlead', 'spplat', 'spsupp']) x LOOP
+      t := _v269_end(r.x, a);
+      PERFORM _assert(t = CASE r.x WHEN 'spsupp' THEN 'not_under_support' ELSE 'not_permitted' END, format('§248 (who): %s is answered %s', r.x, t));
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert((SELECT x.reason FROM sponsorship_end(a::uuid, 'The school has asked for it to stop.') x) = 'not_signed_in', '§248 (who): nobody signed in ends one');
+    PERFORM _assert(_v269_end('spprin', gen_random_uuid()::text) = 'not_permitted', '§248 (who): an id nobody has is told apart from another school''s');
+
+    -- (reason)
+    FOR r IN SELECT * FROM (VALUES (NULL, 'reason_too_short'), ('', 'reason_too_short'), ('   nine ch   ', 'reason_too_short'), (repeat('x', 501), 'reason_too_long'), ('The mother of Vusi has written to us', 'names_pupils Vusi'),
+      ('a complaint from the QUILLFEATHER family', 'names_pupils QUILLFEATHER'), ('Ravensdown''s father has complained', 'names_pupils Ravensdown')) z(why, says) LOOP
+      t := _v269_end('spprin', a, r.why);
+      PERFORM _assert(t = r.says, format('§248 (reason): "%s" is answered %s', left(r.why, 40), t));
+    END LOOP;
+    PERFORM _assert(NOT _v212_sql(format('SELECT sponsorship_has_ended(%L)', a))::boolean, '§248 (reason): one that was refused ended it');
+
+    -- (gone), (next), (twice)
+    PERFORM _assert(_v269_board(m) = 'V269 Kestrel', '§248 (gone): before, the overlay shows ' || _v269_board(m));
+    PERFORM _assert(_v269_reads('splead', a) = 'row 4321' AND _v269_reads('spdir', a) = 'row masked', '§248 (reads): before it ends, ' || _v269_reads('splead', a));
+    PERFORM _assert(_v269_end('spoff', a, '  Their name was spelt wrongly.  ') = 'ended' AND _v269_board(m) = 'nobody', '§248 (gone): ended, and the overlay shows ' || _v269_board(m));
+    FOR r IN SELECT x FROM unnest(ARRAY['spoff', 'spprin', 'splead']) x LOOP
+      PERFORM _assert(_v269_end(r.x, a, 'Another reason altogether.') = 'already' AND _v269_end(r.x, a, '') = 'already', format('§248 (twice): %s is not told that it was done', r.x));
+    END LOOP;
+    PERFORM _assert(_v269_end('spfarprin', a) = 'not_permitted', '§248 (twice): another school is told that it ended');
+    PERFORM _assert(_v269_reads('splead', a) = 'row 4321 ended by V212 Spoff, true, Their name was spelt wrongly.', '§248 (twice): it reads ' || _v269_reads('splead', a));
+    b := _v269_place('splead', 'V269 Plover', 'broadcast_overlay', -3, 40);
+    a := _v269_place('splead', 'V269 Kestrel', 'broadcast_overlay', 0, 0, false, NULL, m);
+    PERFORM _assert(_v269_board(m) = 'V269 Kestrel' AND _v269_end('splead', a) = 'ended' AND _v269_board(m) = 'V269 Plover', '§248 (next): the fixture''s own ended, and the overlay shows ' || _v269_board(m));
+    PERFORM _assert(_v269_end('spprin', b) = 'ended' AND _v269_board(m) = 'nobody', '§248 (who): the principal ends one, and the overlay shows ' || _v269_board(m));
+    a := _v269_place('spoff', 'V269 Kestrel', 'broadcast_overlay', -1, 1);
+    PERFORM _assert(_v269_board(m) = 'V269 Kestrel', '§248 (next): placed again, it doesn''t show');
+    PERFORM _assert(_v269_end('spowner', a) = 'ended', '§248 (who): the platform''s owner places one and can''t end it');
+
+    -- (before)
+    a := _v269_place('splead', 'V269 Kestrel', 'fixture_list', 10, 40); b := _v269_place('splead', 'V269 Kestrel', 'fixture_list', -40, -1);
+    PERFORM _assert(_v269_end('splead', a) = 'ended' AND _v269_end('splead', b) = 'already_over' AND NOT _v212_sql(format('SELECT sponsorship_has_ended(%L)', b))::boolean, '§248 (before): one not begun, or one that is over');
+
+    -- (free): every surface, as the promise is about the kind of business and not the board.
+    a := _v269_place('splead', 'V269 Kestrel', 'scorecard_footer', -2, 30, true);
+    PERFORM _assert(a ~ '^[0-9a-f-]{36}$', '§248 (free): the exclusive deal is not placed: ' || a);
+    PERFORM _assert(_v269_place('splead', 'V269 Heron', 'ground_board', 0, 10) = 'spoken for' AND _v269_place('splead', 'V269 Heron', 'ground_board', 0, 10, false, 'Both banks have agreed to this in writing.') = 'not his to waive',
+      '§248 (free): while it stands, another of its kind goes up');
+    b := _v269_place('spprin', 'V269 Heron', 'ground_board', 0, 10, false, 'Both banks have agreed to this in writing.');
+    PERFORM _assert(_v212_sql(format('SELECT waived_by FROM sponsorship WHERE id = %L AND waived_at IS NOT NULL AND waiver_note IS NOT NULL', b))::uuid = _v212_id('spprin'), '§248 (free): the principal''s waiver is not on the row');
+    PERFORM _assert(_v269_end('spprin', b) = 'ended' AND _v212_sql(format('SELECT waived_by FROM sponsorship WHERE id = %L', b))::uuid = _v212_id('spprin'), '§248 (free): ended, and the waiver is off the row');
+    PERFORM _assert(_v269_place('splead', 'V269 Heron', 'ground_board', 0, 10) = 'spoken for', '§248 (free): ending the other one freed it');
+    PERFORM _assert(_v269_end('splead', a) = 'ended', '§248 (free): not ended');
+    b := _v269_place('splead', 'V269 Heron', 'ground_board', 0, 10, true, 'Both banks have agreed to this in writing.');
+    PERFORM _assert(b ~ '^[0-9a-f-]{36}$', '§248 (free): ended, and another of its kind is still stopped: ' || b);
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM sponsorship WHERE id = %L AND waiver_note IS NULL AND waived_by IS NULL', b))::int = 1, '§248 (free): ended, and there is a waiver with nothing to waive');
+    PERFORM _assert(_v269_place('splead', 'V269 Kestrel', 'scorecard_footer', 5, 6) = 'spoken for', '§248 (free): the one that stands now is not kept');
+
+    -- (agreed), (reads)
+    PERFORM _assert(_v212_sql(q) = was
+      AND NOT _v212_sql(format('SELECT sponsorship_has_ended(%L)', c))::boolean AND _v269_reads('splead', c) = 'row 4321', '§248 (agreed): an ordinary placement is touched');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM sponsorship s WHERE s.id = %L AND s.starts_on = sa_today() - 2 AND s.ends_on = sa_today() + 30 AND s.contract_value_zar = 4321 AND s.exclusive', a))::int = 1, '§248 (agreed): ending one changed what was agreed');
+    PERFORM _assert(_v269_reads('spdir', a) LIKE 'row masked ended by V212 Splead, true, The school%', '§248 (reads): the director reads ' || _v269_reads('spdir', a));
+    FOR r IN SELECT x FROM unnest(ARRAY['spcoach', 'spfin', 'spmum', 'spfarprin', 'spfarlead']) x LOOP
+      PERFORM _assert(_v269_reads(r.x, a) = 'nothing', format('§248 (reads): %s reads %s', r.x, _v269_reads(r.x, a)));
+    END LOOP;
+
+    -- (rights)
+    PERFORM _assert(NOT has_table_privilege('scrbrd_app', 'sponsorship_ended', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE') AND (SELECT q.relrowsecurity FROM pg_class q WHERE q.oid = 'sponsorship_ended'::regclass)
+      AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = 'sponsorship_ended'), '§248 (rights): the table');
+    SELECT string_agg(p.proname, ' ' ORDER BY p.proname) INTO t FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosrc ~ 'INTO sponsorship_ended|UPDATE sponsorship_ended|FROM sponsorship_ended' AND p.proname !~ '^_';
+    PERFORM _assert(t = 'sponsorship_end sponsorship_endings sponsorship_has_ended', '§248 (rights): the table is used by ' || t);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM pg_proc p, pg_roles g WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^sponsorship_(end|has_ended)' AND g.rolname IN ('anon', 'authenticated') AND has_function_privilege(g.oid, p.oid, 'EXECUTE')), '§248 (rights): anon may call one');
+    -- Every function that asks whether a placement runs today, or stands in another's way, asks whether it was ended.
+    SELECT string_agg(p.proname, ' ' ORDER BY p.proname) INTO t FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname !~ '^_' AND p.prosrc ~ '(FROM|JOIN)\s+sponsorship(_masked)?\s' AND p.prosrc !~ 'sponsorship_has_ended\(' AND p.proname <> 'sponsorship_endings';
+    PERFORM _assert(t IS NULL, '§248 (gone): reads a placement, and doesn''t ask whether it was ended: ' || t);
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/269 (section 248) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

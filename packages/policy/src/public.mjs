@@ -444,6 +444,9 @@ export const NEVER_PUBLIC = Object.freeze({
   contact_check: "N4",
   // db/254: a pupil's first-aid certificate, its number and its days. By functions alone; never public as a whole.
   pupil_first_aid_certificate: "N4",
+  // db/268: a boy's fitness test results, his own, his parent's and his staff's; and the list of tests. Never public as a whole, or in part.
+  capacity_test: "N2",
+  capacity_test_kind: "N4",
   // db/261: who said how a boy bats and bowls, him or a parent among them, and when. By functions alone; never public as a whole.
   player_hand_change: "N4",
 });
