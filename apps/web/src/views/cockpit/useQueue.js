@@ -9,6 +9,7 @@ import { isForbidden, isModuleOff } from "../../lib/readState.js";
 import { nominationRows } from "../../lib/nomination.js";
 import { reviewRows } from "../../lib/potm.js";
 import { roleGrants } from "@scrbrd/policy/roles";
+import { onBeat } from "../../lib/beat.js";
 
 /**
  * THE QUEUE'S READS (match-day queue, phase A1; docs/design/GA-I09-I11_match_day_queue.md
@@ -205,6 +206,16 @@ export function useQueue({ matches, assignments, now, onOpen = false }) {
       .then((d) => { if (!cancelled) setResultsRead({ loaded: true, rows: d?.rows ?? [], error: null }); })
       .catch((e) => { if (!cancelled) setResultsRead({ loaded: true, rows: null, error: String(e?.code || "unreachable") }); });
     return () => { cancelled = true; };
+  }, [wantsResults, resultsAgain]);
+  // Today left open hears that the umpire confirmed (lib/beat.js); a read that fails leaves the rows.
+  useEffect(() => {
+    if (!signedIn() || !wantsResults) return undefined;
+    let cancelled = false;
+    const stop = onBeat(() => {
+      readShared("/api/results/to-confirm", { fresh: true })
+        .then((d) => { if (!cancelled) setResultsRead({ loaded: true, rows: d?.rows ?? [], error: null }); }).catch(() => {});
+    });
+    return () => { cancelled = true; stop(); };
   }, [wantsResults, resultsAgain]);
   const results = useMemo(() => (!wantsResults ? null
     : resultsRead.loaded ? { loading: false, ...resultRows({ rows: resultsRead.rows, now, error: resultsRead.error }) }

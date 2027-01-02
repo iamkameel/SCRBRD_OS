@@ -39,7 +39,7 @@ export const OFFICIAL_REFUSALS = Object.freeze({
   not_finished: "The match is not finished.",
   innings_unsealed: "The scorer has not closed an innings yet.",
   amendment_pending: "A correction is awaiting approval: decide it first.",
-  ball_held: "A late ball is held for a decision: decide it first.",
+  ball_held: "The scorers' books are still to be settled: that comes first.",
   already_official: "It is already official.",
   you_wrote_this_log: "Your hand is on this scorecard — you scored it, or asked for or approved a correction to it — so somebody else confirms it.",
   note_required: "Say why, in ten characters or more.",
@@ -116,8 +116,8 @@ export function OfficialLine({ official, names, fixture = {} }) {
 const btn = (/** @type {boolean} */ strong) => ({
   minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
   cursor: "pointer", borderRadius: T.radius.pill, fontFamily: T.type.body, fontSize: "14px", fontWeight: 600,
-  background: strong ? T.brand.green : "transparent", color: strong ? T.surface.canvas : T.content.primary,
-  border: strong ? "none" : `1px solid ${T.line.normal}`,
+  background: strong ? T.light.action : "transparent", color: strong ? T.light.actionInk : T.content.primary,
+  border: strong ? `1px solid ${T.light.actionEdge}` : `1px solid ${T.line.normal}`,
 });
 const field = () => ({
   width: "100%", minHeight: "72px", padding: `${T.space.sm} ${T.space.md}`, borderRadius: T.radius.md, resize: "vertical",

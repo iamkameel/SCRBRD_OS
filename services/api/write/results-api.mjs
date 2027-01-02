@@ -540,15 +540,21 @@ export function resultsRoutes({ pool, secret, onChange }) {
     //               pendingSince, completedAt, umpireConfirmedAt, umpireAlso }] }   pending first (db/182)
     //   kind: confirm (he may, now) · acknowledge (the umpire confirmed it; his to acknowledge or query, db/182) ·
     //         blocked (he would but for blockedBy) · review (a dispute he may settle, or his).
+    //   umpireSettles: the balls held are the scorers' books, and the umpire settles them, not the reader (db/183).
+    //         A held ball the reader may decide himself is one he can see.
     toConfirm: handle(async (req) =>
       runAsPrincipal(pool, secret, as(req), async (client) => {
-        const { rows } = await client.query(`select * from results_to_confirm()`);
+        const { rows } = await client.query(`select r.*, r.blocked_by = 'ball_held' and check_book_umpired(r.match_id)
+                 and not check_book_decider(r.match_id, 'check')
+                 and not exists (select 1 from ball_event_quarantine q where q.match_id = r.match_id and q.resolved_at is null) as umpire_settles
+            from results_to_confirm() r`);
         return { rows: rows.map((r) => ({
           matchId: r.match_id, startsAt: r.starts_at, status: r.status, home: r.home_label, away: r.away_label,
           competitionId: r.competition_id ?? null, kind: r.kind, blockedBy: r.blocked_by ?? null,
           windowClosesAt: r.window_closes_at ?? null, disputedAt: r.disputed_at ?? null,
           pendingSince: r.pending_since ?? null, completedAt: r.completed_at ?? null,
-          umpireConfirmedAt: r.umpire_confirmed_at ?? null, umpireAlso: r.umpire_also ?? null })) };
+          umpireConfirmedAt: r.umpire_confirmed_at ?? null, umpireAlso: r.umpire_also ?? null,
+          umpireSettles: r.umpire_settles === true })) };
       })),
     // ── end OFFICIAL_RESULT S1 ──
 

@@ -72,13 +72,13 @@ function ProCards({inn,innings,events,setModal,fieldView,setFieldView,hidden,tog
         )}
       </Card>
       {bow&&(
-        <Card accent={D.orange}>
+        <Card accent={T.sport.bowling}>
           <div style={{padding:"8px 13px 5px",display:"grid",gridTemplateColumns:"1fr 34px 20px 28px 22px 38px",gap:"3px",borderBottom:"1px solid "+D.border}}>
             {["Bowler","O","M","R","W","Econ"].map(h=>(<Lbl key={h} sx={{textAlign:h==="Bowler"?"left":"right"}}>{h}</Lbl>))}
           </div>
           <div style={{padding:"7px 13px",display:"grid",gridTemplateColumns:"1fr 34px 20px 28px 22px 38px",gap:"3px",alignItems:"center"}}>
             <div style={{display:"flex",alignItems:"center",gap:"5px"}}>
-              <span style={{color:D.orange,fontSize:"12px"}}><Icon name="ball"/></span>
+              <span style={{color:T.sport.bowling,fontSize:"12px"}}><Icon name="ball"/></span>
               <span style={{color:D.textPrimary,fontSize:"13px",fontFamily:D.body,fontWeight:500}}>{bow.name}</span>
               {bow.bowlArm&&<span style={{fontFamily:D.mono,fontSize:"12px",fontWeight:700,padding:"1px 4px",borderRadius:D.pill,
                 background:`${D.violet}15`,border:`1px solid ${D.violet}33`,color:D.violetText,flexShrink:0}}>
@@ -144,7 +144,7 @@ function ScoringBlocked({readiness,onFix,cause=null}){
       {first.fix&&onFix&&(
         <button onClick={()=>onFix(first)} className="pressBtn" data-testid="scoring-blocked-fix"
           style={{flexShrink:0,minHeight:"44px",padding:"8px 16px",borderRadius:D.pill,cursor:"pointer",
-            border:"none",background:D.amber,color:inkOn(D.amber),
+            border:`1px solid ${D.actEdge}`,background:D.gradMain,color:D.actInk,
             fontFamily:D.head,fontSize:"13px",fontWeight:700,letterSpacing:"0.02em"}}>
           {first.fix}
         </button>

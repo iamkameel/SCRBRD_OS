@@ -40,7 +40,7 @@ import { SeasonTrend } from "../seasontrend.jsx";
 import { TopScores } from "../topscores.jsx";
 import { ChildMatches, FixtureDetail, MatchFor, PastMatches } from "./matches.jsx";
 import { ChildFileCard, ClosedChildCard } from "./childfile.jsx";
-import { LiftDeclarationPanel, LiftsToday, useLiftDay } from "../lifts.jsx";
+import { LiftDeclarationPanel, LiftsToday, liftGoing, useLiftDay } from "../lifts.jsx";
 import { TodoCard, TodoCount, useTodoList } from "./todo.jsx";
 import { leadOf } from "../../lib/homeLead.js";
 import { owes } from "../../lib/todo.js";
@@ -77,7 +77,7 @@ function useChildren(role) {
   // the switcher, Home or Matches; with none at a school, they say so (`departed`).
   const kids = atSchool(all);
   const departed = loading || error ? null : noChildAtSchoolWords(all);
-  const matchesRead = useLive("matches", role, nonce);
+  const matchesRead = useLive("matches", role, nonce, null, { keep: true });
   const { rows: matches } = matchesRead;
   // A notice's "See the fixture" names the child it is about (lib/noticeList.js): his Matches is the one shown, for
   // this visit, without remembering him on the device.
@@ -295,6 +295,8 @@ function FamilyHomeBody({ onNav, role, child, matches, matchesRead, matchesSaid,
   // A door from the list into his card on Family: Consents, or Who to ring.
   const toFamily = (panel) => { doorTo(child.id, panel); onNav?.("family"); };
   const name = child.knownAs || child.name;
+  const going = liftGoing(day, child.id);
+  const lifts = <LiftsToday child={child} matches={matches} day={day ?? undefined} onReload={reloadDay}/>;
   return (
     // His section: the chip's target, so it takes focus (tabIndex -1) and is named by his name.
     <section id={sectionId(child.id)} tabIndex={-1} aria-label={name} data-testid="family-home-body" data-child={child.id}
@@ -311,6 +313,8 @@ function FamilyHomeBody({ onNav, role, child, matches, matchesRead, matchesSaid,
           {agreedWords(child.consentAt, child.consentVersion)}
         </p>
       )}
+      {/* A lift still going comes before everything: two taps on the way, one hand on the car door (2 Jan 2027). */}
+      {going && lifts}
       {/* The lead: exactly one block (§2.6). */}
       {lead.kind === "live" && <LiveCard child={child} matches={matches} now={now} onFollow={toMatch}/>}
       {lead.kind === "result" && lastCard("lead")}
@@ -324,7 +328,7 @@ function FamilyHomeBody({ onNav, role, child, matches, matchesRead, matchesSaid,
       {/* SCRBRD-124 phase 2 (db/76): his lifts on the day — the driver's
           number and car, the marks, "confirm collected"; her own card when
           she drives. */}
-      <LiftsToday child={child} matches={matches} day={day ?? undefined} onReload={reloadDay}/>
+      {!going && lifts}
       {/* The quiet rest: what there is to read. */}
       {lead.kind !== "result" && lastCard("quiet")}
       <SeasonCard child={child} role={role}/>

@@ -140,10 +140,11 @@ export function GlovesSheet({ onClose, ...p }) {
 
 /**
  * Inside the bowler sheet (SCRBRD-126): who is keeping, and a way to say.
- * Closed until asked; never in the way of the bowler.
- * @param {{keeper: {id: string, name: string} | null, choices: {id: string, name: string}[], others?: {id: string, name: string}[], onKeeper: ((id: string) => void) | null}} p
+ * Closed until asked; never in the way of the bowler. `named`: the keeper the coach put on the side, one tap to
+ * record him while nobody is (the practice match day, 2 Jan 2027). Only his tap writes it in the book.
+ * @param {{keeper: {id: string, name: string} | null, choices: {id: string, name: string}[], others?: {id: string, name: string}[], onKeeper: ((id: string) => void) | null, named?: {id: string, name: string} | null}} p
  */
-export function KeeperRow({ keeper, choices, others, onKeeper }) {
+export function KeeperRow({ keeper, choices, others, onKeeper, named = null }) {
   useTheme();
   const [open, setOpen] = useState(false);
   if (!onKeeper) return null;
@@ -163,6 +164,12 @@ export function KeeperRow({ keeper, choices, others, onKeeper }) {
           {open ? "Close" : keeper ? "Change" : "Choose"}
         </button>
       </div>
+      {!keeper && !open && named && (
+        <button type="button" data-testid="keeper-named" onClick={() => onKeeper(named.id)} className="pressBtn os-state"
+          style={{ ...small(), width: "100%", minHeight: "48px", background: T.light.action, color: T.light.actionInk, border: `1px solid ${T.light.actionEdge}` }}>
+          {named.name}, as the coach named him
+        </button>
+      )}
       {open && <KeeperChoices keeper={keeper} choices={choices} others={others} onPick={(id) => { onKeeper(id); setOpen(false); }}/>}
     </section>
   );

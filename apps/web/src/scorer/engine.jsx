@@ -166,7 +166,7 @@ function eventsFromInnings(i){
  */
 const sideSourceOf = (sides) => ({ home: sides.home.source, away: sides.away.source, team: sides.home.team,
   twelfth: { home: sides.home.twelfth ?? null, away: sides.away.twelfth ?? null },
-  keepers: { home: sides.home.keepers ?? [], away: sides.away.keepers ?? [] } });
+  keepers: { home: sides.home.keepers ?? [], away: sides.away.keepers ?? [] }, keeper: { home: sides.home.keeper ?? null, away: sides.away.keeper ?? null } });
 
 /** What a fresh row asks, or what was known before when there is no row. */
 const askedOf = (row, known) => (row ? (row.capture_profile ?? null) : (known ?? null));
@@ -2469,6 +2469,8 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
     const e=fixtureEnd("bowling");
     return e?(sideSource?.keepers?.[e]??[]):[];
   };
+  // The one keeper on the side as the coach named it, offered in one tap while nobody is recorded.
+  const coachsKeeper=()=>{const e=fixtureEnd("bowling"),k=e?sideSource?.keeper?.[e]??null:null;return k&&k!==inn?.bowler?fieldingChoices().find(p=>p.id===k)??null:null;};
   const glovesRows=(bowlerId)=>keeperRows({inn,squad:fieldingChoices(),bowler:bowlerId,sheet:sheetKeepers()});
   const nameHere=(id)=>[...(inn?.bowlers??[]),...fieldingChoices(),...(inn?.keepers??[])].find(p=>p.id===id)?.name??String(id);
   const pickBowler=(bowlerId,reason,replaces=null)=>{
@@ -3005,7 +3007,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           refuses={bowlerRefusal}
           capWordsFor={conditionsInfo?(balls)=>bowlerCapWords(conditionsInfo,balls):null}
           noteFor={soNotes?id=>soNotes.bowlers.get(id)??null:null} footer={soNoteWords}
-          keeper={keeperNow} keeperChoices={fieldingChoices()} onKeeper={addKeeper}
+          keeper={keeperNow} keeperChoices={fieldingChoices()} onKeeper={addKeeper} keeperNamed={coachsKeeper()}
           gloves={gloves}
           onClose={()=>setModal(null)}
           onConfirm={name=>pickBowler(name)}/>
@@ -3023,7 +3025,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
         :p.role==="WK"&&(p.id??p.name)===inn?.bowler?{...p,role:"BOWL"}:p;
       const fieldingSquad=teamData
         ?teamData.players.filter((_,i)=>i<11).map(p=>keeperNow&&p.role==="WK"&&p.name!==keeperNow.name?{...p,role:"FIELD"}:asKeeper(p))
-        :(inn?.bowlingSquad||[]).map(p=>asKeeper({...entry(p),role:"BOWL"}));
+        :(inn?.bowlingSquad||[]).map(p=>asKeeper({...entry(p),role:null}));
       return (
         <WicketSheet
           batName={inn?.batsmen.find(b=>b.id===inn.striker)?.name||"Batsman"}
@@ -3087,7 +3089,7 @@ function SCRBRD({resume,onSignIn,onExit,onWatch=null,role=null,onPracticeActive=
           // which records it and then asks who finishes the over.
           onSuspended={midOver?()=>setModal("suspend"):null}
           midOver={midOver}
-          keeper={keeperNow} keeperChoices={fieldingChoices()} onKeeper={addKeeper}
+          keeper={keeperNow} keeperChoices={fieldingChoices()} onKeeper={addKeeper} keeperNamed={coachsKeeper()}
           gloves={gloves}
           onClose={()=>setModal(null)}
           onConfirm={pickBowler}/>

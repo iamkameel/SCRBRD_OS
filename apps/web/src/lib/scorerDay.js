@@ -8,6 +8,9 @@
  *           match this phone is part-way through (scorer.handover_lease),
  *           events SCRBRD did not take, waiting on the scorer to correct or
  *           discard (scorer.ball_correction, the held list)
+ *   today   his match today, not started: first, with the one strong button
+ *           (the practice match day, 2 Jan 2027: it was third, under three
+ *           old matches that each offered "Score it")
  *   now     what this phone is scoring, each on the one Board, with
  *           "Resume scoring" (scorer.resume_session); its own empty state
  *   start   the quick-start: the pad's own Pilot Match setup
@@ -41,7 +44,7 @@ import { saDay, startOf } from "./scorerHome.js";
 import { pilotStateWords } from "./pilot.js";
 
 /** The sections, in the order the home draws them. `record`: the last match's plain record (§3.9), only after one. */
-export const SECTION_ORDER = Object.freeze(["p0", "now", "start", "record", "pilots", "week"]);
+export const SECTION_ORDER = Object.freeze(["p0", "today", "now", "start", "record", "pilots", "week"]);
 
 const DAY = 864e5;
 /** The week is seven SA days from today (§4: "7 days by default"). */
@@ -369,12 +372,27 @@ export function weekOf(list, now, { above = null } = {}) {
   return { week, later: Math.max(0, (list?.items?.length ?? 0) - week.length - elsewhere) };
 }
 
+/**
+ * His matches today that have not started: first on his Today, appointed ones first, each with its button. A live one
+ * is Now's, a decided or finished one is This week's. Pure.
+ * @param {{items: any[]}} list  scorerFixtures()'s answer  @param {number} now
+ * @param {{above?: Set<string> | null}} [o]  the fixtures Now already draws, by id
+ */
+export function todayOf(list, now, { above = null } = {}) {
+  return (list?.items ?? []).filter((i) => {
+    const t = startOf(i?.match);
+    return i?.match?.status === "upcoming" && !["complete", "provisional"].includes(i.state)
+      && t != null && saDay(t) === saDay(now) && !above?.has?.(i.match.id);
+  });
+}
+
 // ── Which sections show ──────────────────────────────────────────────
 
 /**
  * The sections the home draws, in SECTION_ORDER.
  *
  *   p0      when at least one item applies
+ *   today   when he has a match today that has not started (todayOf())
  *   now     always: an empty phone says so (its empty state)
  *   start   always: the landing already asked for scoring.start
  *   record  when a Practice or Pilot Match on this phone is over: what he
@@ -386,6 +404,7 @@ export function weekOf(list, now, { above = null } = {}) {
  *
  * @param {object} s
  * @param {number} s.p0          p0Items().length
+ * @param {number} [s.today]     todayOf().length
  * @param {boolean} s.pilotOffer lib/pilot.js mayOfferLive(status)
  * @param {number} s.pilotsKnown Pilot Matches on this phone or the server, finished or not
  * @param {number} s.week        weekOf().week.length
@@ -393,9 +412,10 @@ export function weekOf(list, now, { above = null } = {}) {
  * @param {boolean} [s.record]   lastRecord() found a finished match on this phone
  * @returns {string[]}
  */
-export function homeSections({ p0 = 0, pilotOffer = false, pilotsKnown = 0, week = 0, weekRead = null, record = false }) {
+export function homeSections({ p0 = 0, today = 0, pilotOffer = false, pilotsKnown = 0, week = 0, weekRead = null, record = false }) {
   const on = {
     p0: p0 > 0,
+    today: today > 0,
     now: true,
     start: true,
     record: record === true,

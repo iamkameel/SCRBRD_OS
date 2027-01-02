@@ -112,6 +112,9 @@ export function SettleBooks({ match, held, onSettled = null }) {
         {s.differ.length > 0 && open && (
           <div data-testid="mc-books-differ" style={{ display: "grid", gap: T.space.sm }}>
             <p style={{ ...T.role.body, fontSize: "14px", color: T.content.secondary, margin: 0 }}>{K1_WORDS}</p>
+            <p data-testid="mc-books-how" style={{ ...T.role.body, fontSize: "14px", color: T.content.primary, margin: 0 }}>
+              For each ball, first write why, then tap which book is right. The pen is the scorer's book: the one everybody sees.
+            </p>
             <ol style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: T.space.sm }}>
               {s.differ.map((r) => {
                 const key = String(r.key);
@@ -171,8 +174,8 @@ export function SettleBooks({ match, held, onSettled = null }) {
 const btn = (strong, off) => ({
   minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs, justifySelf: "start",
   cursor: off ? "default" : "pointer", opacity: off ? 0.6 : 1, borderRadius: T.radius.pill, fontFamily: T.type.body, fontSize: "14px", fontWeight: 600,
-  background: strong ? T.brand.green : "transparent", color: strong ? T.surface.canvas : T.content.primary,
-  border: strong ? "none" : `1px solid ${T.line.normal}`,
+  background: strong ? T.light.action : "transparent", color: strong ? T.light.actionInk : T.content.primary,
+  border: strong ? `1px solid ${T.light.actionEdge}` : `1px solid ${T.line.normal}`,
 });
 const field = () => ({
   display: "block", width: "100%", minHeight: "44px", marginTop: T.space.xs, padding: `${T.space.sm} ${T.space.md}`, boxSizing: /** @type {const} */ ("border-box"),

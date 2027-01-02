@@ -345,7 +345,7 @@ export function pastRows({ matches, assignments, now, shown = new Set() }) {
 const RESULT_BLOCK = Object.freeze({
   innings_unsealed: "the scorer has not closed an innings yet",
   amendment_pending: "a correction is awaiting approval",
-  ball_held: "a late ball is held for a decision",
+  ball_held: "the scorers' books are still to be settled",
   you_wrote_this_log: "your hand is on its scorecard, so somebody else confirms it",
 });
 
@@ -375,19 +375,22 @@ export function resultRows({ rows, now, error = null }) {
         deadline: closes != null ? { clock: "record", at: closes, due: closes < now, words: `${closes < now ? "window closed" : "window closes"} ${dayWords(closes)}` } : null,
         action: { kind: "result", label: "Settle it", matchId: r.matchId } });
     }
-    const waits = r.kind === "blocked" ? RESULT_BLOCK[/** @type {keyof typeof RESULT_BLOCK} */ (r.blockedBy)] ?? "not yet confirmable" : null;
+    // The umpire settles the scorers' books: the row says whose turn it is, and it is not the reader's.
+    const umpires = r.kind === "blocked" && r.umpireSettles === true;
+    const owner = umpires ? "the umpire" : "you";
+    const waits = umpires ? "the umpire settles the scorers' books first" : r.kind === "blocked" ? RESULT_BLOCK[/** @type {keyof typeof RESULT_BLOCK} */ (r.blockedBy)] ?? "not yet confirmable" : null;
     // db/182: the umpire confirmed it; the reader acknowledges or queries it.
     const pend = Date.parse(r.pendingSince ?? "");
     const deadline = Number.isFinite(pend) ? { clock: "record", at: pend, due: pend <= now, words: "48 hours passed" } : null;
     if (r.kind === "acknowledge" || (r.kind === "blocked" && r.umpireConfirmedAt)) {
       return mk({ id: `result:${r.matchId}`, rule: r.kind === "blocked" ? "R2" : "R1", count: 1,
         fact: `${pendingWords(r)}Result to acknowledge · ${sides} · confirmed by the umpire${r.umpireAlso ? ` (${r.umpireAlso})` : ""}${waits ? ` · ${waits}` : ""}`,
-        source: "the results to confirm", owner: "you", age: ago ? `played ${ago === "today" ? "today" : `${ago} ago`}` : null, deadline,
+        source: "the results to confirm", owner, age: ago ? `played ${ago === "today" ? "today" : `${ago} ago`}` : null, deadline,
         action: { kind: "result", label: r.kind === "blocked" ? "Open the fixture" : "Acknowledge or query", matchId: r.matchId } });
     }
     return mk({ id: `result:${r.matchId}`, rule: r.kind === "blocked" ? "R2" : "R1", count: 1, deadline,
       fact: `${pendingWords(r)}Result to confirm · ${sides}${waits ? ` · ${waits}` : ""}`,
-      source: "the results to confirm", owner: "you", age: ago ? `played ${ago === "today" ? "today" : `${ago} ago`}` : null,
+      source: "the results to confirm", owner, age: ago ? `played ${ago === "today" ? "today" : `${ago} ago`}` : null,
       action: { kind: "result", label: r.kind === "blocked" ? "Open the fixture" : "Confirm", matchId: r.matchId } });
   });
   return { rows: out, unread: [], open: out.length, failed: 0 };

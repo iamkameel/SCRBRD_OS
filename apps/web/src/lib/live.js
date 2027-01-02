@@ -27,6 +27,7 @@ import { nameApart } from "./nameApart.js";
 import { useEffect, useMemo, useState } from "react";
 import { readShared, signedIn } from "./api.js";
 import { onStanding, signalNow } from "./standing.js";
+import { onBeat } from "./beat.js";
 import { isCovered, stepOf } from "./secondStep.js";
 import { saClock, saDate } from "./saTime.js";
 import { combineReads } from "./readState.js";
@@ -1852,8 +1853,11 @@ const stepped = (from) => { const step = stepOf(from); return step ? { step } : 
  * into the nine a screen draws. `loading` matters: an empty array during the first fetch is not the
  * same statement as an empty array after it, and "no fixtures today" is a
  * claim the UI should only make once the server has actually said so.
+ *
+ * `keep`: a screen left open on a match day re-reads quietly about once a minute and when the phone comes back to it
+ * (lib/beat.js). `loading` is not said, and a read that fails leaves the rows as they are.
  */
-export function useLive(resource, role, nonce = 0, params = null) {
+export function useLive(resource, role, nonce = 0, params = null, { keep = false } = {}) {
   const demo = !signedIn();
   // `params` narrows a read — one boy's recognition, one side's caps — and
   // is serialised into the effect's dependencies so a new object with the
@@ -1886,6 +1890,15 @@ export function useLive(resource, role, nonce = 0, params = null) {
     readOnce(resource, query, { fresh: nonce > 0 }).then((next) => { if (!cancelled) setState(next); });
     return () => { cancelled = true; };
   }, [resource, role, nonce, query, back, rowsHere]);
+  useEffect(() => {
+    if (!keep || !resource || !ADAPT[resource] || !signedIn()) return undefined;
+    let off = false;
+    const stop = onBeat(() => {
+      if (!signedIn()) return;
+      readOnce(resource, query, { fresh: true }).then((next) => { if (!off && !next.error) setState(next); });
+    });
+    return () => { off = true; stop(); };
+  }, [keep, resource, role, nonce, query]);
   const unanswered = !!state.error && state.status == null && state.error !== "no_adapter";
   useEffect(() => {
     if (!unanswered) return undefined;

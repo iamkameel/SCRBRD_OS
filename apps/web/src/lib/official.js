@@ -91,7 +91,7 @@ export const PENDING_WORDS = Object.freeze({
 export const BLOCK_WORDS = Object.freeze({
   innings_unsealed: "the scorer has not closed an innings yet",
   amendment_pending: "a correction is awaiting approval",
-  ball_held: "a late ball is held for a decision",
+  ball_held: "the scorers' books are still to be settled",
 });
 
 /**

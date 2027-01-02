@@ -103,6 +103,15 @@ export function appointmentOf(m, { assignments = [], officials = [], userId = nu
 }
 
 /**
+ * Named to score it, for the side that is away: the home side's scorer holds the pen, and he keeps the check book
+ * (docs/design/SECOND_SCORER.md; db/183). `mayScore` asks about the home side, so without this his own match was not
+ * on his Today at all (the practice match day, 2 Jan 2027).
+ * @param {any} m  @param {any[]|null} officials  @param {string|null} userId
+ */
+export const keepsCheck = (m, officials, userId) => !!m?.id && !!userId
+  && (officials ?? []).some((o) => o?.matchId === m.id && o.duty === "scorer" && o.personId === userId);
+
+/**
  * Is the fixture one for "Today and next"? Live (lib/matchDay.js); still to
  * be played from today on (the SA day); finished today. A fixture still
  * "scheduled" from an earlier day was not played and is not today's.
@@ -187,6 +196,9 @@ export const STATE_WORDS = Object.freeze({
                  note: "The score reads provisional until then." },
   complete:    { label: "Result confirmed",                  action: null,
                  note: "Nothing more is scored. A correction is an amendment." },
+  // The away side's scorer: the match's page is where "Keep the check book" is, and it says when that opens.
+  check:       { label: "You keep the check book",           action: null, opens: "Open the match",
+                 note: "The other school's scorer scores on SCRBRD. You score every ball too, and the two books are compared." },
 });
 
 /**
@@ -210,13 +222,14 @@ export function scorerFixtures({ matches, assignments, officials = [], userId = 
   const demo = assignments == null;
   const items = (matches ?? [])
     .filter((m) => isTodayOrNext(m, now))
-    .filter((m) => demo || mayScore(assignments, m))
+    .filter((m) => demo || mayScore(assignments, m) || keepsCheck(m, officials, userId))
     .map((m) => {
+      const check = !demo && !mayScore(assignments, m) && m.status !== "complete";
       const appointment = demo ? null : appointmentOf(m, { assignments, officials, userId });
       const cov = coverage?.get?.(m.id) ?? null;
       const session = (cov?.rows ?? []).find((r) => r?.duty === "scoring") ?? null;
       return { match: m, appointment, group: /** @type {"appointed"|"team"} */ (appointment ? "appointed" : "team"),
-               state: fixtureState(m, session, !!decided?.has?.(m.id)), sessionError: !!cov?.error,
+               state: check && !decided?.has?.(m.id) ? "check" : fixtureState(m, session, !!decided?.has?.(m.id)), sessionError: !!cov?.error,
                // Who holds the scoring, as the read said it (slice 13: "A Wessels is scoring on another phone").
                holder: holderOf(cov?.rows) };
     });

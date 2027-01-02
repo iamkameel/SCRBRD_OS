@@ -531,7 +531,7 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
   // did. Each read keeps its whole state (GA-I08): "Nobody is out" is only said
   // of an injuries read that answered.
   const [nonce, setNonce] = useState(0);
-  const matchesRead = useLive("matches", role, nonce);
+  const matchesRead = useLive("matches", role, nonce, null, { keep: true });
   const { live: matchesAreLive } = matchesRead;
   // Whose Today is a league's, or has one door of its own (lib/firstDoors.js). An organiser and nothing else is shown
   // the league's matches and no side's: not its next friendly, its training or its ready chips.

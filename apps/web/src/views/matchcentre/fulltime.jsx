@@ -203,16 +203,18 @@ export function ConfirmResultPanel({ match, result, done: doneSaid = null, onCon
   };
   return (
     <Panel testid="mc-confirm-result-panel">
-      <CardHead icon="circle-check">Result to confirm</CardHead>
+      <CardHead icon="circle-check">{done ? "Result confirmed" : "Result to confirm"}</CardHead>
       <div style={{ padding: T.space.md, display: "grid", gap: T.space.sm }}>
         {result && <p data-testid="mc-confirm-result-said" style={{ ...T.role.title.md, color: T.content.primary, margin: 0, overflowWrap: "anywhere" }}>{result}</p>}
-        <p style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>
-          The scorer's part is done. Check the scorecard, then confirm the result: until you do, it reads provisional to everyone.
-        </p>
+        {!done && (
+          <p style={{ ...T.role.body, color: T.content.secondary, margin: 0 }}>
+            The scorer's part is done. Check the scorecard, then confirm the result: until you do, it reads provisional to everyone.
+          </p>
+        )}
         {!done && (
           <button type="button" data-testid="mc-finish" onClick={confirm} disabled={busy} aria-describedby="mc-finish-said"
-            className="pressBtn os-state" style={{ ...linkStyle(), justifySelf: "start", background: T.brand.green, color: T.surface.canvas,
-              border: "none", fontWeight: 600, opacity: busy ? 0.6 : 1, cursor: busy ? "progress" : "pointer" }}>
+            className="pressBtn os-state" style={{ ...linkStyle(), justifySelf: "start", background: T.light.action, color: T.light.actionInk,
+              border: `1px solid ${T.light.actionEdge}`, fontWeight: 600, opacity: busy ? 0.6 : 1, cursor: busy ? "progress" : "pointer" }}>
             <Icon name="circle-check"/> {busy ? "Confirming…" : "Confirm the result"}
           </button>
         )}

@@ -39,6 +39,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { D, T, inkOn, textOn } from "../design/tokens.js";
 import { Badge, Card } from "../ui/primitives.jsx";
 import { useLive } from "../lib/live.js";
+import { onBeat } from "../lib/beat.js";
 import { api, signedIn } from "../lib/api.js";
 import { isOff, useFeatures } from "../lib/features.js";
 import { profile, schoolsWhere } from "../lib/session.js";
@@ -957,6 +958,12 @@ export function LiftDayCards({ match, childId = null, read = undefined, onReload
   );
 }
 
+/** Is a lift of this child's day still going: her own drive, or his seat, not finished. @param {Record<string, any[] | null | undefined> | null} day @param {string} childId */
+export function liftGoing(day, childId) {
+  return Object.values(day ?? {}).some((rows) => (rows ?? []).some((e) => e.state !== "done"
+    && (e.as === "driver" || e.seats.some((/** @type {any} */ s) => s.playerId === childId && !s.acknowledgedAt && !s.resolvedAt))));
+}
+
 /** The driver's day card: left, boy in, handed over, not collected, arrived; and the numbers. */
 function DriverDay({ e, reload, nonce }) {
   const { act, said } = useDayAct(reload);
@@ -991,12 +998,12 @@ function DriverDay({ e, reload, nonce }) {
                 </div>
                 <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                   {e.state !== "done" && !s.boardedAt && !done && (
-                    <Btn variant="secondary" data-testid={`lift-board-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/mark`, { event: "boarded" })}>In the car</Btn>
+                    <Btn data-testid={`lift-board-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/mark`, { event: "boarded" })}>In the car</Btn>
                   )}
                   {e.departedAt && s.boardedAt && !s.handedOverAt && !done && (
                     <>
-                      <Btn variant="secondary" data-testid={`lift-handover-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/mark`, { event: "handed_over" })}>Handed over</Btn>
-                      <Btn variant="danger" data-testid={`lift-notcollected-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/mark`, { event: "not_collected" })}>Not collected</Btn>
+                      <Btn data-testid={`lift-handover-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/mark`, { event: "handed_over" })}>Handed over</Btn>
+                      <Btn variant="ghost" data-testid={`lift-notcollected-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/mark`, { event: "not_collected" })}>Not collected</Btn>
                     </>
                   )}
                 </div>
@@ -1064,7 +1071,7 @@ function FamilyDay({ e, reload, nonce }) {
             </div>
           </div>
           {s.mayReceive && e.leg === "back" && (e.departedAt || s.handedOverAt) && (
-            <Btn variant="secondary" data-testid={`lift-collected-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/receive`)}>
+            <Btn data-testid={`lift-collected-${s.seatId}`} onClick={() => act(at, `/api/lift-seats/${s.seatId}/receive`)}>
               {s.self ? "I am home" : "Confirm collected"}
             </Btn>
           )}
@@ -1106,7 +1113,7 @@ export function LiftExpected({ match }) {
               {r.notLeft && <div style={{ ...muted(), color: textOn(D.rose) }} data-testid={`lift-notleft-${r.seatId}`}>Not left: the lift is late and not marked as leaving.</div>}
             </div>
             {!r.acknowledgedAt && !r.resolvedAt && (
-              <Btn variant="secondary" data-testid={`lift-with-us-${r.seatId}`} onClick={() => act(r.seatId, `/api/lift-seats/${r.seatId}/receive`)}>With us</Btn>
+              <Btn data-testid={`lift-with-us-${r.seatId}`} onClick={() => act(r.seatId, `/api/lift-seats/${r.seatId}/receive`)}>With us</Btn>
             )}
             {said.at === r.seatId && said.text && <div role="alert" style={alert()}>{said.text}</div>}
           </div>
@@ -1209,6 +1216,10 @@ export function useLiftDay(child, matches, now) {
   const ids = family ? (matches ?? []).filter((m) => isTheirs(m, child) && inLiftDay(m.startsAt, now)).map((m) => m.id) : [];
   const key = ids.join(",");
   const [state, setState] = useState({ key: "", day: {} });
+  // A waiting family's card left open learns that the car has left or he was handed over (lib/beat.js). Never the
+  // driver's: her read names her passengers, and the database writes each one down (lift_my_day(), db/76).
+  const waiting = state.key === key && Object.values(state.day).some((r) => r?.length) && !Object.values(state.day).some((r) => r?.some((/** @type {any} */ e) => e.as === "driver"));
+  useEffect(() => (key && waiting ? onBeat(() => setNonce((n) => n + 1)) : undefined), [key, waiting]);
   useEffect(() => {
     if (!key || !signedIn()) return undefined;
     let gone = false;
@@ -1218,7 +1229,8 @@ export function useLiftDay(child, matches, now) {
     for (const id of key.split(",")) {
       api(`/api/matches/${id}/lifts/day`)
         .then((r) => { if (!gone) setState((s) => (s.key === key ? { ...s, day: { ...s.day, [id]: r.rows ?? [] } } : s)); })
-        .catch(() => { if (!gone) setState((s) => (s.key === key ? { ...s, day: { ...s.day, [id]: null } } : s)); });
+        // What was read stays where a later read fails.
+        .catch(() => { if (!gone) setState((s) => (s.key === key ? { ...s, day: { ...s.day, [id]: s.day[id] ?? null } } : s)); });
     }
     return () => { gone = true; };
   }, [key, nonce]);
@@ -1250,7 +1262,7 @@ export function MyLiftLine() {
           <div style={body()} data-testid={`my-lift-${r.seatId}`}>
             Lift {r.leg === "out" ? "there" : "home"} with {r.driverName} · {saDay(r.meetAt) === saDay(new Date()) ? "today" : saDay(r.meetAt)} {saClock(r.meetAt)} · {r.meetPlace}{r.vehicle ? ` · ${r.vehicle}` : ""}
           </div>
-          {r.mayReceive && <Btn variant="secondary" data-testid={`my-lift-home-${r.seatId}`} onClick={() => act(r.seatId, `/api/lift-seats/${r.seatId}/receive`)}>I am home</Btn>}
+          {r.mayReceive && <Btn data-testid={`my-lift-home-${r.seatId}`} onClick={() => act(r.seatId, `/api/lift-seats/${r.seatId}/receive`)}>I am home</Btn>}
           {said.at === r.seatId && said.text && <div role="alert" style={alert()}>{said.text}</div>}
         </div>
       ))}

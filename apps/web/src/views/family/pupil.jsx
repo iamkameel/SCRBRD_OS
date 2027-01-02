@@ -86,7 +86,7 @@ export function PupilHome({ role, onNav, onOpenScorer }) {
   const { me, loading, error } = useSelf(role);
   // Retry bumps this nonce: the same read again, same role, same params.
   const [nonce, setNonce] = useState(0);
-  const matchesRead = useLive("matches", role, nonce);
+  const matchesRead = useLive("matches", role, nonce, null, { keep: true });
   const { rows: matches } = matchesRead;
   const [open, setOpen] = useState(null);
   useBackCloses(!!open && !!me, () => setOpen(null), { name: pageName("myhome"), again: open && me && againWords(open.kind, open.match, me) });
