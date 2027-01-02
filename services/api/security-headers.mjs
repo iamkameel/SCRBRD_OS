@@ -84,7 +84,9 @@ export const CSP_DIRECTIVES = Object.freeze([
     "https://firebaseinstallations.googleapis.com", "https://fcmregistrations.googleapis.com",
     // Product analytics, on a device that said yes: Firebase's config and GA4's collection.
     "https://firebase.googleapis.com", "https://www.google-analytics.com", "https://region1.google-analytics.com",
-    "https://analytics.google.com"],
+    "https://analytics.google.com",
+    // The web fonts, which sw.js fetches itself to keep them for a phone with no signal.
+    "https://fonts.googleapis.com", "https://fonts.gstatic.com"],
   // Firebase Auth's hidden iframe on the project's auth domain.
   ["frame-src", FIREBASE_AUTH_ORIGIN],
   ["worker-src", "'self'"],

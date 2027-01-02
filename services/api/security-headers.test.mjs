@@ -50,6 +50,8 @@ ok("no plugin, no <base> elsewhere, no form posted elsewhere",
    directive("object-src").join(" ") === "'none'" && directive("base-uri").join(" ") === "'self'"
    && directive("form-action").join(" ") === "'self'");
 ok("what it would refuse is reported to the server's own door, on whichever origin served the page", directive("report-uri").join(" ") === "/api/policy-report");
+const swFonts = readFileSync(new URL("../../apps/web/public/sw.js", import.meta.url), "utf8").match(/const FONTS = new Set\(\[([^\]]+)\]/)?.[1].match(/https:[^"]+/g) ?? [];
+ok("the fonts sw.js fetches to keep for no signal are among what may be fetched", swFonts.length === 2 && swFonts.every((x) => directive("connect-src").includes(x)));
 ok("frame-ancestors is not in the report-only policy (browsers ignore it there)", !/frame-ancestors/.test(CSP));
 ok("no wildcard source anywhere", !/(^|\s)(\*|https:|http:)(\s|;|$)/.test(CSP) && !/\*\./.test(CSP));
 const scriptSrc = directive("script-src");
