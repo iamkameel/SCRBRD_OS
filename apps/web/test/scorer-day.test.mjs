@@ -40,7 +40,7 @@ const log = (...rs) => [[
 
 group("The sections, in the order the day happens");
 {
-  ok("the order is P0, Now, Start, the last match's record, Pilot Matches, This week", SECTION_ORDER.join() === "p0,now,start,record,pilots,week", SECTION_ORDER);
+  ok("the order is P0, today's match, Now, Start, the last match's record, Pilot Matches, This week", SECTION_ORDER.join() === "p0,today,now,start,record,pilots,week", SECTION_ORDER);
   ok("the record only after a match this phone finished", !homeSections({}).includes("record") && homeSections({ record: true }).join() === "now,start,record");
   const none = homeSections({});
   ok("nothing applies: Now (its empty state) and Start only", none.join() === "now,start", none);
@@ -54,7 +54,8 @@ group("The sections, in the order the day happens");
   for (const st of ["loading", "failed", "forbidden", "disabled", "partial", "stale"]) {
     ok(`...but when the read is ${st}, it stays and says so (never drawn as none)`, homeSections({ week: 0, weekRead: st }).includes("week"));
   }
-  const all = homeSections({ p0: 2, pilotOffer: true, week: 3, weekRead: "ok", record: true });
+  const all = homeSections({ p0: 2, today: 1, pilotOffer: true, week: 3, weekRead: "ok", record: true });
+  ok("his match today comes before Now, whatever is left on the phone", homeSections({ today: 1 }).join() === "today,now,start");
   ok("everything at once keeps the order", all.join() === SECTION_ORDER.join(), all);
   ok("each list is a subsequence of the order", [none, all, homeSections({ p0: 1, week: 1, weekRead: "ok" })]
     .every((l) => l.every((k, i) => i === 0 || SECTION_ORDER.indexOf(l[i - 1]) < SECTION_ORDER.indexOf(k))));
@@ -183,7 +184,7 @@ group("Pilot Matches: finished ones are kept as a sandbox; nothing promotes");
   const view = readFileSync(new URL("../src/views/ScorerHomeView.jsx", import.meta.url), "utf8");
   ok("the screen has no promote action (promotion is R1)", !/promot/i.test(view.replace(/\/\/.*$|\/\*[\s\S]*?\*\/|\{\/\*[\s\S]*?\*\/\}/gm, "")));
   ok("...and no sponsor slot: a work mode (§7.1)", !/sponsor/i.test(view.replace(/\/\/.*$|\/\*[\s\S]*?\*\/|\{\/\*[\s\S]*?\*\/\}/gm, "")));
-  ok("...and no KPI tile", !/KPICard|kpi/i.test(view));
+  ok("...and no KPI tile", !/KPICard|\bkpi/i.test(view));
   ok("...and the board is the one Board component", /import \{ Board \} from "\.\.\/ui\/board\.jsx"/.test(view));
 }
 

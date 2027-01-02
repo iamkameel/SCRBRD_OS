@@ -5,7 +5,7 @@
  *
  * A check book's balls are held, every one, until the umpire appointed to the
  * fixture settles them, agreeing or not; while any is held the result answers
- * ball_held ("a late ball is held for a decision") and nobody is offered
+ * ball_held ("the scorers' books are still to be settled") and nobody is offered
  * Confirm. The umpire closes the agreeing balls in one tap ("Pen stands for
  * the 238 that agree", §3.5) and decides each difference left: the pen
  * stands, the pen missed this ball, or the check book was right.

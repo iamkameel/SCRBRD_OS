@@ -253,8 +253,8 @@ try {
   ok("...and only the live one: a fixture not started stays in This week", (await page.locator('[data-testid^="now-live-"][data-state]:not([data-testid$="-sentence"])').count()) === 1);
   // The day sheet (R0): with no session, nothing on the P0 card; Pilot Matches are switched off, so that section is not drawn.
   const sectionsOf = async () => (await tid("scorer-home").first().getAttribute("data-sections").catch(() => "")) ?? "";
-  ok("no session: the sections are Now, Start and This week, in that order (no P0, no Pilot Matches)",
-     await until(async () => (await sectionsOf()) === "now,start,week"), await sectionsOf());
+  ok("no session: the sections are his match today, Now, Start and This week, in that order (no P0, no Pilot Matches)",
+     await until(async () => (await sectionsOf()) === "today,now,start,week"), await sectionsOf());
   ok("...no P0 card at all", (await tid("scorer-p0").count()) === 0);
   ok("...Start a match is the pad's own setup, and says a Practice Match stays on this phone while Pilot Matches are off",
      /^Start practice match$/.test((await tid("scorer-start-pilot").innerText().catch(() => "")).trim())
@@ -263,11 +263,16 @@ try {
   const order = await page.$$eval('[data-testid="scorer-fixture-list"] > li', (ls) => ls.map((l) => ({ id: l.dataset.testid.slice(8), group: l.dataset.group, state: l.dataset.state })));
   if (DEBUG) console.log("[debug] order", JSON.stringify(order));
   const at = (id) => order.findIndex((o) => o.id === id);
-  ok("the fixture he is appointed to comes first, though it is six days off", order[0]?.id === APPT && order[0]?.group === "appointed", JSON.stringify(order.slice(0, 3)));
+  // The practice match day, 2 Jan 2027: today's own match leads the page, its button the strong one.
+  const todays = await page.$$eval('[data-testid="scorer-today-list"] > li', (ls) => ls.map((l) => l.dataset.testid.slice(8)));
+  ok("today's match leads the page, above Now, and is not listed again", todays.join() === MINE && at(MINE) === -1 && await page.evaluate(() => {
+    const top = (t) => document.querySelector(`[data-testid="${t}"]`)?.getBoundingClientRect().top ?? Infinity;
+    return top("scorer-match-today") < top("scorer-resume"); }), JSON.stringify(todays));
+  ok("under it, the fixture he is appointed to comes first, though it is six days off", order[0]?.id === APPT && order[0]?.group === "appointed", JSON.stringify(order.slice(0, 3)));
   ok("...and says so", /Appointed to score/i.test(await tid(`fixture-${APPT}-appointed`).innerText().catch(() => "")));
   // Kameel, 17 Dec 2026: the live one is drawn once, on Now, not again under This week.
   ok("then his side's fixtures, by start; the live one is on Now, not again here",
-     at(OTHER) === -1 && at(MINE) > 0 && order.slice(1).every((o) => o.group === "team"), JSON.stringify(order));
+     at(OTHER) === -1 && order.slice(1).every((o) => o.group === "team"), JSON.stringify(order));
   // The list draws before each fixture's scoring-session read answers: wait for
   // the state the read gives, rather than reading the first paint.
   // Redesign slice 13 (§2.2): who holds it, only as the match_duties read gives it to this reader. A scorer
@@ -294,7 +299,7 @@ try {
      (await dbq(`select holder_device from scoring_session where match_id = $1`, [OTHER]))[0]?.holder_device === "dev-another-phone"
      && (await dbq(`select 1 from scoring_session where match_id = any($1::uuid[])`, [[APPT, MINE]])).length === 0);
   ok("today's fixture is not started", (await attr(`fixture-${MINE}`, "data-state")) === "not_started");
-  ok("before the toss: the appointed fixture, the next to be played by him", /Appointed XI/.test(await tid("scorer-prep-match").innerText().catch(() => "")));
+  ok("before the toss: today's match, before the one he is appointed to next week", !/Appointed XI/.test(await tid("scorer-prep-match").innerText().catch(() => "")));
   ok("...no team sheet: missing, and the coach sets it",
      (await attr("prep-squad", "data-state")) === "missing" && /the coach sets this/.test(await tid("prep-squad").innerText().catch(() => "")));
   ok("...the ground is on the fixture", (await attr("prep-ground", "data-state")) === "ok");

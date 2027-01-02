@@ -278,7 +278,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
   const { week, later } = weekOf(list, now, { above: new Set([...above, ...today.map((i) => i.match.id)]) });
 
   // From the fixtures drawn, whose duty rosters were read.
-  const prep = nextToPrepare([...today, ...week]);
+  const prep = nextToPrepare(today) ?? nextToPrepare(week);
   const prepMatch = prep?.match ?? null;
   const fold = useFold(prepMatch?.id, prepMatch ? prepMatch.competitionId != null : false, nonce);
   const prepCov = prepMatch ? coverage.get(prepMatch.id) : null;

@@ -154,6 +154,12 @@ group("The To-resolve rows (§3, GA-I09)");
      r.rows.length === 3 && r.rows[0].rule === "R1" && r.rows[0].fact === "Result to confirm · Hilton College 1XI v Westville Boys' High 1XI"
      && r.rows[1].rule === "R2" && /a correction is awaiting approval/.test(r.rows[1].fact)
      && r.rows[2].rule === "R3" && /window closes/.test(r.rows[2].deadline?.words ?? ""), JSON.stringify(r.rows.map((x) => x.fact)));
+  // The practice match day, 2 Jan 2027: the director's row said "you" of a book only the umpire settles.
+  {
+    const held = (umpireSettles) => resultRows({ now: NOW, rows: [{ matchId: "m4", startsAt: "2026-10-12T08:00:00Z", home: "A", away: "B", competitionId: null, kind: "blocked", blockedBy: "ball_held", umpireSettles }] }).rows[0];
+    ok("the scorers' books held for the umpire: the row says whose turn it is", held(true).owner === "the umpire" && /the umpire settles the scorers' books first/.test(held(true).fact), held(true));
+    ok("...and with no umpire to settle them, they are the reader's", held(false).owner === "you" && /the scorers' books are still to be settled/.test(held(false).fact), held(false));
+  }
   ok("each opens its fixture", r.rows.every((x) => x.action?.kind === "result" && typeof x.action.matchId === "string"));
   ok("played … ago, from the fixture's start", r.rows[0].age === "played 3 days ago", r.rows[0].age);
   const failed = resultRows({ rows: null, now: NOW, error: "unreachable" });

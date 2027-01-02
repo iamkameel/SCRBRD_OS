@@ -359,7 +359,7 @@ try {
 
   await step("Umpire: official.wes opens the match; the books' balls are held, and Confirm is not offered", ["umpire"], async () => {
     // db/183: every ball of the check book is held until the appointed umpire settles it, agreeing or not, and a
-    // held ball blocks the result ("a late ball is held for a decision"); nobody is offered Confirm until then.
+    // held ball blocks the result ("the scorers' books are still to be settled"); nobody is offered Confirm until then.
     await openMatchPage(U);
     const books = need(await until(async () => {
       const l = squash(await tid(U.page, "mc-books-line").first().textContent().catch(() => ""));

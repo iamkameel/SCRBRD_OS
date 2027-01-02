@@ -150,6 +150,11 @@ group("The list: appointed first, then the side's other fixtures, each by start"
   const demo = scorerFixtures({ matches: [sat, u16], assignments: null, now: NOW });
   ok("the demonstration lists the client-scoped fixtures as they are, nobody appointed",
     demo.items.length === 2 && demo.items.every((i) => i.group === "team" && i.appointment === null));
+  // The away side's scorer, appointed by person: his match is listed, and its one door is the match, never the pad.
+  const host = at("2026-10-10T07:00:00", { id: "host", schoolId: KES, awaySchoolId: HIL, homeTeam: "1XI", awayTeam: "Hilton" });
+  const keeps = scorerFixtures({ matches: [host], assignments: [A("scorer", HIL)], officials: [{ match_id: "host", matchId: "host", duty: "scorer", person_id: ME, personId: ME, userId: ME }], userId: ME, now: NOW });
+  ok("the away side's scorer sees the match he keeps the check book of", keeps.items.length === 1 && keeps.items[0].state === "check", keeps.items);
+  ok("...to open the match, not the pad", STATE_WORDS.check.action === null && STATE_WORDS.check.opens === "Open the match");
   ok("no fixtures, an empty list", scorerFixtures({ matches: [], assignments, now: NOW }).items.length === 0);
 }
 

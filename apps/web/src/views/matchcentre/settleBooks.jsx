@@ -7,7 +7,7 @@ import { CardHead, Panel } from "./bits.jsx";
 
 /**
  * The umpire settles the scorers' books, on the match page, where the result
- * says "a late ball is held for a decision" (docs/design/SECOND_SCORER.md
+ * says "the scorers' books are still to be settled" (docs/design/SECOND_SCORER.md
  * §3.5 and §4; db/183; Kameel, 2–3 Dec 2026: "The umpire settles"; K1–K3 as
  * recommended).
  *

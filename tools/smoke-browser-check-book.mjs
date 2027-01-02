@@ -105,9 +105,9 @@ await dbq(`INSERT INTO feature_grant (key, school_id, granted, note) VALUES ('ch
 const [wes] = await dbq(`INSERT INTO app_user (school_id, email, name, role, teams) VALUES ($1, $2, 'R Moodley', 'scorer', '{1XI}') RETURNING id`, [WES, WES_SCORER]);
 await dbq(`INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES ($1, 'scorer', $2, '1XI')`, [wes.id, WES]);
 const [ump] = await dbq(`INSERT INTO app_user (school_id, email, name, role) VALUES ($1, $2, 'J Venter', 'official') RETURNING id`, [HIL, UMPIRE]);
-await dbq(`INSERT INTO role_assignment (person_id, role, school_id, team_code, fixture_id) VALUES ($1, 'official', $2, NULL, $3)`, [ump.id, HIL, MATCH]);
+const [umpFor] = await dbq(`INSERT INTO role_assignment (person_id, role, school_id, team_code, fixture_id) VALUES ($1, 'official', $2, NULL, $3) RETURNING id`, [ump.id, HIL, MATCH]);
 await dbq(`INSERT INTO role_assignment (person_id, role, school_id, team_code) VALUES ($1, 'coach', $2, '1XI')`, [ump.id, WES]);
-await dbq(`INSERT INTO match_official (match_id, school_id, duty, person_name, person_id) VALUES ($1, $2, 'umpire', 'J Venter', $3)`, [MATCH, HIL, ump.id]);
+await dbq(`INSERT INTO match_official (match_id, school_id, duty, person_name, person_id, assignment_id) VALUES ($1, $2, 'umpire', 'J Venter', $3, $4)`, [MATCH, HIL, ump.id, umpFor.id]);
 
 // ── The servers ───────────────────────────────────────────────────
 const apiProc = spawn(process.execPath, ["services/api/server.mjs"], {
@@ -469,6 +469,16 @@ try {
   const agreeing = acct.rows.filter((r) => r.status === "agrees" && !r.afterDrift).length;
   const differing = acct.rows.filter((r) => r.status !== "agrees" || r.afterDrift).length;
 
+  // The practice match day, 2 Jan 2027: the match was over, the result waited for him, and nobody was told.
+  ok("the umpire's Today says it is his turn, and what to do", await until(U.page, async () => (await tid(U.page, "down-for-books").count()) > 0)
+     && /The match is over and it is your turn/.test(await U.text()) && (await tid(U.page, "down-for-open").first().innerText()).trim() === "Settle the books", (await U.text()).slice(0, 300));
+  {
+    const dt = (await (await fetch(`${API}/api/auth/dev-login`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "sarah@example.invalid", deviceId: "v183-dos-api" }) })).json()).token;
+    const r = (await (await fetch(`${API}/api/results/to-confirm`, { headers: { authorization: `Bearer ${dt}` } })).json()).rows?.find((x) => x.matchId === MATCH);
+    ok("...and the director's list says it waits for the umpire, not the director", r?.kind === "blocked" && r.blockedBy === "ball_held" && r.umpireSettles === true, JSON.stringify(r));
+  }
+
   // On screen (the rehearsal's gap, 3 Dec): the umpire settles on the match page, then confirms.
   await U.page.locator("nav button", { hasText: /Match Centre|^\s*Matches/ }).first().click({ timeout: 6000 }).catch(() => {});
   await afterReads(U.page, 1500);
@@ -476,7 +486,7 @@ try {
      await tid(U.page, `mc-open-${MATCH}`).first().click({ timeout: 8000 }).then(() => true, () => false), (await U.text()).slice(0, 300));
   await afterReads(U.page, 2500);
   const offText = async () => ((await tid(U.page, "mc-official").first().innerText().catch(() => "")) || "").replace(/\s+/g, " ");
-  ok("the result says a ball is held for a decision", await until(U.page, async () => /a late ball is held for a decision/.test(await offText())), await offText());
+  ok("the result says what it waits for", await until(U.page, async () => /the scorers' books are still to be settled/.test(await offText())), await offText());
   ok("...and he is not offered Confirm", (await tid(U.page, "mc-official-confirm").count()) === 0);
   const booksLine = async () => ((await tid(U.page, "mc-books-line").first().innerText().catch(() => "")) || "").replace(/\s+/g, " ").trim();
   const nDiffer = `${differing} ball${differing === 1 ? "" : "s"} ${differing === 1 ? "differs" : "differ"}`;

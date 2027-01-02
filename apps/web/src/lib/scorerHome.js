@@ -106,9 +106,10 @@ export function appointmentOf(m, { assignments = [], officials = [], userId = nu
  * Named to score it, for the side that is away: the home side's scorer holds the pen, and he keeps the check book
  * (docs/design/SECOND_SCORER.md; db/183). `mayScore` asks about the home side, so without this his own match was not
  * on his Today at all (the practice match day, 2 Jan 2027).
- * @param {any} m  @param {any[]|null} officials  @param {string|null} userId
+ * @param {any} m  @param {any[]|null} officials  @param {string|null} userId  @param {any[]|null} assignments
  */
-export const keepsCheck = (m, officials, userId) => !!m?.id && !!userId
+export const keepsCheck = (m, officials, userId, assignments) => !!m?.id && !!userId && !!m.awaySchoolId
+  && (assignments ?? []).some((a) => a?.school === m.awaySchoolId)
   && (officials ?? []).some((o) => o?.matchId === m.id && o.duty === "scorer" && o.personId === userId);
 
 /**
@@ -222,7 +223,7 @@ export function scorerFixtures({ matches, assignments, officials = [], userId = 
   const demo = assignments == null;
   const items = (matches ?? [])
     .filter((m) => isTodayOrNext(m, now))
-    .filter((m) => demo || mayScore(assignments, m) || keepsCheck(m, officials, userId))
+    .filter((m) => demo || mayScore(assignments, m) || keepsCheck(m, officials, userId, assignments))
     .map((m) => {
       const check = !demo && !mayScore(assignments, m) && m.status !== "complete";
       const appointment = demo ? null : appointmentOf(m, { assignments, officials, userId });
