@@ -59,9 +59,9 @@ const at = (ts) => (ts ? clockWords(Date.parse(ts)) : "");
 const btn = (tone = "plain") => ({
   minHeight: "44px", padding: `0 ${T.space.lg}`, borderRadius: T.radius.pill, cursor: "pointer",
   fontFamily: T.type.body, fontSize: "14px", fontWeight: 600,
-  border: `1px solid ${tone === "go" ? T.brand.green : T.line.normal}`,
-  background: tone === "go" ? T.brand.green : "transparent",
-  color: tone === "go" ? T.surface.canvas : T.content.primary,
+  border: `1px solid ${tone === "go" ? T.light.actionEdge : T.line.normal}`,
+  background: tone === "go" ? T.light.action : "transparent",
+  color: tone === "go" ? T.light.actionInk : T.content.primary,
 });
 // A function, not a constant: a token read at import time would not follow a theme switch.
 const small = () => ({ ...T.role.body, fontSize: "13px", margin: 0 });

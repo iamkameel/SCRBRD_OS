@@ -18,7 +18,7 @@ import {
   SESSION_MAX_AGE_MS, STATE_WORDS, nextToPrepare, pendingWords, prepLines, scorerFixtures,
 } from "../lib/scorerHome.js";
 import {
-  SANDBOX_WORDS, finishedPilots, homeSections, lastRecord, liveOffPhone, p0Items, phoneCardMatch, scoreLine, splitNow, startWords, weekOf,
+  SANDBOX_WORDS, finishedPilots, homeSections, lastRecord, liveOffPhone, p0Items, phoneCardMatch, scoreLine, splitNow, startWords, todayOf, weekOf,
 } from "../lib/scorerDay.js";
 // The one status sentence (CRI-1.2): what the Match Centre's card says of a fixture, said here too.
 import { PlainRecord } from "./ScoringBlock.jsx";
@@ -34,6 +34,7 @@ import { PageBand } from "../ui/pageBand.jsx";
 import { StateLabel } from "../ui/stateLabel.jsx";
 import { todayLine } from "../lib/otherPhone.js";
 import { sidesLine } from "../lib/matchCentre.js";
+import { requestResult } from "../lib/cockpitNav.js";
 
 const ScorerNews = lazyAgain(() => import("./dayfeed.jsx").then((m) => ({ default: m.ScorerNews })));
 
@@ -46,6 +47,8 @@ const ScorerNews = lazyAgain(() => import("./dayfeed.jsx").then((m) => ({ defaul
 //   P0          only when one applies: something on this phone not yet sent,
 //               another device holding the scoring of a match on this phone,
 //               events SCRBRD did not take, waiting on him
+//   Your match  his match today, not started: first, its button the strong
+//   today       one on the page, and what is missing before its toss
 //   Now         what this phone is scoring today, each on the one Board, and
 //               "Resume scoring"; and his side's live fixture that is not on
 //               this phone, with its status sentence and "Open the pad"
@@ -192,7 +195,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30e3); return () => clearInterval(t); }, []);
 
   const live = signedIn();
-  const answered = useLive("matches", role, nonce);
+  const answered = useLive("matches", role, nonce, null, { keep: true });
   // No signal, and no list: the matches this phone kept for him (scorer/keptSides.js), so that he can still open the pad.
   const [kept, setKept] = useState(/** @type {any[]} */ ([]));
   const noList = !!answered.error && !answered.rows.length;
@@ -270,10 +273,12 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
   const pilotsKnown = phone.pilots.length + (pilotServer.rows ?? []).filter((m) => !phone.pilots.some((r) => pilotUuid(r.id) === m.id)).length;
   // A fixture drawn above (Now's live card, a match this phone is scoring) is not drawn again under This week.
   const above = new Set([...liveElsewhere.map((i) => i.match.id), ...nowShown.filter((i) => i.kind === "fixture").map((i) => i.matchId)]);
-  const { week, later } = weekOf(list, now, { above });
+  // His match today comes before anything else on the page (the practice match day, 2 Jan 2027).
+  const today = todayOf(list, now, { above });
+  const { week, later } = weekOf(list, now, { above: new Set([...above, ...today.map((i) => i.match.id)]) });
 
   // From the fixtures drawn, whose duty rosters were read.
-  const prep = nextToPrepare(week);
+  const prep = nextToPrepare(today) ?? nextToPrepare(week);
   const prepMatch = prep?.match ?? null;
   const fold = useFold(prepMatch?.id, prepMatch ? prepMatch.competitionId != null : false, nonce);
   const prepCov = prepMatch ? coverage.get(prepMatch.id) : null;
@@ -298,10 +303,12 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
   const finishedRead = readState({ rows: finished, loading: phone.loading, error: phone.storesOk ? null : "unreadable" },
                                  { what: "this phone's Pilot Matches" });
 
-  const sections = homeSections({ p0: p0.length, pilotOffer, pilotsKnown, week: week.length, weekRead: fixturesRead?.state ?? null, record: !!record });
+  const sections = homeSections({ p0: p0.length, today: today.length, pilotOffer, pilotsKnown, week: week.length, weekRead: fixturesRead?.state ?? null, record: !!record });
   const start = startWords(pilotNow.status, pilotNow.loading);
 
   const open = (m) => onOpenScorer && onOpenScorer(m);
+  // The match's own page, where the away side's scorer finds "Keep the check book".
+  const toMatch = (m) => { requestResult(m.id); if (onNav) onNav("matches"); };
   // A Practice Match's Discard, asked on the page first (lib/practice.js deletePractice, the pad's own list's delete).
   const [askDiscard, setAskDiscard] = useState(/** @type {string | null} */ (null));
   const [discardSaid, setDiscardSaid] = useState(/** @type {string | null} */ (null));
@@ -384,6 +391,70 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
     );
   };
 
+  /** One match of his own, as Your match today and This week draw it: the match card's row, his part in it, and its button. */
+  const fixtureItem = ({ match: m, appointment: a, group, state, sessionError, holder }, { last, lead = false }) => {
+    const w = STATE_WORDS[state];
+    const held = todayLine(state, holder);
+    const act = w.opens
+      ? { label: w.opens, aria: `${w.opens}: ${sidesLine(m)}`, testid: `fixture-${m.id}-check`, onClick: () => toMatch(m) }
+      : w.action
+      ? { label: w.action, aria: `${w.action}: ${sidesLine(m)}`, testid: `fixture-${m.id}-open`, pad: m, onClick: () => open(m) }
+      : { label: "Match Centre", aria: `Match Centre: ${sidesLine(m)}`, testid: `fixture-${m.id}-centre`, onClick: () => onNav && onNav("matches") };
+    return (
+      // The match card's row (slice 1): the day, both sides, where it stands, then his part in it.
+      <li key={m.id} data-testid={`fixture-${m.id}`} data-group={group} data-state={state}>
+        <MatchCard size="row" last={last} match={m} fold={foldOf(m)} scores={live ? null : demoScores(m)} now={now} statusTestid={`fixture-${m.id}-sentence`}
+          innings={said[m.id]?.innings ?? null} resultSaid={said[m.id]?.text ?? null}
+          aside={a ? (
+            <span data-testid={`fixture-${m.id}-appointed`} style={{ ...T.role.label, color: T.brand.accentText }}>
+              Appointed to score{a.appointedAt ? ` · named ${humanDay(a.appointedAt)}` : ""}
+            </span>
+          ) : <span style={{ ...T.role.label, color: T.content.tertiary }}>Your side's fixture</span>}
+          // What the state line and the sentence do not say already: never "Live" twice, nor "Not started" (17 Dec 2026).
+          line={(held ?? w.label) ? <span style={{ color: T.content.primary, fontWeight: 600 }}>{held ?? w.label}</span> : null} lineTestid={`fixture-${m.id}-state`}
+          action={act} actionPrimary={lead}>
+          {a?.paused && (
+            <p data-testid={`fixture-${m.id}-paused`} style={{ ...line(), color: T.semantic.warningText }}>
+              The school office has paused your appointment to this match. They can tell you more.
+            </p>
+          )}
+          {sessionError && (
+            <p data-testid={`fixture-${m.id}-session-read`} role="alert" style={{ ...line(), color: T.semantic.criticalText }}>
+              Couldn't load who is scoring this match.
+            </p>
+          )}
+          {w.note && <p style={line()}>{w.note}</p>}
+        </MatchCard>
+      </li>
+    );
+  };
+
+  /** Before the toss, for the next fixture not started: under Your match today, or else This week. */
+  const beforeToss = prepMatch && (
+    <div data-testid="scorer-prep" style={{ ...stack(T.space.sm), paddingTop: T.space.sm, borderTop: `1px solid ${T.line.subtle}` }}>
+      <h3 style={{ ...T.role.label, color: T.content.tertiary, margin: 0 }}>Before the toss</h3>
+      <p style={strong()} data-testid="scorer-prep-match">{sidesLine(prepMatch)} · {humanWhen(prepMatch.date, prepMatch.time)}</p>
+      {prepDuties === undefined
+        ? <ReadState read={readState({ loading: true }, { what: "the duty roster" })} compact testId="scorer-prep-read"/>
+        : (
+          <ul style={{ listStyle: "none", margin: 0, padding: 0, ...stack(T.space.sm) }}>
+            {prepLines({ match: prepMatch, duties: prepDuties, fold: prepMatch.competitionId != null && !live ? null : fold }).map((l) => (
+              <li key={l.key} data-testid={`prep-${l.key}`} data-state={l.state} style={stack("2px")}>
+                <span style={{ ...T.role.body, color: T.content.primary, fontWeight: 600, display: "flex", alignItems: "center", gap: T.space.xs }}>
+                  <Icon name={l.state === "ok" ? "circle-check" : l.state === "missing" ? "triangle-alert" : "hourglass"}
+                    style={{ color: l.state === "ok" ? T.semantic.positive : l.state === "missing" ? T.semantic.warningText : T.content.tertiary }}/>
+                  {l.label}
+                </span>
+                <span style={{ ...line(), color: l.state === "unknown" ? T.semantic.criticalText : T.content.secondary }}>
+                  {l.text}{l.who ? ` · ${l.who} sets this` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+    </div>
+  );
+
   return (
     <div className="os-page" data-testid="scorer-home" data-sections={sections.join(",")}>
       {/* A picture on an ordinary day. When something needs the scorer first, that comes first, and there is none. */}
@@ -430,6 +501,17 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
         {/* Now: what this phone is scoring, on the one Board. */}
         {/* db/254: the umpire who scores lands here, and his umpiring and his yes to the result come first. */}
         <DownFor role={role} besides="scorer" onNav={onNav} onOpenScorer={onOpenScorer}/>
+        {today.length > 0 && (
+          <BentoCard level="a" title={today.length === 1 ? "Your match today" : "Your matches today"} data-testid="scorer-match-today">
+            <div style={stack(T.space.lg)}>
+              <ol style={{ listStyle: "none", margin: 0, padding: 0 }} data-testid="scorer-today-list">
+                {today.map((i, n) => fixtureItem(i, { last: n === today.length - 1, lead: n === 0 }))}
+              </ol>
+              {beforeToss}
+            </div>
+          </BentoCard>
+        )}
+        {(!today.length || nowToday.length > 0 || liveElsewhere.length > 0 || phoneRead.state === "failed") && (
         <BentoCard level="a" title="Now" data-testid="scorer-resume">
           {phoneRead.state === "loading" || phoneRead.state === "failed"
             ? <ReadState read={phoneRead} onRetry={retry} compact testId="scorer-resume-read"/>
@@ -446,7 +528,9 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
                   // Another phone holds it (slice 13, §2.2): who, in one line, in place of the state's paragraph.
                   const held = todayLine(state, holder);
                   // Decided on the pad (slice 4): provisional, the coach confirms, and no pad or take-over is offered.
-                  const act = w?.action
+                  const act = w?.opens
+                    ? { label: w.opens, aria: `${w.opens}: ${sidesLine(m)}`, testid: `now-live-${m.id}-check`, onClick: () => toMatch(m) }
+                    : w?.action
                     ? { label: "Open the pad", aria: `Open the pad: ${sidesLine(m)}`, testid: `now-live-${m.id}-open`, pad: m, onClick: () => open(m) }
                     : { label: "Match Centre", aria: `Match Centre: ${sidesLine(m)}`, testid: `now-live-${m.id}-centre`, onClick: () => onNav && onNav("matches") };
                   // The card's state line says "Live": this line only what it does not (17 Dec 2026).
@@ -468,6 +552,7 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
               </div>
             )}
         </BentoCard>
+        )}
 
         {/* Unfinished on this phone: what this phone is part-way through from an earlier day. A Practice Match may be
             discarded, after a question on the page; a fixture's or Pilot Match's balls are SCRBRD's record, never here. */}
@@ -561,75 +646,18 @@ function ScorerHomeView({ role, onOpenScorer, onOpenPad, onNav }) {
                 {fixturesRead?.state === "partial" && <ReadState read={fixturesRead} onRetry={retry} compact testId="scorer-fixtures-read"/>}
                 {sessionsRead && sessionsRead.state === "stale" && <ReadState read={sessionsRead} onRetry={retry} compact testId="scorer-sessions-read"/>}
                 <ol style={{ listStyle: "none", margin: 0, padding: 0 }} data-testid="scorer-fixture-list">
-                  {week.map(({ match: m, appointment: a, group, state, sessionError, holder }, n) => {
-                    const w = STATE_WORDS[state];
-                    const held = todayLine(state, holder);
-                    const act = w.action
-                      ? { label: w.action, aria: `${w.action}: ${sidesLine(m)}`, testid: `fixture-${m.id}-open`, pad: m, onClick: () => open(m) }
-                      : { label: "Match Centre", aria: `Match Centre: ${sidesLine(m)}`, testid: `fixture-${m.id}-centre`, onClick: () => onNav && onNav("matches") };
-                    return (
-                      // The match card's row (slice 1): the day, both sides, where it stands, then his part in it.
-                      <li key={m.id} data-testid={`fixture-${m.id}`} data-group={group} data-state={state}>
-                        <MatchCard size="row" last={n === week.length - 1} match={m} fold={foldOf(m)} scores={live ? null : demoScores(m)} now={now} statusTestid={`fixture-${m.id}-sentence`}
-                          innings={said[m.id]?.innings ?? null} resultSaid={said[m.id]?.text ?? null}
-                          aside={a ? (
-                            <span data-testid={`fixture-${m.id}-appointed`} style={{ ...T.role.label, color: T.brand.accentText }}>
-                              Appointed to score{a.appointedAt ? ` · named ${humanDay(a.appointedAt)}` : ""}
-                            </span>
-                          ) : <span style={{ ...T.role.label, color: T.content.tertiary }}>Your side's fixture</span>}
-                          // What the state line and the sentence do not say already: never "Live" twice, nor "Not started" (17 Dec 2026).
-                          line={(held ?? w.label) ? <span style={{ color: T.content.primary, fontWeight: 600 }}>{held ?? w.label}</span> : null} lineTestid={`fixture-${m.id}-state`}
-                          action={act} actionPrimary={false}>
-                          {a?.paused && (
-                            <p data-testid={`fixture-${m.id}-paused`} style={{ ...line(), color: T.semantic.warningText }}>
-                              The school office has paused your appointment to this match. They can tell you more.
-                            </p>
-                          )}
-                          {sessionError && (
-                            <p data-testid={`fixture-${m.id}-session-read`} role="alert" style={{ ...line(), color: T.semantic.criticalText }}>
-                              Couldn't load who is scoring this match.
-                            </p>
-                          )}
-                          {w.note && <p style={line()}>{w.note}</p>}
-                        </MatchCard>
-                      </li>
-                    );
-                  })}
+                  {week.map((i, n) => fixtureItem(i, { last: n === week.length - 1 }))}
                 </ol>
                 {later > 0 && <p style={line()} data-testid="scorer-fixtures-later">{later} more later; the Match Centre lists them.</p>}
 
-                {/* Before the toss, for the next fixture this week not started. */}
-                {prepMatch && (
-                  <div data-testid="scorer-prep" style={{ ...stack(T.space.sm), paddingTop: T.space.sm, borderTop: `1px solid ${T.line.subtle}` }}>
-                    <h3 style={{ ...T.role.label, color: T.content.tertiary, margin: 0 }}>Before the toss</h3>
-                    <p style={strong()} data-testid="scorer-prep-match">{sidesLine(prepMatch)} · {humanWhen(prepMatch.date, prepMatch.time)}</p>
-                    {prepDuties === undefined
-                      ? <ReadState read={readState({ loading: true }, { what: "the duty roster" })} compact testId="scorer-prep-read"/>
-                      : (
-                        <ul style={{ listStyle: "none", margin: 0, padding: 0, ...stack(T.space.sm) }}>
-                          {prepLines({ match: prepMatch, duties: prepDuties, fold: prepMatch.competitionId != null && !live ? null : fold }).map((l) => (
-                            <li key={l.key} data-testid={`prep-${l.key}`} data-state={l.state} style={stack("2px")}>
-                              <span style={{ ...T.role.body, color: T.content.primary, fontWeight: 600, display: "flex", alignItems: "center", gap: T.space.xs }}>
-                                <Icon name={l.state === "ok" ? "circle-check" : l.state === "missing" ? "triangle-alert" : "hourglass"}
-                                  style={{ color: l.state === "ok" ? T.semantic.positive : l.state === "missing" ? T.semantic.warningText : T.content.tertiary }}/>
-                                {l.label}
-                              </span>
-                              <span style={{ ...line(), color: l.state === "unknown" ? T.semantic.criticalText : T.content.secondary }}>
-                                {l.text}{l.who ? ` · ${l.who} sets this` : ""}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                  </div>
-                )}
+                {prepMatch && !today.length && beforeToss}
               </div>
             )}
           </BentoCard>
         )}
 
         {/* NEWSFEED.md slice 4: last, after everything that is his to do. */}
-        {signedIn() && !matchesRead.loading && <Suspense fallback={null}><ScorerNews role={role} onNav={onNav} matches={matchesRead.rows} matchesRead={matchesRead} drawn={new Set([...above, ...week.map((i) => i.match.id)])}/></Suspense>}
+        {signedIn() && !matchesRead.loading && <Suspense fallback={null}><ScorerNews role={role} onNav={onNav} matches={matchesRead.rows} matchesRead={matchesRead} drawn={new Set([...above, ...[...today, ...week].map((i) => i.match.id)])}/></Suspense>}
       </Bento>
     </div>
   );

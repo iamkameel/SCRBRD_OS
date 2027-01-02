@@ -7,6 +7,7 @@ import { D, T } from "../design/tokens.js";
 import { addDays, dateStr, humanDate, today } from "../lib/format.js";
 import { api, signedIn } from "../lib/api.js";
 import { useDutyCoverage, useLive, useWeatherState } from "../lib/live.js";
+import { onBeat } from "../lib/beat.js";
 import { useNotifications } from "../lib/notifications.js";
 import { combineReads, isModuleOff, readState } from "../lib/readState.js";
 import { isOff, useFeatures, useNav } from "../lib/features.js";
@@ -171,7 +172,10 @@ function useLiveScore(matchId, pollMs = 0) {
     // Redesign slice 15 (Q14, 19 Nov): the spectator's lead asks again every 15 seconds while the page is in view,
     // the same read, and says so ("Updates every 15 seconds"); it never says it of a page that does not.
     const timer = pollMs > 0 ? setInterval(() => { if (typeof document === "undefined" || !document.hidden) load(true); }, pollMs) : null;
-    return () => { cancelled = true; if (timer) clearInterval(timer); };
+    // Everybody else's Today keeps up on the page's own beat (lib/beat.js): left open, it said the innings break until
+    // the match was over (the practice match day, 2 Jan 2027).
+    const stop = pollMs > 0 ? null : onBeat(() => load(true));
+    return () => { cancelled = true; if (timer) clearInterval(timer); stop?.(); };
   }, [matchId, pollMs]);
   return state;
 }
@@ -531,7 +535,7 @@ function DashboardView({ role, onNav, onOpenScorer, onOpenPlayer = null }) {
   // did. Each read keeps its whole state (GA-I08): "Nobody is out" is only said
   // of an injuries read that answered.
   const [nonce, setNonce] = useState(0);
-  const matchesRead = useLive("matches", role, nonce);
+  const matchesRead = useLive("matches", role, nonce, null, { keep: true });
   const { live: matchesAreLive } = matchesRead;
   // Whose Today is a league's, or has one door of its own (lib/firstDoors.js). An organiser and nothing else is shown
   // the league's matches and no side's: not its next friendly, its training or its ready chips.

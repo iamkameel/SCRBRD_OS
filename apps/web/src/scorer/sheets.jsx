@@ -1136,7 +1136,7 @@ function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition
                 background:fielder===p.name||second===p.name?D.chosen:D.surf2,
                 cursor:"pointer",textAlign:"left",transition:"background-color .12s, border-color .12s, color .12s, transform 150ms ease-out"}}>
                 <span style={{fontFamily:D.body,fontSize:"13px",color:D.textPrimary,fontWeight:500,flex:1}}>{p.name}</span>
-                <Badge color={p.role==="WK"?D.violet:p.role==="ALL"?D.amber:p.role==="BOWL"?D.orange:D.sky}>{p.role}</Badge>
+                {p.role&&<Badge color={p.role==="WK"?D.violet:p.role==="ALL"?D.indigo:p.role==="BOWL"?T.sport.bowling:D.sky}>{p.role}</Badge>}
               </button>
             ))}
           </div>
@@ -1164,7 +1164,7 @@ function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition
               {adding?"Now tap the second fielder":"Add a second fielder"}
             </button>
           ))}
-          {!fielder&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.amber,marginTop:"6px"}}>{twelfth?"Or type a substitute's name below:":"Or type name below:"}</div>}
+          {!fielder&&<div style={{fontFamily:D.body,fontSize:"12px",color:D.textSecondary,marginTop:"6px"}}>{twelfth?"Or type a substitute's name below:":"Or type name below:"}</div>}
           <input value={!fieldingSquad.find(p=>p.name===fielder)&&fielder!==twelfth?.name&&fielder?fielder:""} 
             onChange={e=>{setFielder(e.target.value);setSecond("");setAdding(false);}} placeholder="Type any name…" aria-label="Fielder not in the squad"
             style={{width:"100%",background:D.surf2,border:"1px solid "+D.border,borderRadius:D.md,marginTop:"6px",
@@ -1199,7 +1199,7 @@ function WicketSheet({batName,striker=null,nonStriker=null,fieldingSquad,edition
  * anyone, and passes it on: onConfirm(id, reason).
  */
 function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,lastBowlerName,refuses,why=null,onSuspended=null,onClose,onConfirm:confirm,midOver=false,capWordsFor=null,
-  keeper=null,keeperChoices=[],onKeeper=null,noteFor=null,footer=null,header=null,typed=true,onlyNamed=null,calls=null,onCall=null,gloves=null}){
+  keeper=null,keeperChoices=[],onKeeper=null,keeperNamed=null,noteFor=null,footer=null,header=null,typed=true,onlyNamed=null,calls=null,onCall=null,gloves=null}){
   const[name,setName]=useState("");
   const[filter,setFilter]=useState("");
   const[reason,setReason]=useState(null);
@@ -1213,7 +1213,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
   // event has to be the id either way.
   const allBowlers=teamInfo
     ? teamInfo.players.filter(p=>p.bowl).map(p=>({...p,id:p.id??p.name}))
-    : (bowlingSquad||[]).map(n=>({...entry(n),role:"BOWL"}));
+    : (bowlingSquad||[]).map(n=>({...entry(n),role:null}));
   // Can't bowl consecutive overs (Law 17.6). `refuses` is lawsRefusal() —
   // the rule the server applies when the bowler event arrives — asked by the
   // id that will be emitted. The name comparison is kept only for a caller
@@ -1242,16 +1242,16 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
   // The keeper picked to bowl, or his spell over: this sheet asks who has the gloves (gloves.js), and one tap records both.
   if(gloves)return <Sheet title={glovesTitle(gloves.ask)} accent={T.sport.fieldingText} onClose={()=>gloves.onKeeper(null)}><GlovesQuestion {...gloves}/></Sheet>;
   return (
-    <Sheet title={midOver?"Change of bowler":ovNum===0?"Opening bowler":`Over ${ovNum} complete`} accent={D.amber} onClose={onClose}>
+    <Sheet title={midOver?"Change of bowler":ovNum===0?"Opening bowler":`Over ${ovNum} complete`} onClose={onClose}>
       <div style={{paddingTop:"8px"}}>
         {header}
         {/* Who is keeping (SCRBRD-126): asked with the opening bowler and at
             each over's start, never in the way of the bowler. A change
             mid-over is the pad menu's "Change keeper". */}
-        {!midOver&&<KeeperRow keeper={keeper} choices={keeperChoices} others={prevBowlers} onKeeper={onKeeper}/>}
+        {!midOver&&<KeeperRow keeper={keeper} choices={keeperChoices} others={prevBowlers} onKeeper={onKeeper} named={keeperNamed}/>}
         {midOver&&(
           <div data-testid="bowler-change-reason" style={{marginBottom:"14px"}}>
-            <Lbl sx={{marginBottom:"7px",color:D.amber}}>Injury or suspended?</Lbl>
+            <Lbl sx={{marginBottom:"7px",color:D.textSecondary}}>Injury or suspended?</Lbl>
             <div style={{display:"flex",gap:"7px"}}>
               <button type="button" data-testid="bowler-change-injury" onClick={()=>setReason("injury")} className="pressBtn" style={reasonPill(reason==="injury")}>Injury</button>
               {/* Suspended by the umpires (SCRBRD-094 item 2): the suspension
@@ -1276,7 +1276,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
             placeholder="Search bowler…"
             style={{width:"100%",minHeight:"44px",boxSizing:"border-box",background:D.surf2,border:`1px solid ${D.textMuted}`,borderRadius:D.md,
               color:D.textPrimary,fontSize:T.role.control.fontSize,fontFamily:D.body,padding:"9px 14px"}}
-            onFocus={e=>e.target.style.borderColor=D.amber+"66"}
+            onFocus={e=>e.target.style.borderColor=T.sport.bowling}
             onBlur={e=>e.target.style.borderColor=D.textMuted}/>
         </div>
         {/* The bowlers, likely first (SCRBRD-100 item 2) */}
@@ -1289,15 +1289,16 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
             // The Laws batch's words first (they know a suspension), else the generic ones.
             const whyNot=asked&&p.refusal?((why&&why(p.refusal))||unavailableWords(p.refusal)):null;
             const dis=!asked||!!p.refusal;
-            const role=p.role??(teamInfo?null:"BOWL");
+            // A tag only where a role is known: every boy of a school side said BOWL, which told the scorer nothing (2 Jan 2027).
+            const role=p.role??null;
             const rc=ROLE_COLORS[role]||D.orange;
             return (
               <button key={p.id} data-testid="bowler-choice" data-id={p.id} data-group={p.group} data-likely={p.likely||undefined}
                 onClick={()=>!dis&&onConfirm(p.id)} disabled={dis} className="pressBtn" style={{
                 display:"flex",alignItems:"center",gap:"10px",minHeight:"48px",flexShrink:0,padding:"8px 12px",
                 borderRadius:D.md,cursor:dis?"not-allowed":"pointer",textAlign:"left",width:"100%",
-                border:`${p.likely?2:1}px solid ${p.likely?T.content.primary:dis?D.border:p.figures?D.amber+"33":D.border}`,
-                background:dis?`${D.surf2}55`:p.figures?`${D.amber}08`:D.surf2,opacity:dis?0.6:1,
+                border:`${p.likely?2:1}px solid ${p.likely?T.content.primary:dis?D.border:p.figures?T.sport.bowling+"44":D.border}`,
+                background:dis?`${D.surf2}55`:p.figures?`${T.sport.bowling}0c`:D.surf2,opacity:dis?0.6:1,
               }}>
                 <span style={{flex:1,minWidth:0,display:"grid",gap:"2px"}}>
                   <span style={{fontFamily:D.body,fontSize:"15px",fontWeight:p.figures?600:500,
@@ -1342,7 +1343,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
           <input value={name} onChange={e=>setName(e.target.value)} placeholder="Bowler name…" aria-label="Bowler name"
             style={{flex:1,minHeight:"44px",boxSizing:"border-box",background:D.surf2,border:`1px solid ${D.border}`,borderRadius:D.md,
               color:D.textPrimary,fontSize:T.role.control.fontSize,fontFamily:D.body,fontWeight:500,padding:"10px 14px"}}
-            onFocus={e=>e.target.style.borderColor=D.amber+"66"} onBlur={e=>e.target.style.borderColor=D.border}
+            onFocus={e=>e.target.style.borderColor=T.sport.bowling} onBlur={e=>e.target.style.borderColor=D.border}
             onKeyDown={e=>{if(e.key==="Enter"&&typable(name.trim())){e.preventDefault();bowlTyped(name.trim());}}}/>
           <Btn variant="amber" disabled={!typable(name.trim())} onClick={()=>typable(name.trim())&&bowlTyped(name.trim())} sx={{borderRadius:D.md,padding:"10px 18px",minHeight:"44px"}}>Go</Btn>
         </div>
@@ -1490,7 +1491,7 @@ function InningsReviewSheet({inn,inningsNo,label=null,calls=null,onCall=null,onS
     padding:"7px 0",borderBottom:`1px solid ${D.border}`,fontFamily:D.body,fontSize:"13px"};
 
   return (
-    <Sheet title={`${label??`Innings ${inningsNo}`} — check before closing`} accent={D.amber} onClose={onClose}>
+    <Sheet title={`${label??`Innings ${inningsNo}`} — check before closing`} onClose={onClose}>
       <div style={{paddingTop:"10px"}} data-testid="innings-review">
         <div style={{textAlign:"center",marginBottom:"18px"}}>
           <div style={{fontFamily:D.mono,fontSize:"clamp(44px,10vw,64px)",fontWeight:500,
@@ -1501,7 +1502,7 @@ function InningsReviewSheet({inn,inningsNo,label=null,calls=null,onCall=null,onS
             {fmtOv(inn?.balls??0)} overs
           </div>
           <div style={{marginTop:"10px"}}>
-            <Badge color={D.amber} data-testid="review-reason">{reason}</Badge>
+            <Badge data-testid="review-reason">{reason}</Badge>
           </div>
           {absentWords(inn)&&<div data-testid="review-absent" style={{fontFamily:T.type.body,fontSize:"14px",color:T.content.secondary,marginTop:"8px"}}>{absentWords(inn)}</div>}
         </div>

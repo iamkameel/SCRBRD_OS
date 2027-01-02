@@ -78,6 +78,16 @@ export function keepersOf(rows, players, end) {
 }
 
 /**
+ * The one the coach marked as keeping today (db/192), or null: nobody, or not exactly one.
+ * @param {any[] | null | undefined} rows  GET /api/read/match_squad rows  @param {"home" | "away"} end
+ * @returns {string | null}
+ */
+export function dayKeeperOf(rows, end) {
+  const day = keepersOf(rows, null, end);
+  return day.length === 1 ? day[0] : null;
+}
+
+/**
  * The roster as the pad has always read it: the team's players, else every
  * player the scorer may read. Null when there is no players read at all.
  * @param {any[] | null | undefined} players  GET /api/read/players rows

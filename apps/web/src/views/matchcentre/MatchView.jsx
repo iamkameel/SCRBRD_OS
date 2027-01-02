@@ -809,8 +809,8 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
                 background: "transparent", color: T.content.primary, border: `1px solid ${T.line.normal}`, borderRadius: T.radius.pill,
                 cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 }
               : { minHeight: "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
-                background: T.brand.green, color: T.surface.canvas,
-                border: "none", borderRadius: T.radius.pill, cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 }}>
+                background: T.light.action, color: T.light.actionInk,
+                border: `1px solid ${T.light.actionEdge}`, borderRadius: T.radius.pill, cursor: "pointer", fontFamily: T.type.body, fontSize: "14px", fontWeight: 600 }}>
             <Icon name="pencil"/> {opensScorer ? (staff ? "Open scorer" : "Enter scoring") : scorersRead?.awayPenMine ? "Open the pen" : "Take the pen"}
           </button>
           </PadGate>
@@ -911,7 +911,6 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
           )}
           {match.status === "complete" && !log.demo && (
             <>
-              <OnwardLinks match={match} sides={sides} matches={matches} onOpenFixture={onOpenFixture} onTeamResults={onTeamResults}/>
               {/* SECOND_SCORER §3.5 (db/183, "The umpire settles"): while the books' balls are held the result
                   answers ball_held and nobody is offered Confirm; the umpire settles them here, and Confirm follows. */}
               <ErrorBoundary name="scorers' books">
@@ -921,6 +920,8 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
               <PotmPanel potm={potm}/>
               <ConfirmScorecardPrompt match={match} role={role} commentary={commentary} innings={played} mayAsk={corrections.list?.mayAsk} onFiled={corrections.reload}
                 official={official.data} onConfirm={() => setOfficialStep("confirm")}/>
+              {/* Last: what this match still asks of him comes before the next one (2 Jan 2027). */}
+              <OnwardLinks match={match} sides={sides} matches={matches} onOpenFixture={onOpenFixture} onTeamResults={onTeamResults}/>
             </>
           )}
         </div>

@@ -131,7 +131,8 @@ function SetupList({ lines, onNav }) {
 
 /** @param {{ role: string, reach: string[], matches: any[], onNav: (page: string, section?: string | null) => void, matchesAnswered: boolean, players: any[], onHolds: ((waiting: boolean | undefined) => void) | null }} p */
 function NeedsYouRead({ role, reach, matches, onNav, matchesAnswered, players, onHolds }) {
-  const now = useMemo(() => Date.now(), []);
+  // The clock moves when the fixtures are read again.
+  const now = useMemo(() => Date.now(), [matches]);   // eslint-disable-line react-hooks/exhaustive-deps
   // Of the one role shown, where he chose one; what waits under the others is counted above (shell/ShowingAs.jsx).
   const assignments = shownAssignments();
   // "Contact the parent": the fixture and the boys of the row whose door was tapped, while its sheet is open.

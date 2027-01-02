@@ -59,8 +59,8 @@ export function CaptainPotm({ match }) {
 const btn = (/** @type {boolean} */ strong, tall = false) => ({
   minHeight: tall ? "56px" : "44px", padding: `0 ${T.space.lg}`, display: "inline-flex", alignItems: "center", gap: T.space.xs,
   cursor: "pointer", borderRadius: T.radius.pill, fontFamily: T.type.body, fontSize: "14px", fontWeight: 600,
-  background: strong ? T.brand.green : "transparent", color: strong ? T.surface.canvas : T.content.primary,
-  border: strong ? "none" : `1px solid ${T.line.normal}`,
+  background: strong ? T.light.action : "transparent", color: strong ? T.light.actionInk : T.content.primary,
+  border: strong ? `1px solid ${T.light.actionEdge}` : `1px solid ${T.line.normal}`,
 });
 const row = () => ({
   minHeight: "44px", display: "flex", alignItems: "center", gap: T.space.sm, padding: `${T.space.xs} ${T.space.sm}`,

@@ -17,13 +17,13 @@ import { DUTY_WORDS } from "../lib/dutyWords.js";
  *          besides?: string}} props  `besides`: drawn only for one who is down for something besides this duty
  */
 export function DownFor({ role, umpire = false, onNav, onOpenScorer, besides }) {
-  const read = useLive("my_match_duties", role);
+  const read = useLive("my_match_duties", role, 0, null, { keep: true });
   const matches = useLive("matches", role);
   /** @type {any[]} */
   const down = [];
   for (const d of read.rows) {
     const had = down.find((x) => x.match_id === d.match_id);
-    if (had) { had.duties.push(d.duty); had.can_confirm ||= d.can_confirm; had.confirmed_at ??= d.confirmed_at; }
+    if (had) { had.duties.push(d.duty); had.can_confirm ||= d.can_confirm; had.books_wait ||= d.books_wait; had.confirmed_at ??= d.confirmed_at; }
     else down.push({ ...d, duties: [d.duty] });
   }
   const dutyWords = (/** @type {string[]} */ duties) => { const w = duties.map((x) => DUTY_WORDS[x] ?? x).sort((a, b) => Number(a === "Scorer") - Number(b === "Scorer")); return [w[0], ...w.slice(1).map((x) => x.toLowerCase())].join(" and "); };
@@ -49,11 +49,13 @@ export function DownFor({ role, umpire = false, onNav, onOpenScorer, besides }) 
           <div key={d.id} data-testid="down-for-match" style={{ display: "grid", gap: "4px", justifyItems: "start" }}>
             <p style={{ ...line, color: D.textPrimary, fontWeight: 700 }}>{d.home ?? "A side"} v {d.opponent}</p>
             <p style={line}>{dutyWords(d.duties)}. {humanWhen(d.starts_at)}{d.ground ? `, ${d.ground}` : ", ground to be confirmed"}.</p>
+            {d.duties.includes("umpire") && ["scheduled", "live"].includes(d.status) && humanWhen(d.starts_at).startsWith("Today") && <p style={line} data-testid="down-for-after">When it is over, come back here to confirm the result.</p>}
             {d.status === "postponed" && <p style={line}>Postponed. You will be told the new date.</p>}
+            {d.books_wait && <p style={{ ...line, color: D.textPrimary }} data-testid="down-for-books">The match is over and it is your turn. Settle the scorers' books, then confirm the result.</p>}
             {d.confirmed_at && <p style={line}>You confirmed the result. The director of sport acknowledges it next.</p>}
             {pad && <Btn size="sm" data-testid="down-for-pad" onClick={() => onOpenScorer?.(pad, "scorer")}>Open the pad</Btn>}
-            <Btn size="sm" variant={d.can_confirm ? "primary" : "ghost"} data-testid={d.can_confirm ? "down-for-confirm" : "down-for-open"}
-              onClick={() => { requestResult(d.match_id); onNav("matches"); }}>{d.can_confirm ? "Confirm the result" : "Open the match"}</Btn>
+            <Btn size="sm" variant={d.can_confirm || d.books_wait ? "primary" : "ghost"} data-testid={d.can_confirm ? "down-for-confirm" : "down-for-open"}
+              onClick={() => { requestResult(d.match_id); onNav("matches"); }}>{d.can_confirm ? "Confirm the result" : d.books_wait ? "Settle the books" : "Open the match"}</Btn>
           </div>
           );
         })}

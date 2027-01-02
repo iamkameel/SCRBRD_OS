@@ -51,7 +51,7 @@ export function TossChoice({ home, away, wonBy, decision, onWonBy, onDecision })
           {[["bat", "Bat"], ["bowl", "Bowl"]].map(([d, label]) => (
             <button key={d} type="button" role="radio" aria-checked={decision === d}
               data-testid={`toss-decision-${d}`} className="pressBtn"
-              onClick={() => onDecision(d)} style={choice(decision === d, D.amber)}>
+              onClick={() => onDecision(d)} style={choice(decision === d, D.emerald)}>
               {label}
             </button>
           ))}

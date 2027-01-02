@@ -1919,8 +1919,13 @@ export const READ_QUERIES = {
   },
 
   // db/222: what the reader himself is down for, as an umpire or a scorer, and whether a result waits on him.
+  // books_wait: nobody may confirm until the scorers' books are settled, and settling them is his (db/183).
   my_match_duties: {
-    text: `select d.id, d.match_id, d.duty, d.home, d.opponent, d.starts_at, d.ground, d.status, d.can_confirm, d.confirmed_at
+    text: `select d.id, d.match_id, d.duty, d.home, d.opponent, d.starts_at, d.ground, d.status, d.can_confirm, d.confirmed_at,
+                  case when d.duty = 'umpire' and d.status = 'complete' and not d.can_confirm and d.confirmed_at is null
+                       then coalesce((select s.blocked_by = 'ball_held' from match_official_state(d.match_id) s), false)
+                            and check_book_decider(d.match_id, 'check')
+                       else false end as books_wait
              from my_match_duties() d`,
   },
 
