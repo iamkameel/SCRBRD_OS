@@ -727,6 +727,8 @@ const BROWSER_WALKS = ["browser-sync", "browser-read", "browser-deck", "browser-
   "browser-own-hand",
   // Fitness tests (db/268): off, nothing says a word of them; on, a side taken through a test on a phone, and each reader of a boy's and nobody else.
   "browser-fitness",
+  // A sponsor's placement ended early (db/269): up on the overlay, ended with a reason, gone on the next look; called off before it begins; off the module too.
+  "browser-sponsor-end",
   // After the match, one boy's shots are his own: what the server sends each reader, live, over, corrected and back on (db/262).
   "browser-hold-back",
   // Where he hits it and how he meets it: his own chart, his parent's, his coach's and the side's, from signing in at 390, live and over;
@@ -1072,7 +1074,7 @@ const WEIGHTS = {
   "browser-office": 330, "browser-check-book": 290, "browser-lifts": 260, "browser-padfeel": 250,
   "browser-scorer-missing": 250, "browser-stay": 240, "browser-feed": 190, "browser-feed-family": 160, "browser-feed-days": 110, "browser-push": 230, "browser-queue": 230,
   "browser-pad-steps": 220, "browser-keeper-bowls": 200, "browser-pad-swipes": 60, "browser-last-ball": 180, "browser-pilot-flow": 220, "browser-second-step-phone": 220, "browser-self-send": 220, "browser-pad-opens": 260,
-  "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-boys-phone": 450, "browser-boys-later": 300, "browser-parent-home": 300, "browser-own-phone": 40, "browser-own-hand": 70, "browser-fitness": 200, "browser-hold-back": 90, "browser-dso-stop": 200, "browser-scorebook": 200, "browser-team-page": 200,
+  "browser-first-aid": 200, "browser-invite": 200, "browser-boys-poster": 120, "browser-boys-phone": 450, "browser-boys-later": 300, "browser-parent-home": 300, "browser-own-phone": 40, "browser-own-hand": 70, "browser-fitness": 200, "browser-sponsor-end": 60, "browser-hold-back": 90, "browser-dso-stop": 200, "browser-scorebook": 200, "browser-team-page": 200,
   "browser-whole-match": 200, "browser-saturday-more": 190, "browser-first-run": 180, "browser-league": 180,
   "browser-menu": 180, "browser-saturday-signal": 180, "browser-deck": 170, "browser-scorer-home": 170,
   "browser-skills-history": 170, "browser-injuries": 160, "browser-management": 160, "browser-pick-side": 160,

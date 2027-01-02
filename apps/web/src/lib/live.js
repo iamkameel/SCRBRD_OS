@@ -452,7 +452,10 @@ function asSponsorship(r) {
            endsOn:   r.ends_on   ? String(r.ends_on).slice(0, 10)   : null,
            contractValueZar: r.contract_value_zar == null ? null : Number(r.contract_value_zar),
            schoolSharePct:   r.school_share_pct   == null ? null : Number(r.school_share_pct),
-           agreedAt: r.agreed_at, running: r.is_running === true, live: true };
+           agreedAt: r.agreed_at, running: r.is_running === true, over: r.is_over === true,
+           // Ended before its last day, or called off before its first (db/269); null while it stands.
+           ended: r.ended_on ? { on: String(r.ended_on).slice(0, 10), by: r.ended_by_name, reason: r.ended_reason } : null,
+           mayEnd: r.may_end === true, live: true };
 }
 
 /**

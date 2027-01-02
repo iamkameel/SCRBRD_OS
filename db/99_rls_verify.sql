@@ -79,11 +79,12 @@ END $$ LANGUAGE plpgsql;
 /**
  * A body as it stood before db/251: the question about a stop taken out, however that body asks it (a condition, app_can()'s own
  * words, or a line that answers before it writes). What a section pins or compares is the rest; §230 (whole) holds the question.
+ * And without db/269's own, whether a sponsor's placement was ended early, which §248 (gone) holds.
  */
 CREATE OR REPLACE FUNCTION _v251_undo(t text) RETURNS text AS $$
   SELECT regexp_replace(regexp_replace(regexp_replace(t,
     ' AND \((\w+)\.role IN \(''guardian'', ''selfaccess'', ''player'', ''superadmin''\) OR coalesce\(\1\.school_id, p_school\) IS NULL OR coalesce\(\1\.school_id, p_school\) <> ALL \(ARRAY\(SELECT z\.school_id FROM safeguarding_suspension z WHERE z\.person_id = app_user_id\(\) AND z\.lifted_at IS NULL\)\)\)', '', 'g'),
-    ' AND NOT (safeguarding_stops|assignment_stopped|i_am_stopped_at|stopped_at_match)\([^()]*\)', '', 'g'),
+    ' AND NOT (safeguarding_stops|assignment_stopped|i_am_stopped_at|stopped_at_match|sponsorship_has_ended)\([^()]*\)', '', 'g'),
     E'\\n[ ]*IF (safeguarding_stops|stopped_at_match)\\([^\\n]* THEN RETURN[^\\n]*END IF;', '', 'g')
 $$ LANGUAGE sql IMMUTABLE;
 
@@ -33288,6 +33289,45 @@ BEGIN
 EXCEPTION WHEN check_violation OR unique_violation THEN GET STACKED DIAGNOSTICS v = CONSTRAINT_NAME; RETURN v;
 END $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
 -- └── db/268 (section 247) helpers ─────────────────────────────────────────
+
+-- ┌── db/269 (section 248) helpers ─────────────────────────────────────────
+/** A placement made by somebody, as the API makes one: its id, or what stopped it. */
+CREATE OR REPLACE FUNCTION _v269_place(p_tag text, p_sponsor text, p_surface text, p_from int, p_to int, p_only boolean DEFAULT false, p_waiver text DEFAULT NULL, p_match uuid DEFAULT NULL) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  INSERT INTO sponsorship (school_id, sponsor_id, placement, match_id, starts_on, ends_on, contract_value_zar, school_share_pct, agreed_by, exclusive, exclusive_scope, waiver_note)
+  SELECT s.school_id, s.id, p_surface, p_match, sa_today() + p_from, sa_today() + p_to, 4321, 60, app_user_id(), p_only, CASE WHEN p_only THEN 'school' END, p_waiver FROM sponsor s WHERE s.name = p_sponsor RETURNING id INTO v;
+  RETURN coalesce(v, 'nothing');
+EXCEPTION WHEN check_violation THEN RETURN CASE WHEN SQLERRM LIKE 'a waiver%' THEN 'not his to waive' WHEN SQLERRM LIKE 'category exclusivity%' THEN 'spoken for' ELSE SQLERRM END;
+          WHEN insufficient_privilege THEN RETURN 'refused';
+END $$ LANGUAGE plpgsql;
+/** One ended by somebody: 'ended', 'already', or the word it is refused with. */
+CREATE OR REPLACE FUNCTION _v269_end(p_tag text, p_id text, p_reason text DEFAULT 'The school has asked for it to stop.') RETURNS text AS $$
+DECLARE r record;
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  SELECT * INTO r FROM sponsorship_end(p_id::uuid, p_reason);
+  RETURN CASE WHEN r.ok AND r.already THEN 'already' WHEN r.ok THEN 'ended' ELSE r.reason || coalesce(' ' || r.word, '') END;
+END $$ LANGUAGE plpgsql;
+/** Whose board is on a fixture's overlay, as anybody sees it. */
+CREATE OR REPLACE FUNCTION _v269_board(p_match uuid) RETURNS text AS $$
+DECLARE v text; n int;
+BEGIN
+  PERFORM set_config('app.user_id', '', true);
+  SELECT count(*), max(coalesce(b.sponsor_name, 'nobody') || CASE WHEN b.sponsor_name IS NULL AND num_nonnulls(b.sponsor_logo, b.sponsor_bg) > 0 THEN ' with a gap' ELSE '' END) INTO n, v FROM broadcast_state(p_match) b;
+  RETURN CASE WHEN n = 1 THEN v ELSE n || ' rows' END;
+END $$ LANGUAGE plpgsql;
+/** What somebody reads of one placement: whether he has it, the money, and how it ended. */
+CREATE OR REPLACE FUNCTION _v269_reads(p_tag text, p_id text) RETURNS text AS $$
+DECLARE v text;
+BEGIN
+  PERFORM _as(_v212_id(p_tag));
+  SELECT concat_ws(' ', (SELECT 'row ' || coalesce(m.contract_value_zar::int::text, 'masked') FROM sponsorship_masked m WHERE m.id = p_id::uuid),
+                        (SELECT 'ended by ' || e.ended_by_name || ', ' || (e.ended_on = sa_today())::text || ', ' || e.reason FROM sponsorship_endings() e WHERE e.sponsorship_id = p_id::uuid)) INTO v;
+  RETURN coalesce(nullif(v, ''), 'nothing');
+END $$ LANGUAGE plpgsql;
+-- └── db/269 (section 248) helpers ─────────────────────────────────────────
 
 -- From here on we are the unprivileged application role, so every read below
 -- is subject to RLS exactly as it would be through the API.
@@ -83202,6 +83242,119 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
   END;
   PERFORM app_session_begin(NULL, NULL, NULL, NULL);
   -- └── db/268 (section 247) ─────────────────────────────────────────
+
+  RAISE NOTICE '%', pg_temp._v_section('§248 A sponsor''s placement, ended early (db/269)');
+  --   (who)     the principal, the office, the sponsorship lead and the platform's owner, who place today, each end one; the director,
+  --             the bursar, a coach, a parent, the platform's administrator, another school's principal and lead, a support session and nobody signed in do not
+  --   (reason)  under ten characters, over five hundred, or naming a boy of this school or of one it plays: refused, and nothing ends
+  --   (gone)    the overlay shows it, and on the next look doesn't; nothing is left in its place
+  --   (next)    where another placement stands beside it, that one shows, as it would have
+  --   (twice)   asked again it changes nothing, whoever asks and whatever he writes
+  --   (before)  one that has not begun is called off; one whose last day has passed is over, and is left alone
+  --   (free)    an exclusive deal blocks another of its kind until it is ended, and not after; one that stands still does; a waiver is asked for and signed as before
+  --   (agreed)  the dates, the terms and every other placement are as they were
+  --   (reads)   whoever reads the placements reads when, who and why; the money stays masked; nobody else is told
+  --   (rights)  no application writes or reads the table itself, and nobody undoes one
+  -- ┌── db/269 (section 248) ─────────────────────────────────────────
+  DECLARE
+    sch uuid; far uuid; m uuid; r record; t text; a text; b text; c text; q text; was text;
+  BEGIN
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _v212_do($q$INSERT INTO school (id, name, code) VALUES (gen_random_uuid(), 'V269 Home', 'v212-sp'), (gen_random_uuid(), 'V269 Away', 'v212-spa')$q$);
+    sch := _v212_school('sp'); far := _v212_school('spa');
+    PERFORM _v235_staff(x.tag, x.role, sch, x.team) FROM (VALUES ('spprin', 'principal', NULL), ('spoff', 'schooladmin', NULL), ('splead', 'sponsorship', NULL), ('spdir', 'directorofsport', NULL), ('spfin', 'finance', NULL), ('spcoach', 'coach', '1XI'),
+      ('spmum', 'guardian', NULL), ('spsupp', 'spectator', NULL)) x(tag, role, team);
+    PERFORM _v235_staff('spfarprin', 'principal', far, NULL), _v235_staff('spfarlead', 'sponsorship', far, NULL), _v212_role('spowner', 'superadmin', NULL), _v212_role('spplat', 'platformadmin', NULL);
+    PERFORM _v212_do(format($q$INSERT INTO player (school_id, team_code, full_name, playing_role, born, created_at) VALUES (%L, '1XI', 'Vusi Quillfeather', 'allrounder', sa_today() - 5600, now() - interval '3 years'),
+      (%L, '1XI', 'Themba Ravensdown', 'allrounder', sa_today() - 5600, now() - interval '3 years')$q$, sch, far));
+    PERFORM _v212_do(format($q$INSERT INTO match (school_id, away_school_id, away_team_code, team_code, opponent, starts_at, format, overs, status) VALUES (%L, %L, '1XI', '1XI', 'V269 Away', now(), 'T20', 20, 'live')$q$, sch, far));
+    m := _v212_sql(format('SELECT id FROM match WHERE school_id = %L', sch));
+    PERFORM _v212_do(format('INSERT INTO match_broadcast (match_id, school_id, published) VALUES (%L, %L, true)', m, sch));
+    -- What the overlay needs on, whatever the sections before left.
+    PERFORM _v212_do('UPDATE feature_flag SET locked = false WHERE key IN (''broadcast'', ''sponsors'') AND locked');
+    PERFORM _v212_do(format('INSERT INTO feature_grant (key, school_id, granted, note) VALUES (''broadcast'', %1$L, true, ''verify 269: on''), (''sponsors'', %1$L, true, ''verify 269: on'')', sch));
+    PERFORM _as(_v212_id('splead'));
+    INSERT INTO sponsor (school_id, name, category, logo_text, logo_bg) VALUES (sch, 'V269 Kestrel', 'banking', 'KESTREL', '#1f4e79'), (sch, 'V269 Heron', 'banking', 'HERON', '#204060'), (sch, 'V269 Plover', 'retail', 'PLOVER', '#305070');
+
+    -- (who)
+    a := _v269_place('splead', 'V269 Kestrel', 'broadcast_overlay', -3, 40);
+    c := _v269_place('splead', 'V269 Plover', 'ground_board', -3, 40);
+    q := format('SELECT md5(string_agg(s::text, '''' ORDER BY s.id)) FROM sponsorship s WHERE s.id = %L OR s.school_id <> %L', c, sch); was := _v212_sql(q);
+    PERFORM _v212_do(format('WITH q AS (INSERT INTO role_assignment (person_id, role, school_id, active, valid_from, expires_at) VALUES (%1$L, ''schooladmin'', %2$L, true, sa_today(), now() + interval ''1 hour'') RETURNING id)
+      INSERT INTO support_access (actor_id, school_id, role, reason, assignment_id, expires_at) SELECT %1$L, %2$L, ''schooladmin'', ''V269 a support hour'', q.id, now() + interval ''1 hour'' FROM q', _v212_id('spsupp'), sch));
+    FOR r IN SELECT x FROM unnest(ARRAY['spdir', 'spfin', 'spcoach', 'spmum', 'spfarprin', 'spfarlead', 'spplat', 'spsupp']) x LOOP
+      t := _v269_end(r.x, a);
+      PERFORM _assert(t = CASE r.x WHEN 'spsupp' THEN 'not_under_support' ELSE 'not_permitted' END, format('§248 (who): %s is answered %s', r.x, t));
+    END LOOP;
+    PERFORM set_config('app.user_id', '', true);
+    PERFORM _assert((SELECT x.reason FROM sponsorship_end(a::uuid, 'The school has asked for it to stop.') x) = 'not_signed_in', '§248 (who): nobody signed in ends one');
+    PERFORM _assert(_v269_end('spprin', gen_random_uuid()::text) = 'not_permitted', '§248 (who): an id nobody has is told apart from another school''s');
+
+    -- (reason)
+    FOR r IN SELECT * FROM (VALUES (NULL, 'reason_too_short'), ('', 'reason_too_short'), ('   nine ch   ', 'reason_too_short'), (repeat('x', 501), 'reason_too_long'), ('The mother of Vusi has written to us', 'names_pupils Vusi'),
+      ('a complaint from the QUILLFEATHER family', 'names_pupils QUILLFEATHER'), ('Ravensdown''s father has complained', 'names_pupils Ravensdown')) z(why, says) LOOP
+      t := _v269_end('spprin', a, r.why);
+      PERFORM _assert(t = r.says, format('§248 (reason): "%s" is answered %s', left(r.why, 40), t));
+    END LOOP;
+    PERFORM _assert(NOT _v212_sql(format('SELECT sponsorship_has_ended(%L)', a))::boolean, '§248 (reason): one that was refused ended it');
+
+    -- (gone), (next), (twice)
+    PERFORM _assert(_v269_board(m) = 'V269 Kestrel', '§248 (gone): before, the overlay shows ' || _v269_board(m));
+    PERFORM _assert(_v269_reads('splead', a) = 'row 4321' AND _v269_reads('spdir', a) = 'row masked', '§248 (reads): before it ends, ' || _v269_reads('splead', a));
+    PERFORM _assert(_v269_end('spoff', a, '  Their name was spelt wrongly.  ') = 'ended' AND _v269_board(m) = 'nobody', '§248 (gone): ended, and the overlay shows ' || _v269_board(m));
+    FOR r IN SELECT x FROM unnest(ARRAY['spoff', 'spprin', 'splead']) x LOOP
+      PERFORM _assert(_v269_end(r.x, a, 'Another reason altogether.') = 'already' AND _v269_end(r.x, a, '') = 'already', format('§248 (twice): %s is not told that it was done', r.x));
+    END LOOP;
+    PERFORM _assert(_v269_end('spfarprin', a) = 'not_permitted', '§248 (twice): another school is told that it ended');
+    PERFORM _assert(_v269_reads('splead', a) = 'row 4321 ended by V212 Spoff, true, Their name was spelt wrongly.', '§248 (twice): it reads ' || _v269_reads('splead', a));
+    b := _v269_place('splead', 'V269 Plover', 'broadcast_overlay', -3, 40);
+    a := _v269_place('splead', 'V269 Kestrel', 'broadcast_overlay', 0, 0, false, NULL, m);
+    PERFORM _assert(_v269_board(m) = 'V269 Kestrel' AND _v269_end('splead', a) = 'ended' AND _v269_board(m) = 'V269 Plover', '§248 (next): the fixture''s own ended, and the overlay shows ' || _v269_board(m));
+    PERFORM _assert(_v269_end('spprin', b) = 'ended' AND _v269_board(m) = 'nobody', '§248 (who): the principal ends one, and the overlay shows ' || _v269_board(m));
+    a := _v269_place('spoff', 'V269 Kestrel', 'broadcast_overlay', -1, 1);
+    PERFORM _assert(_v269_board(m) = 'V269 Kestrel', '§248 (next): placed again, it doesn''t show');
+    PERFORM _assert(_v269_end('spowner', a) = 'ended', '§248 (who): the platform''s owner places one and can''t end it');
+
+    -- (before)
+    a := _v269_place('splead', 'V269 Kestrel', 'fixture_list', 10, 40); b := _v269_place('splead', 'V269 Kestrel', 'fixture_list', -40, -1);
+    PERFORM _assert(_v269_end('splead', a) = 'ended' AND _v269_end('splead', b) = 'already_over' AND NOT _v212_sql(format('SELECT sponsorship_has_ended(%L)', b))::boolean, '§248 (before): one not begun, or one that is over');
+
+    -- (free): every surface, as the promise is about the kind of business and not the board.
+    a := _v269_place('splead', 'V269 Kestrel', 'scorecard_footer', -2, 30, true);
+    PERFORM _assert(a ~ '^[0-9a-f-]{36}$', '§248 (free): the exclusive deal is not placed: ' || a);
+    PERFORM _assert(_v269_place('splead', 'V269 Heron', 'ground_board', 0, 10) = 'spoken for' AND _v269_place('splead', 'V269 Heron', 'ground_board', 0, 10, false, 'Both banks have agreed to this in writing.') = 'not his to waive',
+      '§248 (free): while it stands, another of its kind goes up');
+    b := _v269_place('spprin', 'V269 Heron', 'ground_board', 0, 10, false, 'Both banks have agreed to this in writing.');
+    PERFORM _assert(_v212_sql(format('SELECT waived_by FROM sponsorship WHERE id = %L AND waived_at IS NOT NULL AND waiver_note IS NOT NULL', b))::uuid = _v212_id('spprin'), '§248 (free): the principal''s waiver is not on the row');
+    PERFORM _assert(_v269_end('spprin', b) = 'ended' AND _v212_sql(format('SELECT waived_by FROM sponsorship WHERE id = %L', b))::uuid = _v212_id('spprin'), '§248 (free): ended, and the waiver is off the row');
+    PERFORM _assert(_v269_place('splead', 'V269 Heron', 'ground_board', 0, 10) = 'spoken for', '§248 (free): ending the other one freed it');
+    PERFORM _assert(_v269_end('splead', a) = 'ended', '§248 (free): not ended');
+    b := _v269_place('splead', 'V269 Heron', 'ground_board', 0, 10, true, 'Both banks have agreed to this in writing.');
+    PERFORM _assert(b ~ '^[0-9a-f-]{36}$', '§248 (free): ended, and another of its kind is still stopped: ' || b);
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM sponsorship WHERE id = %L AND waiver_note IS NULL AND waived_by IS NULL', b))::int = 1, '§248 (free): ended, and there is a waiver with nothing to waive');
+    PERFORM _assert(_v269_place('splead', 'V269 Kestrel', 'scorecard_footer', 5, 6) = 'spoken for', '§248 (free): the one that stands now is not kept');
+
+    -- (agreed), (reads)
+    PERFORM _assert(_v212_sql(q) = was
+      AND NOT _v212_sql(format('SELECT sponsorship_has_ended(%L)', c))::boolean AND _v269_reads('splead', c) = 'row 4321', '§248 (agreed): an ordinary placement is touched');
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM sponsorship s WHERE s.id = %L AND s.starts_on = sa_today() - 2 AND s.ends_on = sa_today() + 30 AND s.contract_value_zar = 4321 AND s.exclusive', a))::int = 1, '§248 (agreed): ending one changed what was agreed');
+    PERFORM _assert(_v269_reads('spdir', a) LIKE 'row masked ended by V212 Splead, true, The school%', '§248 (reads): the director reads ' || _v269_reads('spdir', a));
+    FOR r IN SELECT x FROM unnest(ARRAY['spcoach', 'spfin', 'spmum', 'spfarprin', 'spfarlead']) x LOOP
+      PERFORM _assert(_v269_reads(r.x, a) = 'nothing', format('§248 (reads): %s reads %s', r.x, _v269_reads(r.x, a)));
+    END LOOP;
+
+    -- (rights)
+    PERFORM _assert(NOT has_table_privilege('scrbrd_app', 'sponsorship_ended', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE') AND (SELECT q.relrowsecurity FROM pg_class q WHERE q.oid = 'sponsorship_ended'::regclass)
+      AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = 'sponsorship_ended'), '§248 (rights): the table');
+    SELECT string_agg(p.proname, ' ' ORDER BY p.proname) INTO t FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosrc ~ 'INTO sponsorship_ended|UPDATE sponsorship_ended|FROM sponsorship_ended' AND p.proname !~ '^_';
+    PERFORM _assert(t = 'sponsorship_end sponsorship_endings sponsorship_has_ended', '§248 (rights): the table is used by ' || t);
+    PERFORM _assert(NOT EXISTS (SELECT 1 FROM pg_proc p, pg_roles g WHERE p.pronamespace = 'public'::regnamespace AND p.proname ~ '^sponsorship_(end|has_ended)' AND g.rolname IN ('anon', 'authenticated') AND has_function_privilege(g.oid, p.oid, 'EXECUTE')), '§248 (rights): anon may call one');
+    -- Every function that asks whether a placement runs today, or stands in another's way, asks whether it was ended.
+    SELECT string_agg(p.proname, ' ' ORDER BY p.proname) INTO t FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname !~ '^_' AND p.prosrc ~ '(FROM|JOIN)\s+sponsorship(_masked)?\s' AND p.prosrc !~ 'sponsorship_has_ended\(' AND p.proname <> 'sponsorship_endings';
+    PERFORM _assert(t IS NULL, '§248 (gone): reads a placement, and doesn''t ask whether it was ended: ' || t);
+  END;
+  PERFORM app_session_begin(NULL, NULL, NULL, NULL);
+  -- └── db/269 (section 248) ─────────────────────────────────────────
 
   RAISE NOTICE '%', pg_temp._v_section_summary();
   RAISE NOTICE 'ALL RLS LIVE ASSERTIONS PASSED';

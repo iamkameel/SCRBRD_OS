@@ -644,7 +644,7 @@ const scouting = scoutingRoutes({ pool, secret: SECRET });
 const features = featureRoutes({ pool, secret: SECRET });
 const drs      = drsRoutes({ pool, secret: SECRET });
 const bcast    = broadcastRoutes({ pool, secret: SECRET });
-const sponsors = sponsorRoutes({ pool, secret: SECRET });
+const sponsors = sponsorRoutes({ pool, secret: SECRET, onChange: (note) => afterCommit(() => publicSite.changed(note)) });
 const modAdmin = moduleAdminRoutes({ pool, secret: SECRET });
 // The pad's resume credential (SCRBRD-078): issued on a claim, revoked by the
 // office or a sign-out. Signed-in routes; a credential reaches none of them.
@@ -1896,6 +1896,10 @@ const SCOUT_ROUTES = [
   // which is an outward act, not storing.
   [/^\/api\/sponsors$/,                                    "POST", sponsors.create],
   [/^\/api\/sponsorships$/,                                "POST", sponsors.place,  "sponsors"],
+  // Ending one early (db/269) is NOT module-gated, though placing one is: taking
+  // a brand down must work on the day the module is off as on any other, or a
+  // school that switched Sponsors off would find it back when it is switched on.
+  [/^\/api\/sponsorships\/([^/]+)\/end$/,                  "POST", sponsors.end],
 ];
 
 /**

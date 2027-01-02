@@ -6,6 +6,7 @@ import { Badge, Btn, Card, EmptyState, Input, Modal, Pill, SectionHeader } from 
 import { api } from "../lib/api.js";
 import { useLive } from "../lib/live.js";
 import { schoolsWhere } from "../lib/session.js";
+import { REASON_MAX, REASON_MIN, doneWords, endLabel, endRefusal, endedWords, isPast, notBegun, standing, whatHappens } from "../lib/sponsorEnd.js";
 import { Icon } from "../ui/icons.jsx";
 
 // ══════════════════════════════════════════════════════
@@ -49,6 +50,8 @@ function SponsorsView({ role }) {
 
   const [signing, setSigning] = useState(false);
   const [placing, setPlacing] = useState(null);   // the sponsor being placed
+  const [ending, setEnding] = useState(null);     // the placement being ended
+  const [said, setSaid] = useState("");           // what was just done, for whoever can't see the row move
   const [sel, setSel] = useState(null);
 
   /**
@@ -80,6 +83,8 @@ function SponsorsView({ role }) {
   }, [deals.rows]);
 
   const selected = sponsors.rows.find((s) => s.id === sel) ?? null;
+  const placed = (selected && bySponsor.get(selected.id)) ?? [];
+  const stands = placed.filter((d) => !isPast(d)), past = placed.filter(isPast);
   const loading = sponsors.loading || deals.loading;
   const error = sponsors.error || deals.error;
   // Named for what it means here — the rows came from the server rather than
@@ -144,9 +149,9 @@ function SponsorsView({ role }) {
                 <div style={{ padding: "8px" }}>
                   {sponsors.rows.map((s) => {
                     const on = sel === s.id;
-                    const mine = bySponsor.get(s.id) ?? [];
+                    const mine = (bySponsor.get(s.id) ?? []).filter((d) => !isPast(d));
                     return (
-                      <button key={s.id} onClick={() => setSel(on ? null : s.id)} className="pressBtn"
+                      <button key={s.id} onClick={() => { setSaid(""); setSel(on ? null : s.id); }} className="pressBtn"
                         style={{ display: "flex", alignItems: "center", gap: "11px", width: "100%",
                           padding: "10px 11px", marginBottom: "3px", borderRadius: D.md, cursor: "pointer",
                           textAlign: "left", background: on ? D.amber + "12" : "transparent",
@@ -216,10 +221,10 @@ function SponsorsView({ role }) {
                   )}
 
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between",
-                    marginBottom: "8px" }}>
+                    flexWrap: "wrap", gap: "8px", marginBottom: "8px" }}>
                     <span style={{ fontFamily: D.head, fontSize: "12px", fontWeight: 700, letterSpacing: "0.1em",
                       textTransform: "uppercase", color: D.textMuted }}>
-                      Placements ({(bySponsor.get(selected.id) ?? []).length})
+                      Placements ({stands.length})
                     </span>
                     {isLive && schools.length > 0 && selected.active
                       && selected.categoryPermitted !== false && (
@@ -227,52 +232,26 @@ function SponsorsView({ role }) {
                     )}
                   </div>
 
-                  {(bySponsor.get(selected.id) ?? []).length === 0 ? (
+                  <div role="status" data-testid="sponsor-said" style={{ fontFamily: D.body, fontSize: "13px", color: D.textPrimary,
+                    marginBottom: said ? "10px" : 0 }}>{said}</div>
+
+                  {stands.length === 0 ? (
                     <div style={{ padding: "22px", textAlign: "center", border: `1px solid ${D.border}`,
                       borderRadius: D.lg }}>
                       <span style={{ color: D.textMuted, fontFamily: D.body, fontSize: "12px" }}>
-                        Signed, but not on any surface yet.
+                        {past.length ? "Not on any surface now." : "Signed, but not on any surface yet."}
                       </span>
                     </div>
                   ) : (
-                    <div style={{ border: `1px solid ${D.border}`, borderRadius: D.lg, overflow: "hidden" }}>
-                      {(bySponsor.get(selected.id) ?? []).map((d, i) => {
-                        const p = PLACEMENTS[d.placement] ?? { label: d.placement, icon: "square", color: D.textMuted };
-                        return (
-                          <div key={d.id}
-                            style={{ padding: "11px 13px", borderTop: i === 0 ? "none" : `1px solid ${D.border}`,
-                              background: d.running ? "transparent" : D.surf0 }}>
-                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between",
-                              gap: "10px", marginBottom: "5px" }}>
-                              <span style={{ fontFamily: D.body, fontSize: "12px", color: D.textPrimary }}>
-                                <Icon name={p.icon}/> {p.label}
-                                {d.matchId && (
-                                  <span style={{ color: D.textMuted }}> · one fixture</span>
-                                )}
-                              </span>
-                              <Badge color={d.running ? p.color : D.textMuted}>
-                                {d.running ? "Running" : "Not running"}
-                              </Badge>
-                            </div>
-                            <div style={{ display: "flex", gap: "16px", flexWrap: "wrap",
-                              fontFamily: D.mono, fontSize: "12px", color: D.textSecondary }}>
-                              <span>{humanDay(d.startsOn)} to {humanDay(d.endsOn)}</span>
-                              {/* Confidential vs Not recorded — see
-                                  entitledToTerms above for why the two must
-                                  not both render as a dash. */}
-                              <span style={{ color: d.contractValueZar == null ? D.textMuted : D.textSecondary }}>
-                                {money(d.contractValueZar)}
-                              </span>
-                              <span style={{ color: d.schoolSharePct == null ? D.textMuted : D.textSecondary }}>
-                                {d.schoolSharePct == null
-                                  ? (entitledToTerms ? "share not recorded" : "share confidential")
-                                  : `${d.schoolSharePct}% to the school`}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <Placements rows={stands} money={money} entitledToTerms={entitledToTerms} onEnd={setEnding}/>
+                  )}
+
+                  {past.length > 0 && (
+                    <>
+                      <h3 style={{ margin: "16px 0 8px", fontFamily: D.head, fontSize: "12px", fontWeight: 700,
+                        letterSpacing: "0.1em", textTransform: "uppercase", color: D.textMuted }}>Past ({past.length})</h3>
+                      <Placements rows={past} money={money} entitledToTerms={entitledToTerms}/>
+                    </>
                   )}
 
                   {!entitledToTerms && (bySponsor.get(selected.id) ?? []).length > 0 && (
@@ -307,7 +286,115 @@ function SponsorsView({ role }) {
           onClose={() => setPlacing(null)}
           onDone={() => { setPlacing(null); bump((n) => n + 1); }}/>
       )}
+      {ending && (
+        <EndPlacement
+          deal={ending}
+          onClose={() => setEnding(null)}
+          onDone={(words) => { setEnding(null); setSaid(words); bump((n) => n + 1); }}/>
+      )}
     </div>
+  );
+}
+
+/** The rows of a sponsor's placements. `onEnd` is for the ones that stand: what is past has nothing to press. */
+function Placements({ rows, money, entitledToTerms, onEnd }) {
+  return (
+    <div style={{ border: `1px solid ${D.border}`, borderRadius: D.lg, overflow: "hidden" }}>
+      {rows.map((d, i) => {
+        const p = PLACEMENTS[d.placement] ?? { label: d.placement, icon: "square", color: D.textMuted };
+        return (
+          <div key={d.id} data-testid={`placement-${d.id}`}
+            style={{ padding: "11px 13px", borderTop: i === 0 ? "none" : `1px solid ${D.border}`,
+              background: d.running ? "transparent" : D.surf0 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between",
+              gap: "10px", flexWrap: "wrap", marginBottom: "5px" }}>
+              <span style={{ fontFamily: D.body, fontSize: "12px", color: D.textPrimary }}>
+                <Icon name={p.icon}/> {p.label}
+                {d.matchId && (
+                  <span style={{ color: D.textMuted }}> · one fixture</span>
+                )}
+              </span>
+              <Badge color={d.running ? p.color : D.textMuted}>{standing(d)}</Badge>
+            </div>
+            <div style={{ display: "flex", gap: "4px 16px", flexWrap: "wrap",
+              fontFamily: D.mono, fontSize: "12px", color: D.textSecondary }}>
+              <span>{humanDay(d.startsOn)} to {humanDay(d.endsOn)}</span>
+              {/* Confidential vs Not recorded — see
+                  entitledToTerms above for why the two must
+                  not both render as a dash. */}
+              <span style={{ color: d.contractValueZar == null ? D.textMuted : D.textSecondary }}>
+                {money(d.contractValueZar)}
+              </span>
+              <span style={{ color: d.schoolSharePct == null ? D.textMuted : D.textSecondary }}>
+                {d.schoolSharePct == null
+                  ? (entitledToTerms ? "share not recorded" : "share confidential")
+                  : `${d.schoolSharePct}% to the school`}
+              </span>
+            </div>
+            {d.ended && (
+              <div style={{ marginTop: "8px", fontFamily: D.body, fontSize: "13px", lineHeight: 1.45, color: D.textSecondary, overflowWrap: "anywhere" }}>
+                <div style={{ color: D.textPrimary }}>{endedWords(d)}</div>
+                {d.ended.reason}
+              </div>
+            )}
+            {onEnd && d.mayEnd && (
+              <div style={{ marginTop: "8px" }}>
+                <Btn size="sm" variant="ghost" onClick={() => onEnd(d)} data-testid={`end-${d.id}`}
+                  aria-label={`${endLabel(d)}: ${d.sponsorName}, ${p.label.toLowerCase()}`}>{endLabel(d)}</Btn>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Ending one now, or calling off one that has not begun (db/269). What comes down and where is said before it is
+ * confirmed, and the reason is the record's. Who may, and what will do for a reason, is the database's answer.
+ */
+function EndPlacement({ deal, onClose, onDone }) {
+  const [reason, setReason] = useState("");
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const off = notBegun(deal);
+
+  const submit = async () => {
+    setErr(null); setBusy(true);
+    try {
+      const r = await api(`/api/sponsorships/${deal.id}/end`, { method: "POST", body: { reason } });
+      onDone(doneWords(deal, r.already));
+    } catch (e) { setErr(endRefusal(e)); setBusy(false); }
+  };
+
+  return (
+    <Modal title={`${off ? "Call off" : "End"} ${deal.sponsorName}`} onClose={onClose} width="480px">
+      <div data-testid="end-what" style={{ display: "grid", gap: "8px", marginBottom: "16px", fontFamily: D.body, fontSize: "14px",
+        lineHeight: 1.5, color: D.textSecondary }}>
+        {whatHappens(deal).map((w, i) => <p key={w} style={{ margin: 0, color: i ? D.textSecondary : D.textPrimary }}>{w}</p>)}
+      </div>
+      <label htmlFor="end-reason" style={{ display: "block", marginBottom: "5px", fontFamily: D.body, fontSize: "14px", fontWeight: 600, color: D.textPrimary }}>Why?</label>
+      <textarea id="end-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={REASON_MAX} data-testid="end-reason" aria-describedby="end-reason-help"
+        style={{ width: "100%", boxSizing: "border-box", minHeight: "64px", padding: "9px 12px", resize: "vertical", background: D.surf2, border: `1px solid ${D.textMuted}`,
+          borderRadius: D.md, color: D.textPrimary, fontFamily: D.body, fontSize: "16px", lineHeight: 1.4 }}/>
+      <div id="end-reason-help" style={{ margin: "6px 0 16px", fontFamily: D.body, fontSize: "12px", lineHeight: 1.45, color: D.textMuted }}>
+        Ten characters or more, without a boy's name. Whoever reads your school's sponsors can read it.
+      </div>
+      {err && (
+        <div role="alert" data-testid="end-refused" style={{ padding: "10px 12px", borderRadius: D.md, marginBottom: "14px",
+          background: D.rose + "12", border: `1px solid ${D.rose}33`,
+          fontFamily: D.body, fontSize: "13px", color: D.roseText }}>
+          {err}
+        </div>
+      )}
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", justifyContent: "flex-end" }}>
+        <Btn onClick={onClose} variant="ghost">Keep it</Btn>
+        <Btn onClick={submit} variant="danger" disabled={busy || reason.trim().length < REASON_MIN} data-testid="end-confirm">
+          {busy ? "Ending…" : endLabel(deal)}
+        </Btn>
+      </div>
+    </Modal>
   );
 }
 
