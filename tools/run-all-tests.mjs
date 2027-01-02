@@ -580,6 +580,7 @@ const SUITES = [
   // device has to resume with its unsent events, and the lines before the toss.
   ["scorer-home", "apps/web/test/scorer-home.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   ["scorer-day", "apps/web/test/scorer-day.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
+  ["beat", "apps/web/test/beat.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // Where "Start scoring" opens the pad, for one fixture: the demonstration's sample at the toss (Kameel, 17 Dec 2026).
   ["pad-open", "apps/web/test/pad-open.test.mjs", ["--import", "./tools/register-jsx.mjs"]],
   // The pad opens 30 minutes before the match (db/253): the words, the clock, and nothing lost when it is refused.
