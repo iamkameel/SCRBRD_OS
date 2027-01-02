@@ -49,6 +49,7 @@ export function DownFor({ role, umpire = false, onNav, onOpenScorer, besides }) 
           <div key={d.id} data-testid="down-for-match" style={{ display: "grid", gap: "4px", justifyItems: "start" }}>
             <p style={{ ...line, color: D.textPrimary, fontWeight: 700 }}>{d.home ?? "A side"} v {d.opponent}</p>
             <p style={line}>{dutyWords(d.duties)}. {humanWhen(d.starts_at)}{d.ground ? `, ${d.ground}` : ", ground to be confirmed"}.</p>
+            {d.duties.includes("umpire") && ["scheduled", "live"].includes(d.status) && /^today/i.test(humanWhen(d.starts_at)) && <p style={line} data-testid="down-for-after">When it is over, come back here to confirm the result.</p>}
             {d.status === "postponed" && <p style={line}>Postponed. You will be told the new date.</p>}
             {d.books_wait && <p style={{ ...line, color: D.textPrimary }} data-testid="down-for-books">The match is over and it is your turn. Settle the scorers' books, then confirm the result.</p>}
             {d.confirmed_at && <p style={line}>You confirmed the result. The director of sport acknowledges it next.</p>}

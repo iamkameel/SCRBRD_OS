@@ -1213,7 +1213,7 @@ function NewOverSheet({ovNum,inn=null,prevBowlers,bowlingSquad,bowlingTeamKey,la
   // event has to be the id either way.
   const allBowlers=teamInfo
     ? teamInfo.players.filter(p=>p.bowl).map(p=>({...p,id:p.id??p.name}))
-    : (bowlingSquad||[]).map(n=>({...entry(n),role:"BOWL"}));
+    : (bowlingSquad||[]).map(n=>({...entry(n),role:null}));
   // Can't bowl consecutive overs (Law 17.6). `refuses` is lawsRefusal() —
   // the rule the server applies when the bowler event arrives — asked by the
   // id that will be emitted. The name comparison is kept only for a caller

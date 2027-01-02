@@ -51,6 +51,12 @@ import { sidesOf, otherSideOf } from "../lib/matchCentre.js";
 
 const TZ = "Africa/Johannesburg";
 
+/** May the day's card ask again by itself? Only where nobody reading it is a driver. @param {Record<string, any[] | null>} day */
+export const mayKeepAsking = (day) => {
+  const rows = Object.values(day ?? {}).flatMap((r) => r ?? []);
+  return rows.length > 0 && !rows.some((e) => e.as === "driver");
+};
+
 /**
  * The school's starting point for its own policy (§3.2): every point the
  * design lists, in plain words, for the principal to make the school's own.
@@ -1218,7 +1224,7 @@ export function useLiftDay(child, matches, now) {
   const [state, setState] = useState({ key: "", day: {} });
   // A waiting family's card left open learns that the car has left or he was handed over (lib/beat.js). Never the
   // driver's: her read names her passengers, and the database writes each one down (lift_my_day(), db/76).
-  const waiting = state.key === key && Object.values(state.day).some((r) => r?.length) && !Object.values(state.day).some((r) => r?.some((/** @type {any} */ e) => e.as === "driver"));
+  const waiting = state.key === key && mayKeepAsking(state.day);
   useEffect(() => (key && waiting ? onBeat(() => setNonce((n) => n + 1)) : undefined), [key, waiting]);
   useEffect(() => {
     if (!key || !signedIn()) return undefined;
