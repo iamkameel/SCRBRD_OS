@@ -34,6 +34,8 @@
  *                              Content-Security-Policy (with frame-ancestors
  *                              folded in) once the walks and a week of
  *                              production show nothing it would block.
+ *   Its reports go to POST /api/policy-report (policy-report.mjs): a count, and a log line at 1, 10, 100 and 1000.
+ *   Never kept: the full address, query, fragment, referrer, script text, browser, caller's address, cookie or account.
  */
 
 /** Every inline <script> the site serves, by the sha256 of its exact text. */
@@ -90,6 +92,8 @@ export const CSP_DIRECTIVES = Object.freeze([
   ["object-src", "'none'"],
   ["base-uri", "'self'"],
   ["form-action", "'self'"],
+  // Where the browser says what it would have refused.
+  ["report-uri", "/api/policy-report"],
 ]);
 
 /** The policy as one header value. */

@@ -71,6 +71,7 @@ const NO_SCREEN = {
   "POST /api/scouts/:id/accreditation/decide": "scouting has no screens yet",
   "POST /api/notifications": "writing a notice by hand has no screen; news and the app's own notices do",
   "POST /api/scorebook/purge": "asked by a clock, not a person",
+  "POST /api/policy-report": "sent by the browser itself, when the content policy would refuse something",
   "GET /api/export/players": "a spreadsheet for whoever runs the school's data, by hand",
   "GET /api/export/matches": "a spreadsheet for whoever runs the school's data, by hand",
 };

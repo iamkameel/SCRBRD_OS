@@ -503,7 +503,7 @@ export function limitsOffWarning(hops, production) {
   if (!production || hops) return null;
   return "limits: PUBLIC_TRUST_PROXY_HOPS is 0 in production — the per-address limits on the code redeem, the Google sign-in, "
     + "the signed-out join link, the owner's recovery, the second sign-in step, the email doors, the pad's signed requests, a pupil's phone from a parent's code and the AI routes (commentary, Stats-Magic, the scorebook reader) are off; "
-    + "the per-email, per-Google-account and per-account limits stand, and the public pages' limit counts every visitor as one address";
+    + "the per-email, per-Google-account and per-account limits stand, and the public pages' and the content policy reports' limits each count every visitor as one address";
 }
 
 /** How many forwarded requests proxyCheck() reads before it says what it saw, and how many without the header it waits through. */

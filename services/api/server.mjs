@@ -82,6 +82,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join, extname, resolve, sep } from "node:path";
 import pg from "pg";
 import { setSecurityHeaders } from "./security-headers.mjs";
+import { policyReports } from "./policy-report.mjs";
 import { askStatsMagic, describeDelivery, statsMagicContext, aiConfigured } from "./ai/ai-service.mjs";
 import { readerConfig } from "./ai/scorebook-reader.mjs";
 import { sessionProfile, runAsPrincipal, issueLoginCode, afterCommit } from "./auth/auth-db.mjs";
@@ -715,6 +716,7 @@ const stay = stayRoutes({ pool, secret: SECRET, trustProxyHops: Number(process.e
 const boysPhone = phonePinRoutes({ pool, secret: SECRET, verifier: firebase.verifier, trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const redeem = redeemRoute({ pool, secret: SECRET, limit: redeemLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV }) });
 const padLimited = padLimit({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
+const policyReport = policyReports({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 const aiLimit = aiLimits({ trustProxyHops: Number(process.env.PUBLIC_TRUST_PROXY_HOPS || 0), production: !DEV });
 // Behind a proxy with no hops set, every request carries the proxy's address:
 // the per-address limits above are skipped rather than lock out everybody.
@@ -2276,6 +2278,9 @@ async function answer(req, res) {
   // Is there a server? The phone asks when a read ran out of time (lib/api.js serverAnswers()), and nothing that waits
   // for the database may keep that answer: a busy one is a slow page, not no signal.
   if (req.method === "GET" && url.pathname + url.search === "/api/health?up=1") return json(res, 200, { ok: true });
+
+  // What the content policy would have refused, as a browser reports it: signed out, 204 always, no database.
+  if (req.method === "POST" && path === "/api/policy-report") return policyReport(req, res);
 
   if (req.method === "GET" && path === "/api/health") {
     let db = "unreachable";

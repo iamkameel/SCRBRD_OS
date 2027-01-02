@@ -49,6 +49,7 @@ ok("no script from anywhere by 'unsafe-inline' or eval",
 ok("no plugin, no <base> elsewhere, no form posted elsewhere",
    directive("object-src").join(" ") === "'none'" && directive("base-uri").join(" ") === "'self'"
    && directive("form-action").join(" ") === "'self'");
+ok("what it would refuse is reported to the server's own door, on whichever origin served the page", directive("report-uri").join(" ") === "/api/policy-report");
 ok("frame-ancestors is not in the report-only policy (browsers ignore it there)", !/frame-ancestors/.test(CSP));
 ok("no wildcard source anywhere", !/(^|\s)(\*|https:|http:)(\s|;|$)/.test(CSP) && !/\*\./.test(CSP));
 const scriptSrc = directive("script-src");

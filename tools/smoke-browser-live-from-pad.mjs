@@ -47,7 +47,10 @@
  *   7. Browser protections (17 Dec 2026): every page above, and the home
  *      page, the ground display and the recovery page, arrived with the
  *      headers of services/api/security-headers.mjs, and the CSP (report-only)
- *      would have refused nothing on any of them (tools/csp-watch.mjs).
+ *      would have refused nothing on any of them (tools/csp-watch.mjs). None
+ *      of them sent a report either; then one page is made to break the
+ *      policy, and the server's log says so without the match's id
+ *      (services/api/policy-report.mjs).
  *
  *   node tools/migrate.mjs --reset --seed
  *   pnpm build && node tools/smoke-browser-live-from-pad.mjs
@@ -92,6 +95,10 @@ const api = spawn(process.execPath, ["services/api/server.mjs"], {
 });
 const apiErr = [];
 api.stderr.on("data", (d) => apiErr.push(d.toString()));
+let apiOut = "";
+api.stdout.on("data", (d) => { apiOut += d; });
+/** What the server logged of the browsers' own reports. */
+const reported = () => apiOut.split("\n").filter((l) => l.startsWith("content policy:"));
 let apiExited = false;
 api.on("exit", () => { apiExited = true; });
 
@@ -578,6 +585,18 @@ try {
   ok(`every page opened (${docs}) arrived with every header`, docs >= 8 && bare.length === 0, JSON.stringify(bare.slice(0, 4)));
   const refused = csps.flatMap((c) => c.violations);
   ok(`the CSP (report-only) would have refused nothing on any page (${refused.length})`, refused.length === 0, JSON.stringify(refused.slice(0, 6)));
+  ok("...and no page above, a sign-in and a match opened among them, sent a report", reported().length === 0, reported().join(" | "));
+  const broken = await open("a page that breaks the policy", { path: `/live/${MATCH}?code=not-to-be-kept` });
+  await broken.page.evaluate(() => {
+    const s = document.createElement("script"); s.textContent = "window.__notToBeKept = 1"; document.body.append(s);
+    new Image().src = "https://pictures.example.com/not-to-be-kept.png?who=not-to-be-kept";
+  });
+  await waitFor(async () => reported().length >= 2, 5000);
+  const lines = reported().sort();
+  note(lines.join("\n  · "));
+  ok("a page that breaks it is reported by the browser, and the log says what and on which kind of page, no more",
+     JSON.stringify(lines) === JSON.stringify(["content policy: would refuse img-src https://pictures.example.com on /live/:x (seen 1)", "content policy: would refuse script-src-elem inline on /live/:x (seen 1)"]), lines.join(" | "));
+  await close(broken);
   if (DEBUG) note(`balls: ${JSON.stringify(await balls(MATCH))}`);
 } catch (e) {
   fail++;
