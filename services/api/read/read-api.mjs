@@ -2177,9 +2177,16 @@ export const READ_QUERIES = {
                   -- came from the server rather than the mock", and a column
                   -- called live would land in that same field and quietly
                   -- become the flag.
-                  (sa_today() between sm.starts_on and sm.ends_on) as is_running
+                  -- One ended early (db/269) runs no more, whatever was agreed.
+                  (sa_today() between sm.starts_on and sm.ends_on and e.sponsorship_id is null) as is_running,
+                  sa_today() > sm.ends_on as is_over,
+                  e.ended_on, e.ended_by_name, e.reason as ended_reason,
+                  -- Whether to offer the button: sponsorship_end() decides.
+                  (app_can('sponsorship.manage', sm.school_id, '*', '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000000')
+                    and app_support_access_id() is null and e.sponsorship_id is null and sa_today() <= sm.ends_on) as may_end
              from sponsorship_masked sm
              join sponsor sp on sp.id = sm.sponsor_id
+             left join sponsorship_endings() e on e.sponsorship_id = sm.id
             where ($1::uuid is null or sm.match_id = $1 or sm.match_id is null)
             order by sm.starts_on desc`,
     params: q => [q?.matchId || null],

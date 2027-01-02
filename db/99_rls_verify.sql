@@ -83327,7 +83327,8 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
     PERFORM _assert(_v269_place('splead', 'V269 Heron', 'ground_board', 0, 10) = 'spoken for', '§248 (free): ending the other one freed it');
     PERFORM _assert(_v269_end('splead', a) = 'ended', '§248 (free): not ended');
     b := _v269_place('splead', 'V269 Heron', 'ground_board', 0, 10, true, 'Both banks have agreed to this in writing.');
-    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM sponsorship WHERE id = %L AND waiver_note IS NULL AND waived_by IS NULL', b))::int = 1, '§248 (free): ended, and another of its kind is still stopped, or waived with nothing to waive: ' || b);
+    PERFORM _assert(b ~ '^[0-9a-f-]{36}$', '§248 (free): ended, and another of its kind is still stopped: ' || b);
+    PERFORM _assert(_v212_sql(format('SELECT count(*) FROM sponsorship WHERE id = %L AND waiver_note IS NULL AND waived_by IS NULL', b))::int = 1, '§248 (free): ended, and there is a waiver with nothing to waive');
     PERFORM _assert(_v269_place('splead', 'V269 Kestrel', 'scorecard_footer', 5, 6) = 'spoken for', '§248 (free): the one that stands now is not kept');
 
     -- (agreed), (reads)

@@ -6750,6 +6750,29 @@ It changes no function, policy or trigger of an earlier file, so an earlier one 
    the switch on there, and refuses a database that holds a real person's account.
 <!-- ── end db/268 ── -->
 
+<!-- ── db/269: a sponsor's placement ended early ── -->
+#### A sponsor's placement ended early (db/269)
+
+`db/269_sponsor_ended_early.sql`. Not pasted yet. Whoever looks after a school's sponsors, or its principal, can take one down before its
+last day:
+
+- **With a reason**, ten characters or more, that names no boy. It is gone on the next look, and nothing goes up in its place. One that
+  has not begun is called off the same way.
+- **What was agreed stays as it was**: the dates, the money and the share. The ending is kept beside it, with who, when and why. It is
+  done once and can't be undone: to put a sponsor back, place it again.
+- **It works with the Sponsors module switched off**, so a school that has stopped using it can still take one down.
+
+It adds one closed table (`sponsorship_ended`), three functions and no capability. Its proof is db/99 §248 and
+`tools/smoke-browser-sponsor-end.mjs`.
+
+It changes two functions of earlier files: `broadcast_state()` and `sponsorship_exclusivity_gate()`. **Don't paste db/08, db/48, db/71,
+db/149 or db/156 again without db/269 after it**, or an ended sponsor is back on the overlay, or still keeps its rivals out. In this order:
+
+1. **Paste it after db/268, as the schema owner, as one transaction.** It can be pasted twice. The app that is live goes on working.
+2. **The API**, whose `services/api/expected-migrations.json` lists 269. Not before the paste: it reads what this adds.
+3. **The web app**, straight after.
+<!-- ── end db/269 ── -->
+
 ### 5 · Cloud Run, the first time
 
 ```sh

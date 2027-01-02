@@ -255,5 +255,6 @@
   "265_new_pin_and_phone.sql",
   "266_parent_from_home.sql",
   "267_phone_and_pin_later.sql",
-  "268_fitness_tests.sql"
+  "268_fitness_tests.sql",
+  "269_sponsor_ended_early.sql"
 ]
