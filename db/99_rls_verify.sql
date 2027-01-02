@@ -83038,7 +83038,9 @@ PERFORM set_config('app.scope', 'pad', true); PERFORM set_config('app.match_id',
       '§247 (list): a result has room for something else');
 
     -- (off)
-    PERFORM _assert((SELECT NOT f.enabled AND f.kind = 'feature' FROM feature_flag f WHERE f.key = 'fitness_tests'), '§247 (off): it ships on');
+    -- §221 turns every switch on for everybody, where this run has been through it: put back as it ships.
+    PERFORM _assert((SELECT (NOT f.enabled OR f.reason LIKE 'V241: on for everybody%') AND f.kind = 'feature' FROM feature_flag f WHERE f.key = 'fitness_tests'), '§247 (off): it ships on');
+    PERFORM _v212_do('UPDATE feature_flag SET enabled = false, reason = ''V268: as it ships'' WHERE key = ''fitness_tests'' AND enabled');
     PERFORM _assert(_v268_put('ftfit', a, 'sprint_10m', NULL, 2.10) = 'switched_off' AND _v268_row(a, 'sprint_10m', NULL, 2.10, today, _v212_id('ftfit')) = 'capacity_test_switched_off', '§247 (off): a result goes in');
     FOR r IN SELECT x FROM unnest(ARRAY['ftfit', 'ftdoc', 'ftcoach', 'ftdir', 'ftboy', 'ftmum']) x LOOP
       PERFORM _assert(_v268_sees(r.x, a) = '0/0 0 -', format('§247 (off): %s is told %s', r.x, _v268_sees(r.x, a)));
