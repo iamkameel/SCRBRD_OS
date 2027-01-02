@@ -1,5 +1,5 @@
 /** Fitness tests in words (lib/fitness.js, db/268): what is typed, what is kept, what is said. */
-import { typedAs, byTest, changeWords, figureWords, fitnessRefusal, noBox, readFigure, testName } from "../src/lib/fitness.js";
+import { typedAs, byTest, changeWords, figureWords, fitnessRefusal, lineHeights, noBox, readFigure, testName } from "../src/lib/fitness.js";
 import { NO_RESULTS, asFitness, asFitnessKind, asSheetBoy, recorderLine } from "../src/lib/fitness.js";
 import { readFileSync, readdirSync } from "node:fs";
 
@@ -24,6 +24,9 @@ ok("nothing else is a figure", ["", " ", "-1.8", "1.8.2", "fast", "1e1", "١"].e
 const r = (p) => ({ id: "x", kind: "sprint_10m", label: "10 m sprint", unit: "s", side: null, lowerIsOn: true, putRightOn: null, ...p });
 ok("quicker than in March", changeWords(r({ on: "2026-09-02", value: 1.82 }), r({ on: "2026-03-02", value: 1.9 })) === "0.08 s quicker than in March");
 ok("slower, and the year when it is another", changeWords(r({ on: "2026-09-02", value: 1.9 }), r({ on: "2025-11-02", value: 1.88 })) === "0.02 s slower than in November 2025");
+const up = (/** @type {number[]} */ v, /** @type {boolean} */ lowerIsOn) => lineHeights(v.map((value) => r({ value, lowerIsOn }))).map((x) => Math.round(x * 100) / 100).join(" ");
+ok("the line climbs as a sprint gets quicker, and dips where he was slower", up([2.02, 1.96, 1.91], true) === "0 0.55 1" && up([10.94, 10.71, 10.8], true) === "0 1 0.61");
+ok("...and as a jump gets longer; all the same is level", up([196, 201, 207], false) === "0 0.45 1" && up([33, 33], false) === "0.5 0.5" && up([1.9, 1.9], true) === "0.5 0.5");
 ok("the day, in one month", changeWords(r({ on: "2026-09-22", value: 1.9 }), r({ on: "2026-09-02", value: 1.9 })) === "The same as on 2 September");
 ok("a level is not taken away from a level", changeWords(r({ kind: "beep", unit: "level", on: "2026-09-02", value: 9.02 }), r({ kind: "beep", unit: "level", on: "2026-03-02", value: 8.04 })) === "It was 8.4 in March");
 ok("further, higher, more, by the clock", changeWords(r({ kind: "long_jump", unit: "cm", on: "2026-09-02", value: 210 }), r({ kind: "long_jump", unit: "cm", on: "2026-03-02", value: 206 })) === "4 cm further than in March"

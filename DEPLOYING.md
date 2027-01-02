@@ -6727,7 +6727,7 @@ It adds one closed table (`pupil_google`) and no capability. Its proof is db/99 
 <!-- ── db/268: fitness tests ── -->
 #### Fitness tests (db/268)
 
-`db/268_fitness_tests.sql`. Not pasted yet. The physio and the fitness coach write down a boy's fitness tests:
+`db/268_fitness_tests.sql` (#623). Pasted on the demo, then production, 2 Jan 2027, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. The physio and the fitness coach write down a boy's fitness tests:
 
 - **Ten tests**, a closed list: two sprints, running a three, the beep and yo-yo tests, a 2 km run, two jumps, a hop on each leg and grip
   strength. Nothing about anybody's size or shape, and no room for a remark.
@@ -6753,7 +6753,7 @@ It changes no function, policy or trigger of an earlier file, so an earlier one 
 <!-- ── db/269: a sponsor's placement ended early ── -->
 #### A sponsor's placement ended early (db/269)
 
-`db/269_sponsor_ended_early.sql`. Not pasted yet. Whoever looks after a school's sponsors, or its principal, can take one down before its
+`db/269_sponsor_ended_early.sql` (#623). Pasted on the demo, then production, 2 Jan 2027, no match live on production, and recorded in `db/SHIPPED.sha256`. Hash-checked, function by function on both. Whoever looks after a school's sponsors, or its principal, can take one down before its
 last day:
 
 - **With a reason**, ten characters or more, that names no boy. It is gone on the next look, and nothing goes up in its place. One that

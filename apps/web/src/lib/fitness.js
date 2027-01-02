@@ -88,6 +88,16 @@ export function changeWords(now, was) {
   return `${gap} ${by > 0 ? more : less} than ${when}`;
 }
 
+/**
+ * How high each of his results stands in his own line, 0 to 1: further on is always up, so a quicker run climbs as a
+ * longer jump does (Kameel, 2 Jan 2027). All the same: the middle.
+ * @param {Pick<Result, "value" | "lowerIsOn">[]} all
+ */
+export function lineHeights(all) {
+  const v = all.map((r) => (r.lowerIsOn ? -r.value : r.value)), lo = Math.min(...v), hi = Math.max(...v);
+  return v.map((x) => (hi === lo ? 0.5 : (x - lo) / (hi - lo)));
+}
+
 /** "Single-leg hop, left". @param {{ label: string, side: string | null }} r */
 export const testName = (r) => (r.side ? `${r.label}, ${r.side}` : r.label);
 

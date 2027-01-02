@@ -34,6 +34,8 @@
  *                              Content-Security-Policy (with frame-ancestors
  *                              folded in) once the walks and a week of
  *                              production show nothing it would block.
+ *   Its reports go to POST /api/policy-report (policy-report.mjs): a count, and a log line at 1, 10, 100 and 1000.
+ *   Never kept: the full address, query, fragment, referrer, script text, browser, caller's address, cookie or account.
  */
 
 /** Every inline <script> the site serves, by the sha256 of its exact text. */
@@ -82,7 +84,9 @@ export const CSP_DIRECTIVES = Object.freeze([
     "https://firebaseinstallations.googleapis.com", "https://fcmregistrations.googleapis.com",
     // Product analytics, on a device that said yes: Firebase's config and GA4's collection.
     "https://firebase.googleapis.com", "https://www.google-analytics.com", "https://region1.google-analytics.com",
-    "https://analytics.google.com"],
+    "https://analytics.google.com",
+    // The web fonts, which sw.js fetches itself to keep them for a phone with no signal.
+    "https://fonts.googleapis.com", "https://fonts.gstatic.com"],
   // Firebase Auth's hidden iframe on the project's auth domain.
   ["frame-src", FIREBASE_AUTH_ORIGIN],
   ["worker-src", "'self'"],
@@ -90,6 +94,8 @@ export const CSP_DIRECTIVES = Object.freeze([
   ["object-src", "'none'"],
   ["base-uri", "'self'"],
   ["form-action", "'self'"],
+  // Where the browser says what it would have refused.
+  ["report-uri", "/api/policy-report"],
 ]);
 
 /** The policy as one header value. */

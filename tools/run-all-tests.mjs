@@ -27,6 +27,7 @@ const SUITES = [
   ["db-tls", "services/api/db-tls.test.mjs"],
   // Browser protections (17 Dec 2026): HSTS, framing, nosniff, the CSP report-only, firebase.json the same.
   ["security-headers", "services/api/security-headers.test.mjs"],
+  ["policy-report", "services/api/policy-report.test.mjs"],
   // TWO_PHONES R5: the pen's book and a second account lined up by legal ball.
   ["second-account", "services/api/write/second-account.test.mjs"],
   ["check-book", "services/api/write/check-book.test.mjs"],
