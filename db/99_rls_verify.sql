@@ -17305,6 +17305,9 @@ BEGIN
          -- db/239: his screen and leaving it are his own line's, by account. Opened, first_aider_at() asks person_is_pupil()
          -- of him each time (first_aider_barred()); a pupil is one only with his own sign-in open, which pupil_first_aider_may() asks (db/254, §233 (pupil)). §219 (barred) and (hours) prove the rest.
          || 'first_aid_sheet(uuid),first_aider_take_off(uuid),'
+         -- db/268: the two doors a fitness test is recorded and put right by. Each asks fitness_write_refusal() first, which asks app_can('fitness.test.write')
+         -- over the boy, and the gate closes that; app_user_id() is read there only to stamp who did it. §247 (writes) proves it.
+         || 'fitness_test_correct(uuid,numeric),fitness_test_record(uuid,text,text,numeric,date),'
          || 'guardian_link_mark_end(uuid),guardian_link_mark_set(uuid),guardian_link_officer_say(uuid,boolean),guardian_link_request_note(uuid),guardian_link_second_say(uuid,boolean),guardian_links_second(),guardian_links_unread(uuid),guardian_links_waiting(uuid),guardian_links_week(uuid,date),'
          -- db/266: the office alone, each through app_can() at the side it asks for. §245 (letter) proves it.
          || 'home_letters(uuid),home_letters_make(uuid),'
