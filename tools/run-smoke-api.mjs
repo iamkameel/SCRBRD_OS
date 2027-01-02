@@ -1186,7 +1186,8 @@ const run = only.length ? slice.filter((w) => only.includes(w) || only.includes(
 
 // One walk per line on stdout, the slice's weight on stderr, nothing run.
 if (listOnly) {
-  for (const w of run) console.log(w);
+  // In one write: a line at a time fills the pipe at about 170 lines, and the exit below drops what a busy reader has not taken.
+  console.log(run.join("\n"));
   console.error(`${shard ? `shard ${shard.i}/${shard.n}: ` : ""}${run.length} walks, weight ${run.reduce((a, w) => a + weightOf(w), 0)}`);
   process.exit(0);
 }
