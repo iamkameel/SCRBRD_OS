@@ -142,6 +142,15 @@ if (findings.length) {
   console.error("  have the API return the FIGURE and its bands, never the weights.");
   process.exit(1);
 }
+// ── The client is React's production build ──
+//
+// A build with NODE_ENV=development in the shell ships React's development version (vite.config.js says how, and stops it).
+const dev = files.filter((f) => readFileSync(f, "utf8").includes("Download the React DevTools"));
+if (dev.length) {
+  console.error(`✗ REACT'S DEVELOPMENT VERSION IS IN THE CLIENT BUNDLE — ${dev.map((f) => relative(".", f)).join(", ")}`);
+  process.exit(1);
+}
+
 // ── The browser walks' test hook is not in the shipped client ──
 //
 // ui/ErrorBoundary.jsx lets a walk make one panel throw

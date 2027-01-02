@@ -41,6 +41,14 @@ const waking = () => ({
   generateBundle() { this.emitFile({ type: "asset", fileName: "waking.html", source: wakingPage() }); },
 });
 
+/**
+ * `vite build` is always the production build. Vite takes NODE_ENV from the shell, and the demonstration is built with
+ * NODE_ENV=development (its server's dev sign-in needs it, DEPLOYING.md), which put React's development version in front
+ * of everybody there: half as much again to download, and every screen's reads asked twice as it opens.
+ * Set as this file loads, before Vite reads it; the server's own NODE_ENV is untouched.
+ */
+if (process.argv.includes("build")) process.env.NODE_ENV = "production";
+
 export default defineConfig({
   plugins: [react(), opening(), waking(), appHtml()],
   // Compile-time, never runtime: `false` in every build but the browser walks'

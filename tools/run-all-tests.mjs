@@ -20,6 +20,7 @@ const SUITES = [
   // Dev login starts only on the pilot seed's database, never production's (17 Dec 2026).
   ["dev-login-guard", "services/api/dev-login-guard.test.mjs"],
   // The demo copy's invented history.
+  ["build-mode", "apps/web/test/build-mode.test.mjs"],
   ["demo-history", "tools/demo/history.test.mjs"],
   ["demo-api", "services/api/write/demo-api.test.mjs"],
   // A remote database is reached encrypted and its certificate checked, whatever the string says (db-tls.mjs).

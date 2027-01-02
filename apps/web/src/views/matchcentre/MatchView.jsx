@@ -243,6 +243,20 @@ function useMatchLog(match, players) {
 }
 
 /**
+ * What the log has grown to, for the reads asked again as it moves. A finished match's log arriving is not it growing:
+ * they were asked as the page opened, beside the log, and their answers are this log's. So until it does grow (a
+ * correction) it reads as it did then, and each is asked once. Live, or a page moved on to another match: the count.
+ * @param {any} match  @param {any[] | null | undefined} events
+ */
+function useGrownTo(match, events) {
+  const n = events?.length ?? 0;
+  const first = useRef({ id: match.id, n: 0 });
+  if (first.current.id !== match.id) first.current = { id: match.id, n: -1 };
+  else if (n && !first.current.n) first.current.n = match.status === "complete" ? n : -1;
+  return n === first.current.n ? 0 : n;
+}
+
+/**
  * The result as the server reads it (SCRBRD-114 phase 3a, db/69): play from
  * the log, the match's status, and a decision taken off the field — a
  * concession, a walkover, an organiser's award — which no fold of the log can
@@ -425,6 +439,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const { rows: PLAYERS } = useLive("players", role);
   const WEATHER = useWeather(role);
   const log = useMatchLog(match, PLAYERS);
+  const grownTo = useGrownTo(match, log.events);
   const panelRef = useRef(null);
   const phone = useIsMobile(NARROW_PX);
   // The Coach tab: signed in, the staff screen (not a family's or the captain's), and a grant on this side.
@@ -466,7 +481,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   const setTab = route ? (/** @type {string} */ t) => route.setTab(t, home) : setOwnTab;
   // The staff screen: signed in, not a family's or the captain's view.
   const staffScreen = signedIn() && !captain && !focus?.length;
-  const corrections = useCorrections(match, staffScreen && !log.demo, log.events?.length ?? 0);
+  const corrections = useCorrections(match, staffScreen && !log.demo, grownTo);
   const [sheet, setSheet] = useState(!!initialCorrections);
   // One array while the fold stands, so the tabs' memos (the worm, the scenario panel) hold between renders.
   const played = useMemo(() => log.innings.filter(Boolean), [log.innings]);
@@ -550,14 +565,14 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
 
   // The server's words where it has a result (SCRBRD-114 phase 3a: a no
   // result, a draw, a decision beside play); the fold's while it has none.
-  const serverRead = useServerResult(match, log.events?.length ?? 0);
+  const serverRead = useServerResult(match, grownTo);
   const server = serverRead.result;
   // While a super over is being played the engine's "the super over was not
   // completed" is not yet true: the line says it is in progress.
   const liveSO = liveSuperOverLine(played, match.status);
-  const venueLine = useVenueLine(match, log.events?.length ?? 0);   // SCRBRD-130 R3
-  const rainLine = useRainLine(match, played, log.events?.length ?? 0);   // SCRBRD-130 R2
-  const par = useParReport(match, !!log.demo, log.events?.length ?? 0);   // SCRBRD-133 G2
+  const venueLine = useVenueLine(match, grownTo);   // SCRBRD-130 R3
+  const rainLine = useRainLine(match, played, grownTo);   // SCRBRD-130 R2
+  const par = useParReport(match, !!log.demo, grownTo);   // SCRBRD-133 G2
   const result = liveSO ?? (server && server.outcome !== "in_progress" ? server.text : null)
     ?? resultText(match, log.result, { innings: log.innings }) ?? (match.status === "complete" ? match.result : null);
   // The result stands once play has decided it: not mid super over, and not
@@ -577,7 +592,7 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   // An answer asked for at an earlier log keeps the last verified stamp until this log's answer arrives (logStamp()).
   const lastStamp = useRef(/** @type {{match: string, stamp: any} | null} */ (null));
   const stamp = log.demo || !log.events ? null : logStamp({ head: log.head, innings: played, server: serverRead.innings,
-    at: log.events.length, seenAt: serverRead.seen, last: lastStamp.current?.match === match.id ? lastStamp.current.stamp : null });
+    at: grownTo, seenAt: serverRead.seen, last: lastStamp.current?.match === match.id ? lastStamp.current.stamp : null });
   if (stamp?.verified) lastStamp.current = { match: match.id, stamp };
   // A family's screen (Q10's `focus`): the strip keeps to its child's own school, his roster row's; unknown, none.
   const focusSchool = focus?.length ? (PLAYERS.find((x) => x.id === focus[0])?.school ?? null) : undefined;
@@ -659,11 +674,11 @@ function MatchView({ match, role, onClose, onNavProfile, onNav = null, onOpenDut
   // OFFICIAL_RESULT (db/114): provisional, under review (staff) or official —
   // the server's state for a finished fixture, read again as the log moves.
   // Read once the match is finished: by its status, or, in this session, by his confirm's answer.
-  const official = useOfficial(match, !!match.live && !log.demo && ((!isLive && match.status !== "upcoming") || !!confirmedSaid), log.events?.length ?? 0);
+  const official = useOfficial(match, !!match.live && !log.demo && ((!isLive && match.status !== "upcoming") || !!confirmedSaid), grownTo);
   const [officialStep, setOfficialStep] = useState(/** @type {string | null} */ (null));
   // RECOGNITION R6 (db/142): Player of the Match, for the people who decide
   // it (the server answers nobody else). A finished fixture, the staff screen.
-  const potm = usePotm(match, !!match.live && !log.demo && match.status === "complete" && staffScreen, log.events?.length ?? 0);
+  const potm = usePotm(match, !!match.live && !log.demo && match.status === "complete" && staffScreen, grownTo);
 
   // What the Scorecard's rows open to, which only a signed-in reader has
   // (scorecard.jsx takes these rather than importing them, so the public page
