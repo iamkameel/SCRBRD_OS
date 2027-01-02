@@ -217,6 +217,8 @@ try {
     ok(`${label}: each test he has done, its figure and its day`, ["10 m sprint", "1.90 s", "Beep test", "Level 9.2", "2 km run", "8 min 51 s", "Single-leg hop, left", "153 cm", "Grip strength, right", "33 kg"].every((w) => t.includes(w)), t);
     ok(`${label}: set beside his last, in plain words`, /0\.08 s quicker than in \w+/.test(t) && /It was 8\.4 in \w+/.test(t) && /4 cm further than (in|on) /.test(t), t);
     ok(`${label}: a line from the second result, and none for one`, await tid(p, "fitness-line").count() === 3, String(await tid(p, "fitness-line").count()));
+    const ys = await p.locator('[data-testid^="fitness-sprint_10m"] [data-testid="fitness-line"] circle[r]').evaluateAll((cs) => cs.map((c) => Number(c.getAttribute("cy"))));
+    ok(`${label}: his sprints got quicker, and the line climbs`, ys.length >= 2 && ys[ys.length - 1] < ys[0], JSON.stringify(ys));
     ok(`${label}: nobody else, and no mark of good or bad`, !/average|rank|percent|better|worse|best|poor|good|side's/i.test(t) && !/Bekker|Whitfield/.test(t), t);
     ok(`${label}: one put right says so`, /Put right on/.test(t));
   };

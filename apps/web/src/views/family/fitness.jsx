@@ -8,7 +8,7 @@
  */
 import { useState } from "react";
 import { T } from "../../design/tokens.js";
-import { NO_RESULTS, asFitness, byTest, changeWords, figureWords, recorderLine } from "../../lib/fitness.js";
+import { NO_RESULTS, asFitness, byTest, changeWords, figureWords, lineHeights, recorderLine } from "../../lib/fitness.js";
 import { useFeatures } from "../../lib/features.js";
 import { humanDay } from "../../lib/format.js";
 import { useBoyRead } from "../../lib/live.js";
@@ -83,12 +83,12 @@ function Test({ test, first }) {
 }
 
 const TALL = 56, EDGE = 14;
-/** The line through his own results: days along it, figures up it, and no words of its own. */
+/** The line through his own results: days along it, further on is up (a quicker run climbs), and no words of its own. */
 function SmallLine({ name, all }) {
   const [box, w] = useWidth(280);
-  const t = all.map((r) => Date.parse(`${r.on}T00:00:00Z`)), v = all.map((r) => r.value);
-  const [t0, t1, lo, hi] = [Math.min(...t), Math.max(...t), Math.min(...v), Math.max(...v)];
-  const points = all.map((_, i) => ({ x: EDGE + (t1 === t0 ? i / (all.length - 1) : (t[i] - t0) / (t1 - t0)) * (w - 2 * EDGE), y: hi === lo ? TALL / 2 : TALL - EDGE - ((v[i] - lo) / (hi - lo)) * (TALL - 2 * EDGE) }));
+  const t = all.map((r) => Date.parse(`${r.on}T00:00:00Z`)), up = lineHeights(all);
+  const [t0, t1] = [Math.min(...t), Math.max(...t)];
+  const points = all.map((_, i) => ({ x: EDGE + (t1 === t0 ? i / (all.length - 1) : (t[i] - t0) / (t1 - t0)) * (w - 2 * EDGE), y: TALL - EDGE - up[i] * (TALL - 2 * EDGE) }));
   const now = points[points.length - 1];
   return (
     <Drawing box={box} width={w} height={TALL} role="img" aria-label={`${name}: ${all.map((r) => `${figureWords(r, r.value)} on ${humanDay(r.on)}`).join(", ")}`} data-testid="fitness-line">
